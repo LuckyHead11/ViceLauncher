@@ -142,7 +142,7 @@ def _write_desktop(settings, ids: List[str], include_launcher: bool = True) -> L
     except OSError:
         return []
     launcher = _launcher()
-    icon = _launcher_icon()
+    icon = launcher_icon()
     written: List[str] = []
 
     def put(filename: str, name: str, comment: str, args: str) -> None:
@@ -280,7 +280,7 @@ def _launcher() -> str:
     return paths.launcher_path()
 
 
-def _launcher_icon() -> str:
+def launcher_icon() -> str:
     from .. import resource
     source = resource("logo.png")
     target = os.path.join(paths.local_root(), "vice-launcher.png")
@@ -377,7 +377,7 @@ def register(settings, port_ids: Optional[List[str]] = None, include_launcher: b
                 "name. Close Steam and press this again to add them without the picker.")
 
     launcher = _launcher()
-    icon = _launcher_icon()
+    icon = launcher_icon()
     entries: List[Dict[str, Tuple[str, object]]] = []
     if include_launcher:
         entries.append(_entry(_LABEL, launcher, os.path.expanduser("~"), "", icon))

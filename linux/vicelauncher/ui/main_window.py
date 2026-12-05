@@ -357,6 +357,9 @@ class MainWindow(Gtk.ApplicationWindow):
         actions.set_halign(Gtk.Align.START)
         self.play_button = PrimaryButton("Play", self._play_primary, big=True)
         actions.append(self.play_button.widget)
+        self.play_shortcut = button("Desktop shortcut", "ghost", self._play_shortcut,
+                                    "Put a shortcut on the Desktop that starts this port")
+        actions.append(margins(self.play_shortcut, left=10))
         left.append(margins(actions, top=20))
         left.append(margins(self.play_hint, top=12))
         hero.append(left)
@@ -790,6 +793,14 @@ class MainWindow(Gtk.ApplicationWindow):
             self.stack.set_visible_child_name("ports")
             return
         self._play_port(row)
+
+    def _play_shortcut(self) -> None:
+        row = getattr(self, "_play_row", None)
+        if row is None:
+            return
+        from ..services import desktop_shortcut
+        ok, message = desktop_shortcut.create(self.settings, row.effort.id)
+        self.set_status(("Saved to " if ok else "") + message)
 
     def _play_port(self, row) -> None:
         if self.port_list.get_selected_row() is not row.row:

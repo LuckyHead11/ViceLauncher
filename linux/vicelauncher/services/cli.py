@@ -126,26 +126,6 @@ def _run(settings, pid: str) -> int:
 
 
 
-def _desktop_dir() -> str:
-    explicit = os.environ.get("XDG_DESKTOP_DIR")
-    if explicit:
-        return explicit
-    config = os.path.join(os.path.expanduser("~"), ".config", "user-dirs.dirs")
-    try:
-        with open(config, encoding="utf-8") as handle:
-            for line in handle:
-                if line.strip().startswith("XDG_DESKTOP_DIR="):
-                    value = line.split("=", 1)[1].strip().strip('"')
-                    return value.replace("$HOME", os.path.expanduser("~"))
-    except OSError:
-        pass
-    return os.path.join(os.path.expanduser("~"), "Desktop")
-
-
-def _launcher_path() -> str:
-    return paths.launcher_path()
-
-
 def _notify(text: str) -> None:
     """A Steam shortcut runs with no terminal; a failed launch still has to say something."""
     try:
@@ -184,47 +164,13 @@ def _wait_for(process: subprocess.Popen) -> int:
 
 
 def _shortcut(settings, pid: str, custom: Optional[str]) -> int:
-    if not recipe_store.has_recipe(pid):
-        print(f"No recipe for '{pid}' in this build. Try --list.", file=sys.stderr)
-        return 1
-    state = port_store.load_state(settings, pid)
-    exe = state.exe or install_engine.resolve_path(settings, pid, recipe_store.load(pid).run.exe)
-    if not state.is_ready or not exe or not os.path.isfile(exe):
-        print(f"{pid} is not installed. Run --install {pid} first.", file=sys.stderr)
-        return 1
+    from . import desktop_shortcut
 
-    entry = runners.find(pid)
-    name = (custom or ("Play " + (entry.name if entry else pid))).strip()
-    name = "".join(" " if ch in '/\\:*?"<>|' else ch for ch in name).strip() or ("ViceLauncher " + pid)
-
-    folder = _desktop_dir()
-    try:
-        os.makedirs(folder, exist_ok=True)
-    except OSError as ex:
-        print(f"Could not create {folder}: {ex}", file=sys.stderr)
+    ok, message = desktop_shortcut.create(settings, pid, custom)
+    if not ok:
+        print(message, file=sys.stderr)
         return 1
-
-    from .. import REPO_ROOT
-    launcher = _launcher_path()
-    logo = os.path.join(REPO_ROOT, "logo.png")
-    path = os.path.join(folder, name + ".desktop")
-    body = f"""[Desktop Entry]
-Type=Application
-Name={name}
-Comment=Play {entry.name if entry else pid} through ViceLauncher
-Exec="{launcher}" --run {pid}
-Icon={logo if os.path.isfile(logo) else "applications-games"}
-Terminal=false
-Categories=Game;
-"""
-    try:
-        with open(path, "w", encoding="utf-8") as handle:
-            handle.write(body)
-        os.chmod(path, 0o755)
-    except OSError as ex:
-        print(f"Could not write {path}: {ex}", file=sys.stderr)
-        return 1
-    print(path)
+    print(message)
     return 0
 
 def _update(settings, pid: Optional[str], as_json: bool) -> int:

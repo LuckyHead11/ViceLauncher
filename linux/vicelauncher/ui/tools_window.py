@@ -59,6 +59,7 @@ class ToolsWindow(Gtk.Window):
             content.append(margins(label("An install or a launch is running; the actions here wait for it.",
                                          "meta", wrap=True), top=8))
 
+        self._build_shortcut(content)
         self._build_launch(content)
         self._build_saves(content)
         self._build_shaders(content)
@@ -71,6 +72,27 @@ class ToolsWindow(Gtk.Window):
         row.set_halign(Gtk.Align.END)
         row.append(button("Close", "secondary", self.close))
         content.append(row)
+
+    # ------------------------------------------------------------------------------- shortcut
+
+    def _build_shortcut(self, content: Gtk.Box) -> None:
+        content.append(_section("DESKTOP SHORTCUT", "Starts this port without opening the launcher; "
+                                                   "the same flags and saves apply."))
+        row = box(False, 8)
+        self.shortcut_name = Gtk.Entry()
+        self.shortcut_name.set_text("Play " + self.effort.name)
+        self.shortcut_name.set_hexpand(True)
+        row.append(self.shortcut_name)
+        row.append(button("Create shortcut", "secondary", self._make_shortcut))
+        content.append(row)
+        self.shortcut_text = label("", "meta", "small", wrap=True)
+        content.append(margins(self.shortcut_text, top=6))
+
+    def _make_shortcut(self) -> None:
+        from ..services import desktop_shortcut
+        ok, message = desktop_shortcut.create(self.settings, self.effort.id,
+                                              self.shortcut_name.get_text().strip())
+        self.shortcut_text.set_text(("Saved to " if ok else "") + message)
 
     # ------------------------------------------------------------------------------- launch
 

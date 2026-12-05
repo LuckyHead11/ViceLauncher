@@ -57,6 +57,7 @@ public partial class PortToolsWindow : Window
         TitleText.Text = effort.Name + " · tools";
 
         SharedSaves.IsChecked = settings.SharedSaves;
+        ShortcutNameBox.Text = "Play " + effort.Name;
         LogBox.ItemsSource = new[] { "Normal", "Debug", "Trace" };
         LogBox.SelectedItem = settings.LogLevel switch
         {
@@ -345,6 +346,22 @@ public partial class PortToolsWindow : Window
         catch (Exception ex)
         {
             StatusText.Text = "Could not open the logs: " + ex.Message;
+        }
+    }
+
+    private void Shortcut_Click(object sender, RoutedEventArgs e)
+    {
+        var result = DesktopShortcuts.Create(_settings, _effort.Id, ShortcutNameBox.Text.Trim());
+        ShortcutText.Text = result.Message;
+        if (!result.Ok) return;
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                System.IO.Path.GetDirectoryName(result.Path!)!) { UseShellExecute = true });
+        }
+        catch
+        {
+            // the shortcut is saved even when the Desktop cannot be opened
         }
     }
 

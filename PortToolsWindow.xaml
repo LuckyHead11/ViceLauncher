@@ -25,6 +25,21 @@
     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="24,14,24,0">
       <StackPanel>
 
+        <TextBlock Text="DESKTOP SHORTCUT" Style="{StaticResource H2}"/>
+        <TextBlock Style="{StaticResource Meta}" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,8"
+                   Text="A shortcut on the Desktop that starts this port without opening the launcher. The same flags and saves apply."/>
+        <Grid Margin="0,0,0,4">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <TextBox x:Name="ShortcutNameBox" Height="28" VerticalContentAlignment="Center"/>
+          <Button Grid.Column="1" Style="{StaticResource Secondary}" Content="Create shortcut"
+                  Click="Shortcut_Click" Margin="8,0,0,0"/>
+        </Grid>
+        <TextBlock x:Name="ShortcutText" Style="{StaticResource Meta}" FontSize="11"
+                   TextWrapping="Wrap" Margin="0,2,0,12"/>
+
         <TextBlock Text="LAUNCH" Style="{StaticResource H2}"/>
 
         <Grid Margin="0,0,0,8">

@@ -1429,6 +1429,13 @@ public partial class MainWindow : Window
         PlayPort(_playRow);
     }
 
+    private void PlayShortcut_Click(object sender, RoutedEventArgs e)
+    {
+        if (_playRow is null) return;
+        var result = DesktopShortcuts.Create(_settings, _playRow.Effort.Id);
+        StatusText.Text = result.Message;
+    }
+
     /// <summary>Load the port, then run the same install-or-launch path the card uses.</summary>
     private async void PlayPort(PortRow row)
     {
@@ -1891,6 +1898,21 @@ public partial class MainWindow : Window
         };
         open.Click += (_, _) => OpenPath(PathService.PortDir(_settings, _effort!.Id));
         row.Children.Add(open);
+
+        var shortcut = new Button
+        {
+            Style = (Style)FindResource("Ghost"),
+            Content = "Desktop shortcut",
+            Margin = new Thickness(8, 0, 0, 0),
+            ToolTip = "Put a shortcut on the Desktop that starts this port"
+        };
+        shortcut.Click += (_, _) =>
+        {
+            if (_effort is null) return;
+            var result = DesktopShortcuts.Create(_settings, _effort.Id);
+            StatusText.Text = result.Message;
+        };
+        row.Children.Add(shortcut);
 
         _uninstall = new Button
         {

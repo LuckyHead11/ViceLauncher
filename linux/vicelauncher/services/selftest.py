@@ -1198,7 +1198,7 @@ def run() -> int:
         check("and serializes back to the same bytes", steam_deck.serialize_shortcuts(
             steam_deck.parse_shortcuts(raw)) == raw)
 
-        saved = (steam_deck._shortcuts_files, steam_deck._launcher, steam_deck._launcher_icon,
+        saved = (steam_deck._shortcuts_files, steam_deck._launcher, steam_deck.launcher_icon,
                  steam_deck.steam_running, steam_deck.applications_dir)
         file = os.path.join(tmp, "shortcuts.vdf")
         with open(file, "wb") as f:
@@ -1206,7 +1206,7 @@ def run() -> int:
         claimed = []
         steam_deck._shortcuts_files = lambda: (claimed.append(True), [file])[1]
         steam_deck._launcher = lambda: "/usr/bin/vicelauncher"
-        steam_deck._launcher_icon = lambda: ""
+        steam_deck.launcher_icon = lambda: ""
         steam_deck.applications_dir = lambda: os.path.join(tmp, "applications")
         try:
             # A running Steam rewrites its list on exit, so the file must be left alone then.
@@ -1242,7 +1242,7 @@ def run() -> int:
             check("and the picker entries", not os.path.exists(
                 os.path.join(tmp, "applications", "vicelauncher.desktop")))
         finally:
-            (steam_deck._shortcuts_files, steam_deck._launcher, steam_deck._launcher_icon,
+            (steam_deck._shortcuts_files, steam_deck._launcher, steam_deck.launcher_icon,
              steam_deck.steam_running, steam_deck.applications_dir) = saved
 
         os.environ["SteamDeck"] = "1"
@@ -1280,6 +1280,31 @@ def run() -> int:
         check("a release remembers its page", note.url.startswith("https://example.invalid/"), note.url)
 
     guard("2.2 release notes", v22_notes)
+
+    def v22_shortcut():
+        from ..model import PortState, Settings
+        from . import desktop_shortcut, port_store
+
+        base = os.path.join(tmp, "shortcut-port")
+        os.makedirs(os.path.join(base, "game"), exist_ok=True)
+        exe = os.path.join(base, "game", "darner.exe")
+        open(exe, "wb").close()
+        home = os.path.join(tmp, "shortcut-home")
+        os.environ["XDG_DESKTOP_DIR"] = home
+        try:
+            s = Settings(game_folder="/tmp", workspace_root=os.path.join(tmp, "shortcut-ports"))
+            port_store.save_state(s, "darner", PortState(phase="Ready", exe=exe))
+            ok, path = desktop_shortcut.create(s, "darner", "VL Test")
+            check("a desktop shortcut is written", ok and os.path.isfile(path), path)
+            body = open(path, encoding="utf-8").read() if ok else ""
+            check("it starts the port headless", '--run darner' in body, body[:80])
+            check("it is executable", ok and os.access(path, os.X_OK))
+            missing_ok, missing = desktop_shortcut.create(s, "vice-tay", "Nope")
+            check("a port that is not installed gets no shortcut", not missing_ok and "not installed" in missing)
+        finally:
+            os.environ.pop("XDG_DESKTOP_DIR", None)
+
+    guard("2.2 desktop shortcut", v22_shortcut)
 
     shutil.rmtree(root, ignore_errors=True)
     shutil.rmtree(tmp, ignore_errors=True)

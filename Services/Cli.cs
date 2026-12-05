@@ -109,52 +109,14 @@ Exit codes: 0 ok, 1 failed, 2 usage.");
             ? string.Join(" ", rest.Skip(2))
             : null;
 
-        var state = PortStore.LoadState(settings, id);
-        var recipe = RecipeStore.HasRecipe(id) ? RecipeStore.Load(id) : null;
-        var exe = (recipe is null ? null : InstallEngine.ResolvePath(settings, id, recipe.Run.Exe)) ?? state.Exe;
-        if (!state.IsReady || string.IsNullOrWhiteSpace(exe) || !File.Exists(exe))
+        var result = DesktopShortcuts.Create(settings, id, custom);
+        if (!result.Ok)
         {
-            Console.Error.WriteLine($"{id} is not installed. Run --install {id} first.");
+            Console.Error.WriteLine(result.Message);
             return 1;
         }
-
-        var name = string.IsNullOrWhiteSpace(custom)
-            ? "Play " + (RunnerCatalog.Find(id)?.Name ?? id)
-            : custom!;
-        foreach (var bad in Path.GetInvalidFileNameChars()) name = name.Replace(bad, ' ');
-        name = name.Trim();
-        if (name.Length == 0) name = "ViceLauncher " + id;
-
-        var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-        if (string.IsNullOrWhiteSpace(desktop) || !Directory.Exists(desktop))
-        {
-            Console.Error.WriteLine("No Desktop folder was found for this user.");
-            return 1;
-        }
-
-        var path = Path.Combine(desktop, name + ".lnk");
-        var target = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "ViceLauncher.exe");
-        var icon = state.Exe is not null && File.Exists(state.Exe) ? state.Exe : target;
-        try
-        {
-            var shellType = Type.GetTypeFromProgID("WScript.Shell");
-            if (shellType is null) { Console.Error.WriteLine("Windows Script Host is not available."); return 1; }
-            dynamic shell = Activator.CreateInstance(shellType)!;
-            dynamic link = shell.CreateShortcut(path);
-            link.TargetPath = target;
-            link.Arguments = "--run \"" + id + "\"";
-            link.WorkingDirectory = AppContext.BaseDirectory;
-            link.Description = "Play " + (RunnerCatalog.Find(id)?.Name ?? id) + " through ViceLauncher";
-            link.IconLocation = icon + ",0";
-            link.Save();
-            Console.WriteLine(path);
-            return 0;
-        }
-        catch (Exception ex)
-        {
-            Console.Error.WriteLine("could not make the shortcut: " + ex.Message);
-            return 1;
-        }
+        Console.WriteLine(result.Path);
+        return 0;
     }
 
     private static int List(Settings settings, bool json)
