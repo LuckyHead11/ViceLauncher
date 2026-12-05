@@ -1150,6 +1150,39 @@ def run() -> int:
 
     guard("1.1 history", v11_history)
 
+    def v22_download_updates():
+        from ..model import SourceSpec
+        from . import fs_util, update_checker
+
+        port = os.path.join(tmp, "url-port")
+        os.makedirs(os.path.join(port, "archive"))
+        archive = os.path.join(port, "archive", "build.zip")
+        with open(archive, "wb") as f:
+            f.write(b"build one")
+        digest = fs_util.sha256_file(archive)
+        recipe = Recipe(id="url-port", repo="owner/repo",
+                        source=SourceSpec(type="url", url="https://example.com/v1/build.zip", sha256=digest))
+        state = PortState(phase="Ready", installed_ref="board:build.zip")
+        effort = Effort(id="url-port", name="URL port")
+
+        status = update_checker.check(effort, recipe, state, port)
+        check("a downloaded port is current when its archive matches the recipe",
+              status is not None and not status.available, status.version_line if status else "null")
+        check("its update check names the download, not a commit",
+              status is not None and status.latest_ref == "build.zip", status.latest_ref if status else "null")
+
+        with open(archive, "wb") as f:
+            f.write(b"build two")
+        changed = update_checker.check(effort, recipe, state, port)
+        check("a different download in the recipe is an update", changed is not None and changed.available)
+
+        no_digest = Recipe(id="url-port", repo="owner/repo",
+                           source=SourceSpec(type="url", url="https://example.com/v1/build.zip"))
+        check("without a checksum no update is invented",
+              update_checker.check(effort, no_digest, state, port) is None)
+
+    guard("2.2 download updates", v22_download_updates)
+
     shutil.rmtree(root, ignore_errors=True)
     shutil.rmtree(tmp, ignore_errors=True)
 

@@ -324,6 +324,47 @@ public static class SelfTest
               VcRuntime.TargetFolder(vcSettings, "not-installed", new PortState()) is null);
         Directory.Delete(wsRoot, true);
 
+        // A port the launcher downloads from a fixed address: the update check compares the kept
+        // archive with the recipe's checksum, never with the repository's latest commit. Comparing
+        // it to a commit is what kept "Update now" on screen after the update had been installed.
+        var urlPort = Path.Combine(root, "url-port");
+        var urlArchive = Path.Combine(urlPort, "archive");
+        Directory.CreateDirectory(urlArchive);
+        var urlFile = Path.Combine(urlArchive, "build.zip");
+        File.WriteAllText(urlFile, "build one");
+        var urlRecipe = new Recipe
+        {
+            Id = "url-port",
+            Repo = "owner/repo",
+            Source = new SourceSpec
+            {
+                Type = "url",
+                Url = "https://example.com/v1/build.zip",
+                Sha256 = Checksums.Sha256(urlFile)
+            }
+        };
+        var urlState = new PortState { Phase = "Ready", InstalledRef = "board:build.zip" };
+        var urlStatus = UpdateChecker.UrlStatus(urlRecipe, urlPort, urlState);
+        Check("a downloaded port is current when its archive matches the recipe",
+            urlStatus is { Available: false }, urlStatus?.VersionLine ?? "null");
+        Check("its update check names the download, not a commit",
+            urlStatus?.LatestRef == "build.zip", urlStatus?.LatestRef ?? "null");
+        File.WriteAllText(urlFile, "build two");
+        Check("a different download in the recipe is an update",
+            UpdateChecker.UrlStatus(urlRecipe, urlPort, urlState) is { Available: true });
+        var noDigest = new Recipe
+        {
+            Id = "url-port",
+            Repo = "owner/repo",
+            Source = new SourceSpec { Type = "url", Url = "https://example.com/v1/build.zip" }
+        };
+        Check("without a checksum no update is invented",
+            UpdateChecker.UrlStatus(noDigest, urlPort, urlState) is null);
+        Check("checking a url port never reaches the repository",
+            UpdateChecker.CheckAsync(new Effort { Id = "url-port", Name = "URL port" },
+                urlRecipe, urlState, urlPort, System.Threading.CancellationToken.None)
+                .GetAwaiter().GetResult() is { Available: true });
+
         Directory.Delete(root, true);
 
         // Shaders are warm for a build, not for ever: an update makes the note say so.

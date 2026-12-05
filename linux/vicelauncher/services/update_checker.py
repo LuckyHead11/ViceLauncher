@@ -6,11 +6,12 @@ import datetime as _dt
 import json
 import os
 import threading
+import urllib.parse
 from dataclasses import dataclass
 from typing import Dict, Optional, Tuple
 
 from ..model import Effort, PortState, Recipe, parse_utc
-from . import http
+from . import fs_util, http
 from .launcher import run_capture
 
 
@@ -75,7 +76,40 @@ class GitHubApi:
 def short(value: Optional[str]) -> str:
     if not value:
         return "unknown"
+    if value.lower().startswith("board:"):
+        value = value[6:]
     return value if len(value) <= 7 else value[:7]
+
+
+def url_status(recipe: Recipe, port_dir: str, state: PortState) -> Optional[UpdateStatus]:
+    """A download the recipe owns: the kept archive is compared with the recipe's checksum.
+
+    Comparing it to the repository's commit (what this used to do) meant an installed download
+    never looked current, so Update now came back after every update.
+    """
+    if recipe.source.type != "url":
+        return None
+    address = (recipe.source.url or "").strip()
+    digest = (recipe.source.sha256 or "").strip().lower()
+    if not address or not digest:
+        return None
+
+    name = os.path.basename(urllib.parse.urlparse(address).path)
+    if not name:
+        name = (recipe.id or "download") + ".zip"
+
+    archive = os.path.join(port_dir, "archive", name)
+    try:
+        behind = not os.path.isfile(archive) or fs_util.sha256_file(archive) != digest
+    except OSError:
+        return None
+
+    installed = state.installed_ref or "an older download"
+    return UpdateStatus(
+        behind, installed, name, recipe.web_url,
+        "a newer download is ready" if behind else "downloaded build · up to date",
+        "this build comes from a file the launcher downloads; the recipe now names a different one"
+        if behind else "matches the file the recipe downloads")
 
 
 def relative(when: Optional[_dt.datetime]) -> str:
@@ -95,6 +129,8 @@ def relative(when: Optional[_dt.datetime]) -> str:
 def check(effort: Effort, recipe: Recipe, state: PortState, port_dir: str) -> Optional[UpdateStatus]:
     if not state.is_ready and not state.can_launch:
         return None
+    if recipe.source.type == "url":
+        return url_status(recipe, port_dir, state)
     if not recipe.repo.strip():
         return None
     try:

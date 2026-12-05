@@ -2111,9 +2111,11 @@ public partial class MainWindow : Window
         });
         stack.Children.Add(new TextBlock
         {
-            Text = "installed "
-                   + (string.IsNullOrWhiteSpace(_state.InstalledRef) ? "an older release" : UpdateChecker.Short(_state.InstalledRef))
-                   + " · latest " + UpdateChecker.Short(_row?.LatestRef),
+            Text = string.Equals(_recipe?.Source.Type, "url", StringComparison.OrdinalIgnoreCase)
+                ? "this build is a download the launcher keeps; the recipe now names a different file"
+                : "installed "
+                  + (string.IsNullOrWhiteSpace(_state.InstalledRef) ? "an older release" : UpdateChecker.Short(_state.InstalledRef))
+                  + " · latest " + UpdateChecker.Short(_row?.LatestRef),
             Style = (Style)FindResource("Meta"),
             FontSize = 11.5,
             Margin = new Thickness(0, 3, 0, 10)
@@ -3000,7 +3002,13 @@ public partial class MainWindow : Window
 
     private async void UpdateNow_Click(object sender, RoutedEventArgs e)
     {
-        if (_busy || _running) return;
+        if (_busy || _running)
+        {
+            StatusText.Text = _running
+                ? "A port is running. Stop it before updating."
+                : "An install is already running; wait for it to finish.";
+            return;
+        }
         await InstallAsync();
     }
 

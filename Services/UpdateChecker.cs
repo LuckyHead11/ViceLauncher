@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -110,6 +111,13 @@ public static class UpdateChecker
     public static async Task<UpdateStatus?> CheckAsync(Effort effort, Recipe recipe, PortState state, string portDir, CancellationToken ct)
     {
         if (!state.IsReady && !state.CanLaunch) return null;
+
+        // A port the launcher downloads from a fixed address has no repository to compare: the
+        // installed build is behind when the file the recipe names is not the one on disk. Checking
+        // the repo's commit here is what made "update now" come back for ever.
+        if (string.Equals(recipe.Source.Type, "url", StringComparison.OrdinalIgnoreCase))
+            return UrlStatus(recipe, portDir, state);
+
         if (string.IsNullOrWhiteSpace(recipe.Repo)) return null;
 
         try
@@ -233,8 +241,47 @@ public static class UpdateChecker
         }
     }
 
-    public static string Short(string? value) =>
-        string.IsNullOrEmpty(value) ? "unknown" : value.Length <= 7 ? value : value[..7];
+    /// <summary>
+    /// A download the recipe points at: the archive kept beside the port is compared with the
+    /// checksum the recipe carries. Null when that cannot be told (no checksum), so the launcher
+    /// never invents an update.
+    /// </summary>
+    public static UpdateStatus? UrlStatus(Recipe recipe, string portDir, PortState state)
+    {
+        if (!string.Equals(recipe.Source.Type, "url", StringComparison.OrdinalIgnoreCase)) return null;
+
+        var address = recipe.Source.Url;
+        if (string.IsNullOrWhiteSpace(address) || !Uri.TryCreate(address, UriKind.Absolute, out var uri))
+            return null;
+
+        var name = Path.GetFileName(uri.AbsolutePath);
+        if (string.IsNullOrWhiteSpace(name))
+            name = (string.IsNullOrWhiteSpace(recipe.Id) ? "download" : recipe.Id) + ".zip";
+
+        var digest = string.IsNullOrWhiteSpace(recipe.Source.Sha256)
+            ? null
+            : "sha256:" + recipe.Source.Sha256.Trim().ToLowerInvariant();
+        if (digest is null) return null;
+
+        // Not kept (a cleaned folder, or an install from a different recipe): an update is the only
+        // way to put the current download back on disk.
+        var archive = Path.Combine(portDir, "archive", name);
+        var behind = !File.Exists(archive) || !Checksums.Matches(archive, digest);
+
+        var installed = string.IsNullOrWhiteSpace(state.InstalledRef) ? "an older download" : state.InstalledRef!;
+        return new UpdateStatus(behind, installed, name, recipe.WebUrl,
+            behind ? "a newer download is ready" : "downloaded build · up to date",
+            behind
+                ? "this build comes from a file the launcher downloads; the recipe now names a different one"
+                : "matches the file the recipe downloads");
+    }
+
+    public static string Short(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return "unknown";
+        if (value.StartsWith("board:", StringComparison.OrdinalIgnoreCase)) value = value[6..];
+        return value.Length <= 7 ? value : value[..7];
+    }
 
     private static string Relative(DateTime? when)
     {
