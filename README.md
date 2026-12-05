@@ -34,6 +34,27 @@ On first launch pick two folders: your game (the one with `game_scarlett_master.
 folder on the same drive. Then choose a build and press Install. git, Rust, MinGW and the Visual C++
 runtime are installed only when a port needs them.
 
+### Steam Deck
+
+On a Deck the launcher detects the hardware and switches to a Deck layout: maximised in Gaming Mode,
+larger text and touch targets, one column, and a 2×2 status band that fits 1280×800. Settings →
+Steam Deck turns that layout on or off, opens Gaming Mode, and adds entries to Steam.
+
+Each port becomes a non-Steam game that runs the launcher headless (`--run <id>`), so the same Proton
+prefix, flags and shaders as the Play button apply. Steam Input, the overlay and the Gamescope frame
+limiter then work as they do for any Steam game. Leave Steam's **Force the use of a specific Steam Play
+compatibility tool** off for these entries: the launcher runs Proton itself. Because Steam rewrites its
+shortcut file when it exits, the launcher only writes it while Steam is closed; when Steam is running it
+writes `vicelauncher*.desktop` entries instead, which appear in Steam's **Add a Non-Steam Game** picker.
+The same thing is available from a terminal:
+
+```sh
+./vicelauncher --add-to-steam            # launcher and every installed port
+./vicelauncher --add-to-steam darner     # one port
+./vicelauncher --remove-from-steam
+./vicelauncher --deck                    # is this a Deck, and which Steam did it find?
+```
+
 ## The Vice Board
 
 [The public site](https://luckyhead11.github.io/ViceLauncher/) shows what the launcher sees, without

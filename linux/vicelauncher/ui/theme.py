@@ -27,8 +27,19 @@ MONO = '"JetBrains Mono", "Cascadia Mono", "Fira Mono", "DejaVu Sans Mono", "Not
 
 _provider: Gtk.CssProvider | None = None
 _dark = True
+_deck = False
 _listeners = []
 errors: list = []
+
+
+def set_deck(on: bool) -> None:
+    """Whether new windows open in the Deck layout."""
+    global _deck
+    _deck = bool(on)
+
+
+def deck_on() -> bool:
+    return _deck
 
 
 def palette() -> dict:
@@ -243,6 +254,27 @@ popover.background > contents, popover > contents {{
 }}
 popover listview > row:selected, popover list > row:selected {{ background: {p['panel2']}; }}
 tooltip.background, tooltip {{ background-color: {p['panel2']}; color: {p['text']}; border: 1px solid {p['line']}; }}
+
+/* Steam Deck layout: one column at 1280x800, larger text and touch targets. */
+window.vl.deck {{ font-size: 15px; }}
+window.vl.deck headerbar {{ min-height: 64px; }}
+window.vl.deck .h1 {{ font-size: 30px; }}
+window.vl.deck .h-big {{ font-size: 23px; }}
+window.vl.deck .h2 {{ font-size: 12.5px; }}
+window.vl.deck .meta {{ font-size: 13.5px; }}
+window.vl.deck .small {{ font-size: 13px; }}
+window.vl.deck .tiny {{ font-size: 12px; }}
+window.vl.deck .colhead {{ font-size: 11px; }}
+window.vl.deck .field {{ font-size: 11.5px; }}
+window.vl.deck .mono {{ font-size: 12.5px; }}
+window.vl.deck button {{ min-height: 40px; padding: 6px 16px; font-size: 14px; }}
+window.vl.deck button.ghost, window.vl.deck button.star {{ min-height: 36px; }}
+window.vl.deck entry {{ min-height: 40px; font-size: 14px; }}
+window.vl.deck dropdown > button {{ min-height: 40px; font-size: 14px; }}
+window.vl.deck checkbutton {{ min-height: 36px; }}
+window.vl.deck list.ports > row {{ min-height: 60px; }}
+window.vl.deck list.ports label {{ font-size: 13.5px; }}
+window.vl.deck list.ports .tiny {{ font-size: 11.5px; }}
 """
 
 

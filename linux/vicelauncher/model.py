@@ -137,6 +137,9 @@ class Settings(JsonModel):
     proton_extra_env: str = ""            # KEY=VALUE pairs, shell-split
     proton_capture_output: bool = True    # runinprefix after a prefix-setup step, so output reaches the console
 
+    # --- Steam Deck (None = automatic on a Deck; True/False pins the layout on or off)
+    deck_layout: Optional[bool] = None
+
     _extra: dict = field(default_factory=dict, repr=False)
 
 

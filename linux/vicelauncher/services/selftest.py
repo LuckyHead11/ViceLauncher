@@ -1183,6 +1183,82 @@ def run() -> int:
 
     guard("2.2 download updates", v22_download_updates)
 
+    def v22_deck():
+        from . import steam_deck
+        from ..model import Settings as S
+
+        # The binary shortcut file must round-trip byte for byte before it may be rewritten.
+        sample = {
+            "0": ("dict", {"appid": ("int", 123), "AppName": ("str", "A real game"),
+                           "Exe": ("str", '"/usr/bin/game"'), "AllowOverlay": ("int", 1)}),
+            "1": ("dict", {"appid": ("int", 456), "AppName": ("str", "Another")}),
+        }
+        raw = steam_deck.serialize_shortcuts(sample)
+        check("Steam's shortcut file round-trips byte for byte", steam_deck.parse_shortcuts(raw) == sample)
+        check("and serializes back to the same bytes", steam_deck.serialize_shortcuts(
+            steam_deck.parse_shortcuts(raw)) == raw)
+
+        saved = (steam_deck._shortcuts_files, steam_deck._launcher, steam_deck._launcher_icon,
+                 steam_deck.steam_running, steam_deck.applications_dir)
+        file = os.path.join(tmp, "shortcuts.vdf")
+        with open(file, "wb") as f:
+            f.write(raw)
+        claimed = []
+        steam_deck._shortcuts_files = lambda: (claimed.append(True), [file])[1]
+        steam_deck._launcher = lambda: "/usr/bin/vicelauncher"
+        steam_deck._launcher_icon = lambda: ""
+        steam_deck.applications_dir = lambda: os.path.join(tmp, "applications")
+        try:
+            # A running Steam rewrites its list on exit, so the file must be left alone then.
+            steam_deck.steam_running = lambda: True
+            before = open(file, "rb").read()
+            running = steam_deck.register(S(), ["darner"], include_launcher=True)
+            check("a running Steam is not written to", open(file, "rb").read() == before)
+            check("and the message says to use Steam's picker", "Non-Steam" in running, running[:70])
+            check("the picker entries are written anyway",
+                  os.path.isfile(os.path.join(tmp, "applications", "vicelauncher-darner.desktop")))
+
+            steam_deck.steam_running = lambda: False
+            message = steam_deck.register(S(), ["darner"], include_launcher=True)
+            with open(file, "rb") as f:
+                after = steam_deck.parse_shortcuts(f.read())
+            names = [v[1].get("AppName", ("str", ""))[1] for v in after.values() if v[0] == "dict"]
+            check("register keeps the shortcuts that were already there",
+                  "A real game" in names and "Another" in names, repr(names))
+            check("register adds the launcher and the port", "ViceLauncher" in names and "Darner" in names,
+                  repr(names))
+            check("the port shortcut runs the launcher with --run",
+                  any(v[1].get("LaunchOptions", ("str", ""))[1] == "--run darner"
+                      for v in after.values() if v[0] == "dict"))
+            check("register leaves a backup of the first file", os.path.isfile(file + ".vicelauncher.bak"))
+            check("register says Steam must be restarted", "Restart Steam" in message, message[:60])
+
+            steam_deck.unregister()
+            with open(file, "rb") as f:
+                final = steam_deck.parse_shortcuts(f.read())
+            names = [v[1].get("AppName", ("str", ""))[1] for v in final.values() if v[0] == "dict"]
+            check("unregister removes only the launcher's shortcuts", names == ["A real game", "Another"],
+                  repr(names))
+            check("and the picker entries", not os.path.exists(
+                os.path.join(tmp, "applications", "vicelauncher.desktop")))
+        finally:
+            (steam_deck._shortcuts_files, steam_deck._launcher, steam_deck._launcher_icon,
+             steam_deck.steam_running, steam_deck.applications_dir) = saved
+
+        os.environ["SteamDeck"] = "1"
+        try:
+            check("SteamDeck=1 is detected as a Deck", steam_deck.is_deck())
+        finally:
+            os.environ.pop("SteamDeck", None)
+        os.environ["XDG_CURRENT_DESKTOP"] = "gamescope"
+        try:
+            check("a gamescope session is Gaming Mode", steam_deck.in_gaming_mode())
+        finally:
+            os.environ.pop("XDG_CURRENT_DESKTOP", None)
+        check("the Deck layout is off on desktop Linux", not S().deck_layout)
+
+    guard("2.2 deck shortcuts", v22_deck)
+
     shutil.rmtree(root, ignore_errors=True)
     shutil.rmtree(tmp, ignore_errors=True)
 

@@ -9,7 +9,7 @@ from gi.repository import Gtk
 
 from .. import REPO_ROOT, VERSION
 from ..model import GameFolderScan, Rig, Settings, ago, parse_utc
-from ..services import debug_log, paths, port_store, proton
+from ..services import debug_log, paths, port_store, proton, steam_deck
 from .widgets import (PrimaryButton, background, box, button, check, divider, fit_to_screen, label, margins, open_uri, pick_folder, scrolled, segmented, style_window)
 
 INTERVALS = (("Never", 0), ("15 min", 15), ("30 min", 30), ("1 h", 60), ("3 h", 180), ("6 h", 360))
@@ -35,6 +35,7 @@ class SettingsWindow(Gtk.Window):
         self.protons_changed: Optional[Callable[[list], None]] = None
         self.changed: Optional[Callable[[], None]] = None
         self.sources_changed: Optional[Callable[[], None]] = None
+        self.deck_changed: Optional[Callable[[bool], None]] = None
         self.protons = protons
         self._ready = False
 
@@ -246,6 +247,33 @@ class SettingsWindow(Gtk.Window):
                                      "kept.", "meta", "small", wrap=True), top=4))
         gap()
 
+        # steam deck
+        section("STEAM DECK")
+        content.append(label(steam_deck.describe(), "semibold", wrap=True))
+        content.append(margins(label(
+            "Put ViceLauncher, or an installed port, in Steam as a non-Steam game. The entry starts the "
+            "launcher headless, which prepares the same Proton prefix and flags as the Play button, so "
+            "Gaming Mode, Steam Input and the overlay work. Leave Steam's Force compatibility switch off "
+            "for these entries: the launcher runs Proton itself.", "meta", "small", wrap=True), top=2, bottom=10))
+
+        deck_buttons = box(False, 8)
+        deck_buttons.append(button("Add launcher and installed ports", "secondary", self._deck_add))
+        deck_buttons.append(button("Remove from Steam", "ghost", self._deck_remove))
+        deck_buttons.append(button("Open Gaming Mode", "ghost", self._deck_open))
+        content.append(deck_buttons)
+
+        self.deck_status = margins(label("", "meta", "small", wrap=True), top=8, bottom=10)
+        content.append(self.deck_status)
+        content.append(margins(label(steam_deck.restart_hint(), "meta", "small", wrap=True), bottom=10))
+
+        content.append(label("LAYOUT", "field"))
+        layout = 0 if settings.deck_layout is None else (1 if settings.deck_layout else 2)
+        content.append(margins(segmented(("Automatic", "Deck", "Desktop"), layout, self._deck_layout),
+                               top=4, bottom=4))
+        note("Deck opens maximised with larger text and buttons and one column. Automatic turns it on for a "
+             "Steam Deck and leaves desktop Linux as it is.")
+        gap()
+
         # this pc
         section("THIS PC")
         content.append(label(rig.summary, wrap=True))
@@ -274,7 +302,43 @@ class SettingsWindow(Gtk.Window):
         self._update_last_check()
         self._fill_protons(protons)
         self._fill_deps()
+        if self._deck_enabled():
+            self.add_css_class("deck")
         self._ready = True
+
+    # ------------------------------------------------------------------------------ steam deck
+
+    def _deck_enabled(self) -> bool:
+        return self.settings.deck_layout if self.settings.deck_layout is not None else steam_deck.is_deck()
+
+    def _deck_layout(self, index: int) -> None:
+        if not self._ready:
+            return
+        self.settings.deck_layout = None if index == 0 else index == 1
+        port_store.save_settings(self.settings)
+        if self._deck_enabled():
+            self.add_css_class("deck")
+        else:
+            self.remove_css_class("deck")
+        if self.deck_changed is not None:
+            self.deck_changed(self._deck_enabled())
+
+    def _deck_add(self) -> None:
+        self.deck_status.set_text("Writing Steam's shortcut list…")
+        ids = steam_deck.installed_ids(self.settings)
+        background(lambda: steam_deck.register(self.settings, ids, include_launcher=True),
+                   self.deck_status.set_text, lambda ex: self.deck_status.set_text(str(ex)))
+
+    def _deck_remove(self) -> None:
+        def work():
+            return steam_deck.unregister()
+        background(work, self.deck_status.set_text, lambda ex: self.deck_status.set_text(str(ex)))
+
+    def _deck_open(self) -> None:
+        if steam_deck.open_gaming_mode():
+            self.deck_status.set_text("Asked Steam to open Gaming Mode.")
+        else:
+            self.deck_status.set_text("Could not open Gaming Mode; start Steam and choose Big Picture.")
 
     def _fill_deps(self) -> None:
         """The dependency doctor: the folders, space and build tools an install needs."""

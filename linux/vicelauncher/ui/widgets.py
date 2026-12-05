@@ -11,6 +11,7 @@ from gi.repository import Gdk, Gio, GLib, Gtk, Pango
 
 from .. import resource
 from ..services import debug_log, notifier
+from . import theme
 
 
 # ------------------------------------------------------------------------------- threading
@@ -280,6 +281,8 @@ def fit_to_screen(win: Gtk.Window, width: int, height: int) -> None:
 
 def style_window(win: Gtk.Window) -> None:
     win.add_css_class("vl")
+    if theme.deck_on():
+        win.add_css_class("deck")
 
 
 def copy_text(widget: Gtk.Widget, text: str) -> bool:

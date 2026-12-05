@@ -4,15 +4,19 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
+import signal
 import subprocess
 import sys
 from typing import List, Optional
 
 from ..model import Effort
-from . import flag_scanner, fs_util, install_engine, launcher, paths, port_store, proton, recipe_store, runners
+from . import (flag_scanner, fs_util, install_engine, launcher, paths, port_store, proton, recipe_store, runners,
+               steam_deck)
 from .cancel import CancelToken
 
-COMMANDS = {"--list", "--install", "--update", "--run", "--shortcut", "--help", "-h", "--version"}
+COMMANDS = {"--list", "--install", "--update", "--run", "--shortcut", "--add-to-steam", "--remove-from-steam",
+            "--deck", "--help", "-h", "--version"}
 
 
 def wants(argv) -> bool:
@@ -76,12 +80,14 @@ def _install(settings, pid: str) -> int:
 
 def _run(settings, pid: str) -> int:
     if not recipe_store.has_recipe(pid):
+        _notify(f"No recipe for '{pid}' in this build.")
         print(f"No recipe for '{pid}' in this build. Try --list.", file=sys.stderr)
         return 1
     recipe = recipe_store.load(pid)
     state = port_store.load_state(settings, pid)
     exe = install_engine.resolve_path(settings, pid, recipe.run.exe) or state.exe
     if not exe or not os.path.isfile(exe):
+        _notify(f"{pid} is not installed. Open ViceLauncher and install it first.")
         print(f"{pid} is not installed. Run --install {pid} first.", file=sys.stderr)
         return 1
     game = paths.game_dir(settings, pid)
@@ -89,6 +95,7 @@ def _run(settings, pid: str) -> int:
     try:
         argv = launcher.build_argv(recipe, flags, game, install_engine.find_game_exe(game))
     except RuntimeError as ex:
+        _notify(f"{pid}: {ex}")
         print(str(ex), file=sys.stderr)
         return 1
     flag_env = launcher.build_env(flags)
@@ -104,15 +111,18 @@ def _run(settings, pid: str) -> int:
         if plan.setup_argv:
             setup = subprocess.run(plan.setup_argv, cwd=work, env=plan.env)
             if setup.returncode != 0:
+                _notify("Proton could not prepare the prefix. See ViceLauncher's log.")
                 print("Proton could not prepare the prefix.", file=sys.stderr)
                 return 1
-        process = subprocess.run(plan.argv, cwd=work, env=plan.env)
-        return 0 if process.returncode == 0 else 1
+        process = subprocess.Popen(plan.argv, cwd=work, env=plan.env, start_new_session=True)
+        code = _wait_for(process)
+        return 0 if code == 0 else 1
 
     env = dict(os.environ)
     env.update(flag_env)
-    process = subprocess.run([exe, *argv], cwd=work, env=env)
-    return 0 if process.returncode == 0 else 1
+    process = subprocess.Popen([exe, *argv], cwd=work, env=env, start_new_session=True)
+    code = _wait_for(process)
+    return 0 if code == 0 else 1
 
 
 
@@ -133,15 +143,44 @@ def _desktop_dir() -> str:
 
 
 def _launcher_path() -> str:
-    appimage = os.environ.get("APPIMAGE")
-    if appimage:
-        return appimage
-    from .. import REPO_ROOT
-    candidate = os.path.join(REPO_ROOT, "vicelauncher")
-    if os.path.isfile(candidate):
-        return candidate
-    import shutil
-    return shutil.which("vicelauncher") or os.path.realpath(sys.argv[0])
+    return paths.launcher_path()
+
+
+def _notify(text: str) -> None:
+    """A Steam shortcut runs with no terminal; a failed launch still has to say something."""
+    try:
+        if not sys.stderr.isatty() and shutil.which("notify-send"):
+            subprocess.Popen(["notify-send", "ViceLauncher", text],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
+
+
+def _wait_for(process: subprocess.Popen) -> int:
+    """Waits, and passes Steam's Stop (or Ctrl+C) on to the whole process group."""
+    def stop(_signum, _frame):
+        try:
+            os.killpg(os.getpgid(process.pid), signal.SIGTERM)
+        except OSError:
+            try:
+                process.terminate()
+            except OSError:
+                pass
+
+    previous = {}
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        try:
+            previous[sig] = signal.signal(sig, stop)
+        except (ValueError, OSError):
+            pass
+    try:
+        return process.wait()
+    finally:
+        for sig, handler in previous.items():
+            try:
+                signal.signal(sig, handler)
+            except (ValueError, OSError):
+                pass
 
 
 def _shortcut(settings, pid: str, custom: Optional[str]) -> int:
@@ -211,6 +250,9 @@ def run(argv) -> int:
   --update [id|--all]        Reinstall every installed port, or one of them
   --run <id>                 Start an installed native Linux port and wait for it to exit
   --shortcut <id> [--name N] Put a desktop shortcut on the Desktop that runs the port
+  --add-to-steam [id]        Add the launcher, or one port, to Steam as a non-Steam game
+  --remove-from-steam [id]   Remove the launcher's shortcuts from Steam (all, or one port)
+  --deck [--json]            Say whether this is a Steam Deck, in Gaming Mode, and which Steam it found
   --version                  Print the version
   --help                     This text
 
@@ -246,5 +288,43 @@ Exit codes: 0 ok, 1 failed, 2 usage.""")
     if command == "--update":
         target = rest[0] if rest and rest[0] != "--all" else None
         return _update(settings, target, as_json)
+
+    if command == "--add-to-steam":
+        try:
+            if rest:
+                entry = runners.find(rest[0])
+                names = [entry.name if entry else rest[0]]
+                print(steam_deck.register(settings, [rest[0]], include_launcher=False))
+            else:
+                print(steam_deck.register(settings, steam_deck.installed_ids(settings), include_launcher=True))
+            return 0
+        except Exception as ex:  # noqa: BLE001
+            print(str(ex), file=sys.stderr)
+            return 1
+
+    if command == "--remove-from-steam":
+        try:
+            ids = [rest[0]] if rest else None
+            print(steam_deck.unregister(ids))
+            return 0
+        except Exception as ex:  # noqa: BLE001
+            print(str(ex), file=sys.stderr)
+            return 1
+
+    if command == "--deck":
+        info = {
+            "deck": steam_deck.is_deck(),
+            "gaming_mode": steam_deck.in_gaming_mode(),
+            "system": steam_deck.describe(),
+            "steam_roots": steam_deck.steam_roots(),
+            "shortcuts": steam_deck.shortcut_files(),
+        }
+        if as_json:
+            print(json.dumps(info))
+        else:
+            print(info["system"])
+            print("Steam: " + (", ".join(info["steam_roots"]) or "not found"))
+            print("Shortcuts: " + (", ".join(info["shortcuts"]) or "none yet"))
+        return 0
 
     return 2

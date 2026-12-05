@@ -23,7 +23,8 @@ from ..services import (app_updater, board, buildwatch, daily_trend, debug_log, 
                         repo_check, failure_classifier, flag_scanner, stars, fs_util, gamecheck, hails,
                         hardlinker, history,
                         install_engine, launcher, paths, port_store, prefs, proton, recipe_store, reports, runners,
-                        saves, score, shaders, star, system_info, toolchain, tracker_client, update_checker)
+                        saves, score, shaders, star, steam_deck, system_info, toolchain, tracker_client,
+                        update_checker)
 from ..services.cancel import CancelToken, OperationCancelled
 from ..services.install_engine import InstallEngine, InstallProgress
 from ..services.notifier import Notifier
@@ -70,6 +71,8 @@ class MainWindow(Gtk.ApplicationWindow):
         self.set_size_request(860, 500)
 
         self.settings = port_store.load_settings()
+        self.deck_layout = (self.settings.deck_layout if self.settings.deck_layout is not None
+                            else steam_deck.is_deck())
         self.rows: List[PortRow] = []
         self.row_of: Dict[Gtk.ListBoxRow, PortRow] = {}
         self.log: List[str] = []
@@ -133,6 +136,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.queued: List[str] = []
 
         self._build_chrome()
+        self._apply_deck_layout()
         self._update_sort_heads()
 
         GLib.timeout_add(120, self._flush_queue)
@@ -257,6 +261,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.port_list.set_sort_func(lambda a, b: self.row_of[a].order - self.row_of[b].order
                                      if a in self.row_of and b in self.row_of else 0)
         self.port_list.connect("row-selected", self._row_selected)
+        self.port_list.connect("row-activated", self._row_activated)
         list_scroll = scrolled(self.port_list)
         list_scroll.set_vexpand(True)
         margins(list_scroll, left=0, right=0)
@@ -1260,6 +1265,14 @@ class MainWindow(Gtk.ApplicationWindow):
             return
         self._select(port)
 
+    def _row_activated(self, _lb, row) -> None:
+        """Enter on a row (or a mapped gamepad button) does what the big button does."""
+        port = self.row_of.get(row)
+        if port is None:
+            return
+        self.port_list.select_row(row)
+        self._primary_install_or_launch()
+
     def _select(self, port: PortRow) -> None:
         try:
             if self.prep is not None and not self.prep.finished:
@@ -1369,12 +1382,29 @@ class MainWindow(Gtk.ApplicationWindow):
         self._refresh_log_box()
         GLib.idle_add(lambda: (self.detail_scroll.get_vadjustment().set_value(0), False)[1])
 
+    def _apply_deck_layout(self, enabled: Optional[bool] = None) -> None:
+        """The Deck layout: larger text and targets, one column, and maximised in Gaming Mode."""
+        if enabled is not None:
+            self.deck_layout = enabled
+        theme.set_deck(self.deck_layout)
+        if self.deck_layout:
+            self.add_css_class("deck")
+            fit_to_screen(self, 1180, 720)
+            if steam_deck.in_gaming_mode():
+                self.maximize()
+        else:
+            self.remove_css_class("deck")
+            if self.is_maximized():
+                self.unmaximize()
+        if self.effort is not None and self.get_child() is not None and not self.busy:
+            self.build_detail()
+
     def _watch_detail_width(self) -> bool:
-        """One column below ~980px: the side card goes under the text instead of being cut off."""
+        """One column below ~980px (1280 in the Deck layout): the side card goes under the text."""
         width = self.detail.get_width()
         if width <= 0:
             return True
-        narrow = width < 980
+        narrow = width < (1280 if self.deck_layout else 980)
         if self._narrow_body is None or narrow != self._narrow_body:
             self._narrow_body = narrow
             if self.effort is not None and not self.busy:
@@ -1501,6 +1531,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.runtime_badge = label("", "text", ellipsize=True, max_chars=26)
         badge.append(self.runtime_badge)
         badge.set_tooltip_text("How this port runs on Linux. Change it under Options → Runtime.")
+        badge.set_visible(not self.deck_layout)
         row.append(badge)
         self._update_runtime_badge()
         outer.append(row)
@@ -1540,21 +1571,32 @@ class MainWindow(Gtk.ApplicationWindow):
         has_build = e.fps > 0
         grid = Gtk.Grid()
         grid.set_column_homogeneous(True)
-        grid.attach(self._band_cell("FIT FOR THIS PC", str(e.fit) if has_build else "–",
-                                    score.fit_label(e.fit) if has_build else "no playable build", has_build, True),
-                    0, 0, 1, 1)
         bar = Bar("bar4")
         bar.set_value(e.percent)
         bar.widget.set_size_request(120, -1)
         bar.widget.set_halign(Gtk.Align.START)
         margins(bar.widget, top=6, bottom=4)
-        grid.attach(self._band_cell("PROGRESS", f"{fmt1(e.percent)}%", "to a finished port", True, False, bar.widget),
-                    1, 0, 1, 1)
-        grid.attach(self._band_cell("SPEED", f"{fmt0(e.fps)} fps" if has_build else "–",
-                                    "on the test rig" if has_build else "no playable build", has_build, False), 2, 0, 1, 1)
-        grid.attach(self._band_cell("GRAPHICS", f"{fmt0(e.render * 100)}%" if has_build and e.render > 0 else "–",
-                                    score.render_label(e.render) if has_build else "no playable build", has_build,
-                                    False), 3, 0, 1, 1)
+        fit = self._band_cell("FIT FOR THIS PC", str(e.fit) if has_build else "-",
+                              score.fit_label(e.fit) if has_build else "no playable build", has_build, True)
+        progress = self._band_cell("PROGRESS", f"{fmt1(e.percent)}%", "to a finished port", True, False,
+                                   bar.widget)
+        speed = self._band_cell("SPEED", f"{fmt0(e.fps)} fps" if has_build else "-",
+                                "on the test rig" if has_build else "no playable build", has_build, False)
+        graphics = self._band_cell("GRAPHICS", f"{fmt0(e.render * 100)}%" if has_build and e.render > 0 else "-",
+                                   score.render_label(e.render) if has_build else "no playable build", has_build,
+                                   False)
+        if self.deck_layout:
+            # Two rows of two at 1280x800: four columns were wider than the pane once the text grew.
+            grid.set_row_spacing(12)
+            grid.attach(fit, 0, 0, 1, 1)
+            grid.attach(progress, 1, 0, 1, 1)
+            grid.attach(speed, 0, 1, 1, 1)
+            grid.attach(graphics, 1, 1, 1, 1)
+        else:
+            grid.attach(fit, 0, 0, 1, 1)
+            grid.attach(progress, 1, 0, 1, 1)
+            grid.attach(speed, 2, 0, 1, 1)
+            grid.attach(graphics, 3, 0, 1, 1)
         stack = box(True, 0, "band")
         margins(stack, bottom=16)
         stack.append(grid)
@@ -1593,8 +1635,8 @@ class MainWindow(Gtk.ApplicationWindow):
         return card
 
     def _build_body(self, e: Effort) -> Gtk.Widget:
-        narrow = bool(getattr(self, "_narrow_body", False))
-        grid = box(not narrow, 24)
+        narrow = bool(self.deck_layout) or bool(getattr(self, "_narrow_body", False))
+        grid = box(narrow, 24)
         margins(grid, top=2)
         left = box(True, 0)
         left.set_hexpand(True)
@@ -2929,6 +2971,7 @@ class MainWindow(Gtk.ApplicationWindow):
             dlg.theme_changed = theme_changed
             dlg.protons_changed = protons_changed
             dlg.check_now = lambda finished: self.load_ports(True, True, finished)
+            dlg.deck_changed = self._apply_deck_layout
 
             def closed(*_):
                 port_store.save_settings(self.settings)

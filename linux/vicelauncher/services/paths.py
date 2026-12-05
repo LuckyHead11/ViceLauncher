@@ -210,6 +210,18 @@ def ensure_local() -> str:
     return local_root()
 
 
+def launcher_path() -> str:
+    """The executable a shortcut should run: the AppImage when packaged, else the checkout binary."""
+    appimage = os.environ.get("APPIMAGE")
+    if appimage:
+        return appimage
+    candidate = os.path.join(REPO_ROOT, "vicelauncher")
+    if os.path.isfile(candidate):
+        return candidate
+    import shutil
+    return shutil.which("vicelauncher") or os.path.realpath(sys.argv[0])
+
+
 def normalize_rel(rel: str) -> str:
     """Recipes are written for Windows ("app\\target\\x.exe")."""
     return (rel or "").replace("\\", "/")
