@@ -34,6 +34,7 @@ public partial class MainWindow : Window
     private Rig _rig = Rig.Unknown;
     private GameFolderScan? _scan;
     private Notifier? _notifier;
+    private bool _reallyClosing;
     private AppRelease? _appRelease;
 
     private Dictionary<string, string> _options = new();
@@ -112,11 +113,22 @@ public partial class MainWindow : Window
         _checkTimer.Tick += async (_, _) => await LoadPortsAsync(true, notify: true);
         _clockTimer.Tick += (_, _) => UpdateCheckText();
 
-        Closing += (_, _) =>
+        Closing += (_, e) =>
         {
+            if (_settings.KeepInTray && !_reallyClosing)
+            {
+                e.Cancel = true;
+                Hide();
+                EnsureTray(announce: true);
+                return;
+            }
+
             OnClosingCleanup();
             _notifier?.Dispose();
+            _notifier = null;
         };
+
+        if (_settings.KeepInTray) EnsureTray(announce: false);
 
         Loaded += async (_, _) =>
         {
@@ -142,6 +154,41 @@ public partial class MainWindow : Window
                 if (!_busy && !_running) BuildDetail();
             }
         };
+    }
+
+    private void EnsureTray(bool announce)
+    {
+        if (_notifier is null)
+        {
+            _notifier = new Notifier(
+                OpenFromTray,
+                () => _ = LoadPortsAsync(true, notify: true),
+                () => _ = UpdateAllFromTrayAsync(),
+                ExitFromTray);
+        }
+
+        if (announce)
+            _notifier.Notify("ViceLauncher is still running",
+                "Updates keep checking in the background. Open it from this icon, or choose Exit.");
+    }
+
+    private void OpenFromTray() => Dispatcher.Invoke(() =>
+    {
+        Show();
+        WindowState = WindowState.Normal;
+        Activate();
+    });
+
+    private void ExitFromTray() => Dispatcher.Invoke(() =>
+    {
+        _reallyClosing = true;
+        Close();
+    });
+
+    private async Task UpdateAllFromTrayAsync()
+    {
+        await LoadPortsAsync(true, notify: false);
+        await AutoUpdatePortsAsync();
     }
 
     private void ApplyCheckTimer()
@@ -583,6 +630,7 @@ public partial class MainWindow : Window
             "installed" => row.IsInstalled,
             "update" => row.NeedsUpdate,
             "untested" => row.Effort.FromHails,
+            "custom" => RunnerCatalog.IsUserEntry(row.Effort.Id),
             _ => true
         };
     }
@@ -1405,6 +1453,9 @@ public partial class MainWindow : Window
         else if (!RecipeStore.HasRecipe(e.Id))
             DetailPanel.Children.Add(BuildUnsupportedNotice());
 
+        if (RunnerCatalog.IsUserEntry(e.Id))
+            DetailPanel.Children.Add(BuildCustomNotice());
+
         DetailPanel.Children.Add(BuildActions());
         DetailPanel.Children.Add(BuildProgress());
         DetailPanel.Children.Add(BuildStatusBand(e));
@@ -1773,13 +1824,30 @@ public partial class MainWindow : Window
             "ViceLauncher", MessageBoxButton.OKCancel, MessageBoxImage.Question);
         if (answer != MessageBoxResult.OK) return;
 
-        foreach (var row in missing)
-        {
-            if (_running) break;
+        var queue = new ObservableCollection<PortRow>(missing);
+        var gate = new InstallQueueWindow(queue) { Owner = this };
+        gate.SkipRequested += () => _installCts?.Cancel();
+        gate.Show();
 
-            PortList.SelectedItem = row;
-            await Task.Delay(200);
-            await InstallAsync();
+        try
+        {
+            while (queue.Count > 0 && !gate.Stopped)
+            {
+                await gate.WaitWhilePausedAsync();
+                if (gate.Stopped) break;
+
+                var row = queue[0];
+                gate.SetCurrent(row);
+                PortList.SelectedItem = row;
+                await Task.Delay(200);
+                await InstallAsync();
+
+                queue.Remove(row);
+            }
+        }
+        finally
+        {
+            gate.Close();
         }
 
         StatusText.Text = "Install queue finished.";
@@ -2083,6 +2151,13 @@ public partial class MainWindow : Window
         BuildNotice("Listed by vi.hails.app — not tested to work",
             (_effort?.Summary ?? "") + " Its ranking comes from players' reports on that site. This launcher "
             + "has no recipe for it yet, so add it as a runner if you want to try it.");
+
+    private UIElement BuildCustomNotice() =>
+        BuildNotice("Custom runner — not verified",
+            OperatingSystem.IsWindows()
+                ? "This port was not checked by the Vice Board. Windows Defender scans the files it installs, "
+                  + "but that is not proof it is safe. Only run it if you trust where it came from."
+                : "This port may contain malware — it has not been checked. Only run it if you trust where it came from.");
 
     private UIElement BuildNotice(string title, string detail)
     {
@@ -2783,6 +2858,7 @@ public partial class MainWindow : Window
         if (outdated.Count == 0) return;
 
         _autoUpdating = true;
+        var updated = 0;
         try
         {
             foreach (var row in outdated)
@@ -2793,11 +2869,19 @@ public partial class MainWindow : Window
                 PortList.SelectedItem = row;
                 await Task.Delay(150);
                 await InstallAsync();
+                updated++;
             }
         }
         finally
         {
             _autoUpdating = false;
+        }
+
+        if (updated > 0 && !IsVisible)
+        {
+            EnsureTray(announce: false);
+            _notifier?.Notify("Ports updated",
+                updated == 1 ? "One port was updated in the background." : $"{updated} ports were updated in the background.");
         }
     }
 
@@ -3503,6 +3587,13 @@ public partial class MainWindow : Window
 
         try
         {
+            var fixes = new List<FixAction>();
+            if (failure.NeedsVcRuntime)
+                fixes.Add(new("Install VC++ runtime", () => OfferVcRuntime(effort), true));
+            fixes.Add(new("Try again", () => _ = LaunchAsync(), !failure.NeedsVcRuntime));
+            fixes.Add(new("Open port folder", () => OpenPortFolder(effort)));
+            fixes.Add(new("Open latest log", () => OpenLatestPortLog(effort)));
+
             new ErrorReportWindow(
                 $"Launch failed for {effort.Name}",
                 body,
@@ -3515,7 +3606,8 @@ public partial class MainWindow : Window
                 saveDiagnostics: text => SaveFailureDiagnostics(effort, text),
                 // Filing it here is still allowed, so the form arrives with the code and log filled in
                 // instead of "No response" for both.
-                portReportUrl: ErrorReporter.PortCrashUrl(effort, attempt.ExitCode, attempt.Output, _settings, _rig))
+                portReportUrl: ErrorReporter.PortCrashUrl(effort, attempt.ExitCode, attempt.Output, _settings, _rig),
+                fixes: fixes)
             {
                 Owner = this
             }.ShowDialog();
@@ -3718,7 +3810,14 @@ public partial class MainWindow : Window
                 header: failure.Kind == FailureKind.Port
                     ? "This is the project, not the launcher"
                     : "This is the machine or the network, not the launcher",
-                saveDiagnostics: text => SaveFailureDiagnostics(effort, text))
+                saveDiagnostics: text => SaveFailureDiagnostics(effort, text),
+                fixes: new FixAction[]
+                {
+                    new("Retry install", () => _ = InstallAsync(), true),
+                    new("Open port folder", () => OpenPortFolder(effort)),
+                    new("Open latest log", () => OpenLatestPortLog(effort)),
+                    new("Check tools", () => ShowSettingsPage())
+                })
             {
                 Owner = this
             }.ShowDialog();
@@ -3727,6 +3826,26 @@ public partial class MainWindow : Window
         {
             AppendLog("Could not show the failure details: " + ex.Message);
         }
+    }
+
+    private void OpenPortFolder(Effort effort)
+    {
+        var dir = PathService.PortDir(_settings, effort.Id);
+        Directory.CreateDirectory(dir);
+        Process.Start(new ProcessStartInfo(dir) { UseShellExecute = true });
+    }
+
+    private void OpenLatestPortLog(Effort effort)
+    {
+        var dir = PathService.LogsDir(_settings, effort.Id);
+        Directory.CreateDirectory(dir);
+        var file = Directory.EnumerateFiles(dir).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
+        if (file is null)
+        {
+            StatusText.Text = "No log yet for this port.";
+            return;
+        }
+        Process.Start(new ProcessStartInfo(file) { UseShellExecute = true });
     }
 
     /// <summary>Zips the report, the launcher log and the port's logs into the output folder.</summary>

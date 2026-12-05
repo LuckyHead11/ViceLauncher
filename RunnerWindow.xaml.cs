@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Windows;
 using System.Windows.Controls;
 using ViceLauncher.Model;
@@ -86,6 +89,136 @@ public partial class RunnerWindow : Window
             : "Saved as “" + id + "”. It joins the table with the other ports.";
     }
 
+
+    private RunnerEntry BuildEntry(string id)
+    {
+        return new RunnerEntry
+        {
+            Id = id,
+            Name = NameBox.Text.Trim(),
+            Repo = RepoBox.Text.Trim(),
+            Branch = string.IsNullOrWhiteSpace(BranchBox.Text) ? "main" : BranchBox.Text.Trim(),
+            Approach = "Custom runner",
+            Gpu = GpuBox.Text.Split(new[] { ',', '/' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(g => g.Trim().ToUpperInvariant()).ToArray(),
+            Notes = NotesBox.Text.Trim(),
+            Recipe = new Recipe
+            {
+                Id = id,
+                Repo = RepoBox.Text.Trim(),
+                Branch = string.IsNullOrWhiteSpace(BranchBox.Text) ? "main" : BranchBox.Text.Trim(),
+                Source = new SourceSpec
+                {
+                    Type = SourceBox.SelectedIndex switch
+                    {
+                        1 => "release",
+                        2 => "git",
+                        _ => "git"
+                    },
+                    Asset = string.IsNullOrWhiteSpace(AssetBox.Text) ? "*.zip" : AssetBox.Text.Trim(),
+                    Dest = DestBox.SelectedIndex == 1 ? "game" : "app"
+                },
+                Prep = new PrepSpec
+                {
+                    Type = SourceBox.SelectedIndex == 2 ? "setup-cmd" : "none"
+                },
+                Run = new RunSpec
+                {
+                    Exe = ExeBox.Text.Trim(),
+                    Args = ArgsBox.Text.Trim(),
+                    WorkingDir = WorkBox.Text.Trim()
+                },
+                Notes = NotesBox.Text.Trim()
+            }
+        };
+
+    }
+
+    private void Import_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Import a runner",
+            Filter = "Runner JSON (*.json)|*.json|All files (*.*)|*.*"
+        };
+        if (dialog.ShowDialog() != true) return;
+
+        try
+        {
+            var options = new JsonSerializerOptions
+            {
+                PropertyNameCaseInsensitive = true,
+                Converters = { new JsonStringEnumConverter() }
+            };
+            var entry = JsonSerializer.Deserialize<RunnerEntry>(File.ReadAllText(dialog.FileName), options);
+            if (entry is null || string.IsNullOrWhiteSpace(entry.Name))
+            {
+                StatusText.Text = "That file is not a runner.";
+                return;
+            }
+
+            NameBox.Text = entry.Name;
+            RepoBox.Text = entry.Recipe.Repo.Length > 0 ? entry.Recipe.Repo : entry.Repo;
+            BranchBox.Text = string.IsNullOrWhiteSpace(entry.Recipe.Branch) ? "main" : entry.Recipe.Branch;
+            ExeBox.Text = entry.Recipe.Run.Exe;
+            ArgsBox.Text = entry.Recipe.Run.Args;
+            WorkBox.Text = entry.Recipe.Run.WorkingDir;
+            NotesBox.Text = entry.Notes;
+            GpuBox.Text = string.Join(", ", entry.Gpu);
+            AssetBox.Text = entry.Recipe.Source.Asset;
+            SourceBox.SelectedIndex = entry.Recipe.Source.Type switch
+            {
+                "release" => 1,
+                "setup-cmd" => 2,
+                _ => 0
+            };
+            DestBox.SelectedIndex = string.Equals(entry.Recipe.Source.Dest, "game",
+                StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+            StatusText.Text = "Imported. Check the fields, then save.";
+            UpdateHint();
+            UpdateSourceState();
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = "Could not read that file: " + ex.Message;
+        }
+    }
+
+    private void Export_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(NameBox.Text) || string.IsNullOrWhiteSpace(RepoBox.Text)
+            || string.IsNullOrWhiteSpace(ExeBox.Text))
+        {
+            StatusText.Text = "A name, a repository and an executable are needed first.";
+            return;
+        }
+
+        var id = _originalId.Length > 0 ? _originalId : Slug(NameBox.Text);
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Export this runner",
+            Filter = "Runner JSON (*.json)|*.json",
+            FileName = (id.Length > 0 ? id : "runner") + ".json"
+        };
+        if (dialog.ShowDialog() != true) return;
+
+        try
+        {
+            var options = new JsonSerializerOptions
+            {
+                WriteIndented = true,
+                PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+                Converters = { new JsonStringEnumConverter() }
+            };
+            File.WriteAllText(dialog.FileName, JsonSerializer.Serialize(BuildEntry(id), options));
+            StatusText.Text = "Exported. Share the file; others can import it.";
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = "Could not export: " + ex.Message;
+        }
+    }
+
     private void Save_Click(object sender, RoutedEventArgs e)
     {
         var name = NameBox.Text.Trim();
@@ -115,45 +248,7 @@ public partial class RunnerWindow : Window
             return;
         }
 
-        var entry = new RunnerEntry
-        {
-            Id = id,
-            Name = name,
-            Repo = repo,
-            Branch = string.IsNullOrWhiteSpace(BranchBox.Text) ? "main" : BranchBox.Text.Trim(),
-            Approach = "Custom runner",
-            Gpu = GpuBox.Text.Split(new[] { ',', '/' }, StringSplitOptions.RemoveEmptyEntries)
-                .Select(g => g.Trim().ToUpperInvariant()).ToArray(),
-            Notes = NotesBox.Text.Trim(),
-            Recipe = new Recipe
-            {
-                Id = id,
-                Repo = repo,
-                Branch = string.IsNullOrWhiteSpace(BranchBox.Text) ? "main" : BranchBox.Text.Trim(),
-                Source = new SourceSpec
-                {
-                    Type = SourceBox.SelectedIndex switch
-                    {
-                        1 => "release",
-                        2 => "git",
-                        _ => "git"
-                    },
-                    Asset = string.IsNullOrWhiteSpace(AssetBox.Text) ? "*.zip" : AssetBox.Text.Trim(),
-                    Dest = DestBox.SelectedIndex == 1 ? "game" : "app"
-                },
-                Prep = new PrepSpec
-                {
-                    Type = SourceBox.SelectedIndex == 2 ? "setup-cmd" : "none"
-                },
-                Run = new RunSpec
-                {
-                    Exe = exe,
-                    Args = ArgsBox.Text.Trim(),
-                    WorkingDir = WorkBox.Text.Trim()
-                },
-                Notes = NotesBox.Text.Trim()
-            }
-        };
+        var entry = BuildEntry(id);
 
         try
         {

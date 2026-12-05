@@ -40,10 +40,12 @@ def fresh() -> "server.sqlite3.Connection":
 
 
 def beat(conn, now, install="install-aaaaaa", port=None, name=None, gpu=None, os_name="windows",
-         distro=None, cpu=None, ram_gb=None, pc_gpu=None):
+         distro=None, cpu=None, ram_gb=None, pc_gpu=None, custom=False):
     body = {"install": install, "version": "1.2.0", "os": os_name}
     if port:
         body.update({"port": port, "name": name or port, "gpu": gpu or ""})
+        if custom:
+            body["custom"] = True
     if distro:
         body["distro"] = distro
     if cpu:
@@ -187,6 +189,22 @@ def main() -> int:
     check("and says how far the build got", got["reviews"][0]["reached"] == "ingame",
           str(got["reviews"][0]["reached"]))
 
+    # --- custom runners ---
+    # Four people is a private experiment: counted, never named on the board.
+    for n in range(4):
+        beat(conn, now + 20 * 60 + n, install=f"custom-{n:04d}", port="my-runner",
+             name="My Runner", custom=True)
+    got = server.board(conn, now + 20 * 60 + 4)
+    check("custom players are counted", got["custom"]["players"] >= 1, str(got["custom"]))
+    check("a small custom runner is not listed",
+          all(p["id"] != "my-runner" for p in got["ports"]))
+    beat(conn, now + 21 * 60, install="custom-0004", port="my-runner", name="My Runner", custom=True)
+    got = server.board(conn, now + 21 * 60)
+    row = port_row(got, "my-runner")
+    check("five people put a custom runner on the board", row["custom"] is True and not row["shipped"])
+    check("the board says how many are on custom runners", got["custom"]["players"] == 5,
+          str(got["custom"]))
+
     # --- history ---
     made = server.snapshot(conn, now + 30 * 60)
     check("a snapshot writes one point", made)
@@ -205,7 +223,7 @@ def main() -> int:
     port = next(p for p in got["ports"] if p["id"] == "darner")
     check("the port series says who was in it", port["playing"][-1] == 1, str(port["playing"]))
     check("uptime is the share of slots someone was in it",
-          port["uptime"] == 0.333, str(port["uptime"]))
+          port["uptime"] == 0.25, str(port["uptime"]))
     check("every series is as long as the grid",
           all(len(p["playing"]) == len(got["at"]) for p in got["ports"]))
 

@@ -314,14 +314,21 @@ function render() {
     : "no points in this window yet";
 
   const played = [];
+  let customPeak = 0;
   for (let i = 0; i < data.at.length; i++) {
     const t = data.at[i];
     if (t >= STATE.from && t <= STATE.to && data.playing[i] !== null) played.push(data.playing[i]);
+    if (t >= STATE.from && t <= STATE.to && data.custom && data.custom[i] !== null) {
+      customPeak = Math.max(customPeak, data.custom[i]);
+    }
   }
   const openPeak = document.getElementById("peak-open");
   const playPeak = document.getElementById("peak-play");
   if (openPeak) openPeak.textContent = peak ? String(peak) : "—";
   if (playPeak) playPeak.textContent = played.length ? String(Math.max(...played)) : "—";
+  if (customPeak) {
+    document.getElementById("online-summary").textContent += ` · ${customPeak} peak on custom runners`;
+  }
 
   const host = document.getElementById("plots");
   host.replaceChildren();
@@ -335,6 +342,11 @@ function render() {
     const title = el("h2");
     title.append(el("span", "swatch"), document.createTextNode(port.name || port.id));
     title.querySelector(".swatch").style.background = colour;
+    if (port.custom) {
+      const badge = el("span", "badge soon", "custom");
+      badge.title = "A runner somebody made up: not checked by the board";
+      title.append(badge);
+    }
     const uptime = port.uptime === null ? "no data" : Math.round(port.uptime * 100) + "% uptime";
     head.append(title, el("span", "note", uptime));
     card.append(head);

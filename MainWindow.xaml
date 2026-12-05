@@ -278,6 +278,8 @@
                                GroupName="filter" Checked="Filter_Click" Tag="update" Padding="7,2"/>
                   <RadioButton x:Name="FilterUntested" Style="{StaticResource Segment}" Content="Untested"
                                GroupName="filter" Checked="Filter_Click" Tag="untested" Padding="7,2"/>
+                  <RadioButton x:Name="FilterCustom" Style="{StaticResource Segment}" Content="Custom"
+                               GroupName="filter" Checked="Filter_Click" Tag="custom" Padding="7,2"/>
                 </StackPanel>
               </Border>
             </StackPanel>

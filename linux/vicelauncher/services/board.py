@@ -15,7 +15,7 @@ import uuid
 from typing import Optional, Tuple
 
 from .. import VERSION
-from . import debug_log, port_store, system_info
+from . import debug_log, port_store, runners, system_info
 
 DEFAULT_URL = "https://vice.kirbybirdies.com"
 # Where the Vice Board is published. The API is separate, and stays on DEFAULT_URL.
@@ -99,6 +99,8 @@ def _tick() -> None:
             "pc_gpu": rig.gpu_name}
     if playing:
         body.update({"port": playing[0], "name": playing[1], "gpu": playing[2]})
+        if runners.is_user_entry(playing[0]):
+            body["custom"] = True
 
     status, _answer = _post(base_url(settings) + "/api/heartbeat", body)
     if status >= 300:

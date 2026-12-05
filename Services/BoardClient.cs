@@ -127,6 +127,8 @@ public static partial class BoardClient
             body["port"] = port;
             body["name"] = name;
             body["gpu"] = gpu;
+            // A runner the launcher does not ship: counted, but never listed with the real ports.
+            if (RunnerCatalog.IsUserEntry(port)) body["custom"] = true;
         }
 
         using var content = new StringContent(JsonSerializer.Serialize(body, Json), Encoding.UTF8, "application/json");

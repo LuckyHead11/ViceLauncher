@@ -61,6 +61,7 @@ public partial class SettingsWindow : Window
         else StartPlay.IsChecked = true;
         ConsoleCheck.IsChecked = settings.ShowConsole;
         NotifyCheck.IsChecked = settings.NotifyNewPorts;
+        TrayCheck.IsChecked = settings.KeepInTray;
 
         RefreshFolders();
         FillGpuPick();
@@ -212,6 +213,14 @@ public partial class SettingsWindow : Window
     }
 
     private void SetupCheck_Click(object sender, RoutedEventArgs e) => FillDeps();
+
+    private void Packs_Click(object sender, RoutedEventArgs e)
+    {
+        var window = new RuntimeWindow();
+        var owner = Application.Current?.MainWindow;
+        if (owner is { IsLoaded: true } && owner != window) window.Owner = owner;
+        window.ShowDialog();
+    }
 
     /// <summary>The dependency doctor: what an install needs, and a Fix for the parts we can install.</summary>
     private void FillDeps()
@@ -433,6 +442,13 @@ public partial class SettingsWindow : Window
     {
         if (!_ready) return;
         _settings.NotifyNewPorts = NotifyCheck.IsChecked == true;
+        PortStore.SaveSettings(_settings);
+    }
+
+    private void Tray_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_ready) return;
+        _settings.KeepInTray = TrayCheck.IsChecked == true;
         PortStore.SaveSettings(_settings);
     }
 

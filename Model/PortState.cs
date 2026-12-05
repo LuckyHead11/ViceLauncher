@@ -43,6 +43,9 @@ public sealed class Settings
     /// <summary>Desktop notification when a newly listed port looks strong on this machine.</summary>
     public bool NotifyNewPorts { get; set; } = true;
 
+    /// <summary>Closing the window hides it to the tray; checks and updates keep running.</summary>
+    public bool KeepInTray { get; set; }
+
     /// <summary>Build Watch is the primary source: its numbers win when a port appears twice.</summary>
     public bool SourceBuildWatch { get; set; } = true;
 

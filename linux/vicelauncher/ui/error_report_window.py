@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import urllib.parse
-from typing import Optional
+from typing import Callable, List, Optional, Tuple
 
 from gi.repository import Gtk
 
@@ -19,7 +19,8 @@ class ErrorReportWindow(Gtk.Window):
     def __init__(self, parent: Optional[Gtk.Window], title: str, body: str, subtitle: str,
                  offer_issue: bool = True, external_url: Optional[str] = None,
                  header: str = "Something went wrong", settings: Optional[Settings] = None,
-                 effort: Optional[Effort] = None, port_report_url: Optional[str] = None) -> None:
+                 effort: Optional[Effort] = None, port_report_url: Optional[str] = None,
+                 fixes: Optional[List[Tuple[str, Callable[[], None]]]] = None) -> None:
         super().__init__(title="Report a problem" if offer_issue else header)
         style_window(self)
         if parent is not None:
@@ -56,6 +57,14 @@ class ErrorReportWindow(Gtk.Window):
 
         tools = box(False, 8)
         margins(tools, top=10)
+        for text, run in (fixes or []):
+            def act(_button, action=run, button_text=text):
+                try:
+                    action()
+                    self.status.set_text(button_text + ": started. Follow the prompt, then press Check again.")
+                except Exception as ex:  # noqa: BLE001
+                    self.status.set_text(f"{button_text}: {ex}")
+            tools.append(button(text, "secondary", act))
         tools.append(button("Search existing issues", "ghost", self._search))
         if settings is not None:
             tools.append(button("Save diagnostics zip", "ghost", self._save_diagnostics))

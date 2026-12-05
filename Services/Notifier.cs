@@ -10,7 +10,7 @@ public sealed class Notifier : IDisposable
 {
     private readonly NotifyIcon _icon;
 
-    public Notifier()
+    public Notifier(Action? open = null, Action? check = null, Action? update = null, Action? exit = null)
     {
         _icon = new NotifyIcon
         {
@@ -18,6 +18,17 @@ public sealed class Notifier : IDisposable
             Visible = true,
             Icon = LoadIcon()
         };
+
+        if (open is null && check is null && exit is null) return;
+
+        var menu = new ContextMenuStrip();
+        if (open is not null) menu.Items.Add("Open ViceLauncher", null, (_, _) => open());
+        if (check is not null) menu.Items.Add("Check for updates", null, (_, _) => check());
+        if (update is not null) menu.Items.Add("Update all ports", null, (_, _) => update());
+        menu.Items.Add(new ToolStripSeparator());
+        if (exit is not null) menu.Items.Add("Exit", null, (_, _) => exit());
+        _icon.ContextMenuStrip = menu;
+        if (open is not null) _icon.DoubleClick += (_, _) => open();
     }
 
     public void Notify(string title, string body)

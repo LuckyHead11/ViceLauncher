@@ -168,7 +168,8 @@ CREATE TABLE IF NOT EXISTS port (
   id         TEXT PRIMARY KEY,
   name       TEXT NOT NULL,
   gpu        TEXT NOT NULL DEFAULT '',
-  first_seen INTEGER NOT NULL
+  first_seen INTEGER NOT NULL,
+  custom     INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS review (
@@ -197,7 +198,8 @@ CREATE TABLE IF NOT EXISTS snapshot (
   online   INTEGER NOT NULL,
   playing  INTEGER NOT NULL,
   windows  INTEGER NOT NULL DEFAULT 0,
-  linux    INTEGER NOT NULL DEFAULT 0
+  linux    INTEGER NOT NULL DEFAULT 0,
+  custom   INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS port_distro (
@@ -256,6 +258,13 @@ def init_db(path: str) -> None:
                            ("gpu", "TEXT NOT NULL DEFAULT ''")):
             if name not in install_columns:
                 conn.execute(f"ALTER TABLE install ADD COLUMN {name} {kind}")
+        # Custom runners: a port somebody made up, and the players in one, counted apart.
+        port_columns = {row[1] for row in conn.execute("PRAGMA table_info(port)")}
+        if "custom" not in port_columns:
+            conn.execute("ALTER TABLE port ADD COLUMN custom INTEGER NOT NULL DEFAULT 0")
+        snapshot_columns = {row[1] for row in conn.execute("PRAGMA table_info(snapshot)")}
+        if "custom" not in snapshot_columns:
+            conn.execute("ALTER TABLE snapshot ADD COLUMN custom INTEGER NOT NULL DEFAULT 0")
         # A launcher that reviewed before the heartbeat carried hardware still has its machine on
         # the board: fill the install's empty fields from its newest review.
         conn.execute(
@@ -342,14 +351,18 @@ def heartbeat(conn: sqlite3.Connection, body: dict, now: int) -> None:
     port = body.get("port")
     port_id = ident(port, "port") if port else None
     playing_since = now if port_id else None
+    # A runner the launcher does not ship. It is counted, never listed with the real ports.
+    custom = 1 if body.get("custom") is True else 0
 
     if port_id:
         # First name and family win, so a stranger cannot rename someone's port.
         conn.execute(
-            "INSERT OR IGNORE INTO port (id, name, gpu, first_seen) VALUES (?, ?, ?, ?)",
+            "INSERT OR IGNORE INTO port (id, name, gpu, first_seen, custom) VALUES (?, ?, ?, ?, ?)",
             (port_id, text(body.get("name"), 80, "name") or port_id,
-             text(body.get("gpu"), 16, "gpu"), now),
+             text(body.get("gpu"), 16, "gpu"), now, custom),
         )
+        if custom:
+            conn.execute("UPDATE port SET custom = 1 WHERE id = ?", (port_id,))
         if distro:
             # One machine counts once per port, on the distribution it reported from.
             conn.execute(
@@ -561,11 +574,38 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
     # reviewed. Its name is the user's own text, and this page is public.
     ports = [entry(port) for port in catalogue()]
 
+    # A custom runner with five or more people behind it has earned a place on the graph. Below
+    # that it stays in the totals only, so one person's experiment cannot rename the board.
+    custom_ports = conn.execute(
+        """
+        SELECT p.id, p.name, p.gpu, count(DISTINCT ip.install_id) AS players
+          FROM port p JOIN install_port ip ON ip.port = p.id
+         WHERE p.custom = 1
+         GROUP BY p.id HAVING players >= 5
+         ORDER BY players DESC
+        """
+    ).fetchall()
+    listed = {port["id"] for port in ports}
+    for row in custom_ports:
+        if row["id"] in listed:
+            continue
+        item = entry({"id": row["id"], "name": row["name"], "gpu": row["gpu"]})
+        item["shipped"] = False
+        item["custom"] = True
+        item["players_total"] = row["players"]
+        ports.append(item)
+
+    custom_playing = conn.execute(
+        "SELECT count(*) FROM install i JOIN port p ON p.id = i.playing_port"
+        " WHERE i.last_seen >= ? AND p.custom = 1", (playing_since,)
+    ).fetchone()[0]
+
     return {
         "generated_at": now,
         "online": online,
         "installs": installs,
         "playing": playing,
+        "custom": {"players": custom_playing, "ports": len(custom_ports)},
         "systems": systems,
         "reviews": reviews_summary(conn, now),
         "recent": recent_reviews(conn, 6),
@@ -1020,10 +1060,13 @@ def snapshot(conn: sqlite3.Connection, now: int) -> bool:
         (playing_since,)).fetchone()[0]
     by_os = {row["os"]: row["n"] for row in conn.execute(
         "SELECT os, count(*) AS n FROM install WHERE last_seen >= ? GROUP BY os", (online_since,))}
+    custom = conn.execute(
+        "SELECT count(*) FROM install i JOIN port p ON p.id = i.playing_port"
+        " WHERE i.last_seen >= ? AND p.custom = 1", (playing_since,)).fetchone()[0]
 
     conn.execute(
-        "INSERT INTO snapshot (at, online, playing, windows, linux) VALUES (?, ?, ?, ?, ?)",
-        (at, online, playing, by_os.get("windows", 0), by_os.get("linux", 0)))
+        "INSERT INTO snapshot (at, online, playing, windows, linux, custom) VALUES (?, ?, ?, ?, ?, ?)",
+        (at, online, playing, by_os.get("windows", 0), by_os.get("linux", 0), custom))
 
     for row in conn.execute(
             "SELECT playing_port, count(*) AS n FROM install"
@@ -1050,8 +1093,9 @@ def history(conn: sqlite3.Connection, now: int, hours: int) -> dict:
     windows = [None] * len(slots)
     linux = [None] * len(slots)
     playing = [None] * len(slots)
+    custom = [None] * len(slots)
     for row in conn.execute(
-            "SELECT at, online, playing, windows, linux FROM snapshot WHERE at >= ? AND at <= ?",
+            "SELECT at, online, playing, windows, linux, custom FROM snapshot WHERE at >= ? AND at <= ?",
             (start, end)):
         i = index.get(row["at"])
         if i is None:
@@ -1060,8 +1104,17 @@ def history(conn: sqlite3.Connection, now: int, hours: int) -> dict:
         playing[i] = row["playing"]
         windows[i] = row["windows"]
         linux[i] = row["linux"]
+        custom[i] = row["custom"]
 
-    known = {row["id"]: row for row in conn.execute("SELECT id, name, gpu FROM port")}
+    known = {row["id"]: row for row in conn.execute("SELECT id, name, gpu, custom FROM port")}
+    # A custom runner appears on the graph once five different people have run it. Below that it
+    # is a private experiment, and the board does not name it.
+    big_custom = {row["id"] for row in conn.execute(
+        "SELECT p.id FROM port p JOIN install_port ip ON ip.port = p.id"
+        " WHERE p.custom = 1 GROUP BY p.id HAVING count(DISTINCT ip.install_id) >= 5")}
+    shipped = {port["id"] for port in catalogue()}
+    shown = shipped | big_custom
+
     series: dict[str, list[int | None]] = {}
     for row in conn.execute(
             "SELECT at, port, playing FROM port_snapshot WHERE at >= ? AND at <= ?", (start, end)):
@@ -1073,7 +1126,9 @@ def history(conn: sqlite3.Connection, now: int, hours: int) -> dict:
     # A port with nobody in it is a zero, not a gap — but only in the slots the board actually
     # recorded. Missing slots stay null so the chart can show its own downtime.
     for port_id in known:
-        series.setdefault(port_id, [None] * len(slots))
+        if port_id in shown:
+            series.setdefault(port_id, [None] * len(slots))
+    series = {port_id: values for port_id, values in series.items() if port_id in shown}
     for values in series.values():
         for i, value in enumerate(values):
             if value is None and online[i] is not None:
@@ -1088,6 +1143,7 @@ def history(conn: sqlite3.Connection, now: int, hours: int) -> dict:
             "id": port_id,
             "name": meta["name"] if meta else port_id,
             "gpu": meta["gpu"] if meta else "",
+            "custom": bool(meta["custom"]) if meta else False,
             "playing": values,
             "uptime": round(up / len(recorded), 3) if recorded else None,
         })
@@ -1104,6 +1160,7 @@ def history(conn: sqlite3.Connection, now: int, hours: int) -> dict:
         "playing": playing,
         "windows": windows,
         "linux": linux,
+        "custom": custom,
         "ports": ports,
     }
 

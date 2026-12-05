@@ -134,6 +134,12 @@ function drawStatus(data) {
   document.getElementById("st-online").textContent = String(data.online ?? 0);
   document.getElementById("st-playing").textContent = String(data.playing ?? 0);
   document.getElementById("st-updated").textContent = "updated " + when(data.generated_at);
+  const custom = data.custom?.players ?? 0;
+  const wrap = document.getElementById("st-custom-wrap");
+  if (wrap) {
+    wrap.hidden = custom === 0;
+    document.getElementById("st-custom").textContent = String(custom);
+  }
 }
 
 function drawSide(data) {
@@ -299,6 +305,11 @@ function drawPorts(data) {
     name.append(el("span", "n", port.name || port.id));
     const tag = gpuTag(port.gpu);
     if (tag) name.append(tag);
+    if (port.custom) {
+      const custom = el("span", "badge soon", "custom");
+      custom.title = "A runner somebody made up: not checked by the board";
+      name.append(custom);
+    }
     if (port.verified) {
       const measured = port.source === "buildwatch";
       const tick = el("span", "tick" + (measured ? " bw" : ""), "\u2713");

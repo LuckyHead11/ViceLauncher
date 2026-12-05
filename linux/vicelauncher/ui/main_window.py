@@ -6,6 +6,7 @@ import collections
 import datetime as _dt
 import os
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -22,7 +23,7 @@ from ..services import (app_updater, board, buildwatch, daily_trend, debug_log, 
                         repo_check, failure_classifier, flag_scanner, stars, fs_util, gamecheck, hails,
                         hardlinker, history,
                         install_engine, launcher, paths, port_store, prefs, proton, recipe_store, reports, runners,
-                        saves, score, shaders, star, system_info, tracker_client, update_checker)
+                        saves, score, shaders, star, system_info, toolchain, tracker_client, update_checker)
 from ..services.cancel import CancelToken, OperationCancelled
 from ..services.install_engine import InstallEngine, InstallProgress
 from ..services.notifier import Notifier
@@ -225,7 +226,8 @@ class MainWindow(Gtk.ApplicationWindow):
         filters.set_size_request(-1, 32)
         margins(filters, left=14, right=14, top=4)
         self.filter_key = "all"
-        self.filter_switch = segmented(("All", "Installed", "Update", "Untested"), 0, self._filter_changed)
+        self.filter_switch = segmented(("All", "Installed", "Update", "Untested", "Custom"), 0,
+                                       self._filter_changed)
         filters.append(self.filter_switch)
         table.append(filters)
 
@@ -748,8 +750,21 @@ class MainWindow(Gtk.ApplicationWindow):
 
         items = setup_check.run(self.settings)
         title, body = setup_check.describe(items)
+
+        # One-click installs for the root-only tools, as a polkit prompt. A shell chain (an
+        # immutable image) is left as the printed command, because it needs a reboot anyway.
+        fixes: List[Tuple[str, Callable[[], None]]] = []
+        missing = {name for ok, name, _detail in items if not ok}
+        for name, label in (("git", "Install git"), ("MinGW cross-linker", "Install MinGW")):
+            if name not in missing:
+                continue
+            tool = "git" if name == "git" else "mingw"
+            argv = toolchain.pkexec_argv(toolchain.install_command(tool))
+            if argv:
+                fixes.append((label, lambda a=argv: subprocess.Popen(a)))
+
         ErrorReportWindow(self, "Setup check", body, subtitle, offer_issue=False, external_url=None,
-                          header=title, settings=self.settings).present()
+                          header=title, settings=self.settings, fixes=fixes).present()
 
     def _is_current(self, effort: Optional[Effort]) -> bool:
         """The selected port is this one. Compared by id: a tracker refresh rebuilds the Effort objects."""
@@ -1096,7 +1111,8 @@ class MainWindow(Gtk.ApplicationWindow):
         self._apply_filter()
 
     def _filter_changed(self, index: int) -> None:
-        self.filter_key = ("all", "installed", "update", "untested")[index] if 0 <= index < 4 else "all"
+        keys = ("all", "installed", "update", "untested", "custom")
+        self.filter_key = keys[index] if 0 <= index < len(keys) else "all"
         self._apply_filter()
 
     def _apply_filter(self) -> None:
@@ -1111,7 +1127,8 @@ class MainWindow(Gtk.ApplicationWindow):
                    or text in (e.id or "").lower())
             if hit:
                 hit = {"installed": r.installed, "update": r.needs_update,
-                       "untested": e.from_hails}.get(self.filter_key, True)
+                       "untested": e.from_hails,
+                       "custom": runners.is_user_entry(e.id)}.get(self.filter_key, True)
             r.row.set_visible(hit)
             if hit:
                 shown += 1
@@ -1332,6 +1349,8 @@ class MainWindow(Gtk.ApplicationWindow):
             self.detail.append(self._build_hails_notice())
         elif not recipe_store.has_recipe(e.id):
             self.detail.append(self._build_unsupported())
+        if runners.is_user_entry(e.id):
+            self.detail.append(self._build_custom_notice())
         self.detail.append(self._build_actions())
         self.detail.append(self._build_progress())
         self.detail.append(self._build_band(e))
@@ -1391,6 +1410,20 @@ class MainWindow(Gtk.ApplicationWindow):
         col = box(True, 2)
         col.append(label("This port has not been officially supported by this Launcher", "semibold", wrap=True))
         col.append(label("Expect issues and wait for an update.", "meta"))
+        card.append(col)
+        return card
+
+    def _build_custom_notice(self) -> Gtk.Widget:
+        card = box(False, 12, "warn-card")
+        card.set_halign(Gtk.Align.START)
+        margins(card, bottom=14)
+        tri = label("▲", "warn-tri")
+        tri.set_valign(Gtk.Align.START)
+        card.append(tri)
+        col = box(True, 2)
+        col.append(label("Custom runner — not verified", "semibold", wrap=True))
+        col.append(label("This port may contain malware — it has not been checked. Only run it if you "
+                         "trust where it came from.", "meta", wrap=True))
         card.append(col)
         return card
 

@@ -43,7 +43,10 @@ class RunnerWindow(Gtk.Window):
         content.append(label(title.upper(), "h-big"))
         content.append(margins(label("A runner is a public build the PortWatch tracker does not carry. Nothing here "
                                      "installs on its own: it becomes a row like any other port.",
-                                     "meta", "small", wrap=True), top=4, bottom=10))
+                                     "meta", "small", wrap=True), top=4, bottom=6))
+        content.append(margins(label("▲ Not verified — this port may contain malware. It has not been checked. "
+                                     "Only add a project you trust.", "danger-text", "small", wrap=True),
+                              bottom=10))
 
         self.id_entry = self._field(content, "ID", (entry.id if entry else ""),
                                     "lower-case letters, digits, dots and dashes")

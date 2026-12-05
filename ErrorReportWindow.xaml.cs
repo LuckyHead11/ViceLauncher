@@ -1,10 +1,15 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Windows;
+using System.Windows.Controls;
 using ViceLauncher.Services;
 
 namespace ViceLauncher;
+
+/// <summary>One thing the user can do about this failure, offered beside the details.</summary>
+public sealed record FixAction(string Label, Action Run, bool Primary = false);
 
 public partial class ErrorReportWindow : Window
 {
@@ -19,7 +24,8 @@ public partial class ErrorReportWindow : Window
                              string? externalUrl = null,
                              string header = "Something went wrong",
                              Func<string, string?>? saveDiagnostics = null,
-                             string? portReportUrl = null)
+                             string? portReportUrl = null,
+                             IEnumerable<FixAction>? fixes = null)
     {
         InitializeComponent();
         SourceInitialized += (_, _) => WindowChrome.Apply(this);
@@ -31,6 +37,26 @@ public partial class ErrorReportWindow : Window
 
         if (saveDiagnostics is null) DiagnosticsButton.Visibility = Visibility.Collapsed;
         if (portReportUrl is null) PortReportButton.Visibility = Visibility.Collapsed;
+
+        foreach (var fix in fixes ?? Enumerable.Empty<FixAction>())
+        {
+            var button = new Button
+            {
+                Content = fix.Label,
+                Style = (Style)FindResource(fix.Primary ? "Primary" : "Secondary"),
+                Margin = new Thickness(0, 0, 8, 0),
+                MinWidth = 96
+            };
+            var action = fix.Run;
+            button.Click += (_, _) =>
+            {
+                Close();
+                try { action(); }
+                catch (Exception ex) { MessageBox.Show(ex.Message, "ViceLauncher"); }
+            };
+            FixRow.Children.Add(button);
+        }
+        FixRow.Visibility = FixRow.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         HeaderText.Text = header;
         SubtitleText.Text = subtitle;
