@@ -317,6 +317,37 @@ public partial class PortToolsWindow : Window
             : "Repository link changed; the next install clones it.";
     }
 
+    private void OpenLogs_Click(object sender, RoutedEventArgs e) => OpenLogFolder(null);
+
+    private void OpenLatestLog_Click(object sender, RoutedEventArgs e) => OpenLogFolder("latest");
+
+    private void OpenLogFolder(string? which)
+    {
+        try
+        {
+            var dir = PathService.LogsDir(_settings, _effort.Id);
+            Directory.CreateDirectory(dir);
+            if (which == "latest")
+            {
+                var file = Directory.EnumerateFiles(dir)
+                    .OrderByDescending(File.GetLastWriteTimeUtc)
+                    .FirstOrDefault();
+                if (file is null)
+                {
+                    StatusText.Text = "No log file yet. Start the port once.";
+                    return;
+                }
+                Process.Start(new ProcessStartInfo(file) { UseShellExecute = true });
+                return;
+            }
+            Process.Start(new ProcessStartInfo(dir) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = "Could not open the logs: " + ex.Message;
+        }
+    }
+
     private void OpenSaves_Click(object sender, RoutedEventArgs e)
     {
         try

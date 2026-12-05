@@ -18,6 +18,24 @@
   <SolidColorBrush x:Key="Chart3" Color="#7A3FD1"/>
   <SolidColorBrush x:Key="Chart4" Color="#0E7C86"/>
 
+  <SolidColorBrush x:Key="PlayCardBrush" Color="#FFFFFF"/>
+  <SolidColorBrush x:Key="PlayStatBrush" Color="#F0F0ED"/>
+  <SolidColorBrush x:Key="ChartGridBrush" Color="#E7E7E1"/>
+  <SolidColorBrush x:Key="ChartPinkBrush" Color="#C92A63"/>
+
+  <RadialGradientBrush x:Key="PlayGlowVioletBrush" Center="0.16,0.02" GradientOrigin="0.16,0.02" RadiusX="0.72" RadiusY="0.95">
+    <GradientStop Color="#335B3FE0" Offset="0"/>
+    <GradientStop Color="#005B3FE0" Offset="1"/>
+  </RadialGradientBrush>
+  <RadialGradientBrush x:Key="PlayGlowPinkBrush" Center="0.92,0.10" GradientOrigin="0.92,0.10" RadiusX="0.55" RadiusY="0.75">
+    <GradientStop Color="#1FE82E70" Offset="0"/>
+    <GradientStop Color="#00E82E70" Offset="1"/>
+  </RadialGradientBrush>
+  <RadialGradientBrush x:Key="PlayGlowAmberBrush" Center="0.45,1.05" GradientOrigin="0.45,1.05" RadiusX="0.65" RadiusY="0.55">
+    <GradientStop Color="#14D08A35" Offset="0"/>
+    <GradientStop Color="#00D08A35" Offset="1"/>
+  </RadialGradientBrush>
+
   <LinearGradientBrush x:Key="ProgressBrush" StartPoint="0,0" EndPoint="1,0">
     <GradientStop Color="#6A4BF0" Offset="0"/>
     <GradientStop Color="#A13BD0" Offset="0.38"/>

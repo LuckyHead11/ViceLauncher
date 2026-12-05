@@ -77,30 +77,9 @@
 
       <!-- ============================== PLAY ============================== -->
       <Grid x:Name="PlayPage">
-        <Rectangle IsHitTestVisible="False">
-          <Rectangle.Fill>
-            <RadialGradientBrush Center="0.16,0.02" GradientOrigin="0.16,0.02" RadiusX="0.72" RadiusY="0.95">
-              <GradientStop Color="#3E7B5CFF" Offset="0"/>
-              <GradientStop Color="#007B5CFF" Offset="1"/>
-            </RadialGradientBrush>
-          </Rectangle.Fill>
-        </Rectangle>
-        <Rectangle IsHitTestVisible="False">
-          <Rectangle.Fill>
-            <RadialGradientBrush Center="0.92,0.10" GradientOrigin="0.92,0.10" RadiusX="0.55" RadiusY="0.75">
-              <GradientStop Color="#22F2508C" Offset="0"/>
-              <GradientStop Color="#00F2508C" Offset="1"/>
-            </RadialGradientBrush>
-          </Rectangle.Fill>
-        </Rectangle>
-        <Rectangle IsHitTestVisible="False">
-          <Rectangle.Fill>
-            <RadialGradientBrush Center="0.45,1.05" GradientOrigin="0.45,1.05" RadiusX="0.65" RadiusY="0.55">
-              <GradientStop Color="#12F6C67C" Offset="0"/>
-              <GradientStop Color="#00F6C67C" Offset="1"/>
-            </RadialGradientBrush>
-          </Rectangle.Fill>
-        </Rectangle>
+        <Rectangle IsHitTestVisible="False" Fill="{DynamicResource PlayGlowVioletBrush}"/>
+        <Rectangle IsHitTestVisible="False" Fill="{DynamicResource PlayGlowPinkBrush}"/>
+        <Rectangle IsHitTestVisible="False" Fill="{DynamicResource PlayGlowAmberBrush}"/>
 
         <Grid Margin="48,24,48,22" MaxWidth="1180" HorizontalAlignment="Stretch" VerticalAlignment="Center">
           <Grid.RowDefinitions>
@@ -134,7 +113,7 @@
               <ColumnDefinition x:Name="FavColumn" Width="300"/>
             </Grid.ColumnDefinitions>
 
-            <Border Background="#14171B" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+            <Border Background="{DynamicResource PlayCardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
                     CornerRadius="12" Padding="14,12">
               <Grid>
                 <Grid.RowDefinitions>
@@ -152,7 +131,7 @@
             </Border>
 
             <StackPanel Grid.Column="1" Margin="12,0,0,0">
-              <Border Background="#14171B" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+              <Border Background="{DynamicResource PlayCardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
                       CornerRadius="12" Padding="14,12">
                 <StackPanel>
                   <TextBlock Text="TRENDING · LAST 24 HOURS" Style="{StaticResource ColHead}"/>
@@ -161,7 +140,7 @@
               </Border>
 
               <Border x:Name="FavoriteCard" VerticalAlignment="Stretch" Margin="0,12,0,0"
-                    Background="#14171B" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                    Background="{DynamicResource PlayCardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
                     CornerRadius="12" Padding="16">
               <StackPanel VerticalAlignment="Center">
                 <DockPanel>
@@ -206,28 +185,28 @@
               <ColumnDefinition Width="*"/>
               <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
-            <Border Grid.Column="0" Background="#B314171B" BorderBrush="{DynamicResource LineBrush}"
+            <Border Grid.Column="0" Background="{DynamicResource PlayStatBrush}" BorderBrush="{DynamicResource LineBrush}"
                     BorderThickness="1" CornerRadius="10" Padding="12,8" Margin="0,0,9,0">
               <StackPanel>
                 <TextBlock Text="FIT FOR THIS PC" Style="{StaticResource ColHead}" FontSize="9"/>
                 <TextBlock x:Name="PlayStatFit" Text="—" Style="{StaticResource Mono}" FontSize="13" Margin="0,2,0,0"/>
               </StackPanel>
             </Border>
-            <Border Grid.Column="1" Background="#B314171B" BorderBrush="{DynamicResource LineBrush}"
+            <Border Grid.Column="1" Background="{DynamicResource PlayStatBrush}" BorderBrush="{DynamicResource LineBrush}"
                     BorderThickness="1" CornerRadius="10" Padding="12,8" Margin="0,0,9,0">
               <StackPanel>
                 <TextBlock Text="BOARD RATING" Style="{StaticResource ColHead}" FontSize="9"/>
                 <TextBlock x:Name="PlayStatBoard" Text="—" Style="{StaticResource Mono}" FontSize="13" Margin="0,2,0,0"/>
               </StackPanel>
             </Border>
-            <Border Grid.Column="2" Background="#B314171B" BorderBrush="{DynamicResource LineBrush}"
+            <Border Grid.Column="2" Background="{DynamicResource PlayStatBrush}" BorderBrush="{DynamicResource LineBrush}"
                     BorderThickness="1" CornerRadius="10" Padding="12,8" Margin="0,0,9,0">
               <StackPanel>
                 <TextBlock Text="LAST PLAYED" Style="{StaticResource ColHead}" FontSize="9"/>
                 <TextBlock x:Name="PlayStatLast" Text="—" Style="{StaticResource Mono}" FontSize="13" Margin="0,2,0,0"/>
               </StackPanel>
             </Border>
-            <Border Grid.Column="3" Background="#B314171B" BorderBrush="{DynamicResource LineBrush}"
+            <Border Grid.Column="3" Background="{DynamicResource PlayStatBrush}" BorderBrush="{DynamicResource LineBrush}"
                     BorderThickness="1" CornerRadius="10" Padding="12,8">
               <StackPanel>
                 <TextBlock Text="RUNS" Style="{StaticResource ColHead}" FontSize="9"/>
@@ -239,7 +218,7 @@
 
         <Popup x:Name="RecentPopup" Placement="Bottom" PlacementTarget="{Binding ElementName=PlayCaretButton}"
                StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
-          <Border Background="#14171B" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+          <Border Background="{DynamicResource PlayCardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
                   CornerRadius="10" Padding="7" MinWidth="330" Margin="0,6,0,0">
             <StackPanel x:Name="RecentList"/>
           </Border>

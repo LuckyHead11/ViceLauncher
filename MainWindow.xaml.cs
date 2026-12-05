@@ -1047,14 +1047,14 @@ public partial class MainWindow : Window
             {
                 Width = width,
                 Height = 1,
-                Fill = new SolidColorBrush(Color.FromRgb(0x23, 0x28, 0x2E))
+                Fill = Brush("ChartGridBrush")
             };
             Canvas.SetTop(rule, height * i / 3.0);
             ActivityChart.Children.Add(rule);
         }
 
         DrawSeries(_history.Online, width, height, peak, Brush("AccentBrush"), 1.6);
-        DrawSeries(_history.Playing, width, height, peak, new SolidColorBrush(Color.FromRgb(0xF2, 0x50, 0x8C)), 1.2);
+        DrawSeries(_history.Playing, width, height, peak, Brush("ChartPinkBrush"), 1.2);
     }
 
     private void DrawSeries(IReadOnlyList<int?> values, double width, double height, int peak,
@@ -1428,7 +1428,6 @@ public partial class MainWindow : Window
             });
         }
 
-        DetailPanel.Children.Add(BuildLog());
 
         UpdateActions();
         UpdateProgress(null);
@@ -1633,25 +1632,6 @@ public partial class MainWindow : Window
         pin.Click += (_, _) => { if (_effort is not null) ToggleFavorite(_effort.Id); };
         row.Children.Add(pin);
 
-        // Right beside Launch: only for an installed port that documents a warm-up command.
-        // There is nothing to warm before the port's own files exist.
-        System.Windows.Controls.TextBlock? shaderNote = null;
-        var shaderRecipe = _recipe;
-        if (shaderRecipe is not null && _state.IsReady &&
-            (shaderRecipe.ShaderPrep.IsConfigured ||
-             !string.IsNullOrWhiteSpace(PortTools.ShaderCommand(_settings, _effort!.Id, shaderRecipe).Exe)))
-        {
-            var prep = new Button
-            {
-                Style = (Style)FindResource("Secondary"),
-                Content = ShaderStatus.Prepared(_state) ? "Prepare shaders again" : "Prepare shaders",
-                Margin = new Thickness(8, 0, 0, 0)
-            };
-            prep.Click += async (_, _) => await PrepareShadersAsync(prep);
-            row.Children.Add(prep);
-            shaderNote = ShaderNote();
-        }
-
         var open = new Button
         {
             Style = (Style)FindResource("Secondary"),
@@ -1671,30 +1651,6 @@ public partial class MainWindow : Window
         _uninstall.Click += Uninstall_Click;
         row.Children.Add(_uninstall);
 
-        // In the card, not only in Tools: a port whose folder lost files cannot start, and that is
-        // exactly when someone looks for this.
-        var repair = new Button
-        {
-            Style = (Style)FindResource("Ghost"),
-            Content = "Repair",
-            ToolTip = "Re-link game files this port's folder is missing, from your game folder.",
-            Margin = new Thickness(4, 0, 0, 0),
-            Visibility = PortStore.PortExists(_settings, _effort!.Id) ? Visibility.Visible : Visibility.Collapsed
-        };
-        repair.Click += Repair_Click;
-        row.Children.Add(repair);
-
-        var repo = new Button
-        {
-            Style = (Style)FindResource("Ghost"),
-            Content = "Repository",
-            Margin = new Thickness(4, 0, 0, 0)
-        };
-        repo.Click += (_, _) => OpenPath(string.IsNullOrWhiteSpace(_recipe?.Homepage)
-            ? "https://github.com/" + (_effort?.Repo ?? "")
-            : _recipe!.Homepage);
-        row.Children.Add(repo);
-
         // Only when sharing is on: a review is a public post, and it is one per port per day.
         if (_settings.ShareData == true && PortStore.PortExists(_settings, _effort!.Id))
         {
@@ -1709,19 +1665,16 @@ public partial class MainWindow : Window
             row.Children.Add(rate);
         }
 
-        _logToggle = new Button
+        var repo = new Button
         {
             Style = (Style)FindResource("Ghost"),
-            Content = "Log",
-            Margin = new Thickness(4, 0, 0, 0),
-            IsEnabled = false
+            Content = "Repository",
+            Margin = new Thickness(4, 0, 0, 0)
         };
-        _logToggle.Click += (_, _) =>
-        {
-            _logVisible = !_logVisible;
-            RefreshLogBox();
-        };
-        row.Children.Add(_logToggle);
+        repo.Click += (_, _) => OpenPath(string.IsNullOrWhiteSpace(_recipe?.Homepage)
+            ? "https://github.com/" + (_effort?.Repo ?? "")
+            : _recipe!.Homepage);
+        row.Children.Add(repo);
 
         var tools = new Button
         {
@@ -1757,18 +1710,7 @@ public partial class MainWindow : Window
         }
 
 
-        if (shaderNote is null) return row;
-
-        // The note sits under the buttons, in the card's own column, so it is read with the build.
-        row.Margin = new Thickness(0);
-        var stack = new StackPanel
-        {
-            Orientation = Orientation.Vertical,
-            Margin = new Thickness(0, 0, 0, 14)
-        };
-        stack.Children.Add(row);
-        stack.Children.Add(shaderNote);
-        return stack;
+        return row;
     }
 
     /// <summary>One line on the card saying whether this build's shaders are warm, and when.</summary>
@@ -1810,15 +1752,24 @@ public partial class MainWindow : Window
     {
         if (_busy || _running) return;
 
-        var missing = _rows.Where(r => !PortStore.PortExists(_settings, r.Effort.Id)).ToList();
+        var missing = _rows
+            .Where(r => !PortStore.PortExists(_settings, r.Effort.Id))
+            .Where(r => !r.Effort.RepoGone)
+            .Where(r => !string.IsNullOrWhiteSpace(r.Effort.Repo))
+            .Where(r => RecipeStore.HasRecipe(r.Effort.Id))
+            .ToList();
+        var skipped = _rows.Count(r => !PortStore.PortExists(_settings, r.Effort.Id)) - missing.Count;
         if (missing.Count == 0)
         {
-            StatusText.Text = "Every port in the list is installed.";
+            StatusText.Text = "Every port that can be installed is already installed.";
             return;
         }
 
+        var skipNote = skipped > 0
+            ? $"\n\n{skipped} port(s) are skipped: no repository or no install recipe."
+            : "";
         var answer = MessageBox.Show(this,
-            $"Install {missing.Count} port(s) one after another?\n\nEach one downloads or builds in turn; you can stop the queue by installing nothing else.",
+            $"Install {missing.Count} port(s) one after another?\n\nEach one downloads or builds in turn; you can stop the queue by installing nothing else.{skipNote}",
             "ViceLauncher", MessageBoxButton.OKCancel, MessageBoxImage.Question);
         if (answer != MessageBoxResult.OK) return;
 

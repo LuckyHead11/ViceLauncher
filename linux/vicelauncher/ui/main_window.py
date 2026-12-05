@@ -1966,9 +1966,12 @@ class MainWindow(Gtk.ApplicationWindow):
         if self.busy or self.running:
             return
         todo = [r.effort.id for r in self.rows
-                if not port_store.load_state(self.settings, r.effort.id).is_ready]
+                if not port_store.load_state(self.settings, r.effort.id).is_ready
+                and not getattr(r.effort, "repo_gone", False)
+                and (r.effort.repo or "").strip()
+                and recipe_store.has_recipe(r.effort.id)]
         if not todo:
-            self.set_status("Every listed port is already installed.")
+            self.set_status("Every port that can be installed is already installed.")
             return
         self.queued = todo
         self.set_status(f"Installing {len(todo)} port(s), one at a time.")

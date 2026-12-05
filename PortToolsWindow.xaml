@@ -49,6 +49,7 @@
         <TextBlock Style="{StaticResource Meta}" FontSize="11" Margin="0,0,0,4"
                    Text="Variables sent to the port, one KEY=value per line. Applied on top of the preset."/>
         <TextBox x:Name="EnvBox" Height="84" AcceptsReturn="True" TextWrapping="NoWrap"
+                 VerticalContentAlignment="Top"
                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                  FontFamily="Cascadia Mono, Consolas" FontSize="11" Margin="0,0,0,8"/>
 
@@ -154,6 +155,17 @@
           <TextBlock x:Name="LinksNote" Style="{StaticResource Meta}" FontSize="11" Margin="0,8,0,0"
                      TextWrapping="Wrap"/>
         </StackPanel>
+
+        <Border Style="{StaticResource Divider}"/>
+
+        <TextBlock Text="LOGS" Style="{StaticResource H2}"/>
+        <StackPanel Orientation="Horizontal">
+          <Button Style="{StaticResource Secondary}" Content="Open log folder" Click="OpenLogs_Click"/>
+          <Button Style="{StaticResource Ghost}" Content="Open latest log" Click="OpenLatestLog_Click"
+                  Margin="8,0,0,0"/>
+        </StackPanel>
+        <TextBlock Style="{StaticResource Meta}" FontSize="11" Margin="0,8,0,0" TextWrapping="Wrap"
+                   Text="One file per launch: the launcher, the port and any crash output. The last five are kept."/>
 
 
       </StackPanel>

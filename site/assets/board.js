@@ -178,7 +178,12 @@ function renderDays(hostId, captionId, days) {
   const host = document.getElementById(hostId);
   if (!host) return;
   host.replaceChildren();
-  if (!days.length) return;
+  const caption = document.getElementById(captionId);
+  if (!days.length || days.every((day) => !day.count)) {
+    host.append(el("p", "note", "No reviews in the last two weeks."));
+    if (caption) caption.textContent = "";
+    return;
+  }
   const most = Math.max(1, ...days.map((d) => d.count));
   days.forEach((day, index) => {
     const col = el("div", "col");
@@ -191,7 +196,6 @@ function renderDays(hostId, captionId, days) {
     host.append(col);
   });
 
-  const caption = document.getElementById(captionId);
   if (caption) {
     caption.textContent = most > 1
       ? `last two weeks, ${most} in the busiest day`

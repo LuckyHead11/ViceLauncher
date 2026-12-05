@@ -1,20 +1,26 @@
 {
   "id": "foxhound",
-  "repo": "readmet3xt-lab/foxhound",
+  "repo": "https://git.gtahub.st/github/readmet3xt-lab--foxhound",
   "branch": "main",
   "gpuEnv": "VICTORY_D3D12_ADAPTER",
   "source": {
-    "type": "release",
-    "asset": "foxhound-windows-x64.zip",
-    "dest": "game"
+    "type": "git",
+    "dest": "app"
   },
   "prep": {
-    "type": "none"
+    "type": "setup-cmd",
+    "args": ""
   },
+  "files": [
+    {
+      "path": "Setup.cmd",
+      "text": "@echo off\r\npowershell -NoProfile -ExecutionPolicy Bypass -File \"%~dp0scripts\\build-launcher.ps1\" -Package\r\nif errorlevel 1 exit /b 1\r\n"
+    }
+  ],
   "run": {
-    "exe": "game\\Foxhound.exe",
+    "exe": "app\\target\\foxhound-windows-x64\\Foxhound.exe",
     "args": "",
-    "workingDir": "game"
+    "workingDir": "app\\target\\foxhound-windows-x64"
   },
   "flags": [
     {
@@ -63,7 +69,7 @@
     "exe": "",
     "args": ""
   },
-  "notes": "NVIDIA tuned fork of VIctory with DLSS. Foxhound.exe is its launcher: on the first start it asks for the game folder and remembers it. The layer itself is victory.exe in the same folder.",
+  "notes": "NVIDIA tuned fork of VIctory with DLSS. Built from its source mirror on the first install (a few minutes); Foxhound.exe is its launcher, and on the first start it asks for the game folder and remembers it. The layer itself is victory.exe in the same folder.",
   "links": [
     {
       "label": "Download Streamline",
