@@ -65,6 +65,7 @@ public partial class MainWindow : Window
     private SettingsWindow? _settingsPage;
     private PortRow? _playRow;
     private BoardHistory? _history;
+    private IReadOnlyList<BoardTrend> _trends = Array.Empty<BoardTrend>();
     private DateTime _historyAt;
     private bool _historyFetching;
 
@@ -913,6 +914,7 @@ public partial class MainWindow : Window
         if (PlayTitle is null) return;
 
         _ = LoadHistoryAsync();
+        _ = LoadWhatsNewAsync();
 
         var recent = _settings.RecentPorts ?? new List<string>();
         var lastPlayed = recent.Select(RowById).FirstOrDefault(r => r is not null);
@@ -931,14 +933,13 @@ public partial class MainWindow : Window
             PlayHint.Text = "";
             SetButtonText(PlayNowButton, "Play");
             PlayNowButton.IsEnabled = false;
-            PlayCaretButton.IsEnabled = false;
             PlayStatFit.Text = PlayStatBoard.Text = PlayStatLast.Text = PlayStatRuns.Text = "\u2014";
-            FavoriteCard.Visibility = Visibility.Collapsed;
+            BuildQuickPlay();
+            BuildRecentTiles();
             return;
         }
 
         PlayNowButton.IsEnabled = true;
-        PlayCaretButton.IsEnabled = true;
 
         var e = _playRow.Effort;
         var state = PortStore.LoadState(_settings, e.Id);
@@ -966,26 +967,8 @@ public partial class MainWindow : Window
         PlayStatLast.Text = state.LastRunUtc is null ? "never" : Ago(state.LastRunUtc.Value);
         PlayStatRuns.Text = state.Runs.ToString();
 
-        var fav = string.IsNullOrWhiteSpace(_settings.FavoritePort) ? null : RowById(_settings.FavoritePort!);
-        if (fav is null || ReferenceEquals(fav, _playRow))
-        {
-            FavoriteCard.Visibility = Visibility.Collapsed;
-        }
-        else
-        {
-            var favState = PortStore.LoadState(_settings, fav.Effort.Id);
-            FavoriteCard.Visibility = Visibility.Visible;
-            FavTitle.Text = fav.Effort.Name;
-            FavMeta.Text = (favState.IsReady ? "Installed" : "Not installed")
-                           + (fav.Effort.BoardVerdict > 0 ? $"   \u00b7   {fav.Effort.BoardVerdict:0.0} on the board" : "");
-            FavFit.Text = fav.Effort.Fit > 0 ? fav.Effort.Fit.ToString() : "\u2014";
-            FavBoard.Text = fav.Effort.BoardVerdict > 0 ? $"{fav.Effort.BoardVerdict:0.0}" : "\u2014";
-            FavRuns.Text = favState.Runs.ToString();
-            SetButtonText(FavPlayButton, favState.IsReady ? "Play " + fav.Effort.Name : "Install " + fav.Effort.Name);
-            FavPlayButton.Tag = fav;
-        }
-
-        BuildRecentMenu(e.Id);
+        BuildQuickPlay();
+        BuildRecentTiles();
     }
 
 
@@ -1019,6 +1002,8 @@ public partial class MainWindow : Window
     /// <summary>Up to three ports gaining players over the last day; click one to open it.</summary>
     private void BuildTrending(IReadOnlyList<BoardTrend> trends)
     {
+        _trends = trends;
+        BuildQuickPlay();
         TrendingList.Children.Clear();
         if (trends.Count == 0)
         {
@@ -1144,78 +1129,299 @@ public partial class MainWindow : Window
         button.ToolTip = text;
     }
 
-    private void BuildRecentMenu(string primaryId)
+    /// <summary>Four single-click tiles: continue, best fit, pinned, trending, then whichever fits.</summary>
+    private void BuildQuickPlay()
     {
-        RecentList.Children.Clear();
-        var others = (_settings.RecentPorts ?? new List<string>())
-            .Where(id => !string.Equals(id, primaryId, StringComparison.OrdinalIgnoreCase))
-            .Select(RowById)
-            .Where(r => r is not null)
-            .Take(2)
-            .ToList();
+        if (QuickPlayGrid is null) return;
+        QuickPlayGrid.Children.Clear();
 
-        if (others.Count == 0)
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var tiles = new List<(string Kicker, PortRow Row)>();
+
+        void Take(string kicker, PortRow? row)
         {
-            RecentList.Children.Add(new TextBlock
+            if (row is null || !used.Add(row.Effort.Id)) return;
+            tiles.Add((kicker, row));
+        }
+
+        Take("BEST FOR YOUR PC", _rows.Where(r => !used.Contains(r.Effort.Id) && !ReferenceEquals(r, _playRow))
+                                      .Where(r => r.IsInstalled)
+                                      .OrderByDescending(r => r.Effort.Fit)
+                                      .FirstOrDefault()
+                                  ?? _rows.Where(r => !used.Contains(r.Effort.Id) && !ReferenceEquals(r, _playRow))
+                                      .OrderByDescending(r => r.Effort.Fit)
+                                      .FirstOrDefault());
+        var fav = string.IsNullOrWhiteSpace(_settings.FavoritePort) ? null : RowById(_settings.FavoritePort!);
+        Take("PINNED", ReferenceEquals(fav, _playRow) ? null : fav);
+        Take("TRENDING NOW", _trends.Select(t => RowById(t.Id)).FirstOrDefault(r => r is not null));
+
+        foreach (var row in _rows.Where(r => !used.Contains(r.Effort.Id) && !ReferenceEquals(r, _playRow))
+                                 .OrderByDescending(r => r.IsInstalled)
+                                 .ThenByDescending(r => r.Effort.Fit))
+        {
+            if (tiles.Count >= 4) break;
+            Take("MORE TO PLAY", row);
+        }
+
+        if (tiles.Count == 0)
+        {
+            QuickPlayGrid.Children.Add(new TextBlock
             {
-                Text = "Nothing else yet. Play another port and it lands here.",
+                Text = "No ports yet. They appear here once the trackers answer.",
                 Style = (Style)FindResource("Meta"),
-                Margin = new Thickness(10, 6, 10, 8)
+                FontSize = 11,
+                Margin = new Thickness(2, 8, 0, 0)
             });
             return;
         }
 
-        foreach (var row in others)
+        for (var i = 0; i < tiles.Count; i++)
         {
-            var item = row!;
-            var state = PortStore.LoadState(_settings, item.Effort.Id);
-            var line = new Border
-            {
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(10, 8, 10, 8),
-                Background = Brushes.Transparent,
-                Cursor = System.Windows.Input.Cursors.Hand
-            };
-            var grid = new Grid();
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var (kicker, row) = tiles[i];
+            var state = PortStore.LoadState(_settings, row.Effort.Id);
+            var trend = _trends.FirstOrDefault(t => string.Equals(t.Id, row.Effort.Id, StringComparison.OrdinalIgnoreCase));
+            var meta = (state.IsReady ? "Installed" : "Not installed")
+                       + (row.Effort.Fit > 0 ? $"   ·   fit {row.Effort.Fit}" : "")
+                       + (trend is { Delta: > 0 } ? $"   ·   +{trend.Delta} playing" : "");
 
             var stack = new StackPanel();
-            stack.Children.Add(new TextBlock { Text = item.Effort.Name, FontSize = 12.5, FontWeight = FontWeights.SemiBold });
+            stack.Children.Add(new TextBlock { Text = kicker, Style = (Style)FindResource("ColHead"), FontSize = 8.5 });
             stack.Children.Add(new TextBlock
             {
-                Text = (state.IsReady ? "installed" : "not installed")
-                       + (state.LastRunUtc is null ? "" : "   \u00b7   " + Ago(state.LastRunUtc.Value)),
-                Style = (Style)FindResource("Meta"),
-                FontSize = 10.5
+                Text = row.Effort.Name,
+                FontSize = 14,
+                FontWeight = FontWeights.SemiBold,
+                Margin = new Thickness(0, 5, 0, 0),
+                TextTrimming = TextTrimming.CharacterEllipsis
             });
-            grid.Children.Add(stack);
-
-            var play = new TextBlock
+            stack.Children.Add(new TextBlock
+            {
+                Text = meta,
+                Style = (Style)FindResource("Meta"),
+                FontSize = 10.5,
+                Margin = new Thickness(0, 3, 0, 0),
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            stack.Children.Add(new TextBlock
             {
                 Text = state.IsReady ? "Play" : "Install",
-                Style = (Style)FindResource("Mono"),
-                FontSize = 10.5,
+                FontSize = 11.5,
+                FontWeight = FontWeights.SemiBold,
                 Foreground = Brush("AccentBrush"),
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(14, 0, 2, 0)
-            };
-            Grid.SetColumn(play, 1);
-            grid.Children.Add(play);
+                Margin = new Thickness(0, 9, 0, 0)
+            });
 
-            line.Child = grid;
-            line.MouseEnter += (_, _) => line.Background = Brush("Panel2Brush");
-            line.MouseLeave += (_, _) => line.Background = Brushes.Transparent;
-            line.MouseLeftButtonUp += (_, _) => PlayPort(item);
-            RecentList.Children.Add(line);
+            var tile = new Button
+            {
+                Style = (Style)FindResource("PlayTile"),
+                Content = stack,
+                Margin = new Thickness(0, 0, i == tiles.Count - 1 ? 0 : 9, 0),
+                Tag = row,
+                ToolTip = (state.IsReady ? "Play " : "Install ") + row.Effort.Name
+            };
+            tile.Click += QuickPlay_Click;
+            QuickPlayGrid.Children.Add(tile);
         }
     }
 
-    private void PlayCaret_Click(object sender, RoutedEventArgs e)
+    private void QuickPlay_Click(object sender, RoutedEventArgs e)
     {
-        RefreshPlay();
-        RecentPopup.IsOpen = true;
+        if (sender is Button { Tag: PortRow row }) PlayPort(row);
     }
+
+    /// <summary>Three tiles for the ports played before the one on the hero.</summary>
+    private void BuildRecentTiles()
+    {
+        if (RecentTiles is null) return;
+        RecentTiles.Children.Clear();
+
+        var rows = (_settings.RecentPorts ?? new List<string>())
+            .Select(RowById)
+            .Where(r => r is not null && !ReferenceEquals(r, _playRow))
+            .Take(3)
+            .ToList();
+
+        if (rows.Count == 0)
+        {
+            RecentTiles.Children.Add(new TextBlock
+            {
+                Text = "Nothing else yet. Play another port and it lands here.",
+                Style = (Style)FindResource("Meta"),
+                FontSize = 11,
+                Margin = new Thickness(2, 6, 0, 0)
+            });
+            return;
+        }
+
+        foreach (var row in rows)
+        {
+            var item = row!;
+            var state = PortStore.LoadState(_settings, item.Effort.Id);
+            var stack = new StackPanel();
+            stack.Children.Add(new TextBlock
+            {
+                Text = item.Effort.Name,
+                FontSize = 13,
+                FontWeight = FontWeights.SemiBold,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            stack.Children.Add(new TextBlock
+            {
+                Text = (state.IsReady ? "Installed" : "Not installed")
+                       + (state.LastRunUtc is null ? "" : "   ·   " + Ago(state.LastRunUtc.Value)),
+                Style = (Style)FindResource("Meta"),
+                FontSize = 10.5,
+                Margin = new Thickness(0, 3, 0, 0)
+            });
+            stack.Children.Add(new TextBlock
+            {
+                Text = state.IsReady ? "Play" : "Install",
+                FontSize = 11,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = Brush("AccentBrush"),
+                Margin = new Thickness(0, 8, 0, 0)
+            });
+
+            var tile = new Button
+            {
+                Style = (Style)FindResource("PlayTile"),
+                Content = stack,
+                Width = 220,
+                Margin = new Thickness(0, 0, 9, 0),
+                Tag = row,
+                ToolTip = (state.IsReady ? "Play " : "Install ") + item.Effort.Name
+            };
+            tile.Click += QuickPlay_Click;
+            RecentTiles.Children.Add(tile);
+        }
+    }
+
+    private DateTime _notesAt;
+    private bool _notesBusy;
+
+    private async Task LoadWhatsNewAsync()
+    {
+        if (_notesBusy || DateTime.UtcNow - _notesAt < TimeSpan.FromMinutes(30)) return;
+        _notesAt = DateTime.UtcNow;
+        _notesBusy = true;
+        try
+        {
+            var notes = await ReleaseNotes.GetAsync(CancellationToken.None);
+            BuildWhatsNew(notes);
+        }
+        catch (Exception ex)
+        {
+            DebugLog.Write("releases", "could not read the notes: " + ex.Message);
+            WhatsNewSection.Visibility = Visibility.Collapsed;
+        }
+        finally
+        {
+            _notesBusy = false;
+        }
+    }
+
+    private void BuildWhatsNew(IReadOnlyList<ReleaseNote> notes)
+    {
+        if (WhatsNewList is null) return;
+        WhatsNewList.Children.Clear();
+        if (notes.Count == 0)
+        {
+            WhatsNewSection.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        WhatsNewSection.Visibility = Visibility.Visible;
+        for (var i = 0; i < notes.Count && i < 4; i++)
+        {
+            var note = notes[i];
+            var header = new Grid { Margin = new Thickness(2, 2, 2, 2) };
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            header.Children.Add(new TextBlock
+            {
+                Text = note.Tag,
+                Style = (Style)FindResource("Mono"),
+                FontSize = 11,
+                Foreground = Brush("AccentBrush"),
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 12, 0)
+            });
+            var title = new TextBlock
+            {
+                Text = note.Name,
+                FontSize = 12.5,
+                FontWeight = FontWeights.SemiBold,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(title, 1);
+            header.Children.Add(title);
+            var date = new TextBlock
+            {
+                Text = note.Published is null ? "" : "· " + note.Published.Value.ToLocalTime().ToString("d MMM yyyy"),
+                Style = (Style)FindResource("Meta"),
+                FontSize = 10.5,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(10, 0, 0, 0)
+            };
+            Grid.SetColumn(date, 2);
+            header.Children.Add(date);
+
+            var body = new StackPanel { Margin = new Thickness(2, 0, 2, 6) };
+            if (!string.Equals(note.Summary, note.Name, StringComparison.OrdinalIgnoreCase))
+            {
+                body.Children.Add(new TextBlock
+                {
+                    Text = note.Summary,
+                    Style = (Style)FindResource("Meta"),
+                    FontSize = 11,
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 0, 0, 6)
+                });
+            }
+            var full = note.BodyText;
+            var firstLine = full.Split('\n')[0].Trim().TrimStart('#', '-', '*', '>', ' ');
+            if (string.Equals(firstLine, note.Summary, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(firstLine, note.Name, StringComparison.OrdinalIgnoreCase))
+            {
+                var cut = full.IndexOf('\n');
+                full = cut >= 0 ? full[(cut + 1)..].TrimStart('\r', '\n', ' ', '-', '#', '*') : "";
+            }
+            body.Children.Add(new TextBlock
+            {
+                Text = full,
+                FontSize = 11,
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = Brush("TextBrush")
+            });
+            var open = new Button
+            {
+                Style = (Style)FindResource("Ghost"),
+                Content = "Open on GitHub ↗",
+                FontSize = 10.5,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Padding = new Thickness(0, 4, 0, 0),
+                Tag = note.Url
+            };
+            open.Click += (_, _) => OpenPath((string)open.Tag);
+            body.Children.Add(open);
+
+            var expander = new Expander
+            {
+                Header = header,
+                Content = body,
+                IsExpanded = i == 0,
+                Foreground = Brush("TextBrush"),
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Margin = new Thickness(0, 0, 0, 2)
+            };
+            WhatsNewList.Children.Add(expander);
+        }
+    }
+
+    private void AllReleases_Click(object sender, RoutedEventArgs e) => OpenPath(ReleaseNotes.AllUrl);
 
     private void PlayNow_Click(object sender, RoutedEventArgs e)
     {
@@ -1223,15 +1429,9 @@ public partial class MainWindow : Window
         PlayPort(_playRow);
     }
 
-    private void FavPlay_Click(object sender, RoutedEventArgs e)
-    {
-        if (FavPlayButton.Tag is PortRow row) PlayPort(row);
-    }
-
     /// <summary>Load the port, then run the same install-or-launch path the card uses.</summary>
     private async void PlayPort(PortRow row)
     {
-        RecentPopup.IsOpen = false;
         if (!ReferenceEquals(PortList.SelectedItem, row)) PortList.SelectedItem = row;
         LoadPort(row);
         await PrimaryInstallOrLaunch();

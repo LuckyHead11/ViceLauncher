@@ -365,6 +365,14 @@ public static class SelfTest
                 urlRecipe, urlState, urlPort, System.Threading.CancellationToken.None)
                 .GetAwaiter().GetResult() is { Available: true });
 
+        // Release notes: the Play screen gets plain text, without markdown headings or the asset table.
+        var note = new ReleaseNote("v9.9.9", "ViceLauncher 9.9.9", DateTime.UtcNow,
+            "## ViceLauncher 9.9.9\n\nThe **big** one.\n\n## Downloads\n\n| Build | File |", "https://example.invalid/");
+        Check("release notes lose markdown headings", !note.BodyText.Contains("##"), note.BodyText);
+        Check("release notes stop before the download table",
+            !note.BodyText.Contains("Downloads") && !note.BodyText.Contains("Build | File"), note.BodyText);
+        Check("the first line becomes the summary", note.Summary == "ViceLauncher 9.9.9", note.Summary);
+
         Directory.Delete(root, true);
 
         // Shaders are warm for a build, not for ever: an update makes the note say so.

@@ -81,36 +81,75 @@
         <Rectangle IsHitTestVisible="False" Fill="{DynamicResource PlayGlowPinkBrush}"/>
         <Rectangle IsHitTestVisible="False" Fill="{DynamicResource PlayGlowAmberBrush}"/>
 
-        <Grid Margin="48,24,48,22" MaxWidth="1180" HorizontalAlignment="Stretch" VerticalAlignment="Center">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Grid Margin="44,22,44,28" MaxWidth="1180" HorizontalAlignment="Stretch">
           <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
           </Grid.RowDefinitions>
 
-          <StackPanel Grid.Row="0" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="780">
-            <TextBlock x:Name="PlayEyebrow" Style="{StaticResource ColHead}" Text="LAST PLAYED"
-                       HorizontalAlignment="Center"/>
-            <TextBlock x:Name="PlayTitle" Text="" FontSize="44" FontWeight="SemiBold"
-                       Margin="0,10,0,0" TextAlignment="Center" TextWrapping="Wrap"/>
-            <TextBlock x:Name="PlayStatus" Text="" Style="{StaticResource Meta}" FontSize="12.5"
-                       Margin="0,10,0,0" TextAlignment="Center"/>
-            <StackPanel Orientation="Horizontal" Margin="0,26,0,0" HorizontalAlignment="Center">
-              <Border Width="44" Visibility="Hidden"/>
-              <Button x:Name="PlayNowButton" Style="{StaticResource Primary}" FontSize="15"
-                      Padding="28,11" MinWidth="180" Content="Play" Click="PlayNow_Click"/>
-              <Button x:Name="PlayCaretButton" Style="{StaticResource Ghost}" Content="▾"
-                      FontSize="12" Padding="10,10" Margin="8,0,0,0" MinWidth="36"
-                      Click="PlayCaret_Click" ToolTip="The last two ports you played"/>
-            </StackPanel>
-            <TextBlock x:Name="PlayHint" Text="" Style="{StaticResource Meta}" FontSize="11"
-                       Margin="0,12,0,0" HorizontalAlignment="Center" TextAlignment="Center" MaxWidth="560"/>
+          <!-- the port on the button, with the numbers beside it -->
+          <Border Grid.Row="0" Background="{DynamicResource PlayCardBrush}" BorderBrush="{DynamicResource LineBrush}"
+                  BorderThickness="1" CornerRadius="16" Padding="24,20">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="330"/>
+              </Grid.ColumnDefinitions>
+
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock x:Name="PlayEyebrow" Style="{StaticResource ColHead}" Text="LAST PLAYED"/>
+                <TextBlock x:Name="PlayTitle" Text="" FontSize="40" FontWeight="SemiBold"
+                           Margin="0,8,0,0" TextWrapping="Wrap"/>
+                <TextBlock x:Name="PlayStatus" Text="" Style="{StaticResource Meta}" FontSize="12.5"
+                           Margin="0,8,0,0" TextWrapping="Wrap"/>
+                <StackPanel Orientation="Horizontal" Margin="0,20,0,0">
+                  <Button x:Name="PlayNowButton" Style="{StaticResource Primary}" FontSize="15"
+                          Padding="28,11" MinWidth="190" Content="Play" Click="PlayNow_Click"/>
+                </StackPanel>
+                <TextBlock x:Name="PlayHint" Text="" Style="{StaticResource Meta}" FontSize="11"
+                           Margin="0,12,0,0" TextWrapping="Wrap" MaxWidth="560" HorizontalAlignment="Left"/>
+              </StackPanel>
+
+              <UniformGrid Grid.Column="1" Columns="2" Rows="2" Margin="28,2,0,0" VerticalAlignment="Center">
+                <StackPanel Margin="0,0,0,16">
+                  <TextBlock x:Name="PlayStatFit" Text="—" Style="{StaticResource Mono}" FontSize="22"/>
+                  <TextBlock Text="FIT FOR THIS PC" Style="{StaticResource ColHead}" FontSize="9" Margin="0,3,0,0"/>
+                </StackPanel>
+                <StackPanel Margin="0,0,0,16">
+                  <TextBlock x:Name="PlayStatBoard" Text="—" Style="{StaticResource Mono}" FontSize="22"/>
+                  <TextBlock Text="BOARD RATING" Style="{StaticResource ColHead}" FontSize="9" Margin="0,3,0,0"/>
+                </StackPanel>
+                <StackPanel>
+                  <TextBlock x:Name="PlayStatLast" Text="—" Style="{StaticResource Mono}" FontSize="22"/>
+                  <TextBlock Text="LAST PLAYED" Style="{StaticResource ColHead}" FontSize="9" Margin="0,3,0,0"/>
+                </StackPanel>
+                <StackPanel>
+                  <TextBlock x:Name="PlayStatRuns" Text="—" Style="{StaticResource Mono}" FontSize="22"/>
+                  <TextBlock Text="RUNS" Style="{StaticResource ColHead}" FontSize="9" Margin="0,3,0,0"/>
+                </StackPanel>
+              </UniformGrid>
+            </Grid>
+          </Border>
+
+          <!-- four ports, one click each -->
+          <StackPanel Grid.Row="1" Margin="0,18,0,0">
+            <DockPanel>
+              <TextBlock Text="QUICK PLAY" Style="{StaticResource ColHead}"/>
+              <TextBlock x:Name="QuickHint" Text="One click starts a port; nothing else to open."
+                         Style="{StaticResource Meta}" FontSize="10.5" HorizontalAlignment="Right"/>
+            </DockPanel>
+            <UniformGrid x:Name="QuickPlayGrid" Columns="4" Margin="0,8,0,0"/>
           </StackPanel>
 
-          <Grid Grid.Row="1" Margin="0,18,0,0">
+          <!-- the board, and who is gaining players -->
+          <Grid Grid.Row="3" Margin="0,18,0,0">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*"/>
-              <ColumnDefinition x:Name="FavColumn" Width="300"/>
+              <ColumnDefinition x:Name="TrendColumn" Width="300"/>
             </Grid.ColumnDefinitions>
 
             <Border Background="{DynamicResource PlayCardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
@@ -130,99 +169,35 @@
               </Grid>
             </Border>
 
-            <StackPanel Grid.Column="1" Margin="12,0,0,0">
-              <Border Background="{DynamicResource PlayCardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
-                      CornerRadius="12" Padding="14,12">
-                <StackPanel>
-                  <TextBlock Text="TRENDING · LAST 24 HOURS" Style="{StaticResource ColHead}"/>
-                  <StackPanel x:Name="TrendingList" Margin="0,8,0,0"/>
-                </StackPanel>
-              </Border>
-
-              <Border x:Name="FavoriteCard" VerticalAlignment="Stretch" Margin="0,12,0,0"
-                    Background="{DynamicResource PlayCardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
-                    CornerRadius="12" Padding="16">
-              <StackPanel VerticalAlignment="Center">
-                <DockPanel>
-                  <TextBlock Text="FAVORITE" Style="{StaticResource ColHead}"/>
-                  <TextBlock Text="★" FontSize="14" Foreground="{DynamicResource WarnBrush}"
-                             HorizontalAlignment="Right"/>
-                </DockPanel>
-                <TextBlock x:Name="FavTitle" Text="" FontSize="16" FontWeight="SemiBold"
-                           Margin="0,9,0,0" TextTrimming="CharacterEllipsis"/>
-                <TextBlock x:Name="FavMeta" Text="" Style="{StaticResource Meta}" FontSize="10.5"
-                           Margin="0,3,0,0"/>
-                <Grid Margin="0,13,0,0">
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="*"/>
-                  </Grid.ColumnDefinitions>
-                  <StackPanel Grid.Column="0">
-                    <TextBlock x:Name="FavFit" Text="—" Style="{StaticResource Mono}" FontSize="17"/>
-                    <TextBlock Text="FIT" Style="{StaticResource ColHead}" FontSize="8.5" Margin="0,2,0,0"/>
-                  </StackPanel>
-                  <StackPanel Grid.Column="1">
-                    <TextBlock x:Name="FavBoard" Text="—" Style="{StaticResource Mono}" FontSize="17"/>
-                    <TextBlock Text="BOARD" Style="{StaticResource ColHead}" FontSize="8.5" Margin="0,2,0,0"/>
-                  </StackPanel>
-                  <StackPanel Grid.Column="2">
-                    <TextBlock x:Name="FavRuns" Text="—" Style="{StaticResource Mono}" FontSize="17"/>
-                    <TextBlock Text="RUNS" Style="{StaticResource ColHead}" FontSize="8.5" Margin="0,2,0,0"/>
-                  </StackPanel>
-                </Grid>
-                <Button x:Name="FavPlayButton" Style="{StaticResource Primary}" Content="Play"
-                        Margin="0,13,0,0" HorizontalAlignment="Stretch" Click="FavPlay_Click"/>
-              </StackPanel>
-            </Border>
-            </StackPanel>
-          </Grid>
-
-          <Grid Grid.Row="2" Margin="0,14,0,0">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="*"/>
-              <ColumnDefinition Width="*"/>
-              <ColumnDefinition Width="*"/>
-              <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-            <Border Grid.Column="0" Background="{DynamicResource PlayStatBrush}" BorderBrush="{DynamicResource LineBrush}"
-                    BorderThickness="1" CornerRadius="10" Padding="12,8" Margin="0,0,9,0">
+            <Border Grid.Column="1" Margin="12,0,0,0" Background="{DynamicResource PlayCardBrush}"
+                    BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="12" Padding="14,12">
               <StackPanel>
-                <TextBlock Text="FIT FOR THIS PC" Style="{StaticResource ColHead}" FontSize="9"/>
-                <TextBlock x:Name="PlayStatFit" Text="—" Style="{StaticResource Mono}" FontSize="13" Margin="0,2,0,0"/>
-              </StackPanel>
-            </Border>
-            <Border Grid.Column="1" Background="{DynamicResource PlayStatBrush}" BorderBrush="{DynamicResource LineBrush}"
-                    BorderThickness="1" CornerRadius="10" Padding="12,8" Margin="0,0,9,0">
-              <StackPanel>
-                <TextBlock Text="BOARD RATING" Style="{StaticResource ColHead}" FontSize="9"/>
-                <TextBlock x:Name="PlayStatBoard" Text="—" Style="{StaticResource Mono}" FontSize="13" Margin="0,2,0,0"/>
-              </StackPanel>
-            </Border>
-            <Border Grid.Column="2" Background="{DynamicResource PlayStatBrush}" BorderBrush="{DynamicResource LineBrush}"
-                    BorderThickness="1" CornerRadius="10" Padding="12,8" Margin="0,0,9,0">
-              <StackPanel>
-                <TextBlock Text="LAST PLAYED" Style="{StaticResource ColHead}" FontSize="9"/>
-                <TextBlock x:Name="PlayStatLast" Text="—" Style="{StaticResource Mono}" FontSize="13" Margin="0,2,0,0"/>
-              </StackPanel>
-            </Border>
-            <Border Grid.Column="3" Background="{DynamicResource PlayStatBrush}" BorderBrush="{DynamicResource LineBrush}"
-                    BorderThickness="1" CornerRadius="10" Padding="12,8">
-              <StackPanel>
-                <TextBlock Text="RUNS" Style="{StaticResource ColHead}" FontSize="9"/>
-                <TextBlock x:Name="PlayStatRuns" Text="—" Style="{StaticResource Mono}" FontSize="13" Margin="0,2,0,0"/>
+                <TextBlock Text="TRENDING · LAST 24 HOURS" Style="{StaticResource ColHead}"/>
+                <StackPanel x:Name="TrendingList" Margin="0,8,0,0"/>
               </StackPanel>
             </Border>
           </Grid>
+
+          <!-- what changed in the launcher -->
+          <StackPanel Grid.Row="2" x:Name="WhatsNewSection" Margin="0,18,0,0" Visibility="Collapsed">
+            <DockPanel>
+              <TextBlock Text="WHAT'S NEW" Style="{StaticResource ColHead}"/>
+              <Button Style="{StaticResource Ghost}" Content="All releases ↗" FontSize="10.5"
+                      Padding="4,0" HorizontalAlignment="Right" Click="AllReleases_Click"/>
+            </DockPanel>
+            <Border x:Name="WhatsNewCard" Background="{DynamicResource PlayCardBrush}" BorderBrush="{DynamicResource LineBrush}"
+                    BorderThickness="1" CornerRadius="12" Padding="6,4" Margin="0,8,0,0">
+              <StackPanel x:Name="WhatsNewList"/>
+            </Border>
+          </StackPanel>
+
+          <!-- the last few ports, for when the hero moved on -->
+          <StackPanel Grid.Row="4" Margin="0,18,0,0">
+            <TextBlock Text="RECENTLY PLAYED" Style="{StaticResource ColHead}"/>
+            <WrapPanel x:Name="RecentTiles" Margin="0,8,0,0"/>
+          </StackPanel>
         </Grid>
-
-        <Popup x:Name="RecentPopup" Placement="Bottom" PlacementTarget="{Binding ElementName=PlayCaretButton}"
-               StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
-          <Border Background="{DynamicResource PlayCardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
-                  CornerRadius="10" Padding="7" MinWidth="330" Margin="0,6,0,0">
-            <StackPanel x:Name="RecentList"/>
-          </Border>
-        </Popup>
+        </ScrollViewer>
       </Grid>
 
       <!-- ============================== PORTS ============================== -->

@@ -255,6 +255,22 @@ popover.background > contents, popover > contents {{
 popover listview > row:selected, popover list > row:selected {{ background: {p['panel2']}; }}
 tooltip.background, tooltip {{ background-color: {p['panel2']}; color: {p['text']}; border: 1px solid {p['line']}; }}
 
+/* Play: hero, quick tiles and release notes */
+window.vl .playhero {{
+  background: alpha({p['panel']}, 0.78); border: 1px solid {p['line']}; border-radius: 16px; padding: 22px 24px;
+}}
+window.vl .herovalue {{ font-family: {MONO}; font-size: 24px; font-weight: 600; }}
+window.vl button.quicktile {{
+  background: alpha({p['panel']}, 0.78); border: 1px solid {p['line']}; border-radius: 12px;
+  padding: 12px 14px;
+}}
+window.vl button.quicktile:hover {{ border-color: {p['accent']}; background: {p['panel2']}; }}
+window.vl button.quicktile label {{ color: {p['text']}; }}
+window.vl .quickname {{ font-size: 14px; font-weight: 600; }}
+window.vl .releaserow {{ border-bottom: 1px solid {p['line']}; padding: 4px 2px 8px 2px; }}
+window.vl button.releasehead {{ background: transparent; border: none; border-radius: 6px; padding: 6px 4px; }}
+window.vl button.releasehead:hover {{ background: {p['panel2']}; }}
+
 /* Steam Deck layout: one column at 1280x800, larger text and touch targets. */
 window.vl.deck {{ font-size: 15px; }}
 window.vl.deck headerbar {{ min-height: 64px; }}

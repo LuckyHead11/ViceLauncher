@@ -1259,6 +1259,28 @@ def run() -> int:
 
     guard("2.2 deck shortcuts", v22_deck)
 
+    def v22_notes():
+        from . import release_notes
+
+        raw = json.dumps([
+            {"tag_name": "v9.9.9", "name": "ViceLauncher 9.9.9", "published_at": "2026-12-01T00:00:00Z",
+             "html_url": "https://example.invalid/v9", "body": "## ViceLauncher 9.9.9\n\nThe **big** one.\n\n"
+                                                               "## Downloads\n\n| Build | File |\n"},
+            {"tag_name": "v9.9.8", "name": "ViceLauncher 9.9.8", "draft": True, "body": "draft"},
+            {"tag_name": "v9.9.7", "name": "ViceLauncher 9.9.7", "prerelease": True, "body": "beta"},
+        ])
+        notes = release_notes._parse(raw)
+        check("release notes skip drafts and pre-releases", [n.tag for n in notes] == ["v9.9.9"],
+              str([n.tag for n in notes]))
+        note = notes[0]
+        check("release notes lose markdown headings", "##" not in note.body_text, note.body_text[:60])
+        check("release notes stop before the download table",
+              "Downloads" not in note.body_text and "Build | File" not in note.body_text, note.body_text[:80])
+        check("the first line becomes the summary", note.summary == "ViceLauncher 9.9.9", note.summary)
+        check("a release remembers its page", note.url.startswith("https://example.invalid/"), note.url)
+
+    guard("2.2 release notes", v22_notes)
+
     shutil.rmtree(root, ignore_errors=True)
     shutil.rmtree(tmp, ignore_errors=True)
 

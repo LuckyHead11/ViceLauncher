@@ -120,6 +120,8 @@ def run_smoke(app, main, seconds: int) -> None:
             if shots:
                 GLib.timeout_add(1800, lambda: (snapshot(main, os.path.join(shots, "main-settings.png")), False)[1])
             GLib.timeout_add(2100, lambda: (main.stack.set_visible_child_name("play"), False)[1])
+            if shots:
+                GLib.timeout_add(2800, lambda: (snapshot(main, os.path.join(shots, "main-play.png")), False)[1])
         step("tabs", tabs)
         return False
 
