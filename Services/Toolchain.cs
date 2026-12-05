@@ -137,17 +137,37 @@ public static class Toolchain
         if (gcc is null) return (env, false);
 
         var toolchains = RunCapture("rustup", "toolchain list");
-        if (!toolchains.Contains("x86_64-pc-windows-gnu", StringComparison.OrdinalIgnoreCase))
+        var listed = toolchains.Contains("x86_64-pc-windows-gnu", StringComparison.OrdinalIgnoreCase);
+        var healthy = false;
+        if (listed)
+        {
+            // A toolchain can be listed and still be half-installed (an interrupted download), which
+            // makes every cargo call fail with "missing manifest". Ask it for its version.
+            var probe = await Runner.RunAsync("rustup", Path.GetTempPath(),
+                "run stable-x86_64-pc-windows-gnu rustc -vV", null, _ => { }, ct);
+            healthy = probe == 0;
+            if (!healthy)
+                log("The Rust GNU toolchain is incomplete. Repairing it (one time)…");
+        }
+        if (!healthy)
         {
             log("Installing Rust's GNU toolchain (no administrator rights needed)…");
             try
             {
                 await Runner.RunAsync("rustup", Path.GetTempPath(),
-                    "toolchain install stable-x86_64-pc-windows-gnu --profile minimal", null, log, ct);
+                    "toolchain install stable-x86_64-pc-windows-gnu --profile minimal"
+                    + (listed ? " --force" : ""), null, log, ct);
             }
             catch (Exception ex)
             {
                 log("rustup failed: " + ex.Message);
+                return (env, false);
+            }
+            var check = await Runner.RunAsync("rustup", Path.GetTempPath(),
+                "run stable-x86_64-pc-windows-gnu rustc -vV", null, _ => { }, ct);
+            if (check != 0)
+            {
+                log("The Rust GNU toolchain still does not start; the build will use the MSVC toolchain.");
                 return (env, false);
             }
         }

@@ -89,6 +89,8 @@ def install_command(tool: str) -> str:
                   "debian": "sudo apt install gcc-mingw-w64-x86-64",
                   "arch": "sudo pacman -S mingw-w64-gcc",
                   "suse": "sudo zypper install cross-x86_64-w64-mingw32-gcc"},
+        "cc": {"fedora": "sudo dnf install gcc", "debian": "sudo apt install gcc",
+               "arch": "sudo pacman -S gcc", "suse": "sudo zypper install gcc"},
         "rust": {"fedora": "sudo dnf install rustup && rustup-init -y",
                  "debian": "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh",
                  "arch": "sudo pacman -S rustup && rustup default stable"},
@@ -681,6 +683,50 @@ INSTALL_PREFIX = {
 }
 
 
+def ensure_host_compiler(log: Callable[[str], None],
+                         cancel: Optional[CancelToken] = None) -> Optional[str]:
+    """The C compiler a cargo install needs on the build machine itself, not the Windows target."""
+    for name in ("cc", "gcc", "clang"):
+        found = which(name)
+        if found is not None:
+            return found
+
+    if immutable_image():
+        # SteamOS can install a package once its read-only image is unlocked; the launcher already
+        # asks for the password it needs. Other immutable images need their own layering tool.
+        if os_release().get("ID", "").lower() == "steamos" and which("pkexec") is not None:
+            log("SteamOS needs a C compiler. Unlocking the image briefly to install gcc (one password prompt)…")
+            run(["pkexec", "steamos-readonly", "disable"], os.path.expanduser("~"), None, log, cancel)
+            run(["pkexec", "pacman", "-S", "--noconfirm", "gcc"], os.path.expanduser("~"), None, log, cancel)
+            run(["pkexec", "steamos-readonly", "enable"], os.path.expanduser("~"), None, log, cancel)
+        else:
+            log("A C compiler is missing. On this immutable image install gcc with the image's own "
+                "layering command, reboot, then press Retry install: " + install_command("cc"))
+            return None
+    else:
+        command = install_command("cc")
+        argv = pkexec_argv(command)
+        if argv is None:
+            log("A C compiler is missing. Install it with: " + command)
+            return None
+
+        log("Installing a C compiler for the build (one password prompt)...")
+        run(argv, os.path.expanduser("~"), None, log, cancel)
+    for name in ("cc", "gcc", "clang"):
+        found = which(name)
+        if found is not None:
+            if name != "cc":
+                link = os.path.join(arch_home(), "usr", "bin", "cc")
+                try:
+                    os.makedirs(os.path.dirname(link), exist_ok=True)
+                    if not os.path.exists(link):
+                        os.symlink(found, link)
+                except OSError:
+                    pass
+            return found
+    return None
+
+
 def ensure_setup_tools(tools, log: Callable[[str], None],
                        cancel: Optional[CancelToken] = None) -> None:
     """Install the commands a project's setup script names, with the distribution's package."""
@@ -688,13 +734,31 @@ def ensure_setup_tools(tools, log: Callable[[str], None],
     if not missing:
         return
 
+    # A project that pins a toolchain through rust-toolchain.toml needs rustup, even when the
+    # distribution ships a newer Rust: only rustup installs the pinned compiler.
+    if "rustup" in missing:
+        if find_rustup() is None:
+            log("Installing rustup, which the port's setup expects (per user, no root)...")
+            install_rustup(log, cancel)
+        if find_rustup() is None:
+            raise RuntimeError("rustup is needed by this port. Install it with: " + install_command("rust"))
+        missing.remove("rustup")
+        if not missing:
+            return
+
     # cargo-xwin is a cargo subcommand, not a distribution package.
     if "cargo-xwin" in missing:
         cargo = find_cargo()
         if cargo is None:
             raise RuntimeError("cargo-xwin is needed and cargo is not installed.")
+        compiler = ensure_host_compiler(log, cancel)
+        if compiler is None:
+            raise RuntimeError(
+                "cargo-xwin needs a C compiler to build, and none was found. Install gcc (or clang) "
+                "with: " + install_command("cc") + ", then press Retry install.")
         log("Installing cargo-xwin (a cargo subcommand, a few minutes once)…")
-        code = run([cargo, "install", "cargo-xwin", "--locked"], os.path.expanduser("~"), None, log, cancel)
+        code = run([cargo, "install", "cargo-xwin", "--locked"], os.path.expanduser("~"),
+                   {"CC": compiler}, log, cancel)
         if which("cargo-xwin") is None:
             raise RuntimeError(f"cargo-xwin could not be installed (exit {code}). "
                                "Install it with: cargo install cargo-xwin --locked")

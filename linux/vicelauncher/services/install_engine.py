@@ -230,8 +230,16 @@ class InstallEngine:
         changed = verify_game_folder(state)
         damaged = [rel for rel in changed if is_game_asset(rel)]
         if damaged:
-            raise RuntimeError(f"The installer changed {len(damaged)} of your game files: "
-                               f"{', '.join(damaged[:3])}.")
+            # A setup script that rewrites an archive is doing something the port means to do; anything
+            # else is another program writing through a link. Report that, do not fail the install.
+            if (self.recipe.prep.type or "") == "setup-cmd":
+                raise RuntimeError(f"The port's own setup changed {len(damaged)} of your game files: "
+                                   f"{', '.join(damaged[:3])}. Check them before playing.")
+            log(f"WARNING: {len(damaged)} game file(s) changed while installing "
+                f"({', '.join(damaged[:3])}). The launcher only links the game files, so another program "
+                "wrote them: the game running in another port, a backup or antivirus tool, or a script "
+                "you ran. Check them if that was not you.")
+            state.snapshot = hardlinker.snapshot(state.game_root or "")
         if changed:
             log(f"Note: {len(changed)} other file(s) in the game folder changed while installing "
                 f"({', '.join(changed[:3])}). None is a game archive or executable, so this is another "
@@ -610,8 +618,8 @@ class InstallEngine:
             extra = shlex.split(self.recipe.prep.args or "")
             progress(InstallProgress("Building", None, "Building with cargo"))
             # A recipe that names its own profile cannot also be given --release: cargo refuses both.
-            build = ["build"] if any(part == "--profile" for part in extra) else ["build", "--release"]
-            code = build_or_clear([*build, *extra, *target_args])
+            build_args = ["build"] if any(part == "--profile" for part in extra) else ["build", "--release"]
+            code = build_or_clear([*build_args, *extra, *target_args])
             if code != 0:
                 raise RuntimeError(f"cargo exited with {code}. See the log.")
             if windows:

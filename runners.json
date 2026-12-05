@@ -131,6 +131,7 @@
         "llvm-lib",
         "x86_64-w64-mingw32-g++",
         "widl",
+        "rustup",
         "cargo-xwin",
         "ninja",
         "make",
