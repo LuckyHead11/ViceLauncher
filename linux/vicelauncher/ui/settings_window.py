@@ -65,6 +65,13 @@ class SettingsWindow(Gtk.Window):
         content.append(segmented(("Dark", "Light"), 1 if settings.theme.lower() == "light" else 0, self._theme))
         gap()
 
+        # where it opens
+        section("OPENS ON")
+        content.append(segmented(("Play", "Ports"), 0 if (settings.start_tab or "play") != "ports" else 1,
+                                 self._start_tab))
+        note("Play opens with the last port or a recommendation. Ports opens on the list.")
+        gap()
+
         # proton
         section("PROTON & COMPATIBILITY")
         content.append(label("Windows ports run through Proton in their own prefix (compatdata) inside the port folder.",
@@ -413,6 +420,11 @@ class SettingsWindow(Gtk.Window):
                           settings=self.settings).present()
 
     # ---------------------------------------------------------------------------------- misc
+
+    def _start_tab(self, index: int) -> None:
+        self.settings.start_tab = "ports" if index == 1 else "play"
+        if self._ready:
+            port_store.save_settings(self.settings)
 
     def _theme(self, index: int) -> None:
         if not self._ready:

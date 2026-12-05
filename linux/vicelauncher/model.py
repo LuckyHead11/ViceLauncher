@@ -96,7 +96,8 @@ class Settings(JsonModel):
     selected_port: Optional[str] = None
     favorite_port: Optional[str] = None   # the one port pinned to the Play screen
     recent_ports: list = field(default_factory=list)  # newest first, the Play screen reads the first four
-    last_tab: str = "play"                # play, ports or settings
+    last_tab: str = "play"                # the tab currently open
+    start_tab: str = "play"               # "play" or "ports": the one to open on
     check_interval_minutes: int = 60
     check_on_start: bool = True
     auto_update_ports: bool = False

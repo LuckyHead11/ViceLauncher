@@ -177,6 +177,11 @@ class MainWindow(Gtk.ApplicationWindow):
         check_host.append(self.check_bar.widget)
         header.pack_end(self.app_update_button)
         header.pack_end(check_host)
+        self.board_button = button("Vice Board \u2197", "star",
+                                   lambda: open_uri(self, board.WEBSITE),
+                                   "Who is in each port right now, and what people said about how it ran")
+        self.board_button.set_margin_end(10)
+        header.pack_end(self.board_button)
         self.tab_host = box(False, 0)
         self.tab_host.set_margin_start(30)
         header.pack_start(self.tab_host)
@@ -288,7 +293,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.tab_host.set_hexpand(False)
         self.tab_host.append(switcher)
         self.stack.connect("notify::visible-child-name", self._tab_changed)
-        start = self.settings.last_tab if self.settings.last_tab in ("play", "ports", "settings") else "play"
+        start = self.settings.start_tab if self.settings.start_tab in ("play", "ports") else "play"
         self.stack.set_visible_child_name(start)
         root.append(self.stack)
 
@@ -299,9 +304,6 @@ class MainWindow(Gtk.ApplicationWindow):
         status.append(self.status_text)
         status.append(button("Suggest", "ghost", self._suggest_clicked,
                              "Suggest a feature, a fix or a port, in your browser"))
-        status.append(button("Vice Board", "star",
-                             lambda: open_uri(self, board.WEBSITE),
-                             "Who is in each port right now, and what people said about how it ran"))
         status.append(button("Star on GitHub", "star", lambda: open_uri(self, star.URL),
                              "If it has done well for you, a star helps other people find it"))
         self.tracker_text = label("", "mono", "muted", "tiny", xalign=1)

@@ -127,6 +127,24 @@
           <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
                   BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,0,0,14">
             <StackPanel>
+              <TextBlock Text="Opens on" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,10"/>
+              <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4"
+                      Padding="2" HorizontalAlignment="Left">
+                <StackPanel Orientation="Horizontal">
+                  <RadioButton x:Name="StartPlay" Style="{StaticResource Segment}" Content="Play"
+                               GroupName="startTab" Checked="Start_Changed" Padding="14,5"/>
+                  <RadioButton x:Name="StartPorts" Style="{StaticResource Segment}" Content="Ports"
+                               GroupName="startTab" Checked="Start_Changed" Padding="14,5"/>
+                </StackPanel>
+              </Border>
+              <TextBlock Text="Play opens with the last port or a recommendation. Ports opens on the list."
+                         Style="{StaticResource Meta}" FontSize="11" Margin="0,10,0,0"/>
+            </StackPanel>
+          </Border>
+
+          <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
+                  BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,0,0,14">
+            <StackPanel>
               <TextBlock Text="When a port starts" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,10"/>
               <CheckBox x:Name="MinimiseCheck" Style="{StaticResource Check}"
                         Content="Minimise the launcher when a port starts" Margin="0,0,0,8"

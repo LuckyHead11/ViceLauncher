@@ -50,6 +50,16 @@
         </StackPanel>
 
         <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button x:Name="BoardButton" Style="{StaticResource Ghost}" Click="ViceBoard_Click"
+                  Padding="8,4" Margin="0,0,14,0" Cursor="Hand"
+                  ToolTip="Who is in each port right now, and what people said about how it ran">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="Vice Board" Foreground="{DynamicResource MutedBrush}"
+                         FontSize="12" VerticalAlignment="Center"/>
+              <TextBlock Text="↗" Foreground="{DynamicResource AccentBrush}" FontSize="12"
+                         Margin="5,0,0,0" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
           <StackPanel x:Name="CheckHost" VerticalAlignment="Center" Margin="0,0,14,0" Width="170">
             <TextBlock x:Name="CheckText" Text="" Style="{StaticResource Meta}" FontSize="11"
                        HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"/>
@@ -92,9 +102,9 @@
           </Rectangle.Fill>
         </Rectangle>
 
-        <Grid Margin="48,24,48,22" MaxWidth="1180" HorizontalAlignment="Stretch">
+        <Grid Margin="48,24,48,22" MaxWidth="1180" HorizontalAlignment="Stretch" VerticalAlignment="Center">
           <Grid.RowDefinitions>
-            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
           </Grid.RowDefinitions>
@@ -440,12 +450,6 @@
           <Button x:Name="SuggestButton" Style="{StaticResource Ghost}" Content="Suggest" Click="Suggest_Click"
                   Padding="7,2" Margin="0,0,10,0" FontSize="11.5"
                   ToolTip="Suggest a feature, a fix or a port, in your browser"/>
-          <Button x:Name="ViceBoardButton" Style="{StaticResource Ghost}" Click="ViceBoard_Click"
-                  Padding="7,2" Margin="0,0,12,0" Cursor="Hand"
-                  ToolTip="Who is in each port right now, and what people said about how it ran">
-            <TextBlock Text="Vice Board" Foreground="{DynamicResource MutedBrush}"
-                       FontSize="12" VerticalAlignment="Center"/>
-          </Button>
           <Button x:Name="StarButton" Style="{StaticResource Ghost}" Click="Star_Click"
                   Padding="7,2" Margin="0,0,12,0" Cursor="Hand"
                   ToolTip="If it has done well for you, a star helps other people find it">

@@ -19,6 +19,9 @@ public sealed class Settings
     /// <summary>play, ports or settings: the tab shown when the window opens.</summary>
     public string LastTab { get; set; } = "play";
 
+    /// <summary>play or ports: the tab the launcher opens on, whatever was open last.</summary>
+    public string StartTab { get; set; } = "play";
+
     /// <summary>Minutes between automatic checks; 0 means only when you press Refresh.</summary>
     public int CheckIntervalMinutes { get; set; } = 60;
 

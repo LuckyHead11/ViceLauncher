@@ -57,6 +57,8 @@ public partial class SettingsWindow : Window
         AutoPorts.IsChecked = settings.AutoUpdatePorts;
         AutoApp.IsChecked = settings.AutoUpdateApp;
         MinimiseCheck.IsChecked = settings.MinimiseOnLaunch;
+        if (string.Equals(settings.StartTab, "ports", StringComparison.OrdinalIgnoreCase)) StartPorts.IsChecked = true;
+        else StartPlay.IsChecked = true;
         ConsoleCheck.IsChecked = settings.ShowConsole;
         NotifyCheck.IsChecked = settings.NotifyNewPorts;
 
@@ -286,6 +288,13 @@ public partial class SettingsWindow : Window
             }
             DepsPanel.Children.Add(row);
         }
+    }
+
+    private void Start_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_ready) return;
+        _settings.StartTab = StartPorts.IsChecked == true ? "ports" : "play";
+        PortStore.SaveSettings(_settings);
     }
 
     private void Sources_Changed(object sender, RoutedEventArgs e)

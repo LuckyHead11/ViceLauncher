@@ -102,7 +102,7 @@ public partial class MainWindow : Window
         // The first filter chip raises Checked while InitializeComponent is still setting fields.
         _uiReady = true;
         UpdateSortHeads();
-        SelectTab(_settings.LastTab == "ports" ? "ports" : "play");
+        SelectTab(_settings.StartTab == "ports" ? "ports" : "play");
 
         if (string.Equals(_settings.Theme, "light", StringComparison.OrdinalIgnoreCase)) ApplyTheme(false);
         else ApplyTheme(true);
