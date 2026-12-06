@@ -1,5 +1,14 @@
 [
   {
+    "id": "gimzzy",
+    "name": "GIMZZY",
+    "gpu": "NVIDIA",
+    "repo": "",
+    "score": 93,
+    "verified": true,
+    "source": "buildwatch"
+  },
+  {
     "id": "cnf",
     "name": "CNF",
     "gpu": "NVIDIA",

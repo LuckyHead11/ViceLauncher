@@ -1,0 +1,64 @@
+{
+  "id": "gimzzy",
+  "buildwatch": "GIMZZY",
+  "repo": "",
+  "homepage": "https://fluxer.gg/9S6hrAVn",
+  "branch": "main",
+  "source": {
+    "type": "url",
+    "url": "https://vice.kirbybirdies.com/downloads/gimzzy/Gimzzy-Larp_3.zip",
+    "sha256": "6d066be8e5495a17373954b53473526a7e60f2c556f7cd1814bde3970946c25a",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "none"
+  },
+  "run": {
+    "exe": "app\\run-vicelauncher.cmd",
+    "args": "",
+    "workingDir": "app"
+  },
+  "files": [
+    {
+      "path": "game-dir.txt",
+      "text": "{game}\r\n"
+    },
+    {
+      "path": "run-vicelauncher.cmd",
+      "text": "@echo off\r\nsetlocal\r\nif not exist \"%APPDATA%\\GimzzyLarp\" mkdir \"%APPDATA%\\GimzzyLarp\"\r\nif not exist \"%APPDATA%\\GimzzyLarp\\cache-dir.txt\" >\"%APPDATA%\\GimzzyLarp\\cache-dir.txt\" echo default\r\nset \"GIMZZY_SS=\"\r\nif \"%GIMZZY_SERIES_S%\"==\"1\" set \"GIMZZY_SS=-SeriesS\"\r\nset \"GIMZZY_SIZE=%GIMZZY_RESOLUTION%\"\r\nif \"%GIMZZY_SIZE%\"==\"\" set \"GIMZZY_SIZE=1920x1080\"\r\npowershell -NoProfile -ExecutionPolicy Bypass -File \"%~dp0bin\\launch.ps1\" %GIMZZY_SS% -Resolution %GIMZZY_SIZE%\r\nexit /b %ERRORLEVEL%\r\n"
+    }
+  ],
+  "saves": "%APPDATA%\\GimzzyLarp\\data\\7952987A\\saves",
+  "flags": [
+    {
+      "key": "GIMZZY_SERIES_S",
+      "label": "Series S profile (8-12 GB cards)",
+      "desc": "Starts the game as an Xbox Series S instead of a Series X. The Series S profile uses less memory; it is the safer one on an 8 or 12 GB card.",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "offValue": "0",
+      "section": "Profile"
+    },
+    {
+      "key": "GIMZZY_RESOLUTION",
+      "label": "Resolution override",
+      "desc": "The size the game starts at, as 2560x1440. Leave off for 1920x1080; the game's own menu (F10) keeps a change for the next run.",
+      "kind": "Env",
+      "default": "",
+      "value": "2560x1440",
+      "section": "Display"
+    }
+  ],
+  "links": [
+    {
+      "label": "GIMZZY community (Fluxer)",
+      "url": "https://fluxer.gg/9S6hrAVn"
+    }
+  ],
+  "notes": "GIMZZY's build of larp for GTA VI on Xbox Series files, Windows only. It brings its own shader replacements and DLSS/FSR, keeps saves and settings in %APPDATA%\\GimzzyLarp, and the shader cache beside the program on the first run unless another folder is chosen. Needs Windows 10 22H2 or 11 with an NVIDIA card and a current driver; press F9 in the game for the performance panel and F10 for the settings menu. If it closes at once, run fix-gpu.cmd in the port folder.",
+  "notice": {
+    "title": "Windows only",
+    "text": "GIMZZY ships a Windows build: it needs Windows 10 22H2 or 11 and an NVIDIA card. There is no Linux package yet."
+  }
+}
