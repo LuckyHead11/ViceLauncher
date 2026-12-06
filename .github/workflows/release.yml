@@ -1,44 +1,57 @@
-name: Release 2.2.0
+name: Release
 
-# One scheduled run: 08:35 America/Chicago (CST, UTC-6) on 6 December 2026 = 14:35 UTC.
-# It builds the Windows installer and portable zip, builds every Linux package, and publishes
-# v2.2.0 with all of them attached and .github/release-notes/2.2.0.md as the release notes.
-# A release created with GITHUB_TOKEN does not trigger other workflows, so both platforms are
-# built here; the Linux CI workflow's own publish job is left for hand-made releases.
+# Push a tag like v2.2.1, or run this by hand with a version. It builds the Windows installer and
+# portable zip, builds every Linux package, and publishes the release with .github/release-notes/V.md
+# as its notes and every asset attached.
 on:
-  schedule:
-    - cron: "35 14 6 12 *"
+  push:
+    tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Version without the v, as 2.2.1"
+        required: true
 
 permissions:
   contents: write
 
 jobs:
-  guard:
+  meta:
     runs-on: ubuntu-latest
     outputs:
-      run: ${{ steps.check.outputs.run }}
+      version: ${{ steps.v.outputs.version }}
+      run: ${{ steps.v.outputs.run }}
     steps:
-      - name: Skip when v2.2.0 already exists
-        id: check
+      - uses: actions/checkout@v4
+      - id: v
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-            exit 0
+          if [[ "${{ github.event_name }}" == "push" ]]; then
+            V="${GITHUB_REF_NAME#v}"
+          else
+            V="${{ inputs.version }}"
+            V="${V#v}"
           fi
-          if gh release view v2.2.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          if [[ ! -f ".github/release-notes/${V}.md" ]]; then
+            echo "No notes file for ${V}"; exit 1
+          fi
+          if [[ "${{ github.event_name }}" == "push" ]] \
+             && gh release view "v${V}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release v${V} already exists"
             echo "run=false" >> "$GITHUB_OUTPUT"
           else
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
+          echo "version=${V}" >> "$GITHUB_OUTPUT"
 
   windows:
-    needs: guard
-    if: needs.guard.outputs.run == 'true'
+    needs: meta
+    if: needs.meta.outputs.run == 'true'
     runs-on: windows-latest
     timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
     steps:
       - uses: actions/checkout@v4
 
@@ -51,7 +64,7 @@ jobs:
 
       - name: Portable zip
         shell: pwsh
-        run: Compress-Archive -Path dist/win-x64/* -DestinationPath dist/ViceLauncher-2.2.0-portable-win-x64.zip
+        run: Compress-Archive -Path dist/win-x64/* -DestinationPath "dist/ViceLauncher-$env:VERSION-portable-win-x64.zip"
 
       - name: Installer
         shell: pwsh
@@ -63,14 +76,14 @@ jobs:
           [Setup]
           AppId={{6F1B2A54-7C1E-4A63-9E30-5B7A0C2D9F41}
           AppName=ViceLauncher
-          AppVersion=2.2.0
+          AppVersion=$env:VERSION
           AppPublisher=ViceLauncher
           DefaultDirName={localappdata}\Programs\ViceLauncher
           DefaultGroupName=ViceLauncher
           DisableProgramGroupPage=yes
           PrivilegesRequired=lowest
           OutputDir=$work\dist
-          OutputBaseFilename=ViceLauncher-Setup-2.2.0
+          OutputBaseFilename=ViceLauncher-Setup-$env:VERSION
           SetupIconFile=$work\src\app.ico
           UninstallDisplayIcon={app}\ViceLauncher.exe
           UninstallDisplayName=ViceLauncher
@@ -107,23 +120,25 @@ jobs:
         shell: pwsh
         run: |
           Set-Location dist
-          Get-FileHash ViceLauncher-Setup-2.2.0.exe, ViceLauncher-2.2.0-portable-win-x64.zip -Algorithm SHA256 |
+          Get-FileHash "ViceLauncher-Setup-$env:VERSION.exe", "ViceLauncher-$env:VERSION-portable-win-x64.zip" -Algorithm SHA256 |
             ForEach-Object { "$($_.Hash.ToLower())  $([IO.Path]::GetFileName($_.Path))" } |
-            Set-Content SHA256SUMS-win-2.2.0.txt -Encoding ascii
+            Set-Content "SHA256SUMS-win-$env:VERSION.txt" -Encoding ascii
 
       - uses: actions/upload-artifact@v4
         with:
           name: windows
           path: |
-            dist/ViceLauncher-Setup-2.2.0.exe
-            dist/ViceLauncher-2.2.0-portable-win-x64.zip
-            dist/SHA256SUMS-win-2.2.0.txt
+            dist/ViceLauncher-Setup-${{ needs.meta.outputs.version }}.exe
+            dist/ViceLauncher-${{ needs.meta.outputs.version }}-portable-win-x64.zip
+            dist/SHA256SUMS-win-${{ needs.meta.outputs.version }}.txt
 
   linux:
-    needs: guard
-    if: needs.guard.outputs.run == 'true'
+    needs: meta
+    if: needs.meta.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
     steps:
       - uses: actions/checkout@v4
 
@@ -135,11 +150,11 @@ jobs:
       - name: Build every Linux package
         run: |
           chmod +x vicelauncher scripts/build-linux.sh install-linux.sh
-          ./scripts/build-linux.sh --version 2.2.0 --fetch-appimagetool
+          ./scripts/build-linux.sh --version "$VERSION" --fetch-appimagetool
 
       - name: Verify what was built
         run: |
-          V=2.2.0
+          V="$VERSION"
           dpkg-deb -I "dist/ViceLauncher-${V}-linux-x86_64.deb" >/dev/null
           rpm -qip "dist/ViceLauncher-${V}-linux-x86_64.rpm" >/dev/null
           unzip -l "dist/ViceLauncher-${V}-linux-x86_64.zip" | grep -q "ViceLauncher-${V}-linux-x86_64/vicelauncher"
@@ -150,17 +165,19 @@ jobs:
         with:
           name: linux
           path: |
-            dist/ViceLauncher-2.2.0-linux-x86_64.AppImage
-            dist/ViceLauncher-2.2.0-linux-x86_64.tar.gz
-            dist/ViceLauncher-2.2.0-linux-x86_64.zip
-            dist/ViceLauncher-2.2.0-linux-x86_64.deb
-            dist/ViceLauncher-2.2.0-linux-x86_64.rpm
-            dist/ViceLauncher-2.2.0-linux-x86_64-SHA256SUMS.txt
+            dist/ViceLauncher-${{ needs.meta.outputs.version }}-linux-x86_64.AppImage
+            dist/ViceLauncher-${{ needs.meta.outputs.version }}-linux-x86_64.tar.gz
+            dist/ViceLauncher-${{ needs.meta.outputs.version }}-linux-x86_64.zip
+            dist/ViceLauncher-${{ needs.meta.outputs.version }}-linux-x86_64.deb
+            dist/ViceLauncher-${{ needs.meta.outputs.version }}-linux-x86_64.rpm
+            dist/ViceLauncher-${{ needs.meta.outputs.version }}-linux-x86_64-SHA256SUMS.txt
 
   publish:
-    needs: [guard, windows, linux]
-    if: needs.guard.outputs.run == 'true'
+    needs: [meta, windows, linux]
+    if: needs.meta.outputs.run == 'true'
     runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
     steps:
       - uses: actions/checkout@v4
 
@@ -168,21 +185,22 @@ jobs:
         with:
           path: assets
 
-      - name: Publish v2.2.0 with every asset
+      - name: Publish the release with every asset
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create v2.2.0 \
+          V="$VERSION"
+          gh release create "v${V}" \
             --repo "$GITHUB_REPOSITORY" \
             --target main \
-            --title "ViceLauncher 2.2.0" \
-            --notes-file .github/release-notes/2.2.0.md \
-            assets/windows/ViceLauncher-Setup-2.2.0.exe \
-            assets/windows/ViceLauncher-2.2.0-portable-win-x64.zip \
-            assets/windows/SHA256SUMS-win-2.2.0.txt \
-            assets/linux/ViceLauncher-2.2.0-linux-x86_64.AppImage \
-            assets/linux/ViceLauncher-2.2.0-linux-x86_64.tar.gz \
-            assets/linux/ViceLauncher-2.2.0-linux-x86_64.zip \
-            assets/linux/ViceLauncher-2.2.0-linux-x86_64.deb \
-            assets/linux/ViceLauncher-2.2.0-linux-x86_64.rpm \
-            assets/linux/ViceLauncher-2.2.0-linux-x86_64-SHA256SUMS.txt
+            --title "ViceLauncher ${V}" \
+            --notes-file ".github/release-notes/${V}.md" \
+            "assets/windows/ViceLauncher-Setup-${V}.exe" \
+            "assets/windows/ViceLauncher-${V}-portable-win-x64.zip" \
+            "assets/windows/SHA256SUMS-win-${V}.txt" \
+            "assets/linux/ViceLauncher-${V}-linux-x86_64.AppImage" \
+            "assets/linux/ViceLauncher-${V}-linux-x86_64.tar.gz" \
+            "assets/linux/ViceLauncher-${V}-linux-x86_64.zip" \
+            "assets/linux/ViceLauncher-${V}-linux-x86_64.deb" \
+            "assets/linux/ViceLauncher-${V}-linux-x86_64.rpm" \
+            "assets/linux/ViceLauncher-${V}-linux-x86_64-SHA256SUMS.txt"
