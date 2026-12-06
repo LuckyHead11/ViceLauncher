@@ -335,7 +335,22 @@ function render() {
   if (!data.ports.length) {
     host.append(el("p", "note", "No port has had anyone in it yet. Charts appear as soon as someone runs one."));
   }
-  data.ports.forEach((port, index) => {
+  // Busiest first: the ports with the most players inside them right now, then the ones that
+  // have been up the most. The live count comes from the board, the history is the fallback.
+  const nowFor = (port) => {
+    const live = STATE.live && STATE.live.get(port.id);
+    if (live !== undefined) return live;
+    for (let i = port.playing.length - 1; i >= 0; i -= 1) {
+      if (port.playing[i] !== null && port.playing[i] !== undefined) return port.playing[i];
+    }
+    return 0;
+  };
+  const ordered = [...data.ports].sort((a, b) =>
+    nowFor(b) - nowFor(a)
+    || (b.uptime ?? 0) - (a.uptime ?? 0)
+    || String(a.name || a.id).localeCompare(String(b.name || b.id)));
+
+  ordered.forEach((port, index) => {
     const colour = COLOURS[index % COLOURS.length];
     const card = el("div", "panel plot-card");
     const head = el("div", "chart-title");
@@ -347,8 +362,9 @@ function render() {
       badge.title = "A runner somebody made up: not checked by the board";
       title.append(badge);
     }
+    const inside = nowFor(port);
     const uptime = port.uptime === null ? "no data" : Math.round(port.uptime * 100) + "% uptime";
-    head.append(title, el("span", "note", uptime));
+    head.append(title, el("span", "note", `${inside} in it now · ${uptime}`));
     card.append(head);
     const plot = el("div", "plot");
     card.append(plot);
@@ -380,6 +396,12 @@ async function main() {
   let data;
   try {
     data = await get("/api/history?hours=" + FETCHED_HOURS);
+    try {
+      const board = await get("/api/board");
+      STATE.live = new Map((board.ports || []).map((port) => [port.id, Number(port.playing) || 0]));
+    } catch {
+      STATE.live = null;
+    }
   } catch {
     document.getElementById("plot-online").append(el("p", "note", "The history cannot be reached right now."));
     document.getElementById("plots").replaceChildren();

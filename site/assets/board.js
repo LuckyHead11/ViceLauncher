@@ -133,6 +133,20 @@ function markPressed(selector, attribute, value) {
 function drawStatus(data) {
   document.getElementById("st-online").textContent = String(data.online ?? 0);
   document.getElementById("st-playing").textContent = String(data.playing ?? 0);
+
+  // The three totals on the front: inside a port right now, hours everyone has played, and every
+  // launcher that has ever pinged the board.
+  const playingNow = Number(data.playing ?? 0);
+  const onlineNow = Number(data.online ?? 0);
+  const hours = (data.ports || []).reduce((sum, port) => sum + (Number(port.hours) || 0), 0);
+  const setStat = (id, value) => {
+    const host = document.getElementById(id);
+    if (host) host.textContent = value;
+  };
+  setStat("stat-playing", playingNow.toLocaleString());
+  setStat("stat-playing-sub", onlineNow ? `of ${onlineNow.toLocaleString()} open right now` : "right now");
+  setStat("stat-hours", hours >= 100 ? Math.round(hours).toLocaleString() : hours.toFixed(1));
+  setStat("stat-installs", Number(data.installs ?? 0).toLocaleString());
   document.getElementById("st-updated").textContent = "updated " + when(data.generated_at);
   const custom = data.custom?.players ?? 0;
   const wrap = document.getElementById("st-custom-wrap");
@@ -376,6 +390,10 @@ function offline() {
   document.getElementById("split-win").style.width = "0%";
   document.getElementById("split-lin").style.width = "0%";
   ["sys-win", "sys-lin", "online"].forEach((id) => { document.getElementById(id).textContent = "\u2014"; });
+  ["stat-playing", "stat-hours", "stat-installs"].forEach((id) => {
+    const host = document.getElementById(id);
+    if (host) host.textContent = "\u2014";
+  });
   say(document.getElementById("ports"), "The board cannot be reached right now.");
   say(document.getElementById("recent"), "The board cannot be reached right now.");
   drawRanks(null);
