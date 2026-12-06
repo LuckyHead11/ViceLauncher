@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using ViceLauncher.Model;
 
@@ -279,6 +280,60 @@ public static class SelfTest
             .Select(f => f.Key).ToList();
         Check("every default-on CNF switch can be turned off", cnf.Flags.Count > 50 && stuck.Count == 0,
             string.Join(",", stuck));
+
+        // save manager: a slot is a zip of the save folder; the pre-made layout's "saves" folder is
+        // dropped; restoring replaces the save folder rather than merging into it.
+        var saveTemp = Path.Combine(Path.GetTempPath(), "vl-saves-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var saveSettings = new Settings
+            {
+                WorkspaceRoot = saveTemp,
+                GameFolder = saveTemp,
+                OutputFolder = Path.Combine(saveTemp, "output")
+            };
+            var saveRecipe = new Recipe { Id = "test", Saves = "game/Saves" };
+            try { Directory.Delete(SaveManager.Root(saveSettings, "test"), true); } catch { }
+            var saveDir = SaveManager.SaveFolder(saveSettings, "test", saveRecipe);
+            Directory.CreateDirectory(Path.Combine(saveDir, "profile"));
+            File.WriteAllText(Path.Combine(saveDir, "profile", "one.dat"), "one");
+
+            var kept = SaveManager.Capture(saveSettings, "test", saveRecipe, "First save", "a note");
+            Check("the save manager keeps the save folder as a named slot",
+                SaveManager.Slots(saveSettings, "test").Count == 1
+                && File.Exists(Path.Combine(SaveManager.Root(saveSettings, "test"), kept.Archive)), kept.Archive);
+
+            var premadeZip = Path.Combine(saveTemp, "premade.zip");
+            using (var archive = ZipFile.Open(premadeZip, ZipArchiveMode.Create))
+            {
+                var entry = archive.CreateEntry("saves/profile/two.dat");
+                using var writer = new StreamWriter(entry.Open());
+                writer.Write("two");
+            }
+            var added = SaveManager.Import(saveSettings, "test", premadeZip, "Chapter 3 - Start", "");
+            using (var archive = ZipFile.OpenRead(Path.Combine(SaveManager.Root(saveSettings, "test"), added.Archive)))
+                Check("a pre-made archive's saves folder is dropped",
+                    archive.Entries.Any(e => e.FullName == "profile/two.dat")
+                    && archive.Entries.All(e => !e.FullName.StartsWith("saves/")));
+
+            SaveManager.Rename(saveSettings, "test", kept, "Renamed", "new note");
+            Check("a slot can be renamed",
+                SaveManager.Slots(saveSettings, "test").Any(s => s.Name == "Renamed" && s.Note == "new note"));
+
+            SaveManager.Apply(saveSettings, "test", saveRecipe, added, _ => { });
+            Check("restoring replaces the save folder",
+                File.Exists(Path.Combine(saveDir, "profile", "two.dat"))
+                && !File.Exists(Path.Combine(saveDir, "profile", "one.dat")), saveDir);
+
+            SaveManager.Delete(saveSettings, "test", kept);
+            Check("a deleted slot leaves the library",
+                SaveManager.Slots(saveSettings, "test").Count == 1);
+        }
+        finally
+        {
+            try { Directory.Delete(saveTemp, true); } catch { }
+            try { Directory.Delete(SaveManager.Root(new Settings(), "test"), true); } catch { }
+        }
 
         // The port keeps its own settings in victory-settings.txt (its F1 menu). Passing a value here
         // overrides that file on every launch, which is what made a changed setting look unsaved.

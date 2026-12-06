@@ -315,8 +315,9 @@ public static class PortTools
         }
         else if (File.Exists(source))
         {
-            // A zip usually wraps everything in one folder; flatten it like the installer does,
-            // otherwise the game finds Saves\<folder>\... and no saves.
+            // An archive may wrap everything in one "saves" folder (the pre-made saves do); drop
+            // that level so the game finds its save files at the top. Any other single folder is
+            // part of the save and is kept, or a save with one profile would be flattened away.
             var temp = Path.Combine(Path.GetTempPath(), "vl-saves-" + Guid.NewGuid().ToString("N"));
             try
             {
@@ -325,7 +326,10 @@ public static class PortTools
                     archive.ExtractToDirectory(temp, true);
 
                 var top = Directory.GetFileSystemEntries(temp);
-                var from = top.Length == 1 && Directory.Exists(top[0]) ? top[0] : temp;
+                var from = top.Length == 1 && Directory.Exists(top[0])
+                           && Path.GetFileName(top[0]).Equals("saves", StringComparison.OrdinalIgnoreCase)
+                    ? top[0]
+                    : temp;
                 CopyTree(from, dir);
             }
             finally

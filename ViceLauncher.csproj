@@ -45,6 +45,10 @@
     <Content Include="Redist\*.dll">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+    <!-- Pre-made saves that ship with a port (Saves\<port>\*.zip). -->
+    <Content Include="Saves\**\*.zip">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
 
   <!--

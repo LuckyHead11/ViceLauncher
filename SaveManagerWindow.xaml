@@ -1,0 +1,43 @@
+<Window x:Class="ViceLauncher.SaveManagerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Save manager" Width="800" Height="700" MinWidth="640" MinHeight="460"
+        WindowStyle="SingleBorderWindow" ShowInTaskbar="False" ResizeMode="CanResize"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource WindowBrush}"
+        Foreground="{DynamicResource TextBrush}"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13"
+        Icon="app.ico" UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Ideal">
+
+  <DockPanel Margin="26,20,26,20">
+
+    <StackPanel DockPanel.Dock="Top">
+      <TextBlock Text="SAVE MANAGER" FontSize="19" FontWeight="SemiBold"/>
+      <TextBlock x:Name="PortLine" Style="{StaticResource Meta}" Margin="0,6,0,0"/>
+      <TextBlock x:Name="FolderLine" Style="{StaticResource Meta}" Margin="0,3,0,0" TextWrapping="Wrap"/>
+      <WrapPanel x:Name="Actions" Margin="0,14,0,0"/>
+      <TextBlock x:Name="Status" Style="{StaticResource Meta}" Margin="0,10,0,0"
+                 TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"/>
+    </StackPanel>
+
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+      <Button Content="Close" Style="{StaticResource Ghost}" Click="Close_Click"/>
+    </StackPanel>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                  Margin="0,16,0,0">
+      <StackPanel>
+        <TextBlock x:Name="SlotsHead" Text="YOUR SAVES" Style="{StaticResource H2}" Margin="0"/>
+        <StackPanel x:Name="SlotList" Margin="0,8,0,0"/>
+
+        <TextBlock x:Name="PremadeHead" Text="PRE-MADE SAVES" Style="{StaticResource H2}" Margin="0,26,0,0"
+                   Visibility="Collapsed"/>
+        <TextBlock x:Name="PremadeCredit" Text="Pre-made saves by AmericasLauncher."
+                   Style="{StaticResource Meta}" Margin="0,4,0,10" Visibility="Collapsed"/>
+        <StackPanel x:Name="PremadeList"/>
+      </StackPanel>
+    </ScrollViewer>
+
+  </DockPanel>
+</Window>

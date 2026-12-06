@@ -61,6 +61,19 @@ def run_smoke(app, main, seconds: int) -> None:
             row.refresh()
         step("port row", rail_rows)
 
+        def save_manager():
+            from ..model import Effort, Recipe
+            from .save_manager_window import SaveManagerWindow
+
+            w = SaveManagerWindow(main, main.settings,
+                                  Effort(id="smoke", name="Smoke", repo="owner/smoke"),
+                                  Recipe(id="smoke"))
+            w.present()
+            if shots:
+                GLib.timeout_add(900, lambda: (snapshot(w, os.path.join(shots, "save-manager.png")), False)[1])
+            GLib.timeout_add(1200, lambda: (w.close(), False)[1])
+        step("save manager window", save_manager)
+
         def console():
             c = ConsoleWindow(app, "Smoke", 8, 32, lambda: None)
             c.present()

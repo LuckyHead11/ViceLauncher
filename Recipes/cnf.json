@@ -17,6 +17,7 @@
   "prep": {
     "type": "none"
   },
+  "saves": "app/data/7952987A/saves",
   "files": [
     {
       "path": "game-dir.txt",

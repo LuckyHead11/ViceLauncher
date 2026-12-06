@@ -1662,6 +1662,10 @@ class MainWindow(Gtk.ApplicationWindow):
         self.cancel_button.set_visible(False)
         row.append(self.cancel_button)
 
+        # Right beside Launch: the port's named saves, including the pre-made ones it ships with.
+        row.append(margins(button("Save manager", "ghost", self._open_save_manager,
+                                  tooltip="Keep, import, restore and share this port's saves"), left=8))
+
         # Right beside Launch: only for an installed port whose warm-up command is known.
         prepared = bool(self.state is not None and self.state.shaders_prepared_at)
         self.prep_button = margins(button("Prepare shaders again" if prepared else "Prepare shaders",
@@ -2195,6 +2199,16 @@ class MainWindow(Gtk.ApplicationWindow):
         state = self.state or port_store.load_state(self.settings, self.effort.id)
         ReviewDialog(self.get_application(), self.settings, self.effort.id, self.effort.name,
                      state.installed_ref, lambda _ok: self.build_detail()).present()
+
+    def _open_save_manager(self) -> None:
+        if self.effort is None or self.recipe is None:
+            return
+        try:
+            from .save_manager_window import SaveManagerWindow
+            dlg = SaveManagerWindow(self, self.settings, self.effort, self.recipe)
+            dlg.present()
+        except Exception as ex:  # noqa: BLE001
+            self.set_status("Could not open the save manager: " + str(ex))
 
     def _open_tools(self) -> None:
         if self.effort is None or self.recipe is None:

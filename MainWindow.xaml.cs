@@ -1914,6 +1914,22 @@ public partial class MainWindow : Window
         _cancel.Click += (_, _) => _installCts?.Cancel();
         row.Children.Add(_cancel);
 
+        // Next to Launch: the port's named saves, including the pre-made ones it ships with.
+        var saveManager = new Button
+        {
+            Style = (Style)FindResource("Ghost"),
+            Content = "Save manager",
+            Margin = new Thickness(8, 0, 0, 0),
+            IsEnabled = _recipe is not null,
+            ToolTip = "Keep, import, restore and share this port's saves"
+        };
+        saveManager.Click += (_, _) =>
+        {
+            if (_effort is null || _recipe is null) return;
+            new SaveManagerWindow(_settings, _effort, _recipe).ShowDialog();
+        };
+        row.Children.Add(saveManager);
+
         // Pin this port to the Play screen; one port at a time.
         var pin = new Button
         {

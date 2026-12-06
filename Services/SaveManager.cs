@@ -1,0 +1,278 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using ViceLauncher.Model;
+
+namespace ViceLauncher.Services;
+
+/// <summary>One named save in the library: a zip of a port's save folder, and when it was taken.</summary>
+public sealed class SaveSlot
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Note { get; set; } = "";
+    public DateTimeOffset Created { get; set; }
+    public string Archive { get; set; } = "";
+    public long Bytes { get; set; }
+
+    [JsonIgnore] public string CreatedText => Created.LocalDateTime.ToString("d MMM yyyy, HH:mm");
+    [JsonIgnore] public string SizeText => SaveManager.SizeText(Bytes);
+    [JsonIgnore] public string Detail =>
+        CreatedText + " · " + SizeText + (string.IsNullOrWhiteSpace(Note) ? "" : " · " + Note);
+}
+
+/// <summary>A save that ships with the port, ready to add to the library.</summary>
+public sealed class PremadeSave
+{
+    public string Name { get; set; } = "";
+    public string Path { get; set; } = "";
+    public long Bytes { get; set; }
+    public DateTimeOffset Made { get; set; }
+
+    [JsonIgnore] public string Detail => "Made " + Made.LocalDateTime.ToString("d MMM yyyy") + " · " + SaveManager.SizeText(Bytes);
+}
+
+/// <summary>
+/// The save library: every named save a port has, plus the pre-made ones that ship with the port.
+/// A slot is a zip of the port's save folder, so restoring is the same operation as importing.
+/// </summary>
+public static class SaveManager
+{
+    public const string PremadeCredit = "Pre-made saves by AmericasLauncher.";
+
+    private sealed class Library
+    {
+        public List<SaveSlot> Slots { get; set; } = new();
+    }
+
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+        WriteIndented = true
+    };
+
+    /// <summary>The library lives with the launcher, not in the port folder, so uninstalling keeps it.</summary>
+    public static string Root(Settings s, string id) => Path.Combine(PathService.LocalRoot, "saves", id);
+
+    public static string SaveFolder(Settings s, string id, Recipe recipe) => PortTools.SaveDir(s, id, recipe);
+
+    public static string SizeText(long bytes) => bytes switch
+    {
+        >= 1L << 30 => $"{bytes / (double)(1L << 30):0.0} GB",
+        >= 1L << 20 => $"{bytes / (double)(1L << 20):0.0} MB",
+        >= 1 << 10 => $"{bytes / 1024} KB",
+        _ => $"{bytes} B"
+    };
+
+    public static List<SaveSlot> Slots(Settings s, string id)
+    {
+        var dir = Root(s, id);
+        var library = Read(dir);
+
+        // A slot whose archive was deleted elsewhere must not stay on the list.
+        var lost = library.Slots.RemoveAll(slot => !File.Exists(Path.Combine(dir, slot.Archive))) > 0;
+        if (lost) Write(dir, library);
+
+        return library.Slots.OrderByDescending(slot => slot.Created).ToList();
+    }
+
+    public static SaveSlot Capture(Settings s, string id, Recipe recipe, string name, string note)
+    {
+        var folder = SaveFolder(s, id, recipe);
+        if (!Directory.Exists(folder) || !Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Any())
+            throw new InvalidOperationException("This port has no saves to keep yet.");
+
+        var slot = New(s, id, name, note);
+        var target = Path.Combine(Root(s, id), slot.Archive);
+        ZipFile.CreateFromDirectory(folder, target, CompressionLevel.Optimal, false);
+        slot.Bytes = new FileInfo(target).Length;
+        Add(s, id, slot);
+        return slot;
+    }
+
+    /// <summary>Adds a zip or a folder to the library. A zip's one "saves" folder is dropped.</summary>
+    public static SaveSlot Import(Settings s, string id, string source, string name, string note)
+    {
+        var slot = New(s, id, name, note);
+        var target = Path.Combine(Root(s, id), slot.Archive);
+
+        if (Directory.Exists(source))
+        {
+            ZipFile.CreateFromDirectory(SaveBase(source), target, CompressionLevel.Optimal, false);
+        }
+        else if (File.Exists(source))
+        {
+            if (!ZipFile.OpenRead(source).Entries.Any())
+                throw new InvalidOperationException("That archive is empty.");
+            WriteNormalized(source, target);
+        }
+        else
+        {
+            throw new InvalidOperationException("That file or folder is not there.");
+        }
+
+        slot.Bytes = new FileInfo(target).Length;
+        Add(s, id, slot);
+        return slot;
+    }
+
+    /// <summary>Replaces the port's saves with a slot, keeping the previous ones as an export.</summary>
+    public static string Apply(Settings s, string id, Recipe recipe, SaveSlot slot, Action<string> log)
+    {
+        var archive = Path.Combine(Root(s, id), slot.Archive);
+        if (!File.Exists(archive))
+            throw new InvalidOperationException("That save's archive is missing from the library.");
+        return PortTools.ImportSaves(s, id, recipe, archive, log);
+    }
+
+    public static void Export(Settings s, string id, SaveSlot slot, string target)
+    {
+        var archive = Path.Combine(Root(s, id), slot.Archive);
+        if (!File.Exists(archive))
+            throw new InvalidOperationException("That save's archive is missing from the library.");
+        File.Copy(archive, target, true);
+    }
+
+    public static void Rename(Settings s, string id, SaveSlot slot, string name, string note)
+    {
+        var dir = Root(s, id);
+        var library = Read(dir);
+        var found = library.Slots.FirstOrDefault(x => x.Id == slot.Id);
+        if (found is null) return;
+        found.Name = string.IsNullOrWhiteSpace(name) ? found.Name : name.Trim();
+        found.Note = (note ?? "").Trim();
+        Write(dir, library);
+        slot.Name = found.Name;
+        slot.Note = found.Note;
+    }
+
+    public static void Delete(Settings s, string id, SaveSlot slot)
+    {
+        var dir = Root(s, id);
+        var library = Read(dir);
+        library.Slots.RemoveAll(x => x.Id == slot.Id);
+        Write(dir, library);
+        try { File.Delete(Path.Combine(dir, slot.Archive)); } catch { }
+    }
+
+    public static string PremadeDir(string id) => Path.Combine(AppContext.BaseDirectory, "Saves", id);
+
+    public static List<PremadeSave> Premades(string id)
+    {
+        var dir = PremadeDir(id);
+        if (!Directory.Exists(dir)) return new List<PremadeSave>();
+
+        return Directory.GetFiles(dir, "*.zip")
+            .Select(file => new PremadeSave
+            {
+                Name = Path.GetFileNameWithoutExtension(file),
+                Path = file,
+                Bytes = new FileInfo(file).Length,
+                Made = NewestEntry(file)
+            })
+            .OrderBy(save => save.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private static SaveSlot New(Settings s, string id, string name, string note)
+    {
+        var now = DateTimeOffset.Now;
+        var stamp = now.ToString("yyyyMMdd-HHmmss");
+        var dir = Root(s, id);
+        Directory.CreateDirectory(dir);
+
+        var archive = stamp + ".zip";
+        for (var n = 2; File.Exists(Path.Combine(dir, archive)); n++)
+            archive = $"{stamp}-{n}.zip";
+
+        return new SaveSlot
+        {
+            Id = Path.GetFileNameWithoutExtension(archive),
+            Name = string.IsNullOrWhiteSpace(name) ? "Save " + now.ToString("d MMM HH:mm") : name.Trim(),
+            Note = (note ?? "").Trim(),
+            Created = now,
+            Archive = archive
+        };
+    }
+
+    private static Library Read(string dir)
+    {
+        var path = Path.Combine(dir, "slots.json");
+        try { return JsonSerializer.Deserialize<Library>(File.ReadAllText(path), Json) ?? new Library(); }
+        catch { return new Library(); }
+    }
+
+    private static void Write(string dir, Library library)
+    {
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "slots.json"), JsonSerializer.Serialize(library, Json));
+    }
+
+    private static void Add(Settings s, string id, SaveSlot slot)
+    {
+        var dir = Root(s, id);
+        var library = Read(dir);
+        library.Slots.Add(slot);
+        Write(dir, library);
+    }
+
+    /// <summary>The folder to zip: the folder itself, or its single "saves" child.</summary>
+    private static string SaveBase(string folder)
+    {
+        var name = new DirectoryInfo(folder).Name;
+        if (name.Equals("saves", StringComparison.OrdinalIgnoreCase)) return folder;
+
+        var entries = Directory.GetFileSystemEntries(folder);
+        if (entries.Length == 1 && Directory.Exists(entries[0])
+            && Path.GetFileName(entries[0]).Equals("saves", StringComparison.OrdinalIgnoreCase))
+            return entries[0];
+        return folder;
+    }
+
+    /// <summary>Rewrites an archive with its one "saves" folder removed, and no traversal paths.</summary>
+    private static void WriteNormalized(string source, string target)
+    {
+        using var input = ZipFile.OpenRead(source);
+        var files = input.Entries.Where(entry => !string.IsNullOrEmpty(entry.Name)).ToList();
+
+        var names = files.Select(entry => entry.FullName.Replace('\\', '/')).ToList();
+        var prefix = names.All(n => n.StartsWith("saves/", StringComparison.OrdinalIgnoreCase)) ? "saves/" : "";
+
+        using var output = ZipFile.Open(target, ZipArchiveMode.Create);
+        foreach (var entry in files)
+        {
+            var name = entry.FullName.Replace('\\', '/');
+            if (prefix.Length > 0) name = name[prefix.Length..];
+            name = name.TrimStart('/');
+            if (name.Length == 0 || !Safe(name)) continue;
+
+            var created = output.CreateEntry(name, CompressionLevel.Optimal);
+            using var from = entry.Open();
+            using var to = created.Open();
+            from.CopyTo(to);
+        }
+    }
+
+    private static bool Safe(string name) =>
+        !name.StartsWith("/") && !(name.Length > 1 && name[1] == ':')
+        && !name.Split('/').Any(part => part == "..");
+
+    private static DateTimeOffset NewestEntry(string archive)
+    {
+        try
+        {
+            using var zip = ZipFile.OpenRead(archive);
+            if (zip.Entries.Count > 0)
+                return zip.Entries.Max(entry => entry.LastWriteTime);
+        }
+        catch { }
+        return new DateTimeOffset(File.GetLastWriteTime(archive));
+    }
+}

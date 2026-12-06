@@ -81,6 +81,19 @@ def _safe_member(name: str) -> bool:
     return not any(part == ".." for part in norm.split("/"))
 
 
+def _clear_saves(root: str) -> None:
+    """An import replaces the saves it backs up; it does not merge into them."""
+    for name in os.listdir(root):
+        full = os.path.join(root, name)
+        if os.path.isdir(full) and not os.path.islink(full):
+            fs_util.delete_tree(full)
+            continue
+        try:
+            os.remove(full)
+        except OSError:
+            pass
+
+
 def import_zip(s: Settings, pid: str, name: str, archive: str, recipe: Optional[Recipe],
                log: Callable[[str], None] = lambda _l: None) -> int:
     if not os.path.isfile(archive):
@@ -90,16 +103,24 @@ def import_zip(s: Settings, pid: str, name: str, archive: str, recipe: Optional[
     _backup(s, pid, name, recipe, log)
     root = saves_root(s, pid, recipe)
     os.makedirs(root, exist_ok=True)
+    _clear_saves(root)
     count = 0
     with zipfile.ZipFile(archive) as z:
+        # A shared archive wraps the saves in one "saves" folder; the port's save folder must not
+        # gain that folder as a level. Capture zips have no wrapper and are written as they are.
+        names = [n.replace("\\", "/") for n in z.namelist() if not n.endswith("/")]
+        prefix = "saves/" if names and all(n.lower().startswith("saves/") for n in names) else ""
         for member in z.namelist():
             if member.endswith("/"):
                 continue
             if not _safe_member(member):
                 log("Skipped an unsafe path in the archive: " + member)
                 continue
-            target = os.path.normpath(os.path.join(root, member.replace("\\", "/")))
-            if not paths.is_inside(target, root):
+            rel = member.replace("\\", "/")
+            if prefix and rel.lower().startswith(prefix):
+                rel = rel[len(prefix):]
+            target = os.path.normpath(os.path.join(root, rel))
+            if not rel or not paths.is_inside(target, root):
                 continue
             os.makedirs(os.path.dirname(target), exist_ok=True)
             if os.path.lexists(target):
@@ -118,6 +139,7 @@ def import_folder(s: Settings, pid: str, name: str, folder: str, recipe: Optiona
     _backup(s, pid, name, recipe, log)
     root = saves_root(s, pid, recipe)
     os.makedirs(root, exist_ok=True)
+    _clear_saves(root)
     count = 0
     for base, _dirs, files in os.walk(folder):
         for f in files:

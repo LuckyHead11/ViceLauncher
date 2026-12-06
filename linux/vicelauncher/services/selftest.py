@@ -1368,6 +1368,54 @@ def run() -> int:
 
     guard("2.2 build watch", v22_buildwatch)
 
+    def v22_save_manager():
+        import tempfile
+        import zipfile as _zip
+
+        from ..model import Recipe, Settings
+        from . import save_manager
+
+        temp = tempfile.mkdtemp(prefix="vl-saves-")
+        library = save_manager.root(Settings(), "test")
+        try:
+            settings = Settings(workspace_root=temp, output_folder=os.path.join(temp, "output"))
+            recipe = Recipe(id="test", saves="game/Saves")
+            folder = save_manager.save_folder(settings, "test", recipe)
+            os.makedirs(os.path.join(folder, "profile"))
+            with open(os.path.join(folder, "profile", "one.dat"), "w", encoding="utf-8") as f:
+                f.write("one")
+
+            kept = save_manager.capture(settings, "test", recipe, "First save", "a note")
+            check("the save manager keeps the save folder as a named slot",
+                  len(save_manager.slots(settings, "test")) == 1
+                  and os.path.isfile(os.path.join(library, kept.archive)), kept.archive)
+
+            premade = os.path.join(temp, "premade.zip")
+            with _zip.ZipFile(premade, "w") as z:
+                z.writestr("saves/profile/two.dat", "two")
+            added = save_manager.import_source(settings, "test", premade, "Chapter 3 - Start")
+            with _zip.ZipFile(os.path.join(library, added.archive)) as z:
+                names = z.namelist()
+            check("a pre-made archive's saves folder is dropped", names == ["profile/two.dat"], str(names))
+
+            save_manager.rename(settings, "test", kept, "Renamed", "new note")
+            check("a slot can be renamed",
+                  any(s.name == "Renamed" and s.note == "new note"
+                      for s in save_manager.slots(settings, "test")))
+
+            save_manager.apply(settings, "test", recipe, added)
+            check("restoring replaces the save folder",
+                  os.path.isfile(os.path.join(folder, "profile", "two.dat"))
+                  and not os.path.isfile(os.path.join(folder, "profile", "one.dat")), folder)
+
+            save_manager.delete(settings, "test", kept)
+            check("a deleted slot leaves the library", len(save_manager.slots(settings, "test")) == 1)
+        finally:
+            shutil.rmtree(temp, ignore_errors=True)
+            shutil.rmtree(library, ignore_errors=True)
+
+    guard("2.2 save manager", v22_save_manager)
+
     shutil.rmtree(root, ignore_errors=True)
     shutil.rmtree(tmp, ignore_errors=True)
 

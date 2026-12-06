@@ -62,6 +62,11 @@ copy_payload() {
     # The runner catalogue and the known-build list come from the repository root.
     cp -a "$HERE/runners.json" "$HERE/game-builds.json" "$dest/"
     cp -a "$HERE/Recipes/"*.json "$dest/Recipes/"
+    # Pre-made saves that ship with a port keep the same layout as the repository.
+    if [ -d "$HERE/Saves" ]; then
+        mkdir -p "$dest/Saves"
+        cp -a "$HERE/Saves/." "$dest/Saves/"
+    fi
     cp -a "$HERE/linux/vicelauncher" "$dest/linux/"
     find "$dest/linux" -type d -name '__pycache__' -exec rm -rf {} +
     find "$dest/linux" -type f -name '*.py[cod]' -delete

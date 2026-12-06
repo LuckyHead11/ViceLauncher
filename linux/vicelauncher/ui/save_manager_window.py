@@ -1,0 +1,283 @@
+"""SaveManagerWindow: the per-port save library, the pre-made saves, and restore."""
+
+from __future__ import annotations
+
+import datetime as _dt
+import os
+from typing import Callable, Optional
+
+from gi.repository import GLib, Gtk
+
+from ..model import Effort, Recipe, Settings
+from ..services import save_manager
+from .widgets import (box, button, confirm, fit_to_screen, inform, label, margins, open_uri,
+                      pick_folder, scrolled, style_window)
+
+
+def _clear(host: Gtk.Widget) -> None:
+    while (child := host.get_first_child()) is not None:
+        host.remove(child)
+
+
+class SaveManagerWindow(Gtk.Window):
+    def __init__(self, parent: Gtk.Window, settings: Settings, effort: Effort,
+                 recipe: Optional[Recipe]) -> None:
+        super().__init__(title=f"{effort.name} · save manager")
+        style_window(self)
+        self.set_transient_for(parent)
+        self.set_application(parent.get_application())
+        self.set_modal(True)
+        fit_to_screen(self, 780, 780)
+
+        self.settings = settings
+        self.effort = effort
+        self.recipe = recipe
+
+        outer = box(True, 0)
+        self.set_child(outer)
+
+        head = margins(box(True, 5), 18, 24, 10, 24)
+        head.append(label("SAVE MANAGER", "h-big"))
+        head.append(label(f"{effort.name} · {effort.repo}", "meta", "small"))
+        head.append(label("Saves folder: " + save_manager.save_folder(settings, effort.id, recipe),
+                          "meta", "small", wrap=True))
+
+        actions = margins(box(False, 8), top=6)
+        actions.append(button("Save current", "secondary", self._capture,
+                              tooltip="Keep the port's save folder as a named save"))
+        actions.append(button("Import zip…", "ghost", self._import_zip))
+        actions.append(button("Import folder…", "ghost", self._import_folder))
+        actions.append(button("Open my saves folder", "ghost", self._open_folder))
+        head.append(actions)
+
+        self.status = margins(label("", "meta", "small", wrap=True), top=6)
+        head.append(self.status)
+        outer.append(head)
+
+        content = margins(box(True, 0), 0, 24, 10, 24)
+        body = scrolled(content)
+        body.set_vexpand(True)
+        outer.append(body)
+
+        content.append(margins(label("YOUR SAVES", "h2"), bottom=6))
+        self.slots_box = box(True, 0)
+        content.append(self.slots_box)
+
+        content.append(margins(label("PRE-MADE SAVES", "h2"), top=22, bottom=2))
+        self.premade_credit = label(save_manager.PREMADE_CREDIT, "meta", "small", wrap=True)
+        content.append(margins(self.premade_credit, bottom=6))
+        self.premade_box = box(True, 0)
+        content.append(self.premade_box)
+
+        footer = margins(box(False, 8), 0, 24, 14, 24)
+        footer.set_halign(Gtk.Align.END)
+        footer.append(button("Close", "secondary", self.close))
+        outer.append(footer)
+
+        self._reload()
+
+    # ------------------------------------------------------------------------------- the list
+
+    def _reload(self) -> None:
+        _clear(self.slots_box)
+        items = save_manager.slots(self.settings, self.effort.id)
+        if not items:
+            self.slots_box.append(label("Nothing kept yet. “Save current” keeps this port's save "
+                                        "folder as one.", "meta", wrap=True))
+        for slot in items:
+            self.slots_box.append(self._slot_row(slot))
+
+        _clear(self.premade_box)
+        premades = save_manager.premades(self.effort.id)
+        self.premade_credit.set_visible(bool(premades))
+        if not premades:
+            self.premade_box.append(label("No pre-made saves ship with this port.", "meta", wrap=True))
+        for premade in premades:
+            self.premade_box.append(self._premade_row(premade))
+
+    def _slot_row(self, slot: save_manager.SaveSlot) -> Gtk.Widget:
+        card = margins(box(False, 8, "card"), bottom=8)
+        text = box(True, 2)
+        text.set_hexpand(True)
+        text.append(label(slot.name, "semibold", ellipsize=True))
+        text.append(label(slot.detail, "meta", "small", wrap=True))
+        card.append(text)
+
+        actions = box(False, 4)
+        actions.set_valign(Gtk.Align.CENTER)
+        actions.append(button("Restore", "secondary", lambda: self._restore(slot)))
+        actions.append(button("Export…", "ghost", lambda: self._export(slot)))
+        actions.append(button("Rename…", "ghost", lambda: self._rename(slot)))
+        actions.append(button("Delete", "ghost", lambda: self._delete(slot)))
+        card.append(actions)
+        return card
+
+    def _premade_row(self, premade: save_manager.PremadeSave) -> Gtk.Widget:
+        card = margins(box(False, 8, "card"), bottom=8)
+        text = box(True, 2)
+        text.set_hexpand(True)
+        text.append(label(premade.name, "semibold", ellipsize=True))
+        text.append(label(premade.detail, "meta", "small"))
+        card.append(text)
+        card.append(button("Add to my saves", "secondary", lambda: self._add_premade(premade)))
+        return card
+
+    # ------------------------------------------------------------------------------- actions
+
+    def _open_folder(self) -> None:
+        folder = save_manager.root(self.settings, self.effort.id)
+        os.makedirs(folder, exist_ok=True)
+        open_uri(self, folder)
+
+    def _capture(self) -> None:
+        self._ask("Keep the current saves",
+                  "My save " + _dt.datetime.now().strftime("%d %b %H:%M"), "", self._capture_as)
+
+    def _capture_as(self, name: str, note: str) -> None:
+        try:
+            slot = save_manager.capture(self.settings, self.effort.id, self.recipe, name, note)
+            self.status.set_text(f"Kept “{slot.name}” ({slot.size_text}).")
+            self._reload()
+        except Exception as ex:  # noqa: BLE001
+            self.status.set_text("Could not keep the saves: " + str(ex))
+
+    def _import_zip(self) -> None:
+        dlg = Gtk.FileDialog()
+        dlg.set_title("Choose a save archive")
+        f = Gtk.FileFilter()
+        f.set_name("Save archives (*.zip)")
+        f.add_pattern("*.zip")
+        store = Gtk.FileFilterStore()
+        store.append(f)
+        dlg.set_filters(store)
+        dlg.open(self, None, self._zip_picked)
+
+    def _zip_picked(self, dlg, result) -> None:
+        try:
+            gfile = dlg.open_finish(result)
+        except GLib.Error:
+            return
+        if gfile is None or not gfile.get_path():
+            return
+        path = gfile.get_path()
+        self._ask("Add this save", os.path.splitext(os.path.basename(path))[0], "",
+                  lambda name, note: self._import_as(path, name, note))
+
+    def _import_folder(self) -> None:
+        pick_folder(self, "Choose the folder holding the saves", None, self._folder_picked)
+
+    def _folder_picked(self, folder: str) -> None:
+        name = os.path.basename(os.path.normpath(folder))
+        self._ask("Add this save", name, "",
+                  lambda chosen, note: self._import_as(folder, chosen, note))
+
+    def _import_as(self, source: str, name: str, note: str) -> None:
+        try:
+            slot = save_manager.import_source(self.settings, self.effort.id, source, name, note)
+            self.status.set_text(f"Added “{slot.name}” to your saves.")
+            self._reload()
+        except Exception as ex:  # noqa: BLE001
+            self.status.set_text("Could not import: " + str(ex))
+
+    def _add_premade(self, premade: save_manager.PremadeSave) -> None:
+        try:
+            slot = save_manager.import_source(self.settings, self.effort.id, premade.path, premade.name,
+                                              "Pre-made save by AmericasLauncher.")
+            self.status.set_text(f"Added “{slot.name}” to your saves. Press Restore on it to use it.")
+            self._reload()
+        except Exception as ex:  # noqa: BLE001
+            self.status.set_text("Could not add the pre-made save: " + str(ex))
+
+    def _restore(self, slot: save_manager.SaveSlot) -> None:
+        confirm(self, f"Replace this port's saves with “{slot.name}”?",
+                "The saves in place now are kept as an export first. Close the port before restoring.",
+                "Restore", lambda ok: self._restore_now(slot) if ok else None)
+
+    def _restore_now(self, slot: save_manager.SaveSlot) -> None:
+        lines = []
+        try:
+            count = save_manager.apply(self.settings, self.effort.id, self.recipe, slot, lines.append)
+        except Exception as ex:  # noqa: BLE001
+            self.status.set_text("Could not restore: " + str(ex))
+            return
+        backup = next((line for line in lines if line.startswith("Previous saves backed up")), "")
+        self.status.set_text(f"Restored “{slot.name}” ({count} files). {backup}".strip())
+
+    def _export(self, slot: save_manager.SaveSlot) -> None:
+        dlg = Gtk.FileDialog()
+        dlg.set_title("Export this save")
+        dlg.set_initial_name(slot.name + ".zip")
+        dlg.save(self, None, lambda d, result: self._export_done(d, result, slot))
+
+    def _export_done(self, dlg, result, slot: save_manager.SaveSlot) -> None:
+        try:
+            gfile = dlg.save_finish(result)
+        except GLib.Error:
+            return
+        if gfile is None or not gfile.get_path():
+            return
+        try:
+            save_manager.export(self.settings, self.effort.id, slot, gfile.get_path())
+            self.status.set_text("Exported to " + gfile.get_path())
+        except Exception as ex:  # noqa: BLE001
+            self.status.set_text("Could not export: " + str(ex))
+
+    def _rename(self, slot: save_manager.SaveSlot) -> None:
+        self._ask("Rename this save", slot.name, slot.note, lambda name, note: self._rename_to(slot, name, note))
+
+    def _rename_to(self, slot: save_manager.SaveSlot, name: str, note: str) -> None:
+        try:
+            save_manager.rename(self.settings, self.effort.id, slot, name, note)
+            self.status.set_text("Renamed.")
+            self._reload()
+        except Exception as ex:  # noqa: BLE001
+            self.status.set_text("Could not rename: " + str(ex))
+
+    def _delete(self, slot: save_manager.SaveSlot) -> None:
+        confirm(self, f"Delete “{slot.name}” from your saves?",
+                "The port's own save folder is not touched.", "Delete",
+                lambda ok: self._delete_now(slot) if ok else None)
+
+    def _delete_now(self, slot: save_manager.SaveSlot) -> None:
+        save_manager.delete(self.settings, self.effort.id, slot)
+        self.status.set_text(f"Deleted “{slot.name}”.")
+        self._reload()
+
+    # ------------------------------------------------------------------------------- name dialog
+
+    def _ask(self, title: str, name: str, note: str, on_ok: Callable[[str, str], None]) -> None:
+        win = Gtk.Window(title=title, transient_for=self, modal=True)
+        win.set_default_size(470, -1)
+        win.set_resizable(False)
+        style_window(win)
+
+        root = margins(box(True, 6), 18, 18, 14, 18)
+        root.append(label(title, "semibold"))
+        root.append(margins(label("NAME", "h2"), top=10))
+        entry = Gtk.Entry()
+        entry.set_text(name or "")
+        root.append(entry)
+        root.append(margins(label("NOTE (OPTIONAL)", "h2"), top=10))
+        note_entry = Gtk.Entry()
+        note_entry.set_text(note or "")
+        root.append(note_entry)
+
+        buttons = margins(box(False, 8), top=14)
+        buttons.set_halign(Gtk.Align.END)
+
+        def save(*_args) -> None:
+            value = (entry.get_text() or "").strip()
+            if not value:
+                inform(win, "Name it first", "A save needs a name, so you can find it again.")
+                return
+            win.close()
+            on_ok(value, (note_entry.get_text() or "").strip())
+
+        entry.connect("activate", save)
+        buttons.append(button("Cancel", "ghost", win.close))
+        buttons.append(button("Save", "secondary", save))
+        root.append(buttons)
+
+        win.set_child(root)
+        win.present()
+        entry.grab_focus()
