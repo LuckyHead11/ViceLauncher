@@ -510,5 +510,77 @@
       "vram": 6,
       "saves": "%LOCALAPPDATA%\\victory\\data\\7952987A/saves"
     }
+  },
+  {
+    "id": "cnf-amd",
+    "name": "CNF-AMD",
+    "repo": "iceboerg00/larp-amd",
+    "branch": "main",
+    "approach": "AMD / D3D12",
+    "gpu": [
+      "AMD"
+    ],
+    "fps": 16,
+    "render": 0.92,
+    "story": 0.5,
+    "stability": 0.9,
+    "percent": 92,
+    "platform": "",
+    "verified": true,
+    "notes": "CNF's build of larp with the AMD fixes: FSR frame generation through AMD's swap chain, Intel XeSS frame generation, Anti-Lag 2 and the AMD shader-compiler crash fixes. Same frames and picture as the NVIDIA build (16 fps, 92% graphics, 90% stability), on a Radeon card. Saves and settings stay in the port's data\\7952987A folder; the shader cache is built beside the program on the first runs. Needs Windows 10 or 11 and an AMD RDNA card.",
+    "recipe": {
+      "id": "cnf-amd",
+      "repo": "iceboerg00/larp-amd",
+      "branch": "main",
+      "readme": "README.md",
+      "homepage": "https://github.com/iceboerg00/larp-amd",
+      "source": {
+        "type": "release",
+        "asset": "larp-amd-fix-*.zip",
+        "dest": "app"
+      },
+      "prep": {
+        "type": "none"
+      },
+      "run": {
+        "exe": "app\\run-vicelauncher.cmd",
+        "args": "",
+        "workingDir": "app"
+      },
+      "files": [
+        {
+          "path": "game-dir.txt",
+          "text": "{game}\r\n"
+        },
+        {
+          "path": "run-vicelauncher.cmd",
+          "text": "@echo off\r\nsetlocal\r\nif /I \"%CNF_AMD_PROFILE%\"==\"s\" (\r\n  call \"%~dp0series-s.cmd\" %*\r\n) else (\r\n  call \"%~dp0series-x.cmd\" %*\r\n)\r\nexit /b %ERRORLEVEL%\r\n"
+        }
+      ],
+      "saves": "app/data/7952987A/saves",
+      "flags": [
+        {
+          "key": "CNF_AMD_PROFILE",
+          "label": "Series X profile (16 GB+)",
+          "desc": "Runs series-x.cmd. Turn it off to run series-s.cmd, the safer profile on an 8 or 12 GB card.",
+          "kind": "Env",
+          "default": "x",
+          "value": "x",
+          "offValue": "s",
+          "section": "Profile"
+        }
+      ],
+      "links": [
+        {
+          "label": "CNF-AMD releases",
+          "url": "https://github.com/iceboerg00/larp-amd/releases"
+        }
+      ],
+      "notice": {
+        "title": "Windows build (AMD cards)",
+        "text": "CNF-AMD ships a Windows build for AMD RDNA cards. There is no Linux package."
+      }
+    },
+    "linuxFit": 0
   }
 ]

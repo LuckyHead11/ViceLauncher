@@ -9,6 +9,15 @@
     "source": "buildwatch"
   },
   {
+    "id": "cnf-amd",
+    "name": "CNF-AMD",
+    "gpu": "AMD",
+    "repo": "iceboerg00/larp-amd",
+    "score": 92,
+    "verified": true,
+    "source": "runner"
+  },
+  {
     "id": "cnf",
     "name": "CNF",
     "gpu": "NVIDIA",
