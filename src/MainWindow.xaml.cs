@@ -12,8 +12,11 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using ViceLauncher.Controls;
 using ViceLauncher.Model;
 using ViceLauncher.Services;
 
@@ -114,6 +117,10 @@ public partial class MainWindow : Window
         _logTimer.Tick += (_, _) => { _logTimer.Stop(); RefreshLogBox(); };
         _checkTimer.Tick += async (_, _) => await LoadPortsAsync(true, notify: true);
         _clockTimer.Tick += (_, _) => UpdateCheckText();
+
+        GamePad.ConnectionChanged += OnPadConnectionChanged;
+        Closed += (_, _) => GamePad.ConnectionChanged -= OnPadConnectionChanged;
+        UpdatePadBar(GamePad.Connected);
 
         Closing += (_, e) =>
         {
@@ -922,6 +929,151 @@ public partial class MainWindow : Window
 
         if (key == "play") RefreshPlay();
         else if (key == "settings") ShowSettingsPage();
+    }
+
+    // ---------------------------------------------------------------- controller
+
+    private void OnPadConnectionChanged(bool connected) =>
+        Dispatcher.BeginInvoke(new Action(() => UpdatePadBar(connected)));
+
+    /// <summary>The hint bar appears with a pad, so every letter on it is a key that works now.</summary>
+    private void UpdatePadBar(bool connected)
+    {
+        if (PadBar is null) return;
+        PadBar.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
+        if (!connected)
+        {
+            FocusRing.Clear(this);
+            return;
+        }
+        FocusDefault();
+        FocusRing.Refresh(this);
+    }
+
+    /// <summary>Puts the keyboard focus on the thing a pad should start on.</summary>
+    private void FocusDefault()
+    {
+        if (Keyboard.FocusedElement is not null) return;
+        if (PortsPage.Visibility == Visibility.Visible && PortList.Items.Count > 0)
+        {
+            var index = Math.Max(0, PortList.SelectedIndex);
+            if (PortList.ItemContainerGenerator.ContainerFromIndex(index) is ListBoxItem item)
+            {
+                item.Focus();
+                return;
+            }
+        }
+        if (PlayPage.Visibility == Visibility.Visible && PlayNowButton.IsEnabled)
+        {
+            PlayNowButton.Focus();
+            return;
+        }
+        MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+    }
+
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        base.OnPreviewKeyDown(e);
+        if (e.Handled) return;
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+
+        // The shoulders page through Play, Ports and Settings, as the hint bar says.
+        if (key is Key.PageUp or Key.PageDown)
+        {
+            CycleTab(key == Key.PageDown ? 1 : -1);
+            e.Handled = true;
+            return;
+        }
+
+        if (key == Key.Escape)
+        {
+            if (PlayPage.Visibility != Visibility.Visible) { SelectTab("play"); e.Handled = true; }
+            return;
+        }
+
+        var onPorts = PortsPage.Visibility == Visibility.Visible;
+        if (onPorts && key is Key.Up or Key.Down)
+        {
+            MovePort(key == Key.Down ? 1 : -1);
+            e.Handled = true;
+            return;
+        }
+
+        // Everywhere else the stick scrolls the page one nudge per repeat, and never flips the
+        // tabs: those are the shoulders' job.
+        if (!onPorts && key is Key.Up or Key.Down
+            && Keyboard.FocusedElement is not (Slider or ComboBox or TextBoxBase))
+        {
+            ScrollPage(key == Key.Down ? 72 : -72);
+            e.Handled = true;
+            return;
+        }
+
+        if (key is not (Key.Enter or Key.Return)) return;
+        if (Keyboard.FocusedElement is TextBoxBase) return;
+
+        if (Keyboard.FocusedElement is ButtonBase button && button.IsEnabled)
+        {
+            PadInput.Press(button);
+            e.Handled = true;
+        }
+        else if (onPorts && PortList.SelectedIndex >= 0 && !_busy)
+        {
+            // A on a port does what the big button does: launch it, or install it first.
+            _ = PrimaryInstallOrLaunch();
+            e.Handled = true;
+        }
+        else if (PlayPage.Visibility == Visibility.Visible && PlayNowButton.IsEnabled && !_busy)
+        {
+            PlayNow_Click(PlayNowButton, new RoutedEventArgs());
+            e.Handled = true;
+        }
+    }
+
+    private void CycleTab(int step)
+    {
+        var keys = new[] { "play", "ports", "settings" };
+        var current = PlayPage.Visibility == Visibility.Visible ? "play"
+            : PortsPage.Visibility == Visibility.Visible ? "ports" : "settings";
+        var index = Array.IndexOf(keys, current);
+        SelectTab(keys[(index + step + keys.Length) % keys.Length]);
+    }
+
+    /// <summary>The visible page scrolls a little per stick step, so a hold reads as one motion.</summary>
+    private bool ScrollPage(double delta)
+    {
+        ScrollViewer? viewer = PlayPage.Visibility == Visibility.Visible ? PlayScroll
+            : SettingsPage.Visibility == Visibility.Visible ? FirstScroller(SettingsHost)
+            : DetailScroll;
+        if (viewer is null || viewer.ScrollableHeight <= 0) return false;
+        viewer.ScrollToVerticalOffset(Math.Clamp(viewer.VerticalOffset + delta, 0, viewer.ScrollableHeight));
+        return true;
+    }
+
+    private static ScrollViewer? FirstScroller(DependencyObject root)
+    {
+        if (root is ScrollViewer viewer) return viewer;
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var found = FirstScroller(VisualTreeHelper.GetChild(root, i));
+            if (found is not null) return found;
+        }
+        return null;
+    }
+
+    /// <summary>Moves the port list by one row and keeps the card and the scroll in step.</summary>
+    private void MovePort(int step)
+    {
+        if (PortList.Items.Count == 0) return;
+        var next = PortList.SelectedIndex < 0 ? 0
+            : Math.Clamp(PortList.SelectedIndex + step, 0, PortList.Items.Count - 1);
+        PortList.SelectedIndex = next;
+        PortList.ScrollIntoView(PortList.Items[next]);
+        // Leave a search box alone, so a filter can still be typed after browsing.
+        if (Keyboard.FocusedElement is not TextBoxBase
+            && PortList.ItemContainerGenerator.ContainerFromIndex(next) is ListBoxItem item)
+            item.Focus();
     }
 
     // ---------------------------------------------------------------- play screen

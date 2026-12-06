@@ -45,8 +45,11 @@ public static class GamePad
     private const ushort Menu = 0x0010, Back = 0x0020;
     private const ushort LeftShoulder = 0x0100, RightShoulder = 0x0200;
     private const ushort A = 0x1000, B = 0x2000, X = 0x4000, Y = 0x8000;
-    private const short Press = 16000;
-    private const short Release = 9000;
+
+    // A third of the stick's travel to start, a fifth to let go: a light push moves, a resting
+    // stick never does. The gap is the hysteresis that keeps it from flickering at the edge.
+    private const short Press = 10000;
+    private const short Release = 6000;
 
     private static DispatcherTimer? _timer;
     private static ushort _previous;
@@ -54,7 +57,19 @@ public static class GamePad
     private static Key? _heldDirection;
     private static DateTime _nextRepeat;
 
+    /// <summary>The first press a direction gives, before it starts repeating.</summary>
+    private static readonly TimeSpan FirstDelay = TimeSpan.FromMilliseconds(300);
+
+    /// <summary>How fast a held direction keeps moving, slow enough to land on a row.</summary>
+    private static readonly TimeSpan RepeatDelay = TimeSpan.FromMilliseconds(80);
+
     public static bool Running => _timer is not null;
+
+    /// <summary>True while a pad answers on an XInput slot; the window shows its keys when it is.</summary>
+    public static bool Connected { get; private set; }
+
+    /// <summary>Raised when a pad connects or disconnects, so the window can show or hide the hint bar.</summary>
+    public static event Action<bool>? ConnectionChanged;
 
     public static void Start()
     {
@@ -73,12 +88,28 @@ public static class GamePad
         _timer = null;
         _previous = 0;
         _heldDirection = null;
+        SetConnected(false);
+    }
+
+    private static void SetConnected(bool connected)
+    {
+        if (Connected == connected) return;
+        Connected = connected;
+        ConnectionChanged?.Invoke(connected);
     }
 
     private static void Poll()
     {
         var pad = Read();
+        SetConnected(pad is not null);
         if (pad is null)
+        {
+            _previous = 0;
+            _heldDirection = null;
+            return;
+        }
+        // A pad held while another window is in front must not drive this one.
+        if (Application.Current is null || !Application.Current.Windows.OfType<Window>().Any(w => w.IsActive))
         {
             _previous = 0;
             _heldDirection = null;
@@ -99,12 +130,12 @@ public static class GamePad
         else if (direction != _heldDirection)
         {
             _heldDirection = direction;
-            _nextRepeat = DateTime.UtcNow.AddMilliseconds(380);
+            _nextRepeat = DateTime.UtcNow.Add(FirstDelay);
             Send(direction);
         }
         else if (DateTime.UtcNow >= _nextRepeat)
         {
-            _nextRepeat = DateTime.UtcNow.AddMilliseconds(110);
+            _nextRepeat = DateTime.UtcNow.Add(RepeatDelay);
             Send(direction);
         }
 

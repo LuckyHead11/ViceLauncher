@@ -56,6 +56,9 @@ public static class SelfTest
         var padStick = GamePad.MapForTest(0, 0, 0, 20000);
         Check("the left stick up is Up", padStick.Contains(System.Windows.Input.Key.Up),
             string.Join(",", padStick));
+        Check("a light push on the stick stays still", !GamePad.MapForTest(0, 0, 0, 8000).Any(),
+            string.Join(",", GamePad.MapForTest(0, 0, 0, 8000)));
+        Check("a third of the stick's travel moves it", GamePad.MapForTest(0, 0, 0, 11000).Any());
         var padHeld = GamePad.MapForTest(0x1000, 0x1000, 0, 0);
         Check("a held controller button is not repeated",
             !padHeld.Contains(System.Windows.Input.Key.Enter));

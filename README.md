@@ -59,7 +59,9 @@ instead of copied.
   entries that launch a port headless with the same flags as the Play button.
 - Controller navigation on both systems: the d-pad and left stick move the selection and the focus,
   A is Enter, B is Escape, the shoulders switch pages, and the Deck's own controls work in Gaming
-  Mode through Steam Input as well as through a pad that speaks the joystick API.
+  Mode through Steam Input as well as through a pad that speaks the joystick API. A bar under the
+  page shows what each button does while a pad is connected, and the control the pad is on wears an
+  accent ring.
 - The Vice Board: optional anonymous counts and reviews that give every port a public page with
   playtime, hardware, how far people got and what went wrong. Off until you answer the one-time
   question, and it lists every field it would send.
@@ -127,7 +129,8 @@ git, Rust, MinGW and the Visual C++ runtime are installed only when a port needs
 - **Everything the Windows app has**: per-port recipes and flags, the save manager, playtime, the
   runner picker, the same four-section Settings, and the board.
 - **Built for a controller**: the d-pad and left stick move the focus, A is Enter, B is Escape and the
-  shoulders switch pages. It works with the Deck's own controls in Gaming Mode and with a pad on a
+  shoulders switch pages. A bar under the page names each button while a pad is connected, and the
+  focused control is ringed. It works with the Deck's own controls in Gaming Mode and with a pad on a
   desktop.
 - **Your game stays untouched**: ports install beside it, the game files are hardlinked in, and the
   game folder is only ever read.

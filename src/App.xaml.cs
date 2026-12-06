@@ -5,6 +5,8 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using ViceLauncher.Services;
 
 namespace ViceLauncher;
@@ -72,6 +74,30 @@ public partial class App : Application
         base.OnStartup(e);
 
         PathService.InitPortable(AppContext.BaseDirectory);
+
+        // Every window gets the controller focus ring, dialogs included.
+        EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent,
+            new RoutedEventHandler((sender, _) => Controls.FocusRing.Install((Window)sender)));
+
+        // A and B work in dialogs the same way as in the main window: enter the focused control,
+        // or leave. The main window handles its own keys.
+        EventManager.RegisterClassHandler(typeof(Window), Keyboard.PreviewKeyDownEvent,
+            new KeyEventHandler((sender, args) =>
+            {
+                if (sender is not Window window || window is MainWindow || args.Handled) return;
+                var key = args.Key == Key.System ? args.SystemKey : args.Key;
+                if (key == Key.Escape)
+                {
+                    args.Handled = true;
+                    window.Close();
+                }
+                else if ((key is Key.Enter or Key.Return) && Keyboard.FocusedElement is ButtonBase button
+                         && button.IsEnabled)
+                {
+                    Controls.PadInput.Press(button);
+                    args.Handled = true;
+                }
+            }));
 
         DispatcherUnhandledException += (_, args) =>
         {

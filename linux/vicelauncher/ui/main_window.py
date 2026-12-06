@@ -148,6 +148,7 @@ class MainWindow(Gtk.ApplicationWindow):
         GLib.idle_add(self._loaded)
         self._pad = gamepad.Reader(self._pad_event)
         self._pad.start()
+        self.pad_bar.set_visible(self._pad.available())
 
     # ---------------------------------------------------------------------------------- gamepad
 
@@ -348,6 +349,23 @@ class MainWindow(Gtk.ApplicationWindow):
         start = self.settings.start_tab if self.settings.start_tab in ("play", "ports") else "play"
         self.stack.set_visible_child_name(start)
         root.append(self.stack)
+
+        # Controller hints: shown only when a joystick answers, so the letters mean something.
+        self.pad_bar = box(False, 0, "padbar")
+        self.pad_bar.set_halign(Gtk.Align.CENTER)
+        for glyph, text, css_class in (
+                ("A", "Select", "pad-badge-a"), ("B", "Back", "pad-badge-b"),
+                ("X", "Press", "pad-badge-x"), ("Y", "Next", "pad-badge-y"),
+                ("LB RB", "Pages", ""), ("D-PAD", "Move (left stick too)", "")):
+            item = box(False, 6, "padhint")
+            badge = label(glyph, "padbadge")
+            if css_class:
+                badge.add_css_class(css_class)
+            item.append(badge)
+            item.append(label(text, "meta"))
+            self.pad_bar.append(item)
+        self.pad_bar.set_visible(False)
+        root.append(self.pad_bar)
 
         status = box(False, 0, "statusbar")
         self.status_text = label("", "meta", ellipsize=True)

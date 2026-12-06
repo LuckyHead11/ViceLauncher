@@ -16,6 +16,7 @@
     <Grid.RowDefinitions>
       <RowDefinition Height="64"/>
       <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
       <RowDefinition Height="32"/>
     </Grid.RowDefinitions>
 
@@ -81,7 +82,7 @@
         <Rectangle IsHitTestVisible="False" Fill="{DynamicResource PlayGlowPinkBrush}"/>
         <Rectangle IsHitTestVisible="False" Fill="{DynamicResource PlayGlowAmberBrush}"/>
 
-        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer x:Name="PlayScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <Grid Margin="44,22,44,28" MaxWidth="1180" HorizontalAlignment="Stretch">
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -406,8 +407,48 @@
       </Grid>
     </Grid>
 
+    <!-- controller hints: only while a pad is connected, so the letters mean something -->
+    <Border x:Name="PadBar" Grid.Row="2" Visibility="Collapsed"
+            Background="{DynamicResource WindowBrush}"
+            BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0">
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"
+                  Margin="18,7">
+        <Border Style="{StaticResource PadBadge}" Background="#5FA855">
+          <TextBlock Text="A" Style="{StaticResource PadGlyph}"/>
+        </Border>
+        <TextBlock Text="Select" Style="{StaticResource PadHint}"/>
+
+        <Border Style="{StaticResource PadBadge}" Background="#D9534F">
+          <TextBlock Text="B" Style="{StaticResource PadGlyph}"/>
+        </Border>
+        <TextBlock Text="Back" Style="{StaticResource PadHint}"/>
+
+        <Border Style="{StaticResource PadBadge}" Background="#3E7BE0">
+          <TextBlock Text="X" Style="{StaticResource PadGlyph}"/>
+        </Border>
+        <TextBlock Text="Press" Style="{StaticResource PadHint}"/>
+
+        <Border Style="{StaticResource PadBadge}" Background="#E0A93B">
+          <TextBlock Text="Y" Style="{StaticResource PadGlyph}"/>
+        </Border>
+        <TextBlock Text="Next" Style="{StaticResource PadHint}"/>
+
+        <Border Style="{StaticResource PadBadge}" Width="Auto" Padding="6,0" CornerRadius="10"
+                Background="{DynamicResource Panel2Brush}">
+          <TextBlock Text="LB RB" Style="{StaticResource PadGlyph}" FontSize="9.5"/>
+        </Border>
+        <TextBlock Text="Pages" Style="{StaticResource PadHint}"/>
+
+        <Border Style="{StaticResource PadBadge}" Width="Auto" Padding="6,0" CornerRadius="10"
+                Background="{DynamicResource Panel2Brush}">
+          <TextBlock Text="D-PAD" Style="{StaticResource PadGlyph}" FontSize="8.5"/>
+        </Border>
+        <TextBlock Text="Move (left stick too)" Style="{StaticResource PadHint}" Margin="6,0,0,0"/>
+      </StackPanel>
+    </Border>
+
     <!-- status bar -->
-    <Border Grid.Row="2" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0">
+    <Border Grid.Row="3" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0">
       <Grid Margin="18,0">
         <TextBlock x:Name="StatusText" Style="{StaticResource Meta}" VerticalAlignment="Center"
                    Margin="0,0,300,0" TextTrimming="CharacterEllipsis"/>

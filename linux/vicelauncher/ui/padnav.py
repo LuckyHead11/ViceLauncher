@@ -65,8 +65,10 @@ def navigate(window: Gtk.Window, action: str) -> bool:
         return False
     if action in DIRECTIONS:
         return _move(window, action)
-    if action == "a":
+    if action in ("a", "x"):
         return _activate(window)
+    if action == "y":
+        return bool(window.child_focus(Gtk.DirectionType.TAB_FORWARD))
     if action == "b":
         window.emit("close-request")
         return True
