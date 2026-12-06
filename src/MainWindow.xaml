@@ -158,7 +158,7 @@
           </StackPanel>
 
           <!-- the board, and who is gaining players -->
-          <Grid Grid.Row="3" Margin="0,18,0,0">
+          <Grid Grid.Row="2" Margin="0,18,0,0">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*"/>
               <ColumnDefinition x:Name="TrendColumn" Width="300"/>
@@ -190,8 +190,8 @@
             </Border>
           </Grid>
 
-          <!-- what changed in the launcher -->
-          <StackPanel Grid.Row="2" x:Name="WhatsNewSection" Margin="0,18,0,0" Visibility="Collapsed">
+          <!-- what changed in the launcher, under the board -->
+          <StackPanel Grid.Row="3" x:Name="WhatsNewSection" Margin="0,18,0,0" Visibility="Collapsed">
             <DockPanel>
               <TextBlock Text="WHAT'S NEW" Style="{StaticResource ColHead}"/>
               <Button Style="{StaticResource Ghost}" Content="All releases ↗" FontSize="10.5"

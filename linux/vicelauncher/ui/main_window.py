@@ -481,7 +481,6 @@ class MainWindow(Gtk.ApplicationWindow):
         self.whats_new_list = box(True, 0)
         self.whats_new_card.append(self.whats_new_list)
         self.whats_new_section.append(margins(self.whats_new_card, top=8))
-        inner.append(margins(self.whats_new_section, top=18))
         self.whats_new_section.set_visible(False)
 
         # the board, and who is gaining players
@@ -507,6 +506,9 @@ class MainWindow(Gtk.ApplicationWindow):
         trend_card.append(margins(self.trending_box, top=8))
         mid.append(trend_card)
         inner.append(margins(mid, top=18))
+
+        # what changed in the launcher, under the board
+        inner.append(margins(self.whats_new_section, top=18))
 
         # the last few ports, for when the hero moved on
         inner.append(margins(label("RECENTLY PLAYED", "h2"), top=18))
