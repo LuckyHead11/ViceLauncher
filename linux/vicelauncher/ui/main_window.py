@@ -34,7 +34,7 @@ from . import theme
 from .app_update_window import AppUpdateWindow
 from .console_window import ConsoleWindow
 from .error_report_window import ErrorReportWindow
-from .port_row import AVAILABLE, CHECKING, CURRENT, PortRow
+from .port_row import AVAILABLE, CHECKING, CURRENT, GoldRank, PortRow
 from .runner_window import RunnerWindow
 from .settings_window import SettingsWindow
 from .tools_window import ToolsWindow
@@ -1586,12 +1586,32 @@ class MainWindow(Gtk.ApplicationWindow):
                 self.build_detail()
         return True
 
+    def _progress_place(self, e: Effort) -> int:
+        """1..3 for the furthest-along ports that have a repository, else 0."""
+        if not (e.repo or "").strip() or (e.percent or 0) <= 0:
+            return 0
+        ranked = sorted((r.effort for r in self.rows
+                         if (r.effort.repo or "").strip() and (r.effort.percent or 0) > 0),
+                        key=lambda item: -(item.percent or 0))[:3]
+        for index, item in enumerate(ranked, start=1):
+            if item.id == e.id:
+                return index
+        return 0
+
     def _build_header(self, e: Effort) -> Gtk.Widget:
         stack = margins(box(True, 0), bottom=10)
         row = box(False, 0)
         name = label(e.name, "h1", wrap=True)
         name.set_hexpand(True)
         row.append(name)
+        place = self._progress_place(e)
+        if place:
+            rank_gold = GoldRank(f"#{place}", place)
+            rank_gold.set_margin_start(10)
+            rank_gold.set_tooltip_text(
+                "The furthest-along port with a repository" if place == 1
+                else f"Number {place} of the furthest-along ports with a repository")
+            row.append(rank_gold)
         rank = label(self.row.rank if self.row else f"{e.rank:02d}", "mono", "muted")
         rank.set_valign(Gtk.Align.END)
         row.append(rank)

@@ -11,7 +11,7 @@ import math
 from typing import Optional
 
 import cairo
-from gi.repository import GLib, Graphene, Gtk
+from gi.repository import GLib, Graphene, Gtk, PangoCairo
 
 from ..model import READY_PHASES, Effort, PortState, fmt0, fmt1
 from ..services import hails, recipe_store
@@ -28,6 +28,45 @@ def sized(w: Gtk.Widget, width: int) -> Gtk.Widget:
     else:
         w.set_hexpand(True)
     return w
+
+
+RANK_STOPS = {
+    1: ((0.0, "#8A5A12"), (0.35, "#FFD36A"), (0.5, "#FFF4C9"), (0.7, "#E9A93C"), (1.0, "#8A5A12")),
+    2: ((0.0, "#6E7278"), (0.35, "#C9CDD4"), (0.5, "#F4F6F8"), (0.7, "#A9AEB6"), (1.0, "#6E7278")),
+    3: ((0.0, "#6B3A1A"), (0.35, "#C97B3A"), (0.5, "#F0B27A"), (0.7, "#B96B34"), (1.0, "#6B3A1A")),
+}
+
+
+class GoldRank(Gtk.Widget):
+    """A rank numeral in its place's metal (GTK CSS cannot gradient letters)."""
+
+    def __init__(self, text: str, place: int = 1) -> None:
+        super().__init__()
+        self._text = text
+        self._stops = RANK_STOPS.get(place, RANK_STOPS[1])
+        self.add_css_class("goldrank")
+        self.set_valign(Gtk.Align.CENTER)
+        self.set_can_target(False)
+
+    def _layout(self):
+        return self.create_pango_layout(self._text)
+
+    def do_measure(self, orientation, for_size):
+        width, height = self._layout().get_pixel_size()
+        return (width, width) if orientation == Gtk.Orientation.HORIZONTAL else (height, height)
+
+    def do_snapshot(self, snapshot) -> None:
+        layout = self._layout()
+        width, height = layout.get_pixel_size()
+        if width <= 0 or height <= 0:
+            return
+        cr = snapshot.append_cairo(Graphene.Rect().init(0, 0, width, height))
+        grad = cairo.LinearGradient(0, 0, width, 0)
+        for offset, colour in self._stops:
+            red, green, blue = _rgb(colour)
+            grad.add_color_stop_rgb(offset, red, green, blue)
+        cr.set_source(grad)
+        PangoCairo.show_layout(cr, layout)
 
 
 class GoldRing(Gtk.Widget):
@@ -214,9 +253,6 @@ class PortRow:
         spacer = box(False)
         spacer.set_hexpand(True)
         bottom.append(spacer)
-        self.dot_widget = box(False, 0, "dot")
-        self.dot_widget.set_valign(Gtk.Align.CENTER)
-        bottom.append(self.dot_widget)
         stack.append(bottom)
 
     def refresh(self) -> None:
@@ -265,12 +301,6 @@ class PortRow:
         self.pct_label.set_text(f"{fmt0(e.percent)}%")
         self.reviews_label.set_text(f"{e.board_reviews} rev" if e.board_reviews else "")
         self.reviews_label.set_tooltip_text("Reviews on the Vice Board" if e.board_reviews else None)
-
-        cls, tip = self.dot()
-        for c in ("success", "danger", "warn", "muted"):
-            self.dot_widget.remove_css_class(c)
-        self.dot_widget.add_css_class(cls)
-        self.dot_widget.set_tooltip_text(tip)
 
         # A port that is not installed keeps its name a shade greyer; there is no chip for it.
         if self.installed:

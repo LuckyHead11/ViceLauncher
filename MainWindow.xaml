@@ -323,8 +323,6 @@
                                    Margin="8,0,4,0"/>
                         <TextBlock Text="{Binding FitText}" Style="{StaticResource Mono}" FontSize="11"
                                    VerticalAlignment="Center" ToolTip="{Binding FitTip}"/>
-                        <Ellipse Width="5" Height="5" Fill="{Binding DotBrush}" ToolTip="{Binding DotTip}"
-                                 VerticalAlignment="Center" Margin="8,0,0,0"/>
                       </StackPanel>
 
                       <StackPanel Orientation="Horizontal" Margin="0,5,0,0">

@@ -236,6 +236,8 @@ window.vl .band-cell {{ border-left: 1px solid {p['line']}; padding: 0 18px; }}
 window.vl .band-cell.first {{ border-left: none; padding-left: 0; }}
 window.vl .card {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 4px; padding: 12px 14px; }}
 window.vl .card.savecard {{ border-radius: 8px; }}
+window.vl .goldrank {{ font-size: 24px; font-weight: 600; }}
+window.vl.deck .goldrank {{ font-size: 30px; }}
 window.vl .warn-card {{ background: {p['panel']}; border: 1px solid {p['warn']}; border-radius: 4px; padding: 11px 14px; }}
 window.vl .warn-tri {{ color: {p['warn']}; font-size: 15px; }}
 window.vl .statusbar {{ border-top: 1px solid {p['line']}; min-height: 32px; padding: 0 18px; }}

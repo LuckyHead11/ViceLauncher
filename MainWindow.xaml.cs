@@ -1788,6 +1788,34 @@ public partial class MainWindow : Window
         return grid;
     }
 
+    /// <summary>1..3 for the furthest-along ports that have a repository, else 0.</summary>
+    private int ProgressPlace(Effort e)
+    {
+        if (string.IsNullOrWhiteSpace(e.Repo) || e.Percent <= 0) return 0;
+        var ranked = _rows
+            .Where(r => !string.IsNullOrWhiteSpace(r.Effort.Repo) && r.Effort.Percent > 0)
+            .OrderByDescending(r => r.Effort.Percent)
+            .Take(3)
+            .ToList();
+        for (var i = 0; i < ranked.Count; i++)
+            if (string.Equals(ranked[i].Effort.Id, e.Id, StringComparison.OrdinalIgnoreCase)) return i + 1;
+        return 0;
+    }
+
+    private static LinearGradientBrush PlaceBrush(int place)
+    {
+        var stops = place switch
+        {
+            1 => new[] { "#8A5A12", "#FFD36A", "#FFF4C9", "#E9A93C", "#8A5A12" },        // gold
+            2 => new[] { "#6E7278", "#C9CDD4", "#F4F6F8", "#A9AEB6", "#6E7278" },        // silver
+            _ => new[] { "#6B3A1A", "#C97B3A", "#F0B27A", "#B96B34", "#6B3A1A" }         // bronze
+        };
+        var brush = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
+        for (var i = 0; i < stops.Length; i++)
+            brush.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString(stops[i]), i / 4.0));
+        return brush;
+    }
+
     private UIElement BuildHeader(Effort e)
     {
         var stack = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
@@ -1796,7 +1824,27 @@ public partial class MainWindow : Window
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        row.Children.Add(new TextBlock { Text = e.Name, Style = (Style)FindResource("H1"), FontSize = 24 });
+        var titleLine = new StackPanel { Orientation = Orientation.Horizontal };
+        titleLine.Children.Add(new TextBlock { Text = e.Name, Style = (Style)FindResource("H1"), FontSize = 24 });
+
+        var place = ProgressPlace(e);
+        if (place > 0)
+        {
+            titleLine.Children.Add(new TextBlock
+            {
+                Text = "#" + place,
+                Style = (Style)FindResource("H1"),
+                FontSize = 24,
+                Foreground = PlaceBrush(place),
+                Margin = new Thickness(10, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                ToolTip = place == 1
+                    ? "The furthest-along port with a repository"
+                    : $"Number {place} of the furthest-along ports with a repository"
+            });
+        }
+
+        row.Children.Add(titleLine);
 
         var rank = new TextBlock
         {
