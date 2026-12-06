@@ -382,7 +382,7 @@ class MainWindow(Gtk.ApplicationWindow):
         qtitle = label("QUICK PLAY", "h2")
         qtitle.set_hexpand(True)
         qh.append(qtitle)
-        qh.append(label("One click starts a port; nothing else to open.", "meta", "tiny"))
+        qh.append(label("One click opens the port, with its install state and every action.", "meta", "tiny"))
         inner.append(margins(qh, top=18))
         self.quick_grid = box(False, 10)
         inner.append(margins(self.quick_grid, top=8))
@@ -549,8 +549,9 @@ class MainWindow(Gtk.ApplicationWindow):
             b.connect("clicked", lambda _b, pid=pid: self._open_trending(pid))
             self.trending_box.append(b)
 
-    def _open_trending(self, pid: str) -> None:
-        row = self._play_row_by(pid)
+    def _open_in_ports(self, row) -> None:
+        """A Play tile is a way into the port, not a blind install: show it in the Ports list,
+        where the install state, the Install/Play button and everything else are visible."""
         if row is None:
             return
         if self.search_box.get_text():
@@ -561,7 +562,11 @@ class MainWindow(Gtk.ApplicationWindow):
             first.set_active(True)
         self._apply_filter()
         self.port_list.select_row(row.row)
+        row.row.grab_focus()
         self.stack.set_visible_child_name("ports")
+
+    def _open_trending(self, pid: str) -> None:
+        self._open_in_ports(self._play_row_by(pid))
 
     def _draw_activity(self, area, cr, width: int, height: int) -> None:
         data = getattr(self, "history", None)
@@ -726,15 +731,15 @@ class MainWindow(Gtk.ApplicationWindow):
         content.append(label(kicker, "colhead", "tiny"))
         content.append(margins(label(row.effort.name, "quickname", ellipsize=True, max_chars=24), top=5))
         content.append(margins(label(meta, "meta", "tiny", ellipsize=True, max_chars=34), top=3))
-        content.append(margins(label("Play" if state.is_ready else "Install", "accent-text", "semibold"), top=9))
+        content.append(margins(label("Open in Ports", "accent-text", "semibold"), top=9))
 
         button = Gtk.Button()
         button.add_css_class("quicktile")
         if width:
             button.set_size_request(width, -1)
         button.set_child(content)
-        button.set_tooltip_text(("Play " if state.is_ready else "Install ") + row.effort.name)
-        button.connect("clicked", lambda _b, r=row: self._play_port(r))
+        button.set_tooltip_text("Open " + row.effort.name + " in the ports list: install state and every action")
+        button.connect("clicked", lambda _b, r=row: self._open_in_ports(r))
         return button
 
     def _build_recent_tiles(self, primary_id) -> None:
@@ -856,7 +861,7 @@ class MainWindow(Gtk.ApplicationWindow):
             win = SettingsWindow(self, self.settings, self.rig, self.scan,
                                  self._apply_game_folder, self._apply_ports_folder, self.protons)
             win.set_modal(False)
-            win.theme_changed = lambda dark: (theme.install(dark),
+            win.theme_changed = lambda name: (theme.install(theme.resolve(name)),
                                               self.build_detail() if self.effort is not None else None)
 
             def protons_changed(found):
@@ -2663,7 +2668,8 @@ class MainWindow(Gtk.ApplicationWindow):
         self._note_run(effort.id)
         self.running = True
         self.launch_owner = effort
-        board.set_playing(effort.id, effort.name, "/".join(effort.gpu or []))
+        board.set_playing(effort.id, effort.name, "/".join(effort.gpu or []),
+                          state.playtime_seconds)
         cancel = self.run_cancel = CancelToken()
         if self.settings.minimise_on_launch:
             self.minimize()
@@ -2740,6 +2746,12 @@ class MainWindow(Gtk.ApplicationWindow):
         def done(attempt: LaunchAttempt):
             self._flush_queue()
             state.phase = "Stopped"
+            state.playtime_seconds += int(max(0.0, attempt.elapsed))
+            board.report_playtime(self.settings, effort.id, effort.name, "/".join(effort.gpu or []),
+                                  state.playtime_seconds)
+            state.playtime_seconds += int(max(0.0, attempt.elapsed))
+            board.report_playtime(self.settings, effort.id, effort.name,
+                                  "/".join(effort.gpu or []), state.playtime_seconds)
             if attempt.exit_code == 0:
                 self._set_launch_status("Closed")
             else:
@@ -2763,6 +2775,9 @@ class MainWindow(Gtk.ApplicationWindow):
             if isinstance(ex, OperationCancelled):
                 self.append_log("Stopped.")
                 state.phase = "Stopped"
+                state.playtime_seconds += int(max(0.0, time.monotonic() - launched_at))
+                board.report_playtime(self.settings, effort.id, effort.name, "/".join(effort.gpu or []),
+                                      state.playtime_seconds)
                 if self.console is not None:
                     self.console.mark_stopped()
                 self._set_launch_status("Stopped")
@@ -2780,6 +2795,7 @@ class MainWindow(Gtk.ApplicationWindow):
                     self._offer_issue("Launch failed", effort, str(ex))
             self._launch_finished(effort, state, None)
 
+        launched_at = time.monotonic()
         background(work_fn, done, failed)
 
     def _watch_process(self, runner: launcher.Runner, output, effort: Effort, plan: proton.LaunchPlan) -> None:
@@ -3164,8 +3180,8 @@ class MainWindow(Gtk.ApplicationWindow):
             dlg = SettingsWindow(self, self.settings, self.rig, self.scan, self._apply_game_folder,
                                  self._apply_ports_folder, self.protons)
 
-            def theme_changed(dark: bool):
-                theme.install(dark)
+            def theme_changed(name: str):
+                theme.install(theme.resolve(name))
                 if self.effort is not None:
                     self.build_detail()
 

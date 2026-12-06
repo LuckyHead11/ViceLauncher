@@ -302,6 +302,52 @@ def _on_error(_provider, section, error):
         errors.append(str(error))
 
 
+def system_dark() -> bool:
+    """The desktop's own light/dark preference: the XDG portal, then GNOME, then GTK_THEME."""
+    try:
+        from gi.repository import Gio, GLib
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        answer = bus.call_sync(
+            "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
+            "org.freedesktop.portal.Settings", "Read",
+            GLib.Variant("(ss)", ("org.freedesktop.appearance", "color-scheme")),
+            GLib.VariantType.new("(v)"), Gio.DBusCallFlags.NONE, 1000, None)
+        scheme = answer.unpack()[0]
+        if scheme == 1:
+            return True
+        if scheme == 2:
+            return False
+    except Exception:
+        pass
+    try:
+        from gi.repository import Gio
+        desktop = Gio.Settings.new("org.gnome.desktop.interface")
+        scheme = desktop.get_string("color-scheme")
+        if scheme == "prefer-dark":
+            return True
+        if scheme == "prefer-light":
+            return False
+        theme_name = desktop.get_string("gtk-theme")
+        if theme_name:
+            return "dark" in theme_name.lower()
+    except Exception:
+        pass
+    return True
+
+
+def resolve(preference: str) -> bool:
+    name = (preference or "dark").lower()
+    if name == "light":
+        return False
+    if name == "system":
+        return system_dark()
+    return True
+
+
+def current_dark() -> bool:
+    return bool(globals().get("_dark", True))
+
+
 def install(dark: bool) -> None:
     """Loads the palette once per display; call again to switch themes live."""
     global _provider, _dark

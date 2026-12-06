@@ -55,11 +55,20 @@ def _tidy(line: str) -> str:
 
 
 def repo_of(url: str) -> str:
-    prefix = "https://github.com/"
-    if not (url or "").startswith(prefix):
+    """owner/name on GitHub, host/owner/name anywhere else (JAXE is on git.gtahub.st)."""
+    from urllib.parse import urlparse
+    text = (url or "").strip()
+    if not text:
         return ""
-    parts = [p for p in url[len(prefix):].strip("/ ").split("/") if p]
-    return f"{parts[0]}/{parts[1]}" if len(parts) >= 2 else ""
+    if "://" not in text:
+        text = "https://" + text.lstrip("/")
+    parsed = urlparse(text)
+    parts = [p for p in parsed.path.strip("/").split("/") if p]
+    if not parsed.hostname or len(parts) < 2:
+        return ""
+    name = f"{parts[0]}/{parts[1]}"
+    return name if parsed.hostname.lower() in ("github.com", "www.github.com") \
+        else f"{parsed.hostname.lower()}/{name}"
 
 
 def id_for_repo(repo: str) -> Optional[str]:

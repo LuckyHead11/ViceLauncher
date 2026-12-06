@@ -128,6 +128,20 @@ public sealed class PortState
     /// <summary>How many times this port has been started from the launcher.</summary>
     public int Runs { get; set; }
 
+    /// <summary>Total time this port has run from the launcher, in seconds.</summary>
+    public long PlaytimeSeconds { get; set; }
+
+    /// <summary>e.g. "12.4 h", "48 min", or an en dash before the first run.</summary>
+    public string PlaytimeText => FormatPlaytime(PlaytimeSeconds);
+
+    public static string FormatPlaytime(long seconds)
+    {
+        if (seconds < 60) return "\u2013";
+        if (seconds < 3600) return $"{seconds / 60} min";
+        var hours = seconds / 3600.0;
+        return hours < 10 ? $"{hours:0.0} h" : $"{hours:0} h";
+    }
+
     /// <summary>When the launcher last started this port; null when it never has.</summary>
     public DateTime? LastRunUtc { get; set; }
 

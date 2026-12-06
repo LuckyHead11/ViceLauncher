@@ -119,6 +119,17 @@ def run_smoke(app, main, seconds: int) -> None:
                 main._toggle_log()
         step("detail pane", detail)
 
+        def play_tile():
+            if not main.rows:
+                return
+            main.stack.set_visible_child_name("play")
+            main._open_in_ports(main.rows[0])
+            if main.stack.get_visible_child_name() != "ports":
+                raise AssertionError("the ports page was not shown")
+            if main.port_list.get_selected_row() is not main.rows[0].row:
+                raise AssertionError("the port was not selected")
+        step("play tile opens the port", play_tile)
+
         def tabs():
             if not hasattr(main, "stack"):
                 return

@@ -10,6 +10,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -106,10 +107,10 @@ public partial class MainWindow : Window
         UpdateSortHeads();
         SelectTab(_settings.StartTab == "ports" ? "ports" : "play");
 
-        if (string.Equals(_settings.Theme, "light", StringComparison.OrdinalIgnoreCase)) ApplyTheme(false);
-        else ApplyTheme(true);
+        ApplyTheme(_settings.Theme);
 
         SourceInitialized += (_, _) => ApplyWindowTheme();
+        Activated += (_, _) => FollowSystemTheme();
         _logTimer.Tick += (_, _) => { _logTimer.Stop(); RefreshLogBox(); };
         _checkTimer.Tick += async (_, _) => await LoadPortsAsync(true, notify: true);
         _clockTimer.Tick += (_, _) => UpdateCheckText();
@@ -1218,7 +1219,7 @@ public partial class MainWindow : Window
             });
             stack.Children.Add(new TextBlock
             {
-                Text = state.IsReady ? "Play" : "Install",
+                Text = "Open in Ports",
                 FontSize = 11.5,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = Brush("AccentBrush"),
@@ -1231,8 +1232,9 @@ public partial class MainWindow : Window
                 Content = stack,
                 Margin = new Thickness(0, 0, i == tiles.Count - 1 ? 0 : 9, 0),
                 Tag = row,
-                ToolTip = (state.IsReady ? "Play " : "Install ") + row.Effort.Name
+                ToolTip = "Open " + row.Effort.Name + " in the ports list: install state and every action"
             };
+            AutomationProperties.SetName(tile, "Open " + row.Effort.Name + " in Ports");
             tile.Click += QuickPlay_Click;
             QuickPlayGrid.Children.Add(tile);
         }
@@ -1240,7 +1242,27 @@ public partial class MainWindow : Window
 
     private void QuickPlay_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { Tag: PortRow row }) PlayPort(row);
+        if (sender is Button { Tag: PortRow row }) ShowInPorts(row);
+    }
+
+    /// <summary>
+    /// A tile on Play is a way into the port, not a blind install: it opens the Ports list on that
+    /// port, where the install state, the Install/Play button and everything else are visible.
+    /// </summary>
+    private void ShowInPorts(PortRow row)
+    {
+        if (!_rows.Contains(row)) return;
+
+        if (!_visible.Contains(row))
+        {
+            if (SearchBox.Text.Length > 0) SearchBox.Text = "";
+            FilterAll.IsChecked = true;
+            RefreshVisible();
+        }
+
+        SelectTab("ports");
+        PortList.SelectedItem = row;
+        PortList.ScrollIntoView(row);
     }
 
     /// <summary>Three tiles for the ports played before the one on the hero.</summary>
@@ -1290,7 +1312,7 @@ public partial class MainWindow : Window
             });
             stack.Children.Add(new TextBlock
             {
-                Text = state.IsReady ? "Play" : "Install",
+                Text = "Open in Ports",
                 FontSize = 11,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = Brush("AccentBrush"),
@@ -1304,8 +1326,9 @@ public partial class MainWindow : Window
                 Width = 220,
                 Margin = new Thickness(0, 0, 9, 0),
                 Tag = row,
-                ToolTip = (state.IsReady ? "Play " : "Install ") + item.Effort.Name
+                ToolTip = "Open " + item.Effort.Name + " in the ports list: install state and every action"
             };
+            AutomationProperties.SetName(tile, "Open " + item.Effort.Name + " in Ports");
             tile.Click += QuickPlay_Click;
             RecentTiles.Children.Add(tile);
         }
@@ -1502,9 +1525,9 @@ public partial class MainWindow : Window
         try
         {
             var page = new SettingsWindow(_settings, _rig, _scan, ApplyGameFolder, ApplyPortsFolder);
-            page.ThemeChanged = dark =>
+            page.ThemeChanged = name =>
             {
-                ApplyTheme(dark);
+                ApplyTheme(name);
                 ApplyWindowTheme();
                 if (_effort is not null) BuildDetail();
             };
@@ -3751,6 +3774,18 @@ public partial class MainWindow : Window
                 _logVisible = true;
 
             SaveLaunchLog(effort);
+
+            // The session's own time is what gets logged; a cancelled run has no attempt to ask.
+            var played = attempt is not null
+                ? attempt.Elapsed.TotalSeconds
+                : Math.Max(0, (DateTime.UtcNow - startedAt).TotalSeconds);
+            state.PlaytimeSeconds += (long)Math.Max(0, played);
+            if (_settings.ShareData == true && state.PlaytimeSeconds > 0)
+            {
+                BoardClient.ReportPlaytime(_settings, effort.Id, effort.Name,
+                    string.Join("/", effort.Gpu), state.PlaytimeSeconds);
+            }
+
             PortStore.SaveState(_settings, effort.Id, state);
 
             if (ReferenceEquals(_effort, effort))
@@ -4572,13 +4607,27 @@ public partial class MainWindow : Window
 
     // ---------------------------------------------------------------- chrome
 
-    private void ApplyTheme(bool dark)
+    private void ApplyTheme(string preference)
     {
+        var dark = string.Equals(preference, "system", StringComparison.OrdinalIgnoreCase)
+            ? App.SystemDark()
+            : !string.Equals(preference, "light", StringComparison.OrdinalIgnoreCase);
         if (App.Current is App app) app.ApplyTheme(dark);
-        var name = dark ? "dark" : "light";
-        if (_settings.Theme == name) return;
-        _settings.Theme = name;
-        PortStore.SaveSettings(_settings);
+        if (!string.Equals(_settings.Theme, preference, StringComparison.OrdinalIgnoreCase))
+        {
+            _settings.Theme = preference;
+            PortStore.SaveSettings(_settings);
+        }
+    }
+
+    /// <summary>While "System" is chosen, the window follows the OS setting when it changes.</summary>
+    private void FollowSystemTheme()
+    {
+        if (!string.Equals(_settings.Theme, "system", StringComparison.OrdinalIgnoreCase)) return;
+        if (App.DarkTheme == App.SystemDark()) return;
+        ApplyTheme("system");
+        ApplyWindowTheme();
+        if (_effort is not null) BuildDetail();
     }
 
     private void Theme_Checked(object sender, RoutedEventArgs e) { }
@@ -4602,7 +4651,8 @@ public partial class MainWindow : Window
         foreach (var row in _rows)
         {
             if (!string.Equals(row.Effort.Id, id, StringComparison.OrdinalIgnoreCase)) continue;
-            BoardClient.SetPlaying(row.Effort.Id, row.Effort.Name, string.Join("/", row.Effort.Gpu));
+            BoardClient.SetPlaying(row.Effort.Id, row.Effort.Name, string.Join("/", row.Effort.Gpu),
+                PortStore.LoadState(_settings, row.Effort.Id).PlaytimeSeconds);
             break;
         }
     }

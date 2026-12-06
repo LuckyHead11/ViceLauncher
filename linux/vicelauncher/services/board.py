@@ -65,10 +65,10 @@ def start(settings) -> None:
 
 
 def set_playing(port_id: Optional[str], name: Optional[str] = None,
-                gpu: Optional[str] = None) -> None:
+                gpu: Optional[str] = None, playtime: int = 0) -> None:
     global _playing
     with _lock:
-        _playing = (port_id, name, gpu) if port_id else None
+        _playing = (port_id, name, gpu, int(playtime or 0)) if port_id else None
 
 
 def _loop() -> None:
@@ -98,13 +98,34 @@ def _tick() -> None:
             "distro": system_info.os_name(), "cpu": rig.cpu, "ram_gb": rig.ram_gb,
             "pc_gpu": rig.gpu_name}
     if playing:
-        body.update({"port": playing[0], "name": playing[1], "gpu": playing[2]})
+        body.update({"port": playing[0], "name": playing[1], "gpu": playing[2],
+                     "playtime": playing[3] if len(playing) > 3 else 0})
         if runners.is_user_entry(playing[0]):
             body["custom"] = True
 
     status, _answer = _post(base_url(settings) + "/api/heartbeat", body)
     if status >= 300:
         debug_log.write("board", f"heartbeat answered {status}")
+
+
+def report_playtime(settings, port_id: str, name: Optional[str], gpu: Optional[str],
+                    seconds: int) -> None:
+    """One last heartbeat with the session's total, so the board's hours include it."""
+    if getattr(settings, "share_data", None) is not True:
+        return
+    try:
+        rig = system_info.detect()
+        body = {"install": install_id(settings), "version": VERSION, "os": "linux",
+                "distro": system_info.os_name(), "cpu": rig.cpu, "ram_gb": rig.ram_gb,
+                "pc_gpu": rig.gpu_name, "port": port_id, "name": name, "gpu": gpu,
+                "playtime": int(max(0, seconds))}
+        if runners.is_user_entry(port_id):
+            body["custom"] = True
+        status, _answer = _post(base_url(settings) + "/api/heartbeat", body)
+        if status >= 300:
+            debug_log.write("board", f"playtime answered {status}")
+    except Exception as ex:  # noqa: BLE001 - the board must never take the launcher down
+        debug_log.write("board", f"playtime failed: {ex}")
 
 
 def review(settings, port: str, verdict: int, reached: Optional[str], fps: Optional[int],

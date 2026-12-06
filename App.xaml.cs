@@ -24,6 +24,19 @@ public partial class App : Application
         Resources.MergedDictionaries[0] = dict;
     }
 
+    /// <summary>Windows' own light/dark setting, for the System appearance choice.</summary>
+    public static bool SystemDark()
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
+                @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            if (key?.GetValue("AppsUseLightTheme") is int light) return light == 0;
+        }
+        catch { }
+        return true;
+    }
+
     private static void LogCrash(object? error)
     {
         DebugLog.Write("error", error?.ToString());

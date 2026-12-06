@@ -91,6 +91,8 @@ public static class BuildWatchClient
         var list = new List<Effort>();
         foreach (var project in projects.EnumerateArray())
         {
+            try
+            {
             var name = Str(project, "name");
             if (string.IsNullOrWhiteSpace(name)) continue;
 
@@ -136,19 +138,32 @@ public static class BuildWatchClient
             effort.Blockers = Strings(project, "cons");
             if (effort.Percent <= 0) effort.Percent = Score.Percent(effort);
             list.Add(effort);
+            }
+            catch
+            {
+                // One entry the site changed shape of must not hide every other build.
+            }
         }
 
         list.Sort((a, b) => b.Percent.CompareTo(a.Percent));
         return list;
     }
 
-    /// <summary>"https://github.com/owner/name" becomes "owner/name"; anything else becomes empty.</summary>
+    /// <summary>
+    /// "https://github.com/owner/name" becomes "owner/name"; any other host keeps its host, so a
+    /// build on Gitea or GitLab (JAXE is on git.gtahub.st) is listed and its link still works.
+    /// </summary>
     private static string RepoOf(string url)
     {
-        if (!url.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase)) return "";
-        var rest = url["https://github.com/".Length..].Trim('/', ' ');
-        var parts = rest.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        return parts.Length >= 2 ? parts[0] + "/" + parts[1] : "";
+        url = (url ?? "").Trim();
+        if (url.Length == 0) return "";
+        if (!url.Contains("://")) url = "https://" + url.TrimStart('/');
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return "";
+        var parts = uri.AbsolutePath.Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 2) return "";
+        var host = uri.Host.ToLowerInvariant();
+        var name = parts[0] + "/" + parts[1];
+        return host is "github.com" or "www.github.com" ? name : host + "/" + name;
     }
 
     /// <summary>The id a port gets when no recipe claims it: the name, lowercased and hyphenated.</summary>

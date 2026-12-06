@@ -150,7 +150,7 @@
           <StackPanel Grid.Row="1" Margin="0,18,0,0">
             <DockPanel>
               <TextBlock Text="QUICK PLAY" Style="{StaticResource ColHead}"/>
-              <TextBlock x:Name="QuickHint" Text="One click starts a port; nothing else to open."
+              <TextBlock x:Name="QuickHint" Text="One click opens the port, with its install state and every action."
                          Style="{StaticResource Meta}" FontSize="10.5" HorizontalAlignment="Right"/>
             </DockPanel>
             <UniformGrid x:Name="QuickPlayGrid" Columns="4" Margin="0,8,0,0"/>

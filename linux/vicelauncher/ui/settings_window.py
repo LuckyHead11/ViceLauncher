@@ -30,7 +30,7 @@ class SettingsWindow(Gtk.Window):
         self.scan = scan
         self._set_game = set_game_folder
         self._set_ports = set_ports_folder
-        self.theme_changed: Optional[Callable[[bool], None]] = None
+        self.theme_changed: Optional[Callable[[str], None]] = None
         self.check_now: Optional[Callable[[Callable[[], None]], None]] = None
         self.protons_changed: Optional[Callable[[list], None]] = None
         self.changed: Optional[Callable[[], None]] = None
@@ -63,7 +63,9 @@ class SettingsWindow(Gtk.Window):
 
         # appearance
         section("APPEARANCE")
-        content.append(segmented(("Dark", "Light"), 1 if settings.theme.lower() == "light" else 0, self._theme))
+        choices = ("Dark", "Light", "System")
+        current = {"light": 1, "system": 2}.get(settings.theme.lower(), 0)
+        content.append(segmented(choices, current, self._theme))
         gap()
 
         # where it opens
@@ -493,11 +495,11 @@ class SettingsWindow(Gtk.Window):
     def _theme(self, index: int) -> None:
         if not self._ready:
             return
-        dark = index == 0
-        self.settings.theme = "dark" if dark else "light"
+        name = ("dark", "light", "system")[index] if 0 <= index < 3 else "dark"
+        self.settings.theme = name
         port_store.save_settings(self.settings)
         if self.theme_changed is not None:
-            self.theme_changed(dark)
+            self.theme_changed(name)
 
     def _interval(self, index: int) -> None:
         if not self._ready:

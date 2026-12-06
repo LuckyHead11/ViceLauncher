@@ -2,6 +2,10 @@
 
 <p align="center"><img src="logo.png" alt="ViceLauncher" width="120"></p>
 
+<p align="center">
+  <a href="https://vice.kirbybirdies.com"><img alt="Launchers online" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fvice.kirbybirdies.com%2Fapi%2Fbadge.json"></a>
+</p>
+
 ViceLauncher installs and runs the public GTA VI PC port projects. It lists the builds the trackers
 carry, scores each one against your PC, installs the one you pick into a folder on the game's drive,
 and starts it with the flags its own documentation gives. Builds no tracker lists can be added as

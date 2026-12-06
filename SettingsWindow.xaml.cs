@@ -24,7 +24,7 @@ public partial class SettingsWindow : Window
     private GameFolderScan? _scan;
     private bool _ready;
 
-    public Action<bool>? ThemeChanged { get; set; }
+    public Action<string>? ThemeChanged { get; set; }
     public Func<Task>? CheckNow { get; set; }
 
     /// <summary>Raised when the card chosen for the fit score changes, so the board can re-score.</summary>
@@ -45,8 +45,12 @@ public partial class SettingsWindow : Window
         _setGameFolder = setGameFolder;
         _setPortsFolder = setPortsFolder;
 
-        if (string.Equals(settings.Theme, "light", StringComparison.OrdinalIgnoreCase)) LightRadio.IsChecked = true;
-        else DarkRadio.IsChecked = true;
+        switch ((settings.Theme ?? "dark").ToLowerInvariant())
+        {
+            case "light": LightRadio.IsChecked = true; break;
+            case "system": SystemRadio.IsChecked = true; break;
+            default: DarkRadio.IsChecked = true; break;
+        }
 
         BuildIntervals();
         StartCheck.IsChecked = settings.CheckOnStart;
@@ -318,10 +322,12 @@ public partial class SettingsWindow : Window
 
     private void Theme_Checked(object sender, RoutedEventArgs e)    {
         if (!_ready) return;
-        var dark = DarkRadio.IsChecked == true;
-        _settings.Theme = dark ? "dark" : "light";
+        var name = SystemRadio.IsChecked == true ? "system"
+            : LightRadio.IsChecked == true ? "light"
+            : "dark";
+        _settings.Theme = name;
         PortStore.SaveSettings(_settings);
-        ThemeChanged?.Invoke(dark);
+        ThemeChanged?.Invoke(name);
     }
 
     private async void ChangeFolder_Click(object sender, RoutedEventArgs e)

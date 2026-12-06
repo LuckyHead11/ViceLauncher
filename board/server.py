@@ -160,6 +160,7 @@ CREATE TABLE IF NOT EXISTS install_port (
   port       TEXT NOT NULL,
   first_seen INTEGER NOT NULL,
   last_seen  INTEGER NOT NULL,
+  playtime   INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (install_id, port)
 );
 CREATE INDEX IF NOT EXISTS install_port_port ON install_port(port);
@@ -265,6 +266,10 @@ def init_db(path: str) -> None:
         snapshot_columns = {row[1] for row in conn.execute("PRAGMA table_info(snapshot)")}
         if "custom" not in snapshot_columns:
             conn.execute("ALTER TABLE snapshot ADD COLUMN custom INTEGER NOT NULL DEFAULT 0")
+        # Hours played, as every sharing launcher reports them for the port it is running.
+        install_port_columns = {row[1] for row in conn.execute("PRAGMA table_info(install_port)")}
+        if "playtime" not in install_port_columns:
+            conn.execute("ALTER TABLE install_port ADD COLUMN playtime INTEGER NOT NULL DEFAULT 0")
         # A launcher that reviewed before the heartbeat carried hardware still has its machine on
         # the board: fill the install's empty fields from its newest review.
         conn.execute(
@@ -347,6 +352,10 @@ def heartbeat(conn: sqlite3.Connection, body: dict, now: int) -> None:
     ram_gb = 0
     if body.get("ram_gb") not in (None, ""):
         ram_gb = number(body.get("ram_gb"), "ram_gb", 1, 4096)
+    # Seconds this install has played the reported port, cumulatively.
+    playtime = 0
+    if body.get("playtime") not in (None, ""):
+        playtime = int(number(body.get("playtime"), "playtime", 0, 10 ** 9))
 
     port = body.get("port")
     port_id = ident(port, "port") if port else None
@@ -370,9 +379,11 @@ def heartbeat(conn: sqlite3.Connection, body: dict, now: int) -> None:
                 " VALUES (?, ?, ?, ?)", (install, port_id, distro, now))
         # Which machine ran which port, so the port page can show the hardware behind it.
         conn.execute(
-            "INSERT INTO install_port (install_id, port, first_seen, last_seen) VALUES (?, ?, ?, ?)"
-            " ON CONFLICT(install_id, port) DO UPDATE SET last_seen = excluded.last_seen",
-            (install, port_id, now, now))
+            "INSERT INTO install_port (install_id, port, first_seen, last_seen, playtime)"
+            " VALUES (?, ?, ?, ?, ?)"
+            " ON CONFLICT(install_id, port) DO UPDATE SET last_seen = excluded.last_seen,"
+            " playtime = MAX(playtime, excluded.playtime)",
+            (install, port_id, now, now, playtime))
 
     row = conn.execute("SELECT playing_port FROM install WHERE id = ?", (install,)).fetchone()
     if row is None:
@@ -453,6 +464,8 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
         "SELECT port, max(created_at) AS last FROM review GROUP BY port")}
     avg_fps = {row["port"]: row["fps"] for row in conn.execute(
         "SELECT port, avg(fps) AS fps FROM review WHERE fps IS NOT NULL GROUP BY port")}
+    hours_by_port = {row["port"]: row["s"] for row in conn.execute(
+        "SELECT port, sum(playtime) AS s FROM install_port GROUP BY port")}
     stages: dict[str, dict[str, int]] = {}
     for row in conn.execute(
             "SELECT port, reached, count(*) AS n FROM review WHERE reached IS NOT NULL"
@@ -537,6 +550,7 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
             "gpu": port.get("gpu", ""),
             "online": 0,
             "playing": 0,
+            "hours": round(hours_by_port.get(port_id, 0) / 3600, 1),
             "reviews": 0,
             "verdict": None,
             "issues": {},
@@ -1235,6 +1249,14 @@ class Handler(BaseHTTPRequestHandler):
             with connect() as conn:
                 if url.path == "/api/health":
                     return self.send(200, {"ok": True, "version": VERSION})
+                if url.path == "/api/badge.json":
+                    # shields.io's endpoint badge: one live number for the README.
+                    since = int(time.time()) - ONLINE_WINDOW
+                    online = conn.execute(
+                        "SELECT count(*) FROM install WHERE last_seen >= ?", (since,)
+                    ).fetchone()[0]
+                    return self.send(200, {"schemaVersion": 1, "label": "launchers online",
+                                           "message": str(online), "color": "7B5CFF"})
                 if url.path == "/api/board":
                     return self.send(200, self.board_cached(conn))
                 if url.path == "/api/hardware":

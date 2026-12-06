@@ -38,7 +38,7 @@ class ViceLauncherApp(Gtk.Application):
     def do_startup(self) -> None:
         Gtk.Application.do_startup(self)
         settings = port_store.load_settings()
-        theme.install(settings.theme.lower() != "light")
+        theme.install(theme.resolve(settings.theme))
 
     def do_activate(self) -> None:
         # A second launch lands here in the first instance: raise the window instead of opening another.

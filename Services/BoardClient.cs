@@ -34,6 +34,7 @@ public static partial class BoardClient
     private static string? _portId;
     private static string? _portName;
     private static string? _portGpu;
+    private static long _playtime;
     private static Rig? _rig;
     private static string? _rigAdapter;
 
@@ -63,16 +64,27 @@ public static partial class BoardClient
     }
 
     /// <summary>Names the port that is running, or clears it when it stops.</summary>
-    public static void SetPlaying(string? id, string? name, string? gpu)
+    public static void SetPlaying(string? id, string? name, string? gpu, long playtime = 0)
     {
         lock (Gate)
         {
             _portId = id;
             _portName = name;
             _portGpu = gpu;
+            _playtime = playtime;
             // Starting or stopping a port should show up now, not at the next idle tick.
             _sent = DateTime.MinValue;
         }
+    }
+
+    /// <summary>
+    /// One heartbeat with the finished session's total, so the board's total hours include it.
+    /// Called as a port exits; the next regular heartbeat carries no port and no playtime.
+    /// </summary>
+    public static void ReportPlaytime(Settings s, string id, string name, string? gpu, long seconds)
+    {
+        if (s.ShareData != true) return;
+        _ = SendAsync(s, id, name, gpu, Math.Max(0, seconds), CancellationToken.None);
     }
 
     private static async void Tick()
@@ -81,12 +93,14 @@ public static partial class BoardClient
         {
             Settings? s;
             string? port, name, gpu;
+            long playtime;
             lock (Gate)
             {
                 s = _settings;
                 port = _portId;
                 name = _portName;
                 gpu = _portGpu;
+                playtime = _playtime;
             }
 
             if (s is null || s.ShareData != true) return;
@@ -95,7 +109,7 @@ public static partial class BoardClient
             if (DateTime.UtcNow - _sent < wait) return;
             _sent = DateTime.UtcNow;
 
-            await SendAsync(s, port, name, gpu, CancellationToken.None);
+            await SendAsync(s, port, name, gpu, playtime, CancellationToken.None);
         }
         catch (Exception ex)
         {
@@ -103,7 +117,7 @@ public static partial class BoardClient
         }
     }
 
-    private static async Task SendAsync(Settings s, string? port, string? name, string? gpu, CancellationToken ct)
+    private static async Task SendAsync(Settings s, string? port, string? name, string? gpu, long playtime, CancellationToken ct)
     {
         // Every sharing launcher reports its machine, not only the ones that leave a review, so the
         // board's hardware page counts all of them. Detected once per adapter choice.
@@ -127,6 +141,7 @@ public static partial class BoardClient
             body["port"] = port;
             body["name"] = name;
             body["gpu"] = gpu;
+            body["playtime"] = Math.Max(0, playtime);
             // A runner the launcher does not ship: counted, but never listed with the real ports.
             if (RunnerCatalog.IsUserEntry(port)) body["custom"] = true;
         }
