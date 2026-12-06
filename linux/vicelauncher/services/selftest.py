@@ -1557,6 +1557,23 @@ def run() -> int:
 
     guard("gamepad", gamepad_reader)
 
+    def build_path():
+        from . import launcher
+
+        home = os.path.expanduser("~")
+        saved = os.environ.get("PATH", "")
+        try:
+            # A desktop launch often has no ~/.local/bin; the build must still see widl, which
+            # the launcher links there (#110).
+            os.environ["PATH"] = "/usr/bin:/bin"
+            path = launcher.tool_path()
+            check("the build PATH includes ~/.local/bin even when the session does not",
+                  os.path.join(home, ".local", "bin") in path.split(os.pathsep), path[:140])
+        finally:
+            os.environ["PATH"] = saved
+
+    guard("build path", build_path)
+
     shutil.rmtree(root, ignore_errors=True)
     shutil.rmtree(tmp, ignore_errors=True)
 

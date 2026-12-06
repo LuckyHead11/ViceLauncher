@@ -18,7 +18,7 @@ from typing import Callable, List, Optional
 from ..model import Effort, PortState, Recipe, Settings, utc_iso
 from . import fs_util, hardlinker, http, paths, toolchain
 from .cancel import CancelToken
-from .launcher import run, run_capture
+from .launcher import run, run_capture, tool_path
 from .proton import binary_kind, to_wine_path
 
 PHASES = ("NotInstalled", "Fetching", "Extracting", "Linking", "Building", "Ready", "Running", "Failed", "Cancelled")
@@ -655,7 +655,7 @@ class InstallEngine:
             # toolchain); a distribution cargo on PATH would ignore it.
             extra = [os.path.join(os.path.expanduser("~"), ".cargo", "bin")]
             extra += [folder for folder in toolchain.portable_bins() if os.path.isdir(folder)]
-            env["PATH"] = os.pathsep.join(extra + [env.get("PATH", os.environ.get("PATH", ""))])
+            env["PATH"] = os.pathsep.join(extra + [env.get("PATH") or tool_path()])  # ~/.local/bin holds widl, which the desktop PATH often lacks
             tokens = shlex.split(self.recipe.prep.args or "")
             subs = {"{game}": game_dir, "{gameExe}": game_exe or "", "{port}": self.port_dir}
             args = []
