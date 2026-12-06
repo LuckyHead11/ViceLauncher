@@ -76,7 +76,8 @@
         "args": "shaders --if-needed \"{game}\""
       },
       "notes": "Builds from source with Rust and MSVC build tools, so the first install takes a while. The Series X profile is used at launch; the runtime pretranslates shaders itself when the cache is cold, and Prepare shaders does the same scan ahead of time. Its README reports RDNA2 world-load resets on Windows 11 that need a relay-mode override, so NVIDIA is the tested path. Development was paused by its author on 27 November 2026.",
-      "homepage": "https://git.gtahub.st/github/TaynanGT--Vice-Tay"
+      "homepage": "https://git.gtahub.st/github/TaynanGT--Vice-Tay",
+      "saves": "%LOCALAPPDATA%\\vice-tay\\data\\7952987A"
     }
   },
   {
@@ -154,7 +155,8 @@
         "wayland-client",
         "wayland-server",
         "wayland-protocols"
-      ]
+      ],
+      "saves": "app/local/data/7952987A"
     },
     "linuxFit": 96
   },
@@ -281,7 +283,8 @@
       "shaderPrep": {
         "exe": "game\\darner.exe",
         "args": "preload \"{game}\" --used"
-      }
+      },
+      "saves": "%LOCALAPPDATA%\\darner\\data\\7952987A"
     }
   },
   {
@@ -505,7 +508,8 @@
           "args": "--set VICTORY_PIPELINE_WAIT_MS=25 --set VICTORY_PIPELINE_LOWEST=0 --set VICTORY_SLOT_EVICT=0 --set VICTORY_POOL_SMALL=1 --set VICTORY_PREFETCH_COLD=0 --set VICTORY_BLOCK_ROOM_MB=192 --set VICTORY_TRIM=1 --set VICTORY_TRIM_MB=1200 --set VICTORY_LOW_SHADOWS=2 --set VICTORY_LOW_VOLUMETRIC=1 --set VICTORY_LOD_SCALE=0.35 --set VICTORY_SMALL_CULL=2 --set VICTORY_GRASS_SHADOWS=0 --set VICTORY_SHADOW_EXTRAS=0 --set VICTORY_TREE_TESS=0 --set VICTORY_TESS_LOW=1 --set VICTORY_VOLUMETRIC_QUALITY=0 --set VICTORY_TREE_QUALITY=0 --set VICTORY_GAME_SETTINGS=6c=0,7c=0,88=0,8c=0,a4=0,b0=0,b8=0,110=0,118=0,12c=0,130=0,15c=0,168=0,19c=0,214=0"
         }
       ],
-      "vram": 6
+      "vram": 6,
+      "saves": "%LOCALAPPDATA%\\victory\\data\\7952987A"
     }
   }
 ]

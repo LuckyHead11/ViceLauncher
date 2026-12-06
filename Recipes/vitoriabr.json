@@ -2,9 +2,19 @@
   "id": "vitoriabr",
   "repo": "uiliannn/VItoriaBr",
   "branch": "main",
-  "source": { "type": "git", "dest": "app" },
-  "prep": { "type": "cargo", "args": "-p victory" },
-  "run": { "exe": "app\\target\\release\\victory.exe", "args": "run \"{gameExe}\" --execute", "workingDir": "app" },
+  "source": {
+    "type": "git",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "cargo",
+    "args": "-p victory"
+  },
+  "run": {
+    "exe": "app\\target\\release\\victory.exe",
+    "args": "run \"{gameExe}\" --execute",
+    "workingDir": "app"
+  },
   "flags": [
     {
       "key": "--validate",
@@ -13,6 +23,10 @@
       "kind": "Switch"
     }
   ],
-  "writable": [ "*.log", "cache/**" ],
-  "notes": "Source only: builds victory from source with Rust. The README is in Portuguese."
+  "writable": [
+    "*.log",
+    "cache/**"
+  ],
+  "notes": "Source only: builds victory from source with Rust. The README is in Portuguese.",
+  "saves": "%LOCALAPPDATA%\\victory\\data\\7952987A"
 }

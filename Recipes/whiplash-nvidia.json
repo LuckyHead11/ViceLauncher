@@ -216,5 +216,6 @@
     "args": "warm --used"
   },
   "notes": "The NVIDIA side of Whiplash, built from the project's own source and hosted here because it has no public repository. An RTX card with Direct3D 12, AVX2, and 64 GB of RAM. It starts with the settings the project measures with; the first run stutters while the driver builds pipelines, so warm the shaders once.",
-  "buildwatch": "Whiplash"
+  "buildwatch": "Whiplash",
+  "saves": "app/data/7952987A"
 }

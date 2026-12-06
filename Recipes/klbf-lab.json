@@ -36,5 +36,6 @@
     "exe": "",
     "args": ""
   },
-  "notes": "VIctory fork with DLSS, FSR and XeSS. KLBF Lab.exe is the launcher; its first start prepares shaders and downloads the official components it needs. Roughly 88,000 pipelines are built before the game opens."
+  "notes": "VIctory fork with DLSS, FSR and XeSS. KLBF Lab.exe is the launcher; its first start prepares shaders and downloads the official components it needs. Roughly 88,000 pipelines are built before the game opens.",
+  "saves": "%LOCALAPPDATA%\\KLBF Lab"
 }

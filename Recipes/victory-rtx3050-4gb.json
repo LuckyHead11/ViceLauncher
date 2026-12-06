@@ -55,5 +55,6 @@
     "exe": "game\\victory.exe",
     "args": "warm \"{gameDir}\""
   },
-  "notes": "NVIDIA fork tuned for 4 GB of video memory and 16 GB of RAM. The release is one victory.exe: it runs the game with 'run <game exe> --execute' and warms shaders with 'warm <game folder>'."
+  "notes": "NVIDIA fork tuned for 4 GB of video memory and 16 GB of RAM. The release is one victory.exe: it runs the game with 'run <game exe> --execute' and warms shaders with 'warm <game folder>'.",
+  "saves": "%LOCALAPPDATA%\\victory\\data\\7952987A"
 }

@@ -33,6 +33,19 @@ public static class SelfTest
         Check("tracker ranks from one", top.Count == 2 && top[0].Rank == 1);
         Check("tracker reads fps", top.Any(t => Math.Abs(t.Fps - 9) < 0.01));
 
+        // Saves: a port that keeps them in %LOCALAPPDATA% resolves to the user profile, and the
+        // folder the user chose wins over the recipe.
+        var savesTest = new Settings { WorkspaceRoot = Path.Combine(Path.GetTempPath(), "vl-saves-test") };
+        var darner = new Recipe { Saves = "%LOCALAPPDATA%\\darner\\data\\7952987A" };
+        var expected = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "darner", "data", "7952987A");
+        var resolved = PortTools.SaveDir(savesTest, "darner", darner);
+        Check("a LOCALAPPDATA save folder resolves to the user profile",
+            string.Equals(resolved, expected, StringComparison.OrdinalIgnoreCase), resolved);
+        savesTest.SaveOverrides["darner"] = Path.Combine(Path.GetTempPath(), "chosen-saves");
+        Check("a save folder the user chose wins over the recipe",
+            PortTools.SaveDir(savesTest, "darner", darner) == savesTest.SaveOverrides["darner"]);
+
         // tracker: a payload with no stats block, a null one and an unsafe id must not empty the list
         const string noStats =
             "{\"efforts\":[" +

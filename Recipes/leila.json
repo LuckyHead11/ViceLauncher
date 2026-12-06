@@ -72,5 +72,6 @@
       "url": "https://github.com/tshadofr/Leila/releases"
     }
   ],
-  "notes": "Leila ships as one portable exe with the engine inside. Its own window holds the settings, the shader warm-up and Play; the launcher installs it and points its saved game folder at the copy ViceLauncher already knows, so it opens ready to play. Leila keeps its settings in %APPDATA%\\Leila and its data beside the exe. First start builds shaders, with progress shown."
+  "notes": "Leila ships as one portable exe with the engine inside. Its own window holds the settings, the shader warm-up and Play; the launcher installs it and points its saved game folder at the copy ViceLauncher already knows, so it opens ready to play. Leila keeps its settings in %APPDATA%\\Leila and its data beside the exe. First start builds shaders, with progress shown.",
+  "saves": "app/data/7952987A/saves"
 }

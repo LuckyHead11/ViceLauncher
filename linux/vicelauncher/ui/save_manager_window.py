@@ -9,7 +9,7 @@ from typing import Callable, Optional
 from gi.repository import GLib, Gtk
 
 from ..model import Effort, Recipe, Settings
-from ..services import save_manager
+from ..services import port_store, save_manager
 from .widgets import (box, button, confirm, fit_to_screen, inform, label, margins, open_uri,
                       pick_folder, scrolled, style_window)
 
@@ -39,8 +39,8 @@ class SaveManagerWindow(Gtk.Window):
         head = margins(box(True, 5), 18, 24, 10, 24)
         head.append(label("SAVE MANAGER", "h-big"))
         head.append(label(f"{effort.name} · {effort.repo}", "meta", "small"))
-        head.append(label("Saves folder: " + save_manager.save_folder(settings, effort.id, recipe),
-                          "meta", "small", wrap=True))
+        self.folder_label = label("", "meta", "small", wrap=True)
+        head.append(self.folder_label)
 
         actions = margins(box(False, 8), top=6)
         actions.append(button("Save current", "primary", self._capture,
@@ -48,6 +48,10 @@ class SaveManagerWindow(Gtk.Window):
         actions.append(button("Import zip…", "secondary", self._import_zip))
         actions.append(button("Import folder…", "secondary", self._import_folder))
         actions.append(button("Open my saves folder", "ghost", self._open_folder))
+        actions.append(button("Change folder…", "secondary", self._change_folder,
+                              tooltip="Point this port's saves at the folder it really writes to"))
+        actions.append(button("Use recipe folder", "ghost", self._reset_folder))
+        actions.append(button("Open save folder", "ghost", self._open_save_folder))
         head.append(actions)
 
         self.status = margins(label("", "meta", "small", wrap=True), top=6)
@@ -74,7 +78,46 @@ class SaveManagerWindow(Gtk.Window):
         footer.append(button("Close", "ghost", self.close))
         outer.append(footer)
 
+        self._update_folder_line()
         self._reload()
+
+    def _update_folder_line(self) -> None:
+        folder = save_manager.save_folder(self.settings, self.effort.id, self.recipe)
+        chosen = bool((getattr(self.settings, "save_overrides", None) or {}).get(self.effort.id))
+        self.folder_label.set_text("Saves folder: " + folder + ("  (chosen by you)" if chosen else ""))
+
+    def _change_folder(self) -> None:
+        current = save_manager.save_folder(self.settings, self.effort.id, self.recipe)
+
+        def picked(folder: str) -> None:
+            if not (folder or "").strip():
+                return
+            overrides = getattr(self.settings, "save_overrides", None)
+            if overrides is None:
+                overrides = {}
+                self.settings.save_overrides = overrides
+            overrides[self.effort.id] = folder
+            port_store.save_settings(self.settings)
+            self._update_folder_line()
+            self.status.set_text("Saves for this port now come from " + folder)
+
+        pick_folder(self, "Choose the folder this port keeps its saves in", current, picked)
+
+    def _reset_folder(self) -> None:
+        overrides = getattr(self.settings, "save_overrides", None) or {}
+        if overrides.pop(self.effort.id, None) is None:
+            return
+        port_store.save_settings(self.settings)
+        self._update_folder_line()
+        self.status.set_text("Back to the folder the port's recipe names.")
+
+    def _open_save_folder(self) -> None:
+        folder = save_manager.save_folder(self.settings, self.effort.id, self.recipe)
+        try:
+            os.makedirs(folder, exist_ok=True)
+        except OSError:
+            pass
+        open_uri(self, folder)
 
     # ------------------------------------------------------------------------------- the list
 

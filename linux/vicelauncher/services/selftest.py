@@ -1166,6 +1166,7 @@ def run() -> int:
 
     def v11_saves():
         from . import saves
+        import zipfile
         s = Settings(workspace_root=os.path.join(root, "saves-ws"), output_folder=os.path.join(tmp, "out"))
         port = "s1"
         root_dir = saves.saves_root(s, port, Recipe(id=port))
@@ -1185,6 +1186,34 @@ def run() -> int:
               os.path.isdir(backups) and any(n.endswith(".zip") for n in os.listdir(backups)))
         shared = saves.saves_root(Settings(shared_saves=True, output_folder=s.output_folder), port, Recipe(id=port))
         check("shared saves use one folder", shared == paths.shared_saves_dir(s))
+
+        # A port that keeps saves in %LOCALAPPDATA% (Darner and the VIctory line) stores them in
+        # the port's own Proton prefix on Linux.
+        pattern = r"%LOCALAPPDATA%\darner\data\7952987A"
+        expected = os.path.join(paths.port_dir(s, port), "compatdata", "pfx", "drive_c", "users",
+                                "steamuser", "AppData", "Local", "darner", "data", "7952987A")
+        check("a LOCALAPPDATA save folder resolves inside the port's prefix",
+              saves.saves_root(s, port, Recipe(id=port, saves=pattern)) == expected,
+              saves.saves_root(s, port, Recipe(id=port, saves=pattern)))
+
+        chosen = os.path.join(tmp, "my-saves")
+        s.save_overrides = {port: chosen}
+        check("a save folder the user chose wins over the recipe",
+              saves.saves_root(s, port, Recipe(id=port, saves="game/Saves")) == chosen)
+        s.save_overrides = {}
+
+        # A pre-made archive wraps the files in "saves"; a profile folder must keep that level,
+        # or the restore puts the saves beside the profile instead of inside it.
+        profile = os.path.join(tmp, "profile-7952987A")
+        os.makedirs(profile, exist_ok=True)
+        premade = os.path.join(tmp, "premade.zip")
+        with zipfile.ZipFile(premade, "w") as z:
+            z.writestr("saves/0009/player.sav", "restored")
+        s.save_overrides = {port: profile}
+        saves.import_zip(s, port, "Port", premade, Recipe(id=port))
+        s.save_overrides = {}
+        check("a saves-only archive keeps its level in a profile folder",
+              os.path.isfile(os.path.join(profile, "saves", "0009", "player.sav")))
 
     guard("1.1 saves", v11_saves)
 

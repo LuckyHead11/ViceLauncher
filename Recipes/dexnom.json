@@ -2,7 +2,10 @@
   "id": "dexnom",
   "repo": "DexNom/VIctory",
   "branch": "main",
-  "source": { "type": "git", "dest": "app" },
+  "source": {
+    "type": "git",
+    "dest": "app"
+  },
   "prep": {
     "type": "setup-cmd",
     "args": "-GamePath \"{gameExe}\" -InstallDir \"{port}\\runtime\"",
@@ -14,7 +17,11 @@
       }
     ]
   },
-  "run": { "exe": "runtime\\victory-play.exe", "args": "", "workingDir": "runtime" },
+  "run": {
+    "exe": "runtime\\victory-play.exe",
+    "args": "",
+    "workingDir": "runtime"
+  },
   "flags": [
     {
       "key": "--rt",
@@ -62,7 +69,16 @@
       "default": "1"
     }
   ],
-  "writable": [ "*.log", "state/**", "cache/**", "logs/**" ],
-  "shaderPrep": { "exe": "runtime\\victory-warm.exe", "args": "" },
-  "notes": "Setup.cmd compiles the runtime with Rust and installs it into the port folder, not into your game folder."
+  "writable": [
+    "*.log",
+    "state/**",
+    "cache/**",
+    "logs/**"
+  ],
+  "shaderPrep": {
+    "exe": "runtime\\victory-warm.exe",
+    "args": ""
+  },
+  "notes": "Setup.cmd compiles the runtime with Rust and installs it into the port folder, not into your game folder.",
+  "saves": "%LOCALAPPDATA%\\victory\\data\\7952987A"
 }

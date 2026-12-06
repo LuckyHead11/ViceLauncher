@@ -20,5 +20,6 @@
     "workingDir": "app"
   },
   "flags": [],
-  "notes": "The project's GitHub repository was taken down; the launcher clones the read-only mirror at git.gtahub.st. Built from source with cargo, then run with the title's Series X profile. Needs Rust, a D3D12 card with shader model 6.6 and the game's own dump."
+  "notes": "The project's GitHub repository was taken down; the launcher clones the read-only mirror at git.gtahub.st. Built from source with cargo, then run with the title's Series X profile. Needs Rust, a D3D12 card with shader model 6.6 and the game's own dump.",
+  "saves": "%LOCALAPPDATA%\\victory\\data\\7952987A"
 }

@@ -32,8 +32,59 @@ public partial class SaveManagerWindow : Window
         SourceInitialized += (_, _) => WindowChrome.Apply(this);
         PortLine.Text = $"{effort.Name} · {effort.Repo}";
         FolderLine.Text = "Saves folder: " + SaveManager.SaveFolder(settings, effort.Id, recipe);
+        UpdateFolderLineForChosen();
         BuildActions();
         Reload();
+    }
+
+    private bool HasChosenFolder =>
+        _settings.SaveOverrides is not null && _settings.SaveOverrides.ContainsKey(_effort.Id);
+
+    private void UpdateFolderLine() =>
+        FolderLine.Text = "Saves folder: " + SaveManager.SaveFolder(_settings, _effort.Id, _recipe);
+
+    private void UpdateFolderLineForChosen()
+    {
+        UpdateFolderLine();
+        if (HasChosenFolder) FolderLine.Text += "  (chosen by you)";
+    }
+
+    /// <summary>Lets the user point a port's saves at the folder it really writes to.</summary>
+    private void ChangeFolder()
+    {
+        using var dialog = new Forms.FolderBrowserDialog
+        {
+            Description = "Choose the folder this port keeps its saves in",
+            UseDescriptionForTitle = true,
+            ShowNewFolderButton = true
+        };
+        var current = SaveManager.SaveFolder(_settings, _effort.Id, _recipe);
+        if (Directory.Exists(current)) dialog.SelectedPath = current;
+        if (dialog.ShowDialog() != Forms.DialogResult.OK) return;
+        _settings.SaveOverrides[_effort.Id] = dialog.SelectedPath;
+        PortStore.SaveSettings(_settings);
+        UpdateFolderLineForChosen();
+        SetStatus("Saves for this port now come from " + dialog.SelectedPath);
+    }
+
+    private void UseRecipeFolder()
+    {
+        if (!HasChosenFolder) return;
+        _settings.SaveOverrides.Remove(_effort.Id);
+        PortStore.SaveSettings(_settings);
+        UpdateFolderLineForChosen();
+        SetStatus("Back to the folder the port's recipe names.");
+    }
+
+    private void OpenSaveFolder()
+    {
+        try
+        {
+            var folder = SaveManager.SaveFolder(_settings, _effort.Id, _recipe);
+            Directory.CreateDirectory(folder);
+            Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true });
+        }
+        catch (Exception ex) { SetStatus("Could not open the folder: " + ex.Message); }
     }
 
     private void BuildActions()
@@ -83,6 +134,37 @@ public partial class SaveManagerWindow : Window
             catch (Exception ex) { SetStatus("Could not open the folder: " + ex.Message); }
         };
         Actions.Children.Add(open);
+
+        var change = new Button
+        {
+            Style = (Style)FindResource("Secondary"),
+            Content = "Change folder…",
+            Margin = new Thickness(8, 0, 0, 0),
+            ToolTip = "Point this port's saves at the folder it really writes to"
+        };
+        change.Click += (_, _) => ChangeFolder();
+        Actions.Children.Add(change);
+
+        if (HasChosenFolder)
+        {
+            var reset = new Button
+            {
+                Style = (Style)FindResource("Ghost"),
+                Content = "Use recipe folder",
+                Margin = new Thickness(8, 0, 0, 0)
+            };
+            reset.Click += (_, _) => UseRecipeFolder();
+            Actions.Children.Add(reset);
+        }
+
+        var openSaves = new Button
+        {
+            Style = (Style)FindResource("Ghost"),
+            Content = "Open save folder",
+            Margin = new Thickness(8, 0, 0, 0)
+        };
+        openSaves.Click += (_, _) => OpenSaveFolder();
+        Actions.Children.Add(openSaves);
     }
 
     private void Reload()

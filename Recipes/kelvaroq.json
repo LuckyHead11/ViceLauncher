@@ -2,8 +2,14 @@
   "id": "kelvaroq",
   "repo": "stellarr-studio/kelvaroq",
   "branch": "main",
-  "source": { "type": "release", "asset": "Kelvaroq-*-windows-x64.zip", "dest": "app" },
-  "prep": { "type": "none" },
+  "source": {
+    "type": "release",
+    "asset": "Kelvaroq-*-windows-x64.zip",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "none"
+  },
   "run": {
     "exe": "app\\native\\kelvaroq-engine.exe",
     "args": "run \"{gameExe}\" --execute",
@@ -25,6 +31,10 @@
       "default": "trap"
     }
   ],
-  "writable": [ "*.log", "logs/**" ],
-  "notes": "Runs the bundled engine directly. Kelvaroq.exe is the desktop workspace, which only opens its own window."
+  "writable": [
+    "*.log",
+    "logs/**"
+  ],
+  "notes": "Runs the bundled engine directly. Kelvaroq.exe is the desktop workspace, which only opens its own window.",
+  "saves": "%LOCALAPPDATA%\\kelvaroq\\data"
 }

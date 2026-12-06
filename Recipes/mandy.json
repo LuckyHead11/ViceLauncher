@@ -18,5 +18,6 @@
     "workingDir": "app\\d3d12"
   },
   "flags": [],
-  "notes": "Leonida Continued (the mandy port): the D3D12 runtime from ProjectLeonida/mandy, built from source with cargo. The first install compiles for several minutes; the first start translates the game's shaders into its own cache. Needs an AVX2 CPU and a Direct3D 12 card with shader model 6.6 and mesh shaders; the author measures 16 to 18 rendered frames a second on an RTX 4060 Ti at Series X settings. On Linux it is cross-compiled and run through Proton. The project's own scripts tune a few dozen switches; without them this recipe runs the runtime's defaults, and F1 in the game changes them for later runs."
+  "notes": "Leonida Continued (the mandy port): the D3D12 runtime from ProjectLeonida/mandy, built from source with cargo. The first install compiles for several minutes; the first start translates the game's shaders into its own cache. Needs an AVX2 CPU and a Direct3D 12 card with shader model 6.6 and mesh shaders; the author measures 16 to 18 rendered frames a second on an RTX 4060 Ti at Series X settings. On Linux it is cross-compiled and run through Proton. The project's own scripts tune a few dozen switches; without them this recipe runs the runtime's defaults, and F1 in the game changes them for later runs.",
+  "saves": "%LOCALAPPDATA%\\leonida\\data\\7952987A"
 }

@@ -62,5 +62,6 @@
     "exe": "",
     "args": ""
   },
-  "notes": "Vesper's runtime, run directly. The project's VesperLauncher.exe is a Tauri window that needs the WebView2 runtime, which Proton does not provide, so the launcher starts vesper.exe instead (the same runtime the GUI's Play button starts). The release zip carries vesper.exe and the DirectX 12 Agility SDK beside it."
+  "notes": "Vesper's runtime, run directly. The project's VesperLauncher.exe is a Tauri window that needs the WebView2 runtime, which Proton does not provide, so the launcher starts vesper.exe instead (the same runtime the GUI's Play button starts). The release zip carries vesper.exe and the DirectX 12 Agility SDK beside it.",
+  "saves": "game/vesper/data"
 }

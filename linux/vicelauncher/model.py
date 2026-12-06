@@ -125,6 +125,9 @@ class Settings(JsonModel):
     # A repository link that replaces the shipped one, per port: owner/name or a full URL.
     repo_overrides: dict = field(default_factory=dict)
 
+    # A save folder the user chose for a port, replacing the one its recipe names.
+    save_overrides: dict = field(default_factory=dict)
+
     share_data: Optional[bool] = None     # None = never asked, True = sharing, False = refused
     share_asked_version: Optional[str] = None   # the version that last asked, so it asks once per update
     install_id: Optional[str] = None      # the random id this install is counted by

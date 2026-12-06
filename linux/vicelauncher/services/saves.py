@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import os
+import re
 import shutil
 import zipfile
 from typing import Callable, List, Optional
@@ -17,12 +18,45 @@ from ..model import Recipe, Settings
 from . import fs_util, paths
 
 
+def expand_save_pattern(s: Settings, pid: str, pattern: str) -> str:
+    r"""Resolve %LOCALAPPDATA%\darner\data and friends inside the port's Proton prefix.
+
+    Most Windows ports keep saves in the user profile. Under Proton that profile is inside the
+    port's own prefix, so one pattern works on both platforms. A native Linux port can name ~.
+    """
+    raw = (pattern or "").strip().replace("\\", "/")
+    if raw.startswith("~"):
+        return os.path.normpath(os.path.expanduser(raw))
+
+    user = os.path.join(paths.port_dir(s, pid), "compatdata", "pfx", "drive_c", "users", "steamuser")
+    tokens = {
+        "%LOCALAPPDATA%": os.path.join(user, "AppData", "Local"),
+        "%APPDATA%": os.path.join(user, "AppData", "Roaming"),
+        "%USERPROFILE%": user,
+        "%DOCUMENTS%": os.path.join(user, "Documents"),
+    }
+    out = raw
+    for token, value in tokens.items():
+        out = re.sub(re.escape(token), value.replace("\\", "/"), out, flags=re.IGNORECASE)
+    if "%" in out:
+        return ""
+    return os.path.normpath(out)
+
+
 def saves_root(s: Settings, pid: str, recipe: Optional[Recipe]) -> str:
     """One shared folder for every port when the setting is on, else this port's own."""
     if s.shared_saves:
         return paths.shared_saves_dir(s)
+
+    chosen = ((getattr(s, "save_overrides", None) or {}).get(pid) or "").strip()
+    if chosen:
+        return os.path.normpath(os.path.expanduser(chosen))
+
     rel = ((recipe.saves if recipe else "") or "").strip().replace("\\", "/")
     base = paths.port_dir(s, pid)
+    if "%" in rel or rel.startswith("~"):
+        resolved = expand_save_pattern(s, pid, rel)
+        return resolved or os.path.join(base, "saves")
     root = os.path.normpath(os.path.join(base, rel)) if rel else os.path.join(base, "saves")
     # A recipe must not point the save folder outside the port.
     if not paths.is_inside(root, base):
@@ -109,7 +143,11 @@ def import_zip(s: Settings, pid: str, name: str, archive: str, recipe: Optional[
         # A shared archive wraps the saves in one "saves" folder; the port's save folder must not
         # gain that folder as a level. Capture zips have no wrapper and are written as they are.
         names = [n.replace("\\", "/") for n in z.namelist() if not n.endswith("/")]
-        prefix = "saves/" if names and all(n.lower().startswith("saves/") for n in names) else ""
+        # A shared archive wraps the saves in one "saves" folder; strip that level only when the
+        # destination is itself a saves folder. A profile folder (saves + storage) keeps it.
+        dest_is_saves = os.path.basename(os.path.normpath(root)).lower() == "saves"
+        prefix = ("saves/" if dest_is_saves and names
+                  and all(n.lower().startswith("saves/") for n in names) else "")
         for member in z.namelist():
             if member.endswith("/"):
                 continue

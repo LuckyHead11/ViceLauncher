@@ -63,5 +63,6 @@
     "exe": "game\\victory.exe",
     "args": "warm --used"
   },
-  "notes": "AMD-only fork of VIctory (RDNA2 and newer). The release is a folder: extract it and run victory.exe from it. The project's own VIctory Launcher.cmd sets the same options this launcher passes, so either entry point works."
+  "notes": "AMD-only fork of VIctory (RDNA2 and newer). The release is a folder: extract it and run victory.exe from it. The project's own VIctory Launcher.cmd sets the same options this launcher passes, so either entry point works.",
+  "saves": "%LOCALAPPDATA%\\victory\\data\\7952987A"
 }

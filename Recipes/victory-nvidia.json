@@ -51,5 +51,6 @@
   },
   "notes": "The project's GitHub repository was taken down; this copy is the read-only mirror at git.gtahub.st, and the launcher installs its release asset and checks the SHA-256.",
   "homepage": "https://git.gtahub.st/github/trustno1-coder--VIctory-NVIDIA",
-  "buildwatch": "VIctory-NVIDIA"
+  "buildwatch": "VIctory-NVIDIA",
+  "saves": "%LOCALAPPDATA%\\victory\\data\\7952987A"
 }

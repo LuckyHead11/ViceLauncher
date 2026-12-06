@@ -157,9 +157,20 @@ public static class PortTools
     /// written over it directly, so an import for one port cannot wipe another's progress.</summary>
     public static string SaveDir(Settings s, string id, Recipe recipe)
     {
+        // A folder the user picked wins over the recipe, so a port that keeps saves somewhere
+        // the recipe guessed wrong still works.
+        if (s.SaveOverrides is not null && s.SaveOverrides.TryGetValue(id, out var custom)
+            && !string.IsNullOrWhiteSpace(custom))
+            return Path.GetFullPath(Environment.ExpandEnvironmentVariables(custom.Trim()));
+
         var relative = string.IsNullOrWhiteSpace(recipe.Saves)
             ? Path.Combine("game", "Saves")
-            : recipe.Saves;
+            : recipe.Saves.Trim();
+
+        // %LOCALAPPDATA%\darner\data and friends: many ports keep saves in the user profile,
+        // which is outside the port folder. Only commands the recipe names are expanded.
+        if (relative.Contains('%'))
+            return Path.GetFullPath(ExpandSaveFolder(relative));
 
         var port = PathService.PortDir(s, id);
         var full = Path.GetFullPath(Path.Combine(port, relative));
@@ -171,6 +182,17 @@ public static class PortTools
             : Path.Combine(port, "game", "Saves");
     }
 
+    /// <summary>Resolves the environment tokens a save folder can name, including Documents.</summary>
+    public static string ExpandSaveFolder(string pattern)
+    {
+        var expanded = pattern
+            .Replace("%DOCUMENTS%", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                StringComparison.OrdinalIgnoreCase)
+            .Replace("%USERPROFILE%", Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                StringComparison.OrdinalIgnoreCase);
+        return Environment.ExpandEnvironmentVariables(expanded);
+    }
+
     /// <summary>Copies shared saves into the port before it starts, newest file wins.</summary>
     public static void PullSharedSaves(Settings s, string id, Recipe recipe, Action<string> log)
     {
@@ -179,8 +201,7 @@ public static class PortTools
         try
         {
             var shared = SharedSavesDir(s);
-            var local = Path.GetFullPath(Path.Combine(PathService.PortDir(s, id),
-                string.IsNullOrWhiteSpace(recipe.Saves) ? Path.Combine("game", "Saves") : recipe.Saves));
+            var local = SaveDir(s, id, recipe);
 
             if (!Directory.Exists(shared)) return;
             CopyNewer(shared, local);
@@ -200,8 +221,7 @@ public static class PortTools
         try
         {
             var shared = SharedSavesDir(s);
-            var local = Path.GetFullPath(Path.Combine(PathService.PortDir(s, id),
-                string.IsNullOrWhiteSpace(recipe.Saves) ? Path.Combine("game", "Saves") : recipe.Saves));
+            var local = SaveDir(s, id, recipe);
 
             if (!Directory.Exists(local)) return;
             CopyNewer(local, shared);
@@ -326,7 +346,12 @@ public static class PortTools
                     archive.ExtractToDirectory(temp, true);
 
                 var top = Directory.GetFileSystemEntries(temp);
-                var from = top.Length == 1 && Directory.Exists(top[0])
+                // A pre-made archive wraps its files in one "saves" folder. Strip that level only
+                // when the save folder is itself named saves; a profile folder keeps it, or a
+                // restore would put the save files beside the profile instead of inside it.
+                var destIsSaves = Path.GetFileName(dir.TrimEnd('\\'))
+                    .Equals("saves", StringComparison.OrdinalIgnoreCase);
+                var from = destIsSaves && top.Length == 1 && Directory.Exists(top[0])
                            && Path.GetFileName(top[0]).Equals("saves", StringComparison.OrdinalIgnoreCase)
                     ? top[0]
                     : temp;

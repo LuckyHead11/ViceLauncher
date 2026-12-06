@@ -78,6 +78,9 @@ public sealed class Settings
     /// URL. Empty means the shipped link.</summary>
     public Dictionary<string, string> RepoOverrides { get; set; } = new();
 
+    /// <summary>A save folder the user chose for a port, replacing the one its recipe names.</summary>
+    public Dictionary<string, string> SaveOverrides { get; set; } = new();
+
     /// <summary>Share anonymous counts and reviews with the public board. Null means nobody has asked yet.</summary>
     public bool? ShareData { get; set; }
 
