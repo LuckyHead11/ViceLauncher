@@ -2032,10 +2032,30 @@ public partial class MainWindow : Window
         {
             var repo = new Button
             {
-                Style = (Style)FindResource("Ghost"),
-                Content = "Repository",
-                Margin = new Thickness(4, 0, 0, 0)
+                Style = (Style)FindResource("Secondary"),
+                Margin = new Thickness(4, 0, 0, 0),
+                Padding = new Thickness(12, 8, 12, 8),
+                ToolTip = "Open this port's repository on GitHub"
             };
+            var content = new StackPanel { Orientation = Orientation.Horizontal };
+            content.Children.Add(new System.Windows.Shapes.Path
+            {
+                Data = (Geometry)FindResource("GitHubMark"),
+                Fill = Brush("AccentBrush"),
+                Width = 14,
+                Height = 14,
+                Stretch = Stretch.Uniform,
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            content.Children.Add(new TextBlock
+            {
+                Text = "GitHub",
+                FontSize = 12,
+                FontWeight = FontWeights.SemiBold,
+                Margin = new Thickness(7, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            repo.Content = content;
             repo.Click += (_, _) => OpenPath(repoUrl);
             row.Children.Add(repo);
         }

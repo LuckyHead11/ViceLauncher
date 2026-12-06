@@ -433,7 +433,7 @@ class MainWindow(Gtk.ApplicationWindow):
         inner.append(margins(self.recent_tiles, top=8))
         return page
 
-    def _repo_button(self) -> Gtk.Button:
+    def _repo_button(self, url: str = "") -> Gtk.Button:
         """A GitHub mark and label, opening the port's own repository."""
         b = Gtk.Button()
         b.add_css_class("secondary")
@@ -446,7 +446,7 @@ class MainWindow(Gtk.ApplicationWindow):
         content.append(label("GitHub", "semibold", "small"))
         b.set_child(content)
         b.set_tooltip_text("Open this port's repository on GitHub")
-        b.connect("clicked", lambda _b: self._play_repo())
+        b.connect("clicked", lambda _b: open_uri(self, url) if url else self._play_repo())
         return b
 
     def _repo_url(self, row) -> str:
@@ -1694,7 +1694,7 @@ class MainWindow(Gtk.ApplicationWindow):
         if repo_url:
             if "://" not in repo_url:
                 repo_url = "https://github.com/" + repo_url
-            row.append(margins(button("Repository", "ghost", lambda u=repo_url: open_uri(self, u)), left=4))
+            row.append(margins(self._repo_button(repo_url), left=4))
         # Only when sharing is on: a review is a public post, and it is one per port per day.
         if self.settings.share_data is True and port_store.port_exists(self.settings, self.effort.id):
             row.append(margins(button("How did it run?", "ghost", self._open_review,
