@@ -1,8 +1,11 @@
 name: Triage
 
-# Reads every issue with a model and puts one category label (bug, install, port, enhancement,
-# question) and one port label (port:<id>) on it. The port list is board/ports.json, the same
-# file the viceboard reads, so a new port needs no change here.
+# Sorts every issue on four axes, one label each: a category (bug, install, port, enhancement,
+# question), the OS (linux or windows), the GPU (nvidia, amd or intel), and the port it names
+# (port:<id>). It also adds needs-info when there is no log, version or system detail to act on.
+# The port list is board/ports.json, the same file the viceboard reads, so a new port needs no
+# change here. The OS and GPU come from the issue text; the category, port and needs-info come
+# from deepseek-v4.1-flash.
 #
 # Needs one repository secret: OPENCODE_API_KEY, a Console personal API key (oc_sk_…) from
 # https://opencode.ai/console → Account → Personal API keys. It is used against the Go base URL

@@ -1,6 +1,7 @@
-// Reads an issue with a model and puts one category label and one port label on it.
-// The port labels come from board/ports.json, the file the viceboard already reads, so a
-// new port needs no change here.
+// Reads an issue and sorts it on four axes: one category (bug, install, port, enhancement,
+// question), the operating system, the graphics card, and the port it names. The port labels
+// come from board/ports.json, the file the viceboard already reads, so a new port needs no
+// change here.
 //
 // Needs a model key in AI_KEY (an OpenCode Console key, oc_sk_…). Without it this does nothing.
 
@@ -12,26 +13,57 @@ import { fileURLToPath } from 'node:url';
 const MODEL_URL = process.env.AI_BASE_URL || 'https://opencode.ai/inference/go/openai/v1/chat/completions';
 const MODEL = process.env.AI_MODEL || 'deepseek-v4.1-flash';
 
-// The sort buckets. Exactly one of these ends up on every issue.
-export const CATEGORIES = {
-  bug: "The launcher's own windows, settings, updater or CLI misbehave",
-  install: 'Downloading, building, linking or updating a port failed',
-  port: 'A port crashed, would not start, or ran badly',
-  enhancement: 'A feature, a change or a new port is asked for',
-  question: 'Asks how something works and reports nothing broken',
+// Every label this workflow owns, apart from port:<id>. The model picks the category and
+// needs-info; the OS and the GPU are read out of the text, which always names them.
+const LABELS = {
+  bug: { color: 'd73a4a', description: "The launcher's own windows, settings, updater or CLI misbehave" },
+  install: { color: 'e99695', description: 'Downloading, building, linking or updating a port failed' },
+  port: { color: 'fbca04', description: 'A port crashed, would not start, or ran badly' },
+  enhancement: { color: 'a2eeef', description: 'A feature, a change or a new port is asked for' },
+  question: { color: 'd876e3', description: 'Asks how something works and reports nothing broken' },
+  linux: { color: '0e8a16', description: 'Reported on Linux, SteamOS or a Steam Deck' },
+  windows: { color: '1d76db', description: 'Reported on Windows' },
+  nvidia: { color: '76b900', description: 'The report names an NVIDIA GPU' },
+  amd: { color: 'ed1c24', description: 'The report names an AMD GPU' },
+  intel: { color: '0071c5', description: 'The report names an Intel GPU' },
+  'needs-info': { color: 'd4c5f9', description: 'No log, version or system detail to act on' },
 };
-const COLORS = { bug: 'd73a4a', install: 'e99695', port: 'fbca04', enhancement: 'a2eeef', question: 'd876e3' };
+
+// The only answers the model may give for the one category label.
+const CATEGORIES = ['bug', 'install', 'port', 'enhancement', 'question'];
 
 const SYSTEM = `You sort issues for ViceLauncher, a Windows and Linux launcher that downloads, builds and runs GTA VI recompilation ports.
 Reply with JSON only, no prose and no code fence, in this shape:
-{"category":"bug|install|port|enhancement|question","port":"<id from the list> or null","why":"one short sentence"}
+{"category":"bug|install|port|enhancement|question","port":"<id from the list> or null","needs_info":true|false,"why":"one short sentence"}
 - install: downloading, building, linking or updating a port failed
 - port: the port itself crashed, would not start, or ran badly
 - bug: the launcher's own windows, UI, settings, update check or CLI misbehave
 - enhancement: asks for a feature, a change or a port
 - question: asks how something works and reports nothing broken
 If a log shows a build or install error, install wins over port. If the title starts with [Suggestion], enhancement.
-Set port only when the issue clearly names one of the listed ports, otherwise null.`;
+Set port only when the issue clearly names one of the listed ports, otherwise null.
+Set needs_info true when there is no log, no version and no system detail to act on.
+Do not report the operating system or the graphics card; other rules read those from the text.`;
+
+// The templates print "(Linux)" or "(Windows)" beside the app version; that beats a passing
+// mention of the other platform in the prose.
+const OSES = {
+  linux: /linux|ubuntu|debian|cachyos|steamos|steam deck|pop!_?os|fedora|nobara|opensuse|tumbleweed|manjaro|garuda|bazzite/i,
+  windows: /windows|\bwin ?1[01]\b/i,
+};
+const GPUS = {
+  nvidia: /\bnvidia\b|geforce|\b(rtx|gtx) ?\d/i,
+  amd: /radeon|\brx ?\d{3,4}/i,
+  intel: /intel (arc|iris|uhd)|\barc a\d/i,
+};
+
+export function systemTags(text) {
+  const body = String(text ?? '');
+  const marked = /\((linux|windows)\)/i.exec(body)?.[1]?.toLowerCase();
+  const os = marked ?? Object.keys(OSES).find((name) => OSES[name].test(body)) ?? null;
+  const gpu = Object.keys(GPUS).find((name) => GPUS[name].test(body)) ?? null;
+  return { os, gpu };
+}
 
 const api = async (path, init = {}) => {
   const res = await fetch(`https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}${path}`, {
@@ -61,22 +93,33 @@ export function parseVerdict(reply, ports) {
   try {
     verdict = JSON.parse(reply.slice(reply.indexOf('{'), reply.lastIndexOf('}') + 1));
   } catch {
-    return { category: null, port: null, why: 'the model did not answer with JSON' };
+    return { category: null, port: null, needsInfo: false, why: 'the model did not answer with JSON' };
   }
-  const category = Object.hasOwn(CATEGORIES, verdict?.category) ? verdict.category : null;
+  const category = CATEGORIES.includes(verdict?.category) ? verdict.category : null;
   const port = ports.find((p) => norm(p.id) === norm(verdict?.port))?.id ?? null;
-  return { category, port, why: String(verdict?.why ?? '').slice(0, 300) };
+  return {
+    category,
+    port,
+    needsInfo: verdict?.needs_info === true,
+    why: String(verdict?.why ?? '').slice(0, 300),
+  };
 }
 
-export function labelsFor({ category, port }) {
-  return [...(category ? [category] : []), ...(port ? [`port:${port}`] : [])];
+export function labelsFor({ category, port, needsInfo, os, gpu }) {
+  return [
+    ...(category ? [category] : []),
+    ...(os ? [os] : []),
+    ...(gpu ? [gpu] : []),
+    ...(port ? [`port:${port}`] : []),
+    ...(needsInfo ? ['needs-info'] : []),
+  ];
 }
 
-const isManaged = (name) => Object.hasOwn(CATEGORIES, name) || name.startsWith('port:');
+const isManaged = (name) => Object.hasOwn(LABELS, name) || name.startsWith('port:');
 
 async function ensureLabels(ports) {
   const wanted = [
-    ...Object.entries(CATEGORIES).map(([name, description]) => ({ name, description, color: COLORS[name] })),
+    ...Object.entries(LABELS).map(([name, { color, description }]) => ({ name, color, description })),
     ...ports.map((p) => ({ name: `port:${p.id}`, color: 'c5def5', description: `Issues about ${p.name}` })),
   ];
   const have = new Set();
@@ -120,7 +163,10 @@ async function ask(issue, ports) {
 
 async function triage(number, ports) {
   const issue = await api(`/issues/${number}`);
-  const verdict = parseVerdict(await ask(issue, ports), ports);
+  const verdict = {
+    ...parseVerdict(await ask(issue, ports), ports),
+    ...systemTags(`${issue.title}\n${issue.body ?? ''}`),
+  };
   const next = labelsFor(verdict);
   const had = issue.labels.map((l) => l.name).filter(isManaged);
   for (const name of had.filter((n) => !next.includes(n))) {
