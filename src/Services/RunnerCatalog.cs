@@ -83,12 +83,14 @@ public static class RunnerCatalog
         {
             Entries.Clear();
             Merge(Path.Combine(AppContext.BaseDirectory, "runners.json"));
-            Merge(CacheFile);
+            // The save folder ships with this build's recipes: a cached list (often a few minutes
+            // behind the repository) must not put a port back on an older one.
+            Merge(CacheFile, keepSaveFolder: true);
             Merge(IndexFile);
         }
     }
 
-    private static void Merge(string path)
+    private static void Merge(string path, bool keepSaveFolder = false)
     {
         try
         {
@@ -122,8 +124,8 @@ public static class RunnerCatalog
                     // The save folder is a property of this build's recipe: a remote list that does
                     // not name one must not put the port back on the default guess.
                     var previous = Entries[existing];
-                    if (string.IsNullOrWhiteSpace(entry.Recipe.Saves)
-                        && !string.IsNullOrWhiteSpace(previous.Recipe.Saves))
+                    if (!string.IsNullOrWhiteSpace(previous.Recipe.Saves)
+                        && (keepSaveFolder || string.IsNullOrWhiteSpace(entry.Recipe.Saves)))
                         entry.Recipe.Saves = previous.Recipe.Saves;
                     Entries[existing] = entry;
                 }
