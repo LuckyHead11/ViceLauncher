@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using ViceLauncher.Model;
 
@@ -12,6 +13,12 @@ public static class Score
     {
         ("loads", 10), ("boots", 20), ("menu", 30), ("world", 40), ("playable", 50)
     };
+
+    /// <summary>The gold outline's port: the furthest along that has a repository to install from.</summary>
+    public static Effort? FurthestAlong(IEnumerable<Effort> rows) =>
+        rows.Where(e => e.Percent > 0 && !string.IsNullOrWhiteSpace(e.Repo))
+            .OrderByDescending(e => e.Percent)
+            .FirstOrDefault();
 
     public static double Percent(Effort e)
     {

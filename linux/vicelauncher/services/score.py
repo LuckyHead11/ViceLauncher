@@ -3,10 +3,17 @@
 from __future__ import annotations
 
 import math
+from typing import Optional
 
 from ..model import Effort, Rig, fmt0
 
 LADDER = (("loads", 10), ("boots", 20), ("menu", 30), ("world", 40), ("playable", 50))
+
+
+def furthest_along(rows) -> Optional[Effort]:
+    """The gold outline's port: the furthest along that has a repository to install from."""
+    return max((e for e in rows if (e.percent or 0) > 0 and (e.repo or "").strip()),
+               key=lambda e: e.percent, default=None)
 
 
 def clamp(v: float, lo: float, hi: float) -> float:

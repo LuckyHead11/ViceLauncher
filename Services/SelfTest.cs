@@ -261,6 +261,17 @@ public static class SelfTest
             Check("recipe parses: " + name, ok, why);
         }
 
+        // The gold outline belongs to the furthest-along port that can actually be installed.
+        var lead = Score.FurthestAlong(new List<Effort>
+        {
+            new() { Id = "hosted", Percent = 99, Repo = "" },
+            new() { Id = "linked", Percent = 80, Repo = "owner/linked" },
+            new() { Id = "behind", Percent = 70, Repo = "owner/behind" }
+        });
+        Check("the gold outline skips a port with no repository", lead?.Id == "linked", lead?.Id ?? "none");
+        Check("and nothing is marked when no port has a repository",
+            Score.FurthestAlong(new List<Effort> { new() { Id = "hosted", Percent = 50 } }) is null);
+
         // A switch that is on by default needs its off value, or unchecking it changes nothing.
         var cnf = RecipeStore.Load("cnf");
         var stuck = cnf.Flags

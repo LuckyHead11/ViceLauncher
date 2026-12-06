@@ -7,12 +7,15 @@ that matter underneath it. Not a wide table.
 from __future__ import annotations
 
 import datetime as _dt
+import math
 from typing import Optional
 
-from gi.repository import Gtk
+import cairo
+from gi.repository import GLib, Graphene, Gtk
 
 from ..model import READY_PHASES, Effort, PortState, fmt0, fmt1
 from ..services import hails, recipe_store
+from .chart import _rgb
 from .widgets import box, chip, label
 
 # rank, then everything else stacked (the two widths below)
@@ -25,6 +28,56 @@ def sized(w: Gtk.Widget, width: int) -> Gtk.Widget:
     else:
         w.set_hexpand(True)
     return w
+
+
+class GoldRing(Gtk.Widget):
+    """The furthest-along port's outline: a gold gradient with a glint travelling around it."""
+
+    _STOPS = ((0.0, "#7A4E0E"), (0.32, "#E9A93C"), (0.5, "#FFF4C9"),
+              (0.68, "#E9A93C"), (1.0, "#7A4E0E"))
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.set_can_target(False)
+        self._phase = 0.0
+        self.add_tick_callback(self._tick)
+
+    def _tick(self, _widget, clock) -> bool:
+        self._phase = (self._phase + clock.get_frame_time() / 8_000_000.0) % 1.0
+        self.queue_draw()
+        return GLib.SOURCE_CONTINUE
+
+    def do_snapshot(self, snapshot) -> None:
+        width, height = self.get_width(), self.get_height()
+        if width < 10 or height < 10:
+            return
+        cr = snapshot.append_cairo(Graphene.Rect().init(0, 0, width, height))
+        angle = self._phase * 2 * math.pi
+        reach = math.hypot(width, height) / 2
+        dx, dy = math.cos(angle) * reach, math.sin(angle) * reach
+        centre_x, centre_y = width / 2, height / 2
+        # A wide, faint stroke first: its glow, then the outline itself over it.
+        for line, alpha in ((5.0, 0.22), (1.5, 1.0)):
+            grad = cairo.LinearGradient(centre_x - dx, centre_y - dy, centre_x + dx, centre_y + dy)
+            for offset, colour in self._STOPS:
+                red, green, blue = _rgb(colour)
+                grad.add_color_stop_rgba(offset, red, green, blue, alpha)
+            _rounded_path(cr, width, height, line / 2, 4.0)
+            cr.set_line_width(line)
+            cr.set_source(grad)
+            cr.stroke()
+
+
+def _rounded_path(cr, width: int, height: int, inset: float, radius: float) -> None:
+    x0 = y0 = inset + 0.5
+    x1 = width - inset - 0.5
+    y1 = height - inset - 0.5
+    cr.new_sub_path()
+    cr.arc(x1 - radius, y0 + radius, radius, -math.pi / 2, 0)
+    cr.arc(x1 - radius, y1 - radius, radius, 0, math.pi / 2)
+    cr.arc(x0 + radius, y1 - radius, radius, math.pi / 2, math.pi)
+    cr.arc(x0 + radius, y0 + radius, radius, math.pi, 3 * math.pi / 2)
+    cr.close_path()
 
 
 class PortRow:
@@ -109,6 +162,9 @@ class PortRow:
         self.install_bar.set_valign(Gtk.Align.END)
         self.install_bar.set_visible(False)
         overlay.add_overlay(self.install_bar)
+        self.gold = GoldRing()
+        self.gold.set_visible(self.is_best)
+        overlay.add_overlay(self.gold)
         self.row.set_child(overlay)
 
         self.rank_label = sized(label("", "mono", "muted", "tiny"), 26)

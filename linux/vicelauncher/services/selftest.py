@@ -1351,6 +1351,15 @@ def run() -> int:
         check("a build with a vendor list is read", len(multi) == 1
               and multi[0].gpu == ["AMD", "NVIDIA"], str(multi[0].gpu if multi else None))
 
+        # The gold outline belongs to the furthest-along port that can actually be installed.
+        lead = score.furthest_along([Effort(id="hosted", percent=99),
+                                     Effort(id="linked", percent=80, repo="owner/linked"),
+                                     Effort(id="behind", percent=70, repo="owner/behind")])
+        check("the gold outline skips a port with no repository",
+              lead is not None and lead.id == "linked", str(lead and lead.id))
+        check("and nothing is marked when no port has a repository",
+              score.furthest_along([Effort(id="hosted", percent=50)]) is None)
+
         # A switch that is on by default needs its off value, or unchecking it changes nothing.
         cnf = recipe_store.load("cnf")
         stuck = [f.key for f in cnf.flags

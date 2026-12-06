@@ -400,6 +400,9 @@ public partial class MainWindow : Window
                 .OrderByDescending(e => e.Fit)
                 .ThenByDescending(e => e.Percent)
                 .ToList();
+            // The gold outline marks the port that is furthest along, but only one with a repository:
+            // a hosted build with no link cannot be installed or looked at, so it must not lead.
+            var best = Score.FurthestAlong(ordered);
             for (var i = 0; i < ordered.Count; i++) ordered[i].Rank = i + 1;
 
             var selectedId = (_effort?.Id) ?? _settings.SelectedPort;
@@ -409,7 +412,7 @@ public partial class MainWindow : Window
                 _rows.Clear();
                 for (var i = 0; i < ordered.Count; i++)
                 {
-                    var row = new PortRow(ordered[i], PortStore.LoadState(_settings, ordered[i].Id), i == 0 && ordered[i].Fit > 0);
+                    var row = new PortRow(ordered[i], PortStore.LoadState(_settings, ordered[i].Id), ReferenceEquals(ordered[i], best));
                     // A refresh during a run must not put the row back to looking idle.
                     row.SetRunning(_launchOwner is not null &&
                                    string.Equals(_launchOwner.Id, ordered[i].Id, StringComparison.OrdinalIgnoreCase));

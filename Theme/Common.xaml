@@ -545,6 +545,28 @@
                        Margin="0,7" Visibility="Collapsed"/>
             <ContentPresenter Margin="16,0,10,0" VerticalAlignment="Center"/>
             <!--
+              The port that is furthest along wears gold: a gradient outline with a highlight
+              turning around it. It sits under the running mark, so activity still wins.
+            -->
+            <Border x:Name="gold" CornerRadius="4" BorderThickness="1.5"
+                    IsHitTestVisible="False" Visibility="Collapsed">
+              <Border.BorderBrush>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                  <LinearGradientBrush.RelativeTransform>
+                    <RotateTransform x:Name="goldSpin" CenterX="0.5" CenterY="0.5" Angle="0"/>
+                  </LinearGradientBrush.RelativeTransform>
+                  <GradientStop Color="#7A4E0E" Offset="0"/>
+                  <GradientStop Color="#E9A93C" Offset="0.32"/>
+                  <GradientStop Color="#FFF4C9" Offset="0.5"/>
+                  <GradientStop Color="#E9A93C" Offset="0.68"/>
+                  <GradientStop Color="#7A4E0E" Offset="1"/>
+                </LinearGradientBrush>
+              </Border.BorderBrush>
+              <Border.Effect>
+                <DropShadowEffect Color="#FFC24D" BlurRadius="12" ShadowDepth="0" Opacity="0.5"/>
+              </Border.Effect>
+            </Border>
+            <!--
               The running mark: the outline's gradient, turning around the row, so a glance at the
               board says which port is up. Its own brush, because the shared one must not be animated.
             -->
@@ -573,6 +595,20 @@
               <Setter TargetName="sel" Property="BorderThickness" Value="1"/>
               <Setter TargetName="rail" Property="Visibility" Value="Visible"/>
             </Trigger>
+            <DataTrigger Binding="{Binding IsBest}" Value="True">
+              <Setter TargetName="gold" Property="Visibility" Value="Visible"/>
+              <DataTrigger.EnterActions>
+                <BeginStoryboard x:Name="goldStory">
+                  <Storyboard RepeatBehavior="Forever">
+                    <DoubleAnimation Storyboard.TargetName="goldSpin" Storyboard.TargetProperty="Angle"
+                                     From="0" To="360" Duration="0:0:6"/>
+                  </Storyboard>
+                </BeginStoryboard>
+              </DataTrigger.EnterActions>
+              <DataTrigger.ExitActions>
+                <StopStoryboard BeginStoryboardName="goldStory"/>
+              </DataTrigger.ExitActions>
+            </DataTrigger>
             <DataTrigger Binding="{Binding IsRunning}" Value="True">
               <Setter TargetName="ring" Property="Visibility" Value="Visible"/>
               <DataTrigger.EnterActions>

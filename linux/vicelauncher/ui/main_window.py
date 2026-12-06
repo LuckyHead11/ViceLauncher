@@ -1156,6 +1156,9 @@ class MainWindow(Gtk.ApplicationWindow):
         background(lambda: repo_check.check_all(checkable), self._apply_repo_checks)
 
         ordered.sort(key=lambda e: (-e.fit, -e.percent))
+        # The gold outline marks the port that is furthest along, but only one with a repository:
+        # a hosted build with no link cannot be installed or looked at, so it must not lead.
+        best = score.furthest_along(ordered)
         for i, e in enumerate(ordered):
             e.rank = i + 1
 
@@ -1165,8 +1168,8 @@ class MainWindow(Gtk.ApplicationWindow):
             self.port_list.remove(r.row)
         self.rows = []
         self.row_of = {}
-        for i, e in enumerate(ordered):
-            r = PortRow(e, port_store.load_state(self.settings, e.id), i == 0 and e.fit > 0)
+        for e in ordered:
+            r = PortRow(e, port_store.load_state(self.settings, e.id), e is best)
             # A reload during an install must not drop the bar that is still moving.
             p = self.install_progress
             if p is not None and p.phase not in ("Ready", "Failed", "Cancelled") and self.installing_id == e.id:
