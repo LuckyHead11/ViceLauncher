@@ -409,13 +409,29 @@ public static class SelfTest
             var stored = new SessionReport
             {
                 Id = "selftest-report", PortId = "selftest-sessions", PortName = "Test port",
-                Started = DateTimeOffset.Now, Seconds = 300, AvgFps = 30, Samples = new List<FrameSample> { new(130, 30, null, null, 1) }
+                Started = DateTimeOffset.Now, Seconds = 300, AvgFps = 30,
+                Samples = new List<FrameSample> { new(130, 30, null, null, 1) }
             };
             SessionStore.Save(reportSettings, stored);
             var reloaded = SessionStore.Load(reportSettings, "selftest-sessions", "selftest-report");
             Check("a session report round-trips with its samples",
                 reloaded?.PortName == "Test port" && reloaded.Samples.Count == 1 && reloaded.AvgFps == 30);
             try { Directory.Delete(SessionStore.Root(reportSettings, "selftest-sessions"), true); } catch { }
+
+            // Automatic save backups: the newest N kept, and one restores into the port.
+            SaveManager.Backup(saveSettings, "test", saveRecipe, "before play", 2);
+            SaveManager.Backup(saveSettings, "test", saveRecipe, "after play", 2);
+            var auto = SaveManager.Backup(saveSettings, "test", saveRecipe, "before play", 2);
+            Check("automatic save backups keep the newest few",
+                auto is not null && SaveManager.AutoBackups(saveSettings, "test").Count == 2,
+                string.Join(", ", SaveManager.AutoBackups(saveSettings, "test").Select(b => b.Reason)));
+            var autoDir = SaveManager.AutoBackups(saveSettings, "test");
+            if (autoDir.Count > 0)
+            {
+                SaveManager.ApplyAuto(saveSettings, "test", saveRecipe, autoDir[0], _ => { });
+                Check("an automatic backup restores into the save folder",
+                    File.Exists(Path.Combine(saveDir, "profile", "two.dat")), saveDir);
+            }
         }
         finally
         {

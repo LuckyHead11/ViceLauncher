@@ -49,6 +49,18 @@ public sealed class Settings
     /// <summary>Sample CPU, RAM and VRAM during a session and keep their peaks in the report.</summary>
     public bool SessionSystem { get; set; } = true;
 
+    /// <summary>Zip each port's save folder automatically, before a play and/or after it.</summary>
+    public bool AutoSaveBackups { get; set; } = true;
+
+    /// <summary>Take an automatic save backup before each play.</summary>
+    public bool AutoSaveBefore { get; set; } = true;
+
+    /// <summary>Take an automatic save backup after each session.</summary>
+    public bool AutoSaveAfter { get; set; }
+
+    /// <summary>How many automatic backups per port stay in the library.</summary>
+    public int AutoSaveKeep { get; set; } = 5;
+
     /// <summary>Desktop notification when a newly listed port looks strong on this machine.</summary>
     public bool NotifyNewPorts { get; set; } = true;
 

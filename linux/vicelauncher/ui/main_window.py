@@ -24,8 +24,8 @@ from ..services import (app_updater, board, buildwatch, daily_trend, debug_log, 
                         repo_check, failure_classifier, flag_scanner, stars, fs_util, gamecheck, hails,
                         hardlinker, history,
                         install_engine, launcher, paths, port_store, prefs, proton, recipe_store, reports, runners,
-                        saves, score, shaders, star, steam_deck, system_info, toolchain, tracker_client,
-                        update_checker)
+                        save_manager, saves, score, shaders, star, steam_deck, system_info, toolchain,
+                        tracker_client, update_checker)
 from ..services.cancel import CancelToken, OperationCancelled
 from ..services.install_engine import InstallEngine, InstallProgress
 from ..services.notifier import Notifier
@@ -2857,6 +2857,7 @@ class MainWindow(Gtk.ApplicationWindow):
                     self._show_port_failure(effort, attempt, failure)
             if self.console is not None:
                 self.console.mark_finished(attempt.exit_code)
+            self._backup_after_play(effort, recipe)
             self._launch_finished(effort, state, attempt)
 
         def failed(ex: BaseException):
@@ -2870,6 +2871,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 if self.console is not None:
                     self.console.mark_stopped()
                 self._set_launch_status("Stopped")
+                self._backup_after_play(effort, recipe)
             else:
                 self.append_log("Could not start: " + str(ex))
                 self.log_visible = True
@@ -2885,6 +2887,14 @@ class MainWindow(Gtk.ApplicationWindow):
             self._launch_finished(effort, state, None)
 
         launched_at = time.monotonic()
+        if self.settings.auto_save_backups and self.settings.auto_save_before:
+            try:
+                item = save_manager.backup(self.settings, effort.id, recipe, "before play",
+                                           self.settings.auto_save_keep)
+                if item is not None:
+                    self.append_log(f"Save backup kept before play: {item.size_text}.")
+            except Exception as ex:  # noqa: BLE001
+                self.append_log("Could not back up the saves: " + str(ex))
         session_started: Optional[float] = None
         background(work_fn, done, failed)
 
@@ -2905,6 +2915,17 @@ class MainWindow(Gtk.ApplicationWindow):
                                  "using the default answer.")
                     self.enqueue('If it stays here, add a "stdin" answer to the recipe for this port.')
                     self.enqueue("Log: " + paths.logs_dir(self.settings, effort.id))
+
+    def _backup_after_play(self, effort: Effort, recipe: Recipe) -> None:
+        if not (self.settings.auto_save_backups and self.settings.auto_save_after):
+            return
+        try:
+            item = save_manager.backup(self.settings, effort.id, recipe, "after play",
+                                       self.settings.auto_save_keep)
+            if item is not None:
+                self.append_log(f"Save backup kept after play: {item.size_text}.")
+        except Exception as ex:  # noqa: BLE001
+            self.append_log("Could not back up the saves: " + str(ex))
 
     def _launch_finished(self, effort: Effort, state: PortState, attempt: Optional[LaunchAttempt]) -> None:
         plan_label = self.current_plan.label if self.current_plan is not None else "native"

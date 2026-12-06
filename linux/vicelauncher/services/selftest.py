@@ -1551,6 +1551,18 @@ def run() -> int:
                   and any(s.name == "Modded Starter - Maxed Everything" for s in bundled),
                   str([s.name for s in bundled[:3]]))
 
+            # Automatic save backups: the newest few kept, and one restores into the port.
+            save_manager.backup(settings, "test", recipe, "before play", 2)
+            save_manager.backup(settings, "test", recipe, "after play", 2)
+            auto = save_manager.backup(settings, "test", recipe, "before play", 2)
+            autos = save_manager.auto_backups(settings, "test")
+            check("automatic save backups keep the newest few",
+                  auto is not None and len(autos) == 2, str([a.reason for a in autos]))
+            if autos:
+                save_manager.apply_auto(settings, "test", recipe, autos[0])
+                check("an automatic backup restores into the save folder",
+                      os.path.isfile(os.path.join(folder, "profile", "two.dat")), folder)
+
             other = save_manager.import_source(settings, "test-other", premade, "Other port save",
                                                "kept as named")
             offered = save_manager.other_slots(settings, "test")

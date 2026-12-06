@@ -60,7 +60,7 @@ class SettingsWindow(Gtk.Window):
 
         nav_group = None
         for key, title in (("general", "General"), ("updates", "Updates"),
-                           ("runtime", "Runtime"), ("advanced", "Advanced")):
+                           ("runtime", "Runtime"), ("saves", "Saves"), ("advanced", "Advanced")):
             nav = Gtk.ToggleButton(label=title)
             nav.set_halign(Gtk.Align.FILL)
             nav.set_hexpand(True)
@@ -304,6 +304,43 @@ class SettingsWindow(Gtk.Window):
         deck.append(note("Deck opens maximised with larger text and buttons and one column. Automatic turns it on for "
                          "a Steam Deck and leaves desktop Linux as it is."))
         runtime.append(deck)
+
+        # ----------------------------------------------------------------------------- saves
+        saves = page("saves", "Saves", "Automatic backups of each port's save folder, kept with the launcher.")
+
+        backup_card = card("Automatic backups")
+        backup_card.append(check("Back up saves automatically", settings.auto_save_backups,
+                                 flag("auto_save_backups")))
+        backup_card.append(note("A zip of the port's saves folder, made without asking. It appears in "
+                                "the port's save manager, where you can restore, export or delete it."))
+        backup_card.append(check("Before each Play", settings.auto_save_before,
+                                 flag("auto_save_before")))
+        backup_card.append(note("The state you started from, so a crash or a bad save cannot lose it."))
+        backup_card.append(check("After each session", settings.auto_save_after,
+                                 flag("auto_save_after")))
+        backup_card.append(note("Off by default, because a session that corrupts its own saves would "
+                                "replace a good backup after a while."))
+        backup_card.append(margins(label("KEEP THE LAST", "field"), left=24, top=6, bottom=4))
+        keep_values = [3, 5, 10, 20]
+        keep = Gtk.DropDown.new_from_strings([str(value) for value in keep_values])
+        try:
+            keep.set_selected(keep_values.index(settings.auto_save_keep))
+        except ValueError:
+            keep.set_selected(1)
+
+        def keep_changed(dropdown, _param) -> None:
+            try:
+                self.settings.auto_save_keep = keep_values[dropdown.get_selected()]
+            except (IndexError, TypeError):
+                self.settings.auto_save_keep = 5
+            save()
+
+        keep.connect("notify::selected", keep_changed)
+        keep_row = margins(box(False, 8), left=24, top=2)
+        keep_row.append(keep)
+        keep_row.append(label("backups per port", "meta", "small"))
+        backup_card.append(keep_row)
+        saves.append(backup_card)
 
         # ----------------------------------------------------------------------------- advanced
         advanced = page("advanced", "Advanced", "The switches most people never touch.")

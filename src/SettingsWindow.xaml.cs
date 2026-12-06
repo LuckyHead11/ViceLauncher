@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -69,6 +70,13 @@ public partial class SettingsWindow : Window
         SessionCheck.IsChecked = settings.SessionReports;
         SessionSystemCheck.IsChecked = settings.SessionSystem;
         SessionScreenshotsCheck.IsChecked = settings.SessionScreenshots;
+        AutoBackupCheck.IsChecked = settings.AutoSaveBackups;
+        AutoBeforeCheck.IsChecked = settings.AutoSaveBefore;
+        AutoAfterCheck.IsChecked = settings.AutoSaveAfter;
+        AutoKeepPick.SelectedIndex = 1;
+        foreach (var item in AutoKeepPick.Items.OfType<ComboBoxItem>())
+            if (int.TryParse(item.Content?.ToString(), out var keep) && keep == settings.AutoSaveKeep)
+                AutoKeepPick.SelectedItem = item;
 
         RefreshFolders();
         FillGpuPick();
@@ -94,6 +102,7 @@ public partial class SettingsWindow : Window
         SecGeneral.Visibility = key == "general" ? Visibility.Visible : Visibility.Collapsed;
         SecUpdates.Visibility = key == "updates" ? Visibility.Visible : Visibility.Collapsed;
         SecRuntime.Visibility = key == "runtime" ? Visibility.Visible : Visibility.Collapsed;
+        SecSaves.Visibility = key == "saves" ? Visibility.Visible : Visibility.Collapsed;
         SecSessions.Visibility = key == "sessions" ? Visibility.Visible : Visibility.Collapsed;
         SecAdvanced.Visibility = key == "advanced" ? Visibility.Visible : Visibility.Collapsed;
         SettingsScroll.ScrollToTop();
@@ -454,6 +463,18 @@ public partial class SettingsWindow : Window
         _settings.SessionReports = SessionCheck.IsChecked == true;
         _settings.SessionSystem = SessionSystemCheck.IsChecked == true;
         _settings.SessionScreenshots = SessionScreenshotsCheck.IsChecked == true;
+        PortStore.SaveSettings(_settings);
+    }
+
+    private void SaveBackupSetting_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_ready) return;
+        _settings.AutoSaveBackups = AutoBackupCheck.IsChecked == true;
+        _settings.AutoSaveBefore = AutoBeforeCheck.IsChecked == true;
+        _settings.AutoSaveAfter = AutoAfterCheck.IsChecked == true;
+        if (AutoKeepPick.SelectedItem is ComboBoxItem item
+            && int.TryParse(item.Content?.ToString(), out var keep))
+            _settings.AutoSaveKeep = keep;
         PortStore.SaveSettings(_settings);
     }
 

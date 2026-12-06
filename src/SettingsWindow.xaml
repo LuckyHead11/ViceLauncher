@@ -30,6 +30,8 @@
                      GroupName="settingsNav" Checked="Nav_Checked"/>
         <RadioButton x:Name="NavRuntime" Style="{StaticResource Nav}" Content="Runtime" Tag="runtime"
                      GroupName="settingsNav" Checked="Nav_Checked"/>
+        <RadioButton x:Name="NavSaves" Style="{StaticResource Nav}" Content="Saves" Tag="saves"
+                     GroupName="settingsNav" Checked="Nav_Checked"/>
         <RadioButton x:Name="NavSessions" Style="{StaticResource Nav}" Content="Sessions" Tag="sessions"
                      GroupName="settingsNav" Checked="Nav_Checked"/>
         <RadioButton x:Name="NavAdvanced" Style="{StaticResource Nav}" Content="Advanced" Tag="advanced"
@@ -257,6 +259,54 @@
                 <Button Style="{StaticResource Ghost}" Content="Runtime packs"
                         Click="Packs_Click" Padding="12,5" Margin="8,0,0,0"
                         ToolTip="The runtimes and tools a port can ask for, in one list"/>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+
+        <!-- ============================== SAVES -->
+        <StackPanel x:Name="SecSaves" Visibility="Collapsed">
+          <TextBlock Text="Saves" FontSize="20" FontWeight="SemiBold"/>
+          <TextBlock Text="Automatic backups of each port's save folder, kept with the launcher."
+                     Style="{StaticResource Meta}" Margin="0,4,0,16"/>
+
+          <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
+                  BorderThickness="1" CornerRadius="10" Padding="16">
+            <StackPanel>
+              <TextBlock Text="Automatic backups" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,10"/>
+
+              <CheckBox x:Name="AutoBackupCheck" Style="{StaticResource Check}"
+                        Content="Back up saves automatically" Margin="0,0,0,4"
+                        Checked="SaveBackupSetting_Changed" Unchecked="SaveBackupSetting_Changed"/>
+              <TextBlock Text="A zip of the port's saves folder, made without asking. It appears in the port's save manager, where you can restore, export or delete it."
+                         Style="{StaticResource Meta}" FontSize="11" Margin="24,0,0,12" MaxWidth="520"
+                         TextWrapping="Wrap"/>
+
+              <CheckBox x:Name="AutoBeforeCheck" Style="{StaticResource Check}"
+                        Content="Before each Play" Margin="24,0,0,4"
+                        Checked="SaveBackupSetting_Changed" Unchecked="SaveBackupSetting_Changed"/>
+              <TextBlock Text="The state you started from, so a crash or a bad save cannot lose it."
+                         Style="{StaticResource Meta}" FontSize="11" Margin="46,0,0,12" MaxWidth="500"
+                         TextWrapping="Wrap"/>
+
+              <CheckBox x:Name="AutoAfterCheck" Style="{StaticResource Check}"
+                        Content="After each session" Margin="24,0,0,4"
+                        Checked="SaveBackupSetting_Changed" Unchecked="SaveBackupSetting_Changed"/>
+              <TextBlock Text="The state you finished with. Off by default, because a session that corrupts its own saves would replace a good backup after a while."
+                         Style="{StaticResource Meta}" FontSize="11" Margin="46,0,0,12" MaxWidth="500"
+                         TextWrapping="Wrap"/>
+
+              <TextBlock Text="KEEP THE LAST" FontSize="9.5" FontWeight="SemiBold"
+                         Foreground="{DynamicResource MutedBrush}" Margin="24,4,0,4"/>
+              <StackPanel Orientation="Horizontal" Margin="24,0,0,0">
+                <ComboBox x:Name="AutoKeepPick" Width="90" SelectionChanged="SaveBackupSetting_Changed">
+                  <ComboBoxItem Content="3"/>
+                  <ComboBoxItem Content="5"/>
+                  <ComboBoxItem Content="10"/>
+                  <ComboBoxItem Content="20"/>
+                </ComboBox>
+                <TextBlock Text="backups per port" Style="{StaticResource Meta}" FontSize="11"
+                           VerticalAlignment="Center" Margin="8,0,0,0"/>
               </StackPanel>
             </StackPanel>
           </Border>

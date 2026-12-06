@@ -36,6 +36,21 @@ public sealed class PremadeSave
     [JsonIgnore] public string Detail => "Made " + Made.LocalDateTime.ToString("d MMM yyyy") + " · " + SaveManager.SizeText(Bytes);
 }
 
+/// <summary>An automatic backup: the port's save folder as it was before or after a play.</summary>
+public sealed class AutoBackup
+{
+    public string Id { get; set; } = "";
+    public DateTimeOffset Created { get; set; }
+    public string Archive { get; set; } = "";
+    public long Bytes { get; set; }
+    public string Reason { get; set; } = "";
+
+    [JsonIgnore] public string CreatedText => Created.LocalDateTime.ToString("d MMM yyyy, HH:mm");
+    [JsonIgnore] public string SizeText => SaveManager.SizeText(Bytes);
+    [JsonIgnore] public string Detail =>
+        CreatedText + " · " + SizeText + (string.IsNullOrWhiteSpace(Reason) ? "" : " · " + Reason);
+}
+
 /// <summary>A save another port keeps, offered for import into the port on screen.</summary>
 public sealed record OtherSlot(string PortId, string PortName, SaveSlot Slot);
 
@@ -249,6 +264,101 @@ public static class SaveManager
         }
 
         return saves.OrderBy(save => save.Name, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    // ---------------------------------------------------------------- automatic backups
+
+    private sealed class AutoLibrary
+    {
+        public List<AutoBackup> Backups { get; set; } = new();
+    }
+
+    private static string AutoDir(Settings s, string id) => Path.Combine(Root(s, id), "auto");
+
+    /// <summary>The automatic backups this port keeps, newest first.</summary>
+    public static List<AutoBackup> AutoBackups(Settings s, string id)
+    {
+        var dir = AutoDir(s, id);
+        var library = ReadAuto(dir);
+        var lost = library.Backups.RemoveAll(backup => !File.Exists(Path.Combine(dir, backup.Archive))) > 0;
+        if (lost) WriteAuto(dir, library);
+        return library.Backups.OrderByDescending(backup => backup.Created).ToList();
+    }
+
+    /// <summary>Zips the current save folder into the automatic set, keeping the newest keep entries.</summary>
+    public static AutoBackup? Backup(Settings s, string id, Recipe recipe, string reason, int keep)
+    {
+        var folder = SaveFolder(s, id, recipe);
+        if (!Directory.Exists(folder) || !Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Any())
+            return null;
+
+        var dir = AutoDir(s, id);
+        Directory.CreateDirectory(dir);
+        var now = DateTimeOffset.Now;
+        var stamp = now.ToString("yyyyMMdd-HHmmss");
+        var archive = stamp + ".zip";
+        for (var n = 2; File.Exists(Path.Combine(dir, archive)); n++) archive = $"{stamp}-{n}.zip";
+        var target = Path.Combine(dir, archive);
+        ZipFile.CreateFromDirectory(folder, target, CompressionLevel.Optimal, false);
+
+        var library = ReadAuto(dir);
+        var backup = new AutoBackup
+        {
+            Id = Path.GetFileNameWithoutExtension(archive),
+            Created = now,
+            Archive = archive,
+            Bytes = new FileInfo(target).Length,
+            Reason = reason
+        };
+        library.Backups.Add(backup);
+        WriteAuto(dir, library);
+
+        foreach (var old in library.Backups.OrderByDescending(b => b.Created).Skip(Math.Max(1, keep)).ToList())
+        {
+            library.Backups.RemoveAll(b => b.Id == old.Id);
+            try { File.Delete(Path.Combine(dir, old.Archive)); } catch { }
+        }
+        WriteAuto(dir, library);
+        return backup;
+    }
+
+    /// <summary>Replaces the port's saves with an automatic backup, keeping the current ones as an export.</summary>
+    public static string ApplyAuto(Settings s, string id, Recipe recipe, AutoBackup backup, Action<string> log)
+    {
+        var archive = Path.Combine(AutoDir(s, id), backup.Archive);
+        if (!File.Exists(archive))
+            throw new InvalidOperationException("That backup is missing from the library.");
+        return PortTools.ImportSaves(s, id, recipe, archive, log);
+    }
+
+    public static void ExportAuto(Settings s, string id, AutoBackup backup, string target)
+    {
+        var archive = Path.Combine(AutoDir(s, id), backup.Archive);
+        if (!File.Exists(archive))
+            throw new InvalidOperationException("That backup is missing from the library.");
+        File.Copy(archive, target, true);
+    }
+
+    public static void DeleteAuto(Settings s, string id, AutoBackup backup)
+    {
+        var dir = AutoDir(s, id);
+        var library = ReadAuto(dir);
+        library.Backups.RemoveAll(b => b.Id == backup.Id);
+        WriteAuto(dir, library);
+        try { File.Delete(Path.Combine(dir, backup.Archive)); } catch { }
+    }
+
+    private static AutoLibrary ReadAuto(string dir)
+    {
+        var path = Path.Combine(dir, "backups.json");
+        try { return JsonSerializer.Deserialize<AutoLibrary>(File.ReadAllText(path), Json) ?? new AutoLibrary(); }
+        catch { return new AutoLibrary(); }
+    }
+
+    private static void WriteAuto(string dir, AutoLibrary library)
+    {
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "backups.json"), JsonSerializer.Serialize(library, Json));
     }
 
     // ------------------------------------------------------------------ helpers

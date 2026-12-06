@@ -176,6 +176,13 @@ public partial class SaveManagerWindow : Window
             SlotList.Children.Add(Muted("Nothing kept yet. “Save current” keeps this port's save folder as one."));
         foreach (var slot in slots) SlotList.Children.Add(SlotRow(slot));
 
+        // The automatic backups made before or after a play, newest first.
+        var autos = SaveManager.AutoBackups(_settings, _effort.Id);
+        AutoHead.Visibility = autos.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        AutoHead.Text = autos.Count == 1 ? "AUTOMATIC BACKUPS · 1" : $"AUTOMATIC BACKUPS · {autos.Count}";
+        AutoList.Children.Clear();
+        foreach (var backup in autos) AutoList.Children.Add(AutoRow(backup));
+
         var premades = SaveManager.Premades(_effort.Id);
         PremadeHead.Visibility = Visibility.Visible;
         PremadeList.Children.Clear();
@@ -329,6 +336,108 @@ public partial class SaveManagerWindow : Window
             Margin = new Thickness(0, 0, 0, 8),
             Child = grid
         };
+    }
+
+    /// <summary>One automatic backup, with the three things worth doing to it.</summary>
+    private UIElement AutoRow(AutoBackup backup)
+    {
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var text = new StackPanel();
+        text.Children.Add(new TextBlock
+        {
+            Text = string.IsNullOrWhiteSpace(backup.Reason)
+                ? "Automatic backup"
+                : char.ToUpperInvariant(backup.Reason[0]) + backup.Reason[1..],
+            FontSize = 12.5,
+            FontWeight = FontWeights.SemiBold,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        });
+        text.Children.Add(new TextBlock
+        {
+            Text = backup.Detail,
+            Style = (Style)FindResource("Meta"),
+            Margin = new Thickness(0, 3, 0, 0),
+            TextWrapping = TextWrapping.Wrap
+        });
+        grid.Children.Add(text);
+
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(12, 0, 0, 0)
+        };
+        buttons.Children.Add(RowButton("Restore", "Secondary", () => RestoreAuto(backup)));
+        buttons.Children.Add(RowButton("Export…", "Ghost", () => ExportAuto(backup)));
+        buttons.Children.Add(RowButton("Delete", "Ghost", () => DeleteAuto(backup)));
+        Grid.SetColumn(buttons, 1);
+        grid.Children.Add(buttons);
+
+        return new Border
+        {
+            Background = (Brush)FindResource("PanelBrush"),
+            BorderBrush = (Brush)FindResource("LineBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(12, 10, 10, 10),
+            Margin = new Thickness(0, 0, 0, 8),
+            Child = grid
+        };
+    }
+
+    private void RestoreAuto(AutoBackup backup)
+    {
+        var answer = MessageBox.Show(this,
+            $"Replace this port's saves with the backup from {backup.CreatedText}?\n\n" +
+            "The saves in place now are kept as an export first, and the port can be closed while this runs.",
+            "Save manager", MessageBoxButton.OKCancel, MessageBoxImage.Question);
+        if (answer != MessageBoxResult.OK) return;
+
+        try
+        {
+            var previous = SaveManager.ApplyAuto(_settings, _effort.Id, _recipe, backup, _ => { });
+            SetStatus(previous.Length > 0
+                ? $"Restored the backup. The previous saves are at {Path.GetFileName(previous)}."
+                : "Restored the backup.");
+        }
+        catch (Exception ex) { SetStatus("Could not restore the backup: " + ex.Message); }
+    }
+
+    private void ExportAuto(AutoBackup backup)
+    {
+        using var dialog = new Forms.SaveFileDialog
+        {
+            Title = "Export this backup",
+            FileName = "backup-" + backup.Created.LocalDateTime.ToString("yyyyMMdd-HHmm") + ".zip",
+            Filter = "Zip archive (*.zip)|*.zip"
+        };
+        if (dialog.ShowDialog() != Forms.DialogResult.OK) return;
+
+        try
+        {
+            SaveManager.ExportAuto(_settings, _effort.Id, backup, dialog.FileName);
+            SetStatus("Exported to " + dialog.FileName);
+        }
+        catch (Exception ex) { SetStatus("Could not export: " + ex.Message); }
+    }
+
+    private void DeleteAuto(AutoBackup backup)
+    {
+        var answer = MessageBox.Show(this,
+            $"Delete the automatic backup from {backup.CreatedText}?\n\nThe port's own save folder is not touched.",
+            "Save manager", MessageBoxButton.OKCancel, MessageBoxImage.Warning);
+        if (answer != MessageBoxResult.OK) return;
+
+        try
+        {
+            SaveManager.DeleteAuto(_settings, _effort.Id, backup);
+            SetStatus("Backup deleted.");
+            Reload();
+        }
+        catch (Exception ex) { SetStatus("Could not delete the backup: " + ex.Message); }
     }
 
     private Button RowButton(string text, string style, Action onClick)

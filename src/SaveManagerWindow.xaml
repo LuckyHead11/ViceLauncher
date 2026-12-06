@@ -31,6 +31,10 @@
         <TextBlock x:Name="SlotsHead" Text="YOUR SAVES" Style="{StaticResource H2}" Margin="0"/>
         <StackPanel x:Name="SlotList" Margin="0,8,0,0"/>
 
+        <TextBlock x:Name="AutoHead" Text="AUTOMATIC BACKUPS" Style="{StaticResource H2}" Margin="0,26,0,0"
+                   Visibility="Collapsed"/>
+        <StackPanel x:Name="AutoList"/>
+
         <TextBlock x:Name="PremadeHead" Text="PRE-MADE SAVES" Style="{StaticResource H2}" Margin="0,26,0,0"
                    Visibility="Collapsed"/>
         <StackPanel x:Name="PremadeList"/>

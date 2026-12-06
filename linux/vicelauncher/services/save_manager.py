@@ -71,6 +71,38 @@ class PremadeSave:
         return f"Made {self.made_text} · {size}" if self.made_text else size
 
 
+@dataclass
+class AutoBackup:
+    """The port's save folder as it was before or after a play."""
+    id: str = ""
+    created: str = ""
+    archive: str = ""
+    bytes: int = 0
+    reason: str = ""
+
+    @property
+    def created_at(self) -> _dt.datetime:
+        try:
+            return _dt.datetime.fromisoformat(self.created)
+        except ValueError:
+            return _dt.datetime.min
+
+    @property
+    def created_text(self) -> str:
+        return self.created_at.strftime("%d %b %Y, %H:%M") if self.created else ""
+
+    @property
+    def size_text(self) -> str:
+        return size_text(self.bytes)
+
+    @property
+    def detail(self) -> str:
+        parts = [self.created_text, self.size_text]
+        if (self.reason or "").strip():
+            parts.append(self.reason.strip())
+        return " · ".join(part for part in parts if part)
+
+
 def size_text(n: int) -> str:
     if n >= 1 << 30:
         return f"{n / (1 << 30):.1f} GB"
@@ -209,6 +241,100 @@ def premades(pid: str) -> List[PremadeSave]:
             out.append(PremadeSave(name=os.path.splitext(name)[0], path=path,
                                    bytes=os.path.getsize(path), made=_newest_entry(path)))
     return sorted(out, key=lambda save: save.name.lower())
+
+
+# ----------------------------------------------------------------------------- automatic backups
+
+def auto_dir(settings: Settings, pid: str) -> str:
+    return os.path.join(root(settings, pid), "auto")
+
+
+def auto_backups(settings: Settings, pid: str) -> List[AutoBackup]:
+    """The automatic backups this port keeps, newest first."""
+    folder = auto_dir(settings, pid)
+    items = _read_auto(folder)
+    kept = [item for item in items if os.path.isfile(os.path.join(folder, item.archive))]
+    if len(kept) != len(items):
+        _write_auto(folder, kept)
+    return sorted(kept, key=lambda item: item.created_at, reverse=True)
+
+
+def backup(settings: Settings, pid: str, recipe: Optional[Recipe], reason: str,
+           keep: int = 5) -> Optional[AutoBackup]:
+    """Zips the current save folder into the automatic set, keeping the newest keep entries."""
+    folder = save_folder(settings, pid, recipe)
+    if not os.path.isdir(folder):
+        return None
+    has_files = any(files for _base, _dirs, files in os.walk(folder))
+    if not has_files:
+        return None
+
+    target_dir = auto_dir(settings, pid)
+    os.makedirs(target_dir, exist_ok=True)
+    now = _dt.datetime.now()
+    stamp = now.strftime("%Y%m%d-%H%M%S")
+    archive = stamp + ".zip"
+    n = 2
+    while os.path.exists(os.path.join(target_dir, archive)):
+        archive = f"{stamp}-{n}.zip"
+        n += 1
+    target = os.path.join(target_dir, archive)
+    _zip_folder(folder, target)
+
+    items = _read_auto(target_dir)
+    item = AutoBackup(id=os.path.splitext(archive)[0], created=now.isoformat(timespec="seconds"),
+                      archive=archive, bytes=os.path.getsize(target), reason=(reason or "").strip())
+    items.append(item)
+    _write_auto(target_dir, items)
+
+    for old in sorted(items, key=lambda entry: entry.created_at, reverse=True)[max(1, keep):]:
+        items = [entry for entry in items if entry.id != old.id]
+        try:
+            os.remove(os.path.join(target_dir, old.archive))
+        except OSError:
+            pass
+    _write_auto(target_dir, items)
+    return item
+
+
+def apply_auto(settings: Settings, pid: str, recipe: Optional[Recipe], item: AutoBackup,
+               log: Callable[[str], None] = lambda _line: None) -> int:
+    source = os.path.join(auto_dir(settings, pid), item.archive)
+    if not os.path.isfile(source):
+        raise RuntimeError("That backup is missing from the library.")
+    return saves.import_zip(settings, pid, item.reason or "backup", source, recipe, log)
+
+
+def export_auto(settings: Settings, pid: str, item: AutoBackup, target: str) -> None:
+    source = os.path.join(auto_dir(settings, pid), item.archive)
+    if not os.path.isfile(source):
+        raise FileNotFoundError("That backup is missing from the library.")
+    shutil.copyfile(source, target)
+
+
+def delete_auto(settings: Settings, pid: str, item: AutoBackup) -> None:
+    folder = auto_dir(settings, pid)
+    items = [entry for entry in _read_auto(folder) if entry.id != item.id]
+    _write_auto(folder, items)
+    try:
+        os.remove(os.path.join(folder, item.archive))
+    except OSError:
+        pass
+
+
+def _read_auto(folder: str) -> List[AutoBackup]:
+    try:
+        with open(os.path.join(folder, "backups.json"), encoding="utf-8") as f:
+            data = json.load(f)
+        return [AutoBackup(**item) for item in data.get("backups") or [] if isinstance(item, dict)]
+    except (OSError, ValueError, TypeError):
+        return []
+
+
+def _write_auto(folder: str, items: List[AutoBackup]) -> None:
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "backups.json"), "w", encoding="utf-8") as f:
+        json.dump({"backups": [asdict(item) for item in items]}, f, ensure_ascii=False, indent=2)
 
 
 @dataclass

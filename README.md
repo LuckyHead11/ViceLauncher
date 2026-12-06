@@ -140,6 +140,9 @@ Everything below is in both the Windows and the Linux client unless it says othe
 - **The right folder by default**: the per-title folder under `%LOCALAPPDATA%`, the `data` folder
   beside a portable port, or the matching location inside the port's Proton prefix on Linux.
 - **Change folder** on every port, and **Use recipe folder** to put it back.
+- **Automatic backups**: before each Play (and after a session if you turn it on), the launcher zips
+  the port's save folder and keeps the last few. They appear in the save manager, ready to restore,
+  export or delete. **Settings → Saves** controls it.
 - **Saves from other ports**: every save the other ports keep appears under its own name, and one
   button copies it into the port on screen.
 - **Pre-made saves** shipped by a port appear in the same list (CNF brings eleven).

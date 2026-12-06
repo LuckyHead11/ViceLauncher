@@ -71,6 +71,12 @@ class SaveManagerWindow(Gtk.Window):
         self.premade_box = box(True, 0)
         content.append(self.premade_box)
 
+        self.auto_head = label("AUTOMATIC BACKUPS", "h2")
+        self.auto_head.set_visible(False)
+        content.append(margins(self.auto_head, top=22, bottom=6))
+        self.auto_box = box(True, 0)
+        content.append(self.auto_box)
+
         self.other_head = label("SAVES IN OTHER PORTS", "h2")
         self.other_head.set_visible(False)
         content.append(margins(self.other_head, top=22, bottom=6))
@@ -141,6 +147,15 @@ class SaveManagerWindow(Gtk.Window):
         for premade in premades:
             self.premade_box.append(self._premade_row(premade))
 
+        # Automatic backups, newest first.
+        _clear(self.auto_box)
+        autos = save_manager.auto_backups(self.settings, self.effort.id)
+        self.auto_head.set_visible(bool(autos))
+        if autos:
+            self.auto_head.set_text("AUTOMATIC BACKUPS \u00b7 " + str(len(autos)))
+        for item in autos:
+            self.auto_box.append(self._auto_row(item))
+
         # Saves the other ports keep, under the name they were saved with.
         _clear(self.other_box)
         others = save_manager.other_slots(self.settings, self.effort.id)
@@ -175,6 +190,22 @@ class SaveManagerWindow(Gtk.Window):
         text.append(label(premade.detail, "meta", "small"))
         card.append(text)
         card.append(button("Add to my saves", "secondary", lambda: self._add_premade(premade)))
+        return card
+
+    def _auto_row(self, item: save_manager.AutoBackup) -> Gtk.Widget:
+        card = margins(box(False, 8, "card", "savecard"), bottom=8)
+        text = box(True, 2)
+        text.set_hexpand(True)
+        title = ("Automatic " + item.reason).strip() if item.reason else "Automatic backup"
+        text.append(label(title, "semibold", ellipsize=True))
+        text.append(label(item.detail, "meta", "small", wrap=True))
+        card.append(text)
+        actions = box(False, 4)
+        actions.set_valign(Gtk.Align.CENTER)
+        actions.append(button("Restore", "secondary", lambda: self._restore_auto(item)))
+        actions.append(button("Export\u2026", "ghost", lambda: self._export_auto(item)))
+        actions.append(button("Delete", "ghost", lambda: self._delete_auto(item)))
+        card.append(actions)
         return card
 
     def _other_row(self, other: save_manager.OtherSlot) -> Gtk.Widget:
@@ -277,6 +308,50 @@ class SaveManagerWindow(Gtk.Window):
             return
         backup = next((line for line in lines if line.startswith("Previous saves backed up")), "")
         self.status.set_text(f"Restored “{slot.name}” ({count} files). {backup}".strip())
+
+    def _restore_auto(self, item: save_manager.AutoBackup) -> None:
+        confirm(self, f"Replace this port's saves with the backup from {item.created_text}?",
+                "The saves in place now are kept as an export first. Close the port before restoring.",
+                "Restore", lambda ok: self._restore_auto_now(item) if ok else None)
+
+    def _restore_auto_now(self, item: save_manager.AutoBackup) -> None:
+        lines = []
+        try:
+            count = save_manager.apply_auto(self.settings, self.effort.id, self.recipe, item, lines.append)
+        except Exception as ex:  # noqa: BLE001
+            self.status.set_text("Could not restore the backup: " + str(ex))
+            return
+        backup = next((line for line in lines if line.startswith("Previous saves backed up")), "")
+        self.status.set_text(f"Restored the backup ({count} files). {backup}".strip())
+
+    def _export_auto(self, item: save_manager.AutoBackup) -> None:
+        dlg = Gtk.FileDialog()
+        dlg.set_title("Export this backup")
+        dlg.set_initial_name("backup-" + (item.created_at.strftime("%Y%m%d-%H%M") or "save") + ".zip")
+        dlg.save(self, None, lambda d, result: self._export_auto_done(d, result, item))
+
+    def _export_auto_done(self, dlg, result, item: save_manager.AutoBackup) -> None:
+        try:
+            gfile = dlg.save_finish(result)
+        except GLib.Error:
+            return
+        if gfile is None or not gfile.get_path():
+            return
+        try:
+            save_manager.export_auto(self.settings, self.effort.id, item, gfile.get_path())
+            self.status.set_text("Exported to " + gfile.get_path())
+        except Exception as ex:  # noqa: BLE001
+            self.status.set_text("Could not export: " + str(ex))
+
+    def _delete_auto(self, item: save_manager.AutoBackup) -> None:
+        confirm(self, f"Delete the automatic backup from {item.created_text}?",
+                "The port's own save folder is not touched.", "Delete",
+                lambda ok: self._delete_auto_now(item) if ok else None)
+
+    def _delete_auto_now(self, item: save_manager.AutoBackup) -> None:
+        save_manager.delete_auto(self.settings, self.effort.id, item)
+        self.status.set_text("Backup deleted.")
+        self._reload()
 
     def _export(self, slot: save_manager.SaveSlot) -> None:
         dlg = Gtk.FileDialog()

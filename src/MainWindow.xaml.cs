@@ -4236,6 +4236,20 @@ public partial class MainWindow : Window
         _running = true;
         await Task.Run(() => PortTools.PullSharedSaves(_settings, effort.Id, recipe, marshal));
 
+        if (_settings.AutoSaveBackups && _settings.AutoSaveBefore)
+        {
+            try
+            {
+                var backup = SaveManager.Backup(_settings, effort.Id, recipe, "before play", _settings.AutoSaveKeep);
+                if (backup is not null)
+                    AppendLog("Save backup kept before play: " + backup.SizeText + ".");
+            }
+            catch (Exception ex)
+            {
+                AppendLog("Could not back up the saves: " + ex.Message);
+            }
+        }
+
         _launchOwner = effort;
         SetRowRunning(effort.Id, true);
         _runCts = new CancellationTokenSource();
@@ -4411,6 +4425,20 @@ public partial class MainWindow : Window
             }
 
             PortStore.SaveState(_settings, effort.Id, state);
+
+            if (_settings.AutoSaveBackups && _settings.AutoSaveAfter)
+            {
+                try
+                {
+                    var backup = SaveManager.Backup(_settings, effort.Id, recipe, "after play", _settings.AutoSaveKeep);
+                    if (backup is not null)
+                        AppendLog("Save backup kept after play: " + backup.SizeText + ".");
+                }
+                catch (Exception ex)
+                {
+                    AppendLog("Could not back up the saves: " + ex.Message);
+                }
+            }
 
             // The report is written after the playtime, so it can be shown with the port's card.
             var recorder = _session;

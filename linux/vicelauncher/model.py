@@ -104,6 +104,10 @@ class Settings(JsonModel):
     auto_update_app: bool = False
     minimise_on_launch: bool = False
     show_console: bool = True
+    auto_save_backups: bool = True         # zip each port's saves automatically
+    auto_save_before: bool = True          # before each play
+    auto_save_after: bool = False          # after each session
+    auto_save_keep: int = 5                # automatic backups kept per port
     notify_new_ports: bool = True
     seen_hardlink_notice: bool = False
     known_ports: list = field(default_factory=list)
