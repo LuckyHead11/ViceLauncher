@@ -1521,6 +1521,8 @@ class MainWindow(Gtk.ApplicationWindow):
             return
         e = self.effort
         self.detail.append(self._build_header(e))
+        if (self.recipe.notice.title or "").strip():
+            self.detail.append(self._build_recipe_notice())
         if e.repo_gone:
             self.detail.append(self._build_nuked_notice(e))
         if e.platform == "linux" and sys.platform.startswith("win"):
@@ -1635,6 +1637,28 @@ class MainWindow(Gtk.ApplicationWindow):
         col = box(True, 2)
         col.append(label("This port has not been officially supported by this Launcher", "semibold", wrap=True))
         col.append(label("Expect issues and wait for an update.", "meta"))
+        card.append(col)
+        return card
+
+    def _build_recipe_notice(self) -> Gtk.Widget:
+        """The recipe's own caution, e.g. a port whose crashes are known and fixable."""
+        notice = self.recipe.notice
+        card = box(False, 12, "warn-card")
+        card.set_halign(Gtk.Align.START)
+        margins(card, bottom=14)
+        tri = label("▲", "warn-tri")
+        tri.set_valign(Gtk.Align.START)
+        card.append(tri)
+        col = box(True, 2)
+        col.append(label(notice.title, "semibold", wrap=True))
+        line = box(False, 0)
+        line.set_halign(Gtk.Align.START)
+        if (notice.text or "").strip():
+            line.append(label(notice.text, "meta", wrap=True))
+        if (notice.url or "").strip():
+            line.append(margins(button(notice.link or notice.url, "ghost",
+                                       lambda: open_uri(self, notice.url)), left=2))
+        col.append(line)
         card.append(col)
         return card
 

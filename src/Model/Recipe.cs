@@ -38,6 +38,15 @@ public sealed class RecipeLink
     public string Url { get; set; } = "";
 }
 
+/// <summary>A caution shown above the port's actions, with the page that has the fixes.</summary>
+public sealed class RecipeNotice
+{
+    public string Title { get; set; } = "";
+    public string Text { get; set; } = "";
+    public string Url { get; set; } = "";
+    public string Link { get; set; } = "";
+}
+
 public sealed class SourceSpec
 {
     public string Type { get; set; } = "git";
@@ -144,6 +153,9 @@ public sealed class Recipe
 
     /// <summary>Pages to open for files the port asks for but does not ship.</summary>
     public List<RecipeLink> Links { get; set; } = new();
+
+    /// <summary>A known-issue caution shown above the actions, with a link to the fixes.</summary>
+    public RecipeNotice Notice { get; set; } = new();
 
     /// <summary>GB of video memory the build is tuned for; 0 when it does not say. A build tuned
     /// for a small card scores higher on one, because that tuning is why it stays inside it.</summary>

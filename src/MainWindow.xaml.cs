@@ -1732,6 +1732,9 @@ public partial class MainWindow : Window
         if (RunnerCatalog.IsUserEntry(e.Id))
             DetailPanel.Children.Add(BuildCustomNotice());
 
+        if (!string.IsNullOrWhiteSpace(_recipe.Notice.Title))
+            DetailPanel.Children.Add(BuildRecipeNotice());
+
         DetailPanel.Children.Add(BuildActions());
         DetailPanel.Children.Add(BuildProgress());
         DetailPanel.Children.Add(BuildStatusBand(e));
@@ -2566,7 +2569,13 @@ public partial class MainWindow : Window
                   + "but that is not proof it is safe. Only run it if you trust where it came from."
                 : "This port may contain malware — it has not been checked. Only run it if you trust where it came from.");
 
-    private UIElement BuildNotice(string title, string detail)
+    private UIElement BuildRecipeNotice()
+    {
+        var notice = _recipe!.Notice;
+        return BuildNotice(notice.Title, notice.Text, notice.Url, notice.Link);
+    }
+
+    private UIElement BuildNotice(string title, string detail, string? url = null, string? linkText = null)
     {
         var icon = new Grid
         {
@@ -2600,13 +2609,24 @@ public partial class MainWindow : Window
             FontWeight = FontWeights.SemiBold,
             TextWrapping = TextWrapping.Wrap
         });
-        text.Children.Add(new TextBlock
+        var detailBlock = new TextBlock
         {
             Text = detail,
             Style = (Style)FindResource("Meta"),
             FontSize = 11.5,
             Margin = new Thickness(0, 2, 0, 0)
-        });
+        };
+        if (!string.IsNullOrWhiteSpace(url) && !string.IsNullOrWhiteSpace(linkText))
+        {
+            var link = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(linkText))
+            {
+                Foreground = Brush("AccentBrush")
+            };
+            link.Click += (_, _) => OpenPath(url);
+            detailBlock.Inlines.Add(new System.Windows.Documents.Run(" "));
+            detailBlock.Inlines.Add(link);
+        }
+        text.Children.Add(detailBlock);
 
         var row = new DockPanel();
         DockPanel.SetDock(icon, Dock.Left);

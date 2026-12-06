@@ -270,6 +270,16 @@ class ShaderPrepSpec(JsonModel):
 
 
 @dataclass
+class RecipeNotice(JsonModel):
+    """A known-issue caution with a page that has the fixes (Windows: RecipeNotice)."""
+    title: str = ""
+    text: str = ""
+    url: str = ""
+    link: str = ""
+    _extra: dict = field(default_factory=dict, repr=False)
+
+
+@dataclass
 class LaunchPreset(JsonModel):
     """A named set of environment variables and extra arguments (Windows: LaunchPreset)."""
     name: str = ""
@@ -305,6 +315,7 @@ class Recipe(JsonModel):
     saves: str = ""
     presets: list = field(default_factory=list)
     links: list = field(default_factory=list)   # [{label, url}] pages for files the port needs
+    notice: RecipeNotice = field(default_factory=RecipeNotice)  # a caution with the page that fixes it
     vram: int = 0   # GB of video memory the build is tuned for; 0 when it does not say
     _extra: dict = field(default_factory=dict, repr=False)
 
@@ -387,6 +398,7 @@ _SUB_TYPES = {
     ("Recipe", "run"): RunSpec,
     ("Recipe", "run_linux"): RunSpec,
     ("Recipe", "shader_prep"): ShaderPrepSpec,
+    ("Recipe", "notice"): RecipeNotice,
     ("RunnerEntry", "recipe"): Recipe,
 }
 

@@ -13,12 +13,12 @@
     <TextBlock x:Name="Head" Text="Name this save" FontSize="16" FontWeight="SemiBold"/>
 
     <TextBlock Text="NAME" Style="{StaticResource Meta}" Margin="0,16,0,6"/>
-    <TextBox x:Name="NameBox" Padding="8,6" MaxLength="80"
+    <TextBox x:Name="NameBox" Padding="8,2" MaxLength="80"
              Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource TextBrush}"
              BorderBrush="{DynamicResource LineBrush}"/>
 
     <TextBlock Text="NOTE (OPTIONAL)" Style="{StaticResource Meta}" Margin="0,14,0,6"/>
-    <TextBox x:Name="NoteBox" Padding="8,6" MaxLength="200" AcceptsReturn="True" Height="56"
+    <TextBox x:Name="NoteBox" Padding="8,2" MaxLength="200" AcceptsReturn="True" Height="56"
              TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
              Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource TextBrush}"
              BorderBrush="{DynamicResource LineBrush}"/>

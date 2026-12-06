@@ -4,6 +4,12 @@
   "repo": "gamingwithhomie/larp",
   "homepage": "https://github.com/gamingwithhomie/larp",
   "branch": "main",
+  "notice": {
+    "title": "This port is known to crash easily",
+    "text": "Fixes do exist — the crash codes and what to do about them are on the project's page:",
+    "url": "https://github.com/gamingwithhomie/larp/blob/main/docs/troubleshooting-and-crashes.md",
+    "link": "Troubleshooting and crash codes"
+  },
   "source": {
     "type": "release",
     "asset": "larp-*-windows-nvidia-FULL.zip",
