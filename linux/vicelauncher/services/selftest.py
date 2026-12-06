@@ -772,6 +772,66 @@ def run() -> int:
 
     guard("install hints", install_hints)
 
+    def glslang_handling():
+        # #108: the Arch glslang cannot run on most distributions; every command it ships must go,
+        # not just glslangValidator, or the build still finds the broken `glslang` first.
+        from . import toolchain as tc
+
+        saved = (tc.arch_home, tc.which, tc._find_tool, os.environ.get("HOME"))
+        home = tempfile.mkdtemp(prefix="vl-glslang-home-")
+        os.environ["HOME"] = home
+        try:
+            def make_root(broken):
+                root = tempfile.mkdtemp(prefix="vl-glslang-arch-")
+                folder = os.path.join(root, "usr", "bin")
+                os.makedirs(folder)
+                body = "#!/bin/sh\nexit 127\n" if broken else "#!/bin/sh\necho 'Glslang Version: 16.6.0'\n"
+                for name in tc.GLSLANG_COMMANDS:
+                    path = os.path.join(folder, name)
+                    with open(path, "w", encoding="utf-8") as f:
+                        f.write(body)
+                    os.chmod(path, 0o755)
+                return root, folder
+
+            root, folder = make_root(True)
+            tc.arch_home = lambda: root
+            tc._drop_broken_glslang(lambda _line: None)
+            check("a portable glslang that cannot run is moved aside whole",
+                  not os.path.exists(os.path.join(folder, "glslang"))
+                  and os.path.exists(os.path.join(folder, "glslang.unusable"))
+                  and os.path.exists(os.path.join(folder, "glslangValidator.unusable")),
+                  str(sorted(os.listdir(folder))))
+
+            root, folder = make_root(False)
+            tc.arch_home = lambda: root
+            tc._drop_broken_glslang(lambda _line: None)
+            check("a portable glslang that runs is kept",
+                  os.path.exists(os.path.join(folder, "glslang"))
+                  and not os.path.exists(os.path.join(folder, "glslang.unusable")))
+
+            # vkd3d-proton calls `glslang`; a distribution with only glslangValidator gets an alias.
+            sys_bin = os.path.join(home, "sys-bin")
+            os.makedirs(sys_bin)
+            real = os.path.join(sys_bin, "glslangValidator")
+            with open(real, "w", encoding="utf-8") as f:
+                f.write("#!/bin/sh\necho 'Glslang Version: 16.6.0'\n")
+            os.chmod(real, 0o755)
+            empty = tempfile.mkdtemp(prefix="vl-glslang-empty-")
+            tc.arch_home = lambda: empty
+            tc._find_tool = lambda tool: None if tool == "glslang" else (real if tool == "glslangValidator" else None)
+            tc._link_glslang(lambda _line: None)
+            alias = os.path.join(home, ".local", "bin", "glslang")
+            check("glslang is linked to the distribution's glslangValidator",
+                  os.path.lexists(alias) and os.path.realpath(alias) == os.path.realpath(real), alias)
+        finally:
+            tc.arch_home, tc.which, tc._find_tool, home_saved = saved
+            if home_saved is None:
+                os.environ.pop("HOME", None)
+            else:
+                os.environ["HOME"] = home_saved
+
+    guard("glslang fallback", glslang_handling)
+
     def mingw_install():
         from . import toolchain as tc
         saved = (tc.find_mingw_gcc, tc.pkexec_argv, tc.immutable_image, tc.install_command,

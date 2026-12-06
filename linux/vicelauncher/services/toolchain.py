@@ -205,6 +205,62 @@ def _runs(tool: str) -> bool:
     return bool(path) and bool(run_capture([path, "--version"]))
 
 
+GLSLANG_COMMANDS = ("glslang", "glslangValidator")
+
+
+def _runs_path(path: str) -> bool:
+    """True when a copied binary starts and prints its version line."""
+    return bool(run_capture([path, "--version"]))
+
+
+def _drop_broken_glslang(log: Callable[[str], None]) -> None:
+    """Move an Arch glslang that cannot run here out of the way, whole package and all.
+
+    The Arch build needs libglslang, the spirv-tools libraries and a newer glibc than most
+    distributions have; when any of those is missing the command exits before it prints anything
+    and the build stops. Only moving `glslangValidator` left `glslang` - the name vkd3d-proton
+    actually calls - in front of the distribution's working copy (#108).
+    """
+    folder = os.path.join(arch_home(), "usr", "bin")
+    present = [os.path.join(folder, name) for name in GLSLANG_COMMANDS
+               if os.path.isfile(os.path.join(folder, name))]
+    if not present:
+        return
+    if all(_runs_path(path) for path in present):
+        return
+    for path in present:
+        try:
+            os.replace(path, path + ".unusable")
+        except OSError:
+            pass
+    log("The portable glslang cannot run here; using the distribution's own.")
+
+
+def _link_glslang(log: Optional[Callable[[str], None]] = None) -> Optional[str]:
+    """Give the build the `glslang` name, when only the distribution's `glslangValidator` exists.
+
+    vkd3d-proton calls `glslang`; Debian's glslang-tools and older Fedora packages install the
+    command as `glslangValidator` only, so the build stopped with "glslang not found".
+    """
+    if _find_tool("glslang"):
+        return None
+    source = _find_tool("glslangValidator")
+    if not source:
+        return None
+    target = os.path.join(os.path.expanduser("~"), ".local", "bin", "glslang")
+    try:
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        if os.path.lexists(target):
+            os.remove(target)
+        os.symlink(source, target)
+    except OSError as ex:
+        if log:
+            log(f"Could not link glslang: {ex}")
+        return None
+    if log:
+        log(f"Linked glslang to {source}.")
+    return target
+
 def _portable_mingw() -> Optional[str]:
     gcc = os.path.join(mingw_home(), "bin", MINGW_GCC)
     return gcc if os.path.isfile(gcc) and os.access(gcc, os.X_OK) else None
@@ -771,8 +827,12 @@ def ensure_setup_tools(tools, log: Callable[[str], None],
     """Install the commands a project's setup script names, with the distribution's package."""
     # Debian and Arch ship the IDL compiler as x86_64-w64-mingw32-widl; the setup calls plain widl.
     _link_widl(log)
+    # Retrying an install made before #108 was fixed must heal the copy already on disk, so this
+    # runs before the missing check: a broken glslangValidator counts as present otherwise.
+    _drop_broken_glslang(log)
     missing = [tool for tool in tools or [] if _find_tool(tool) is None]
     if not missing:
+        _link_glslang(log)
         return
 
     # A project that pins a toolchain through rust-toolchain.toml needs rustup, even when the
@@ -823,20 +883,16 @@ def ensure_setup_tools(tools, log: Callable[[str], None],
         install_arch_packages(arch_packages, log, cancel)
         _link_widl(log)
 
-    # A glslang taken from an Arch package needs Arch's libraries: without them it prints nothing
-    # at all, and mesa's build stops on that empty version line (#86). Drop it, so the
-    # distribution's own package is installed below instead.
-    if "glslangValidator" in missing and not _runs("glslangValidator"):
-        broken = _find_tool("glslangValidator")
-        if broken:
-            try:
-                os.replace(broken, broken + ".unusable")
-                log("The portable glslangValidator does not run here; using the distribution's own.")
-            except OSError:
-                pass
+    # An Arch glslang needs Arch's own libraries (libglslang, spirv-tools) and a newer glibc than
+    # most distributions carry, so it prints nothing at all and mesa's build stops on the empty
+    # version line (#86). The build asks for `glslang`, so dropping only `glslangValidator` (#108)
+    # left the broken copy in front of the distribution's. Move the package's commands aside
+    # whenever the copy cannot run, then let the distribution package install below.
+    _drop_broken_glslang(log)
 
     still = [tool for tool in missing if _find_tool(tool) is None]
     if not still:
+        _link_glslang(log)
         log("The tools this build needs are installed in your home folder.")
         return
     missing = still
@@ -862,6 +918,7 @@ def ensure_setup_tools(tools, log: Callable[[str], None],
     log("Installing the tools this build needs: " + " ".join(packages) + " (one password prompt)…")
     code = run(argv, os.path.expanduser("~"), None, log, cancel)
     _link_widl(log)
+    _link_glslang(log)
     still = [tool for tool in missing if _find_tool(tool) is None]
     if still:
         raise RuntimeError(f"Could not install {', '.join(still)} (exit {code}). Install them with: "
