@@ -47,13 +47,17 @@ class GoldRank(Gtk.Widget):
         self.add_css_class("goldrank")
         self.set_valign(Gtk.Align.CENTER)
         self.set_can_target(False)
+        # Asking for the size in do_measure segfaults this GTK/PyGObject build, so the numeral
+        # asks for the size of its own text once it is on screen and the CSS font is applied.
+        self.connect("map", self._size_to_text)
 
     def _layout(self):
         return self.create_pango_layout(self._text)
 
-    def do_measure(self, orientation, for_size):
+    def _size_to_text(self, *_args) -> None:
         width, height = self._layout().get_pixel_size()
-        return (width, width) if orientation == Gtk.Orientation.HORIZONTAL else (height, height)
+        if width > 0 and height > 0:
+            self.set_size_request(width, height)
 
     def do_snapshot(self, snapshot) -> None:
         layout = self._layout()
@@ -79,11 +83,21 @@ class GoldRing(Gtk.Widget):
         super().__init__()
         self.set_can_target(False)
         self._phase = 0.0
+        self._last_frame = 0
         self.add_tick_callback(self._tick)
 
     def _tick(self, _widget, clock) -> bool:
-        self._phase = (self._phase + clock.get_frame_time() / 8_000_000.0) % 1.0
-        self.queue_draw()
+        now = clock.get_frame_time()
+        if not self.get_mapped():
+            self._last_frame = 0   # begin from a fresh step when the ring comes back
+            return GLib.SOURCE_CONTINUE
+        if self._last_frame:
+            # One full spin every eight seconds, measured between frames: frame_time is the
+            # clock's uptime, not a step, so adding it directly made the ring jump.
+            step = min((now - self._last_frame) / 8_000_000.0, 0.05)
+            self._phase = (self._phase + step) % 1.0
+            self.queue_draw()
+        self._last_frame = now
         return GLib.SOURCE_CONTINUE
 
     def do_snapshot(self, snapshot) -> None:
