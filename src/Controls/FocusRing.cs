@@ -50,7 +50,8 @@ public static class FocusRing
     private static void Show(Window window, UIElement? target)
     {
         Hide(window);
-        if (!GamePad.Connected || target is null || target == window) return;
+        if (!GamePad.Connected || !GamePad.InUse) return;
+        if (target is null || target == window) return;
         if (target is not FrameworkElement element || element.ActualWidth < 8 || element.ActualHeight < 8) return;
 
         var layer = AdornerLayer.GetAdornerLayer(target);

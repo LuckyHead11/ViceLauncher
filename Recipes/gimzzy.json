@@ -83,10 +83,6 @@
     }
   ],
   "notes": "GIMZZY's build of larp for GTA VI on Xbox Series files. Windows runs it directly; on Linux the launcher runs bin/larp.exe through Proton with the same package. It brings its own shader replacements and DLSS/FSR, keeps saves and settings in %APPDATA%\\GimzzyLarp (inside the port's prefix under Proton), and the shader cache beside the program on the first run. Needs an NVIDIA card and a current driver. Press F9 in the game for the performance panel and F10 for the settings menu. If it closes at once on Windows, run fix-gpu.cmd in the port folder.",
-  "notice": {
-    "title": "Windows and Linux (Proton)",
-    "text": "Windows 10 22H2/11 with an NVIDIA card runs the build directly. On Linux it runs through Proton with the same files; the first launch compiles shaders."
-  },
   "runLinux": {
     "exe": "app/bin/larp.exe",
     "args": "run \"{gameExe}\" --execute -- -skipToIIS",

@@ -68,8 +68,20 @@ public static class GamePad
     /// <summary>True while a pad answers on an XInput slot; the window shows its keys when it is.</summary>
     public static bool Connected { get; private set; }
 
+    /// <summary>True while the pad is the last thing the player touched, not the keyboard or mouse.</summary>
+    public static bool InUse { get; private set; }
+
+    /// <summary>True while this class is feeding a key to the window, so it is not taken for typing.</summary>
+    public static bool Injecting { get; private set; }
+
     /// <summary>Raised when a pad connects or disconnects, so the window can show or hide the hint bar.</summary>
     public static event Action<bool>? ConnectionChanged;
+
+    /// <summary>Raised when the pad takes over or hands back the input, for the hint bar and the ring.</summary>
+    public static event Action<bool>? InUseChanged;
+
+    /// <summary>The player used the keyboard or mouse: the pad hints step aside until it moves again.</summary>
+    public static void MarkUserInput() => SetInUse(false);
 
     public static void Start()
     {
@@ -89,13 +101,20 @@ public static class GamePad
         _previous = 0;
         _heldDirection = null;
         SetConnected(false);
-    }
-
-    private static void SetConnected(bool connected)
+    }    private static void SetConnected(bool connected)
     {
         if (Connected == connected) return;
         Connected = connected;
+        if (!connected) SetInUse(false);
+        else SetInUse(true);
         ConnectionChanged?.Invoke(connected);
+    }
+
+    private static void SetInUse(bool inUse)
+    {
+        if (InUse == inUse) return;
+        InUse = inUse;
+        InUseChanged?.Invoke(inUse);
     }
 
     private static void Poll()
@@ -218,16 +237,25 @@ public static class GamePad
                      ?? (window is not null ? PresentationSource.FromVisual(window) : null);
         if (source is null) return;
 
-        var down = new KeyEventArgs(device, source, Environment.TickCount, key)
+        SetInUse(true);
+        Injecting = true;
+        try
         {
-            RoutedEvent = Keyboard.KeyDownEvent
-        };
-        InputManager.Current.ProcessInput(down);
+            var down = new KeyEventArgs(device, source, Environment.TickCount, key)
+            {
+                RoutedEvent = Keyboard.KeyDownEvent
+            };
+            InputManager.Current.ProcessInput(down);
 
-        var up = new KeyEventArgs(device, source, Environment.TickCount, key)
+            var up = new KeyEventArgs(device, source, Environment.TickCount, key)
+            {
+                RoutedEvent = Keyboard.KeyUpEvent
+            };
+            InputManager.Current.ProcessInput(up);
+        }
+        finally
         {
-            RoutedEvent = Keyboard.KeyUpEvent
-        };
-        InputManager.Current.ProcessInput(up);
+            Injecting = false;
+        }
     }
 }

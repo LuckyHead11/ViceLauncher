@@ -150,14 +150,33 @@ class MainWindow(Gtk.ApplicationWindow):
         self._pad.start()
         self.pad_bar.set_visible(self._pad.available())
 
+        # A real key or a moving mouse hands the UI back to them; a pad action brings the hints back.
+        keys = Gtk.EventControllerKey()
+        keys.connect("key-pressed", self._pad_bar_idle)
+        self.add_controller(keys)
+        motion = Gtk.EventControllerMotion()
+        motion.connect("motion", self._pad_bar_idle)
+        self.add_controller(motion)
+        click = Gtk.GestureClick()
+        click.connect("pressed", self._pad_bar_idle)
+        self.add_controller(click)
+
     # ---------------------------------------------------------------------------------- gamepad
 
     def _pad_event(self, action: str) -> bool:
         GLib.idle_add(self._pad_action, action)
         return False
 
+    def _pad_bar_idle(self, *_args) -> bool:
+        """The keyboard or mouse took over: the pad hints step aside until the pad moves again."""
+        if getattr(self, "pad_bar", None) is not None:
+            self.pad_bar.set_visible(False)
+        return False
+
     def _pad_action(self, action: str) -> bool:
         """A controller action goes to the active window, so dialogs are navigated too."""
+        if getattr(self, "pad_bar", None) is not None:
+            self.pad_bar.set_visible(True)
         app = self.get_application()
         window = (app.get_active_window() if app is not None else self) or self
         if window is not self:

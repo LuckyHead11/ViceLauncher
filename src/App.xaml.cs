@@ -26,6 +26,27 @@ public partial class App : Application
         Resources.MergedDictionaries[0] = dict;
     }
 
+    /// <summary>How far the cursor must travel before a mouse move counts as the player using it.</summary>
+    private const double MouseMoveHint = 4;
+
+    private static Point? _lastPointer;
+
+    private static bool PointerMoved()
+    {
+        try
+        {
+            var point = Mouse.GetPosition(null);
+            var last = _lastPointer;
+            _lastPointer = point;
+            return last is { } before
+                   && Math.Abs(point.X - before.X) + Math.Abs(point.Y - before.Y) >= MouseMoveHint;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     /// <summary>Windows' own light/dark setting, for the System appearance choice.</summary>
     public static bool SystemDark()
     {
@@ -98,6 +119,18 @@ public partial class App : Application
                     args.Handled = true;
                 }
             }));
+
+        // The keyboard and mouse take the input back: the pad hints and its ring step aside until
+        // the pad moves again. Keys the pad feeds are marked, so they do not count as typing.
+        InputManager.Current.PreProcessInput += (_, args) =>
+        {
+            if (GamePad.Injecting) return;
+            var input = args.StagingItem.Input;
+            if (input is KeyEventArgs or MouseButtonEventArgs or MouseWheelEventArgs)
+                GamePad.MarkUserInput();
+            else if (input is MouseEventArgs && PointerMoved())
+                GamePad.MarkUserInput();
+        };
 
         DispatcherUnhandledException += (_, args) =>
         {

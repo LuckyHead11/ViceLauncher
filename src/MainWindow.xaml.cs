@@ -118,9 +118,14 @@ public partial class MainWindow : Window
         _checkTimer.Tick += async (_, _) => await LoadPortsAsync(true, notify: true);
         _clockTimer.Tick += (_, _) => UpdateCheckText();
 
-        GamePad.ConnectionChanged += OnPadConnectionChanged;
-        Closed += (_, _) => GamePad.ConnectionChanged -= OnPadConnectionChanged;
-        UpdatePadBar(GamePad.Connected);
+        GamePad.ConnectionChanged += OnPadStateChanged;
+        GamePad.InUseChanged += OnPadStateChanged;
+        Closed += (_, _) =>
+        {
+            GamePad.ConnectionChanged -= OnPadStateChanged;
+            GamePad.InUseChanged -= OnPadStateChanged;
+        };
+        RefreshPadBar();
 
         Closing += (_, e) =>
         {
@@ -929,19 +934,24 @@ public partial class MainWindow : Window
 
         if (key == "play") RefreshPlay();
         else if (key == "settings") ShowSettingsPage();
+        if (GamePad.InUse && IsLoaded) FocusPage(key);
     }
 
     // ---------------------------------------------------------------- controller
 
-    private void OnPadConnectionChanged(bool connected) =>
-        Dispatcher.BeginInvoke(new Action(() => UpdatePadBar(connected)));
+    private void OnPadStateChanged(bool _) =>
+        Dispatcher.BeginInvoke(new Action(RefreshPadBar));
 
-    /// <summary>The hint bar appears with a pad, so every letter on it is a key that works now.</summary>
-    private void UpdatePadBar(bool connected)
+    /// <summary>
+    /// The hint bar is for the pad: a mouse click or a real key hides it, and the next pad press
+    /// brings it back. The focus ring follows the same rule.
+    /// </summary>
+    private void RefreshPadBar()
     {
         if (PadBar is null) return;
-        PadBar.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
-        if (!connected)
+        var show = GamePad.Connected && GamePad.InUse;
+        PadBar.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (!show)
         {
             FocusRing.Clear(this);
             return;
@@ -950,25 +960,35 @@ public partial class MainWindow : Window
         FocusRing.Refresh(this);
     }
 
-    /// <summary>Puts the keyboard focus on the thing a pad should start on.</summary>
+    /// <summary>Puts the keyboard focus on the thing the current page should start with.</summary>
     private void FocusDefault()
     {
-        if (Keyboard.FocusedElement is not null) return;
-        if (PortsPage.Visibility == Visibility.Visible && PortList.Items.Count > 0)
+        if (Keyboard.FocusedElement is UIElement focused && focused.IsVisible) return;
+        FocusPage(PlayPage.Visibility == Visibility.Visible ? "play"
+            : PortsPage.Visibility == Visibility.Visible ? "ports" : "settings");
+    }
+
+    /// <summary>The first control of a page: the selected port, the Play button, or Settings' first field.</summary>
+    private void FocusPage(string key)
+    {
+        if (key == "ports" && PortList.Items.Count > 0)
         {
             var index = Math.Max(0, PortList.SelectedIndex);
+            PortList.ScrollIntoView(PortList.Items[index]);
             if (PortList.ItemContainerGenerator.ContainerFromIndex(index) is ListBoxItem item)
             {
                 item.Focus();
                 return;
             }
+            PortList.Focus();
+            return;
         }
-        if (PlayPage.Visibility == Visibility.Visible && PlayNowButton.IsEnabled)
+        if (key == "play" && PlayNowButton.IsEnabled)
         {
             PlayNowButton.Focus();
             return;
         }
-        MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+        if (key == "settings") FocusFirstVisible(SettingsHost);
     }
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
@@ -977,8 +997,9 @@ public partial class MainWindow : Window
         if (e.Handled) return;
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
 
-        // The shoulders page through Play, Ports and Settings, as the hint bar says.
-        if (key is Key.PageUp or Key.PageDown)
+        // Shoulders change page, but only as the pad's keys: Page Up/Down stay the keyboard's
+        // scroll keys, and the wheel stays the mouse's.
+        if (GamePad.Injecting && key is Key.PageUp or Key.PageDown)
         {
             CycleTab(key == Key.PageDown ? 1 : -1);
             e.Handled = true;
@@ -992,27 +1013,63 @@ public partial class MainWindow : Window
         }
 
         var onPorts = PortsPage.Visibility == Visibility.Visible;
-        if (onPorts && key is Key.Up or Key.Down)
-        {
-            MovePort(key == Key.Down ? 1 : -1);
-            e.Handled = true;
-            return;
-        }
+        var focus = Keyboard.FocusedElement as UIElement;
 
-        // Everywhere else the stick scrolls the page one nudge per repeat, and never flips the
-        // tabs: those are the shoulders' job.
-        if (!onPorts && key is Key.Up or Key.Down
-            && Keyboard.FocusedElement is not (Slider or ComboBox or TextBoxBase))
+        if (key is Key.Up or Key.Down or Key.Left or Key.Right)
         {
-            ScrollPage(key == Key.Down ? 72 : -72);
+            // On the tab strip, left and right change page and down steps into the page.
+            if (focus is RadioButton tab && (tab == TabPlay || tab == TabPorts || tab == TabSettings))
+            {
+                if (key is Key.Right) CycleTab(1);
+                else if (key is Key.Left) CycleTab(-1);
+                else if (key is Key.Down) FocusPage(PlayPage.Visibility == Visibility.Visible ? "play"
+                    : PortsPage.Visibility == Visibility.Visible ? "ports" : "settings");
+                else return;
+                e.Handled = true;
+                return;
+            }
+
+            // Up and down browse the port list when it, its filter box, or nothing has the focus.
+            if (onPorts && key is Key.Up or Key.Down
+                && (focus is null || focus is TextBoxBase || IsInPortList(focus)))
+            {
+                MovePort(key == Key.Down ? 1 : -1);
+                e.Handled = true;
+                return;
+            }
+
+            // Controls that use the arrows themselves keep them.
+            if (focus is TextBoxBase or Slider or ComboBox) return;
+
+            // Right steps out of the list and into the card; left steps back out of it.
+            if (onPorts && key == Key.Right && IsInPortList(focus))
+            {
+                FocusDetail();
+                e.Handled = true;
+                return;
+            }
+            if (onPorts && key == Key.Left && IsInCard(focus))
+            {
+                FocusListRow();
+                e.Handled = true;
+                return;
+            }
+
+            if (MoveFocusByPosition(focus, key))
+            {
+                e.Handled = true;
+                return;
+            }
+
+            if (!onPorts && key is Key.Up or Key.Down) ScrollPage(key == Key.Down ? 72 : -72);
             e.Handled = true;
             return;
         }
 
         if (key is not (Key.Enter or Key.Return)) return;
-        if (Keyboard.FocusedElement is TextBoxBase) return;
+        if (focus is TextBoxBase) return;
 
-        if (Keyboard.FocusedElement is ButtonBase button && button.IsEnabled)
+        if (focus is ButtonBase button && button.IsEnabled)
         {
             PadInput.Press(button);
             e.Handled = true;
@@ -1030,6 +1087,44 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>True when the focus is a row of the port list (by where it sits, not by its type).</summary>
+    private bool IsInPortList(UIElement? focus)
+    {
+        if (focus is null) return false;
+        var box = Bounds(focus);
+        var list = Bounds(PortList);
+        if (box.IsEmpty || list.IsEmpty) return false;
+        var centre = new Point(box.Left + box.Width / 2, box.Top + box.Height / 2);
+        return list.Contains(centre);
+    }
+
+    /// <summary>True when the control sits to the right of the port list, in the open card.</summary>
+    private bool IsInCard(UIElement? focus)
+    {
+        if (focus is null) return false;
+        var box = Bounds(focus);
+        var list = Bounds(PortList);
+        return !box.IsEmpty && !list.IsEmpty && box.Left >= list.Right - 1;
+    }
+
+    /// <summary>The first button of the open card, for stepping out of the list with right or left.</summary>
+    private void FocusDetail()
+    {
+        var first = FocusableControls(DetailPanel)
+            .OrderBy(e => Bounds(e).Top)
+            .ThenBy(e => Bounds(e).Left)
+            .FirstOrDefault();
+        if (first is not null) first.Focus();
+    }
+
+    /// <summary>The selected port row, for stepping back out of the card.</summary>
+    private void FocusListRow()
+    {
+        var index = Math.Max(0, PortList.SelectedIndex);
+        if (PortList.ItemContainerGenerator.ContainerFromIndex(index) is ListBoxItem item) item.Focus();
+        else PortList.Focus();
+    }
+
     private void CycleTab(int step)
     {
         var keys = new[] { "play", "ports", "settings" };
@@ -1039,7 +1134,89 @@ public partial class MainWindow : Window
         SelectTab(keys[(index + step + keys.Length) % keys.Length]);
     }
 
-    /// <summary>The visible page scrolls a little per stick step, so a hold reads as one motion.</summary>
+    /// <summary>Moves the focus to the nearest control in the arrow's direction, by position.</summary>
+    private bool MoveFocusByPosition(UIElement? current, Key key)
+    {
+        if (current is null || !current.IsVisible) return FocusFirstVisible(CurrentPage());
+
+        var from = Bounds(current);
+        if (from.IsEmpty) return FocusFirstVisible(CurrentPage());
+        var cx = from.Left + from.Width / 2;
+        var cy = from.Top + from.Height / 2;
+
+        UIElement? best = null;
+        var bestCost = double.MaxValue;
+        var region = IsInCard(current) ? (DependencyObject)DetailPanel : CurrentPage();
+        var inList = IsInPortList(current);
+        foreach (var candidate in FocusableControls(region))
+        {
+            if (ReferenceEquals(candidate, current)) continue;
+            // A card control moves along the card; only the left key steps back to the list.
+            if (!inList && candidate is ListBoxItem) continue;
+            var box = Bounds(candidate);
+            if (box.IsEmpty || box.Width < 6 || box.Height < 6) continue;
+
+            var dx = box.Left + box.Width / 2 - cx;
+            var dy = box.Top + box.Height / 2 - cy;
+            double ahead;
+            double across;
+            switch (key)
+            {
+                case Key.Up: ahead = -dy; across = Math.Abs(dx); break;
+                case Key.Down: ahead = dy; across = Math.Abs(dx); break;
+                case Key.Left: ahead = -dx; across = Math.Abs(dy); break;
+                default: ahead = dx; across = Math.Abs(dy); break;
+            }
+            if (ahead <= 4) continue;
+            var cost = ahead + across * 1.8;
+            if (cost >= bestCost) continue;
+            bestCost = cost;
+            best = candidate;
+        }
+        return best is not null && best.Focus();
+    }
+
+    private DependencyObject CurrentPage() =>
+        PlayPage.Visibility == Visibility.Visible ? PlayPage
+        : PortsPage.Visibility == Visibility.Visible ? PortsPage : SettingsPage;
+
+    private Rect Bounds(UIElement element)
+    {
+        try
+        {
+            return element.TransformToAncestor(this).TransformBounds(new Rect(element.RenderSize));
+        }
+        catch
+        {
+            return Rect.Empty;
+        }
+    }
+
+    /// <summary>Every control the arrows may land on, in this window.</summary>
+    private static IEnumerable<UIElement> FocusableControls(DependencyObject root)
+    {
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is UIElement element && element.Focusable && element.IsVisible && element.IsEnabled
+                && element is not ScrollBar)
+                yield return element;
+            foreach (var nested in FocusableControls(child)) yield return nested;
+        }
+    }
+
+    /// <summary>The topmost control of a page, for when nothing sensible has the focus.</summary>
+    private bool FocusFirstVisible(DependencyObject page)
+    {
+        var first = FocusableControls(page)
+            .OrderBy(e => Bounds(e).Top)
+            .ThenBy(e => Bounds(e).Left)
+            .FirstOrDefault();
+        return first is not null && first.Focus();
+    }
+
+    /// <summary>The visible page scrolls a little per step, so a hold reads as one motion.</summary>
     private bool ScrollPage(double delta)
     {
         ScrollViewer? viewer = PlayPage.Visibility == Visibility.Visible ? PlayScroll
