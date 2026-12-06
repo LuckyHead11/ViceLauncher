@@ -19,6 +19,22 @@ instead of copied.
 
 ![A port's card on the Ports screen, with its known-issue note and the gold rank](screenshots/port.png)
 
+## Why it stands out
+
+- It **runs** the build, not just links to it. Every supported port has a recipe built from its own
+  documentation: the executable, the working folder, the flags, the environment and the save folder,
+  so a port starts the way its author says it should.
+- **Your game is never copied or changed.** Ports live in a folder on the same drive, the game files
+  are hardlinked into them, and a snapshot is taken so any file that changes is named on the next
+  launch.
+- One place for **saves, playtime and updates**: a save manager on every port (with eleven pre-made
+  CNF saves), hours played on each card and on the board, and update checks for the port and the
+  launcher.
+- **No account, no telemetry.** The optional public board is the only thing that talks back, it asks
+  once, and it lists every field it would send before you answer.
+- **Windows and Linux from the same source**, with the Linux build shipping as an AppImage, deb, rpm,
+  tarball and zip, and a Deck layout that turns on by itself.
+
 ## Features
 
 - Every build buildwatch.online carries in one list, scored against your exact card, processor and
@@ -48,9 +64,39 @@ instead of copied.
   playtime, hardware, how far people got and what went wrong. Off until you answer the one-time
   question, and it lists every field it would send.
 
+## The ten furthest-along ports
+
+The board's score is progress, frames and picture on a reference card, out of 100. Every port below
+has a page on the [Vice Board](https://luckyhead11.github.io/ViceLauncher/) with its reviews, the
+machines people ran it on and the stages they reached.
+
+| # | Port | GPU | Score | What it is |
+| --- | --- | --- | --- | --- |
+| 1 | [GIMZZY](https://luckyhead11.github.io/ViceLauncher/port.html?id=gimzzy) | NVIDIA | 93 | LARP with GIMZZY's shader work and DLSS/FSR: about 25 fps and 90% graphics. Windows, and Linux through Proton. |
+| 2 | [CNF-AMD](https://luckyhead11.github.io/ViceLauncher/port.html?id=cnf-amd) | AMD | 92 | CNF's build with the AMD fixes (FSR frame generation, Anti-Lag 2, the shader-compiler crash fixes): 16 fps, 92% graphics on Radeon. |
+| 3 | [CNF](https://luckyhead11.github.io/ViceLauncher/port.html?id=cnf) | NVIDIA | 92 | The visual-parity leader: 16 fps, 92% graphics, ray tracing, and barely a dropped frame. |
+| 4 | [VIctory-xmem](https://luckyhead11.github.io/ViceLauncher/port.html?id=victory-xmem) | AMD | 84 | Linux-first RADV build that maps the title's memory straight to the GPU, with a backup script for saves. |
+| 5 | [Darner](https://luckyhead11.github.io/ViceLauncher/port.html?id=darner) | NVIDIA | 83 | VIctory's NVIDIA build as its own program: settings on F1, stats on F3, frequent releases. |
+| 6 | [ReVIctory](https://luckyhead11.github.io/ViceLauncher/port.html?id=revictory) | AMD | 82 | AMD RDNA 4 fork built from source, with the same steady frame rate and per-card tuning. |
+| 7 | [mandy](https://luckyhead11.github.io/ViceLauncher/port.html?id=mandy) | NVIDIA | 79 | Leonida Continued: the story-focused fork, quick to install and easy to update. |
+| 8 | [foxhound](https://luckyhead11.github.io/ViceLauncher/port.html?id=foxhound) | NVIDIA | 77 | NVIDIA fork with DLSS, frame generation and an in-game settings menu. |
+| 9 | [VIctory-MA](https://luckyhead11.github.io/ViceLauncher/port.html?id=victory-ma) | NVIDIA | 76 | Darner's stability and memory work plus DLSS and FSR frame generation. |
+| 10 | [Leila](https://luckyhead11.github.io/ViceLauncher/port.html?id=leila) | NVIDIA | 74 | D-engine port with its own launcher, data folder and saves, installed and updated here. |
+
+Scores move as the projects do; the [board](https://luckyhead11.github.io/ViceLauncher/) always has
+the current order and every other supported port.
+
 ## Install
 
-Download what your system uses from [Releases](https://github.com/LuckyHead11/ViceLauncher/releases/latest).
+Download what your system uses from [Releases](https://github.com/LuckyHead11/ViceLauncher/releases/latest),
+then:
+
+1. **Point it at your game folder** (the one with `game_scarlett_master.exe`) and a ports folder on
+   the same drive. Both are in Settings, and the launcher offers them on the first start.
+2. **Pick a port** from the list, read its card, and press **Install**. The launcher downloads it,
+   writes the flags its documentation gives, and links the game files in.
+3. **Press Play.** Updates for the port and the launcher show up on the card and in Settings; saves,
+   playtime and the release notes are all in the same window.
 
 **Windows 10/11, x64** - run the installer, or unzip the portable build. It is self-contained, so no
 .NET install is needed.
@@ -66,9 +112,22 @@ The tarball and zip carry `install-linux.sh`; the AppImage and the packages do n
 the Windows ports through Proton, so it needs GTK 4.10 and Steam with a Proton build; the packages pull
 in the GTK parts.
 
-On first launch pick two folders: your game (the one with `game_scarlett_master.exe`) and a ports
-folder on the same drive. Then choose a build and press Install. git, Rust, MinGW and the Visual C++
-runtime are installed only when a port needs them.
+git, Rust, MinGW and the Visual C++ runtime are installed only when a port needs them.
+
+### Why the Linux build is worth it
+
+- **The same ports, not a cut-down list.** Windows builds run through Proton in their own prefix
+  inside the port folder, and the ports that ship a native Linux build (CNF, VIctory-xmem) use it.
+- **A package for every distribution**: AppImage, `.deb`, `.rpm`, tarball and zip, all built from the
+  same tree. No root is needed to install a port: only the launcher's dependencies come from the
+  package.
+- **Everything the Windows app has**: per-port recipes and flags, the save manager, playtime, the
+  runner picker, the same four-section Settings, and the board.
+- **Built for a controller**: the d-pad and left stick move the focus, A is Enter, B is Escape and the
+  shoulders switch pages. It works with the Deck's own controls in Gaming Mode and with a pad on a
+  desktop.
+- **Your game stays untouched**: ports install beside it, the game files are hardlinked in, and the
+  game folder is only ever read.
 
 ### Steam Deck
 
