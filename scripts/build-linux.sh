@@ -45,7 +45,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -z "$VERSION" ]]; then
-    VERSION="$(sed -n 's:.*<Version>\([0-9][0-9.]*\)</Version>.*:\1:p' "$HERE/ViceLauncher.csproj" | head -n 1)"
+    VERSION="$(sed -n 's:.*<Version>\([0-9][0-9.]*\)</Version>.*:\1:p' "$HERE/src/ViceLauncher.csproj" | head -n 1)"
     VERSION="${VERSION:-1.0.3}"
 fi
 
@@ -58,7 +58,7 @@ trap 'rm -rf "$STAGE"' EXIT
 copy_payload() {
     local dest="$1"
     mkdir -p "$dest/linux" "$dest/Recipes"
-    cp -a "$HERE/vicelauncher" "$HERE/install-linux.sh" "$HERE/uninstall-linux.sh" "$HERE/logo.png" "$HERE/github.svg" "$HERE/LICENSE" "$HERE/README.md" "$dest/"
+    cp -a "$HERE/vicelauncher" "$HERE/install-linux.sh" "$HERE/uninstall-linux.sh" "$HERE/src/logo.png" "$HERE/github.svg" "$HERE/LICENSE" "$HERE/README.md" "$dest/"
     # The runner catalogue and the known-build list come from the repository root.
     cp -a "$HERE/runners.json" "$HERE/game-builds.json" "$dest/"
     cp -a "$HERE/Recipes/"*.json "$dest/Recipes/"
@@ -107,7 +107,7 @@ if [[ "$TARBALL_ONLY" -eq 0 ]]; then
     copy_payload "$PAYLOAD"
     rm -f "$PAYLOAD/install-linux.sh" "$PAYLOAD/uninstall-linux.sh"
 
-    cp -f "$HERE/logo.png" "$APPDIR/$APP_ID.png"
+    cp -f "$HERE/src/logo.png" "$APPDIR/$APP_ID.png"
     ln -sf "$APP_ID.png" "$APPDIR/.DirIcon"
 
     cat > "$APPDIR/$APP_ID.desktop" <<EOF
@@ -176,7 +176,7 @@ if command -v dpkg-deb >/dev/null 2>&1; then
              "$DEB_ROOT/usr/share/applications" "$DEB_ROOT/usr/share/icons/hicolor/256x256/apps"
     copy_payload "$DEB_ROOT/opt/vicelauncher"
     ln -sf /opt/vicelauncher/vicelauncher "$DEB_ROOT/usr/bin/vicelauncher"
-    cp -f "$HERE/logo.png" "$DEB_ROOT/usr/share/icons/hicolor/256x256/apps/$APP_ID.png"
+    cp -f "$HERE/src/logo.png" "$DEB_ROOT/usr/share/icons/hicolor/256x256/apps/$APP_ID.png"
     cat > "$DEB_ROOT/usr/share/applications/vicelauncher.desktop" <<EOF
 [Desktop Entry]
 Type=Application
@@ -217,7 +217,7 @@ if command -v rpmbuild >/dev/null 2>&1; then
     RPM_TOP="$STAGE/rpm"
     mkdir -p "$RPM_TOP/SPECS" "$RPM_TOP/SOURCES" "$RPM_TOP/BUILD" "$RPM_TOP/BUILDROOT" "$RPM_TOP/RPMS" "$RPM_TOP/SRPMS"
     copy_payload "$RPM_TOP/SOURCES/payload"
-    cp -f "$HERE/logo.png" "$RPM_TOP/SOURCES/icon.png"
+    cp -f "$HERE/src/logo.png" "$RPM_TOP/SOURCES/icon.png"
     cat > "$RPM_TOP/SOURCES/vicelauncher.desktop" <<EOF
 [Desktop Entry]
 Type=Application

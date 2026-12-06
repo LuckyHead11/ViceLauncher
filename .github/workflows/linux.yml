@@ -11,7 +11,7 @@ on:
       - 'vicelauncher'
       - 'install-linux.sh'
       - 'logo.png'
-      - 'ViceLauncher.csproj'
+      - 'src/ViceLauncher.csproj'
       - '.github/workflows/linux.yml'
   pull_request:
     paths:
@@ -22,14 +22,14 @@ on:
       - 'vicelauncher'
       - 'install-linux.sh'
       - 'logo.png'
-      - 'ViceLauncher.csproj'
+      - 'src/ViceLauncher.csproj'
       - '.github/workflows/linux.yml'
   release:
     types: [published]
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version override (defaults to ViceLauncher.csproj)'
+        description: 'Version override (defaults to src/ViceLauncher.csproj)'
         required: false
         default: ''
 
@@ -103,7 +103,7 @@ jobs:
             V="${{ inputs.version }}"
             V="${V#v}"
           else
-            V="$(sed -n 's:.*<Version>\([0-9][0-9.]*\)</Version>.*:\1:p' ViceLauncher.csproj | head -n 1)"
+            V="$(sed -n 's:.*<Version>\([0-9][0-9.]*\)</Version>.*:\1:p' src/ViceLauncher.csproj | head -n 1)"
           fi
           echo "version=${V:-1.0.3}" >> "$GITHUB_OUTPUT"
 

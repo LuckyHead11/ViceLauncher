@@ -3,7 +3,7 @@ rem Runs the launcher from source: builds what is in this folder, then starts it
 rem Nothing to publish, and no exe to copy - the desktop shortcut points here.
 setlocal
 cd /d "%~dp0"
-set "EXE=bin\Release\net6.0-windows\ViceLauncher.exe"
+set "EXE=src\bin\Release\net6.0-windows\ViceLauncher.exe"
 
 where dotnet >nul 2>&1 || goto :nodotnet
 

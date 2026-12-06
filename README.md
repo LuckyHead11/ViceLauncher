@@ -1,9 +1,9 @@
 # ViceLauncher
 
-<p align="center"><img src="logo.png" alt="ViceLauncher" width="120"></p>
+<p align="center"><img src="src/logo.png" alt="ViceLauncher" width="120"></p>
 
 <p align="center">
-  <a href="https://luckyhead11.github.io/ViceLauncher/"><img alt="Vice Board: live player counts" src="https://img.shields.io/badge/Vice%20Board-live%20player%20counts-7B5CFF?logo=github&logoColor=white"></a>
+  <a href="https://luckyhead11.github.io/ViceLauncher/"><img alt="Launchers online" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fvice.kirbybirdies.com%2Fapi%2Fbadge.json"></a>
   <a href="https://github.com/LuckyHead11/ViceLauncher/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/LuckyHead11/ViceLauncher?color=7B5CFF"></a>
 </p>
 

@@ -27,26 +27,27 @@
   <ItemGroup>
     <Resource Include="app.ico" />
     <Resource Include="logo.png" />
-    <None Update="Recipes\*.json">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
-    <None Update="runners.json">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
-    <None Update="Data\tracker-fallback.json">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
-    <None Update="game-builds.json">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
     <None Update="app.ico">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
-    <Content Include="Redist\*.dll">
+    <!-- Data and assets stay at the repository root; they are linked into the build output. -->
+    <None Include="..\Recipes\*.json" Link="Recipes\%(Filename)%(Extension)">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="..\runners.json" Link="runners.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="..\Data\tracker-fallback.json" Link="Data\tracker-fallback.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="..\game-builds.json" Link="game-builds.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <Content Include="..\Redist\*.dll" Link="Redist\%(Filename)%(Extension)">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
-    <!-- Pre-made saves that ship with a port (Saves\<port>\*.zip). -->
-    <Content Include="Saves\**\*.zip">
+    <!-- Pre-made saves that ship with every port. -->
+    <Content Include="..\Saves\**\*.zip" Link="Saves\%(RecursiveDir)%(Filename)%(Extension)">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>

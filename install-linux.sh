@@ -56,7 +56,7 @@ else
     ln -sfn "$HERE/vicelauncher" "$BIN/vicelauncher"
 fi
 
-cp -f "$HERE/logo.png" "$ICON"
+cp -f "$HERE/src/logo.png" "$ICON"
 
 cat > "$DESKTOP" <<EOF
 [Desktop Entry]
