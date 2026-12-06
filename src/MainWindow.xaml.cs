@@ -247,6 +247,10 @@ public partial class MainWindow : Window
                     if (recipeId is not null)
                     {
                         effort.Id = recipeId;
+                        // The tracker names a build after its author when the project has no title of
+                        // its own; the recipe knows the port's name (CNF, not gamingwithhomie).
+                        var display = RecipeStore.TryLoad(recipeId)?.BuildWatch;
+                        if (!string.IsNullOrWhiteSpace(display)) effort.Name = display;
                         Consider(effort);
                         continue;
                     }

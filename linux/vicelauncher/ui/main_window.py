@@ -1095,8 +1095,10 @@ class MainWindow(Gtk.ApplicationWindow):
                 continue
             recipe_id = buildwatch.id_for_repo(effort.repo)
             if recipe_id:
-                effort.id = recipe_id
-                consider(effort)
+                # The tracker names a build after its author when the project has no title of its
+                # own; the recipe knows the port's name (CNF, not gamingwithhomie).
+                display = (recipe_store.load(recipe_id).buildwatch or "").strip()
+                consider(replace(effort, id=recipe_id, name=display or effort.name))
                 continue
 
             # No repository: one build, several recipes hosted here (Whiplash has an AMD and an
