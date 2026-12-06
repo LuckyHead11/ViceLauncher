@@ -157,6 +157,12 @@ public sealed class Recipe
     /// <summary>A known-issue caution shown above the actions, with a link to the fixes.</summary>
     public RecipeNotice Notice { get; set; } = new();
 
+    /// <summary>Show the NATIVE LINUX badge even though the port installs on Windows too.</summary>
+    public bool LinuxBadge { get; set; }
+
+    /// <summary>The fit this port gets on Linux when LinuxBadge is set; 0 uses 96.</summary>
+    public int LinuxFit { get; set; }
+
     /// <summary>GB of video memory the build is tuned for; 0 when it does not say. A build tuned
     /// for a small card scores higher on one, because that tuning is why it stays inside it.</summary>
     public int Vram { get; set; }

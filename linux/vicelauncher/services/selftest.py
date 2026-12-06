@@ -254,6 +254,9 @@ def run() -> int:
         generic = recipe_store.load("no-such-port")
         check("unknown ports fall back to the generic recipe",
               generic.id == "no-such-port" and not recipe_store.has_recipe("no-such-port"))
+        cnf = recipe_store.load("cnf")
+        check("CNF shows the Linux badge and gets the Linux fit floor",
+              cnf.linux_badge is True and cnf.linux_fit >= 90, f"{cnf.linux_badge} {cnf.linux_fit}")
 
     guard("recipes", recipes)
 

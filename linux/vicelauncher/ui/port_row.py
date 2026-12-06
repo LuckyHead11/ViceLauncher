@@ -292,7 +292,7 @@ class PortRow:
 
         self.nv_chip.set_visible(self.is_nvidia)
         self.amd_chip.set_visible(self.is_amd)
-        self.linux_chip.set_visible(e.platform == "linux")
+        self.linux_chip.set_visible(e.platform == "linux" or getattr(e, "linux_badge", False))
         self.nuked_chip.set_visible(bool(e.repo_gone))
         self.nuked_chip.set_tooltip_text(
             "The repository is gone. Change the repository link in Tools, or wait for an update."

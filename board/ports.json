@@ -1,5 +1,14 @@
 [
   {
+    "id": "cnf",
+    "name": "CNF",
+    "gpu": "NVIDIA",
+    "repo": "gamingwithhomie/larp",
+    "score": 92,
+    "verified": true,
+    "source": "buildwatch"
+  },
+  {
     "id": "victory-xmem",
     "name": "VIctory-xmem",
     "gpu": "AMD",

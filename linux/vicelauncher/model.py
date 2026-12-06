@@ -316,6 +316,8 @@ class Recipe(JsonModel):
     presets: list = field(default_factory=list)
     links: list = field(default_factory=list)   # [{label, url}] pages for files the port needs
     notice: RecipeNotice = field(default_factory=RecipeNotice)  # a caution with the page that fixes it
+    linux_badge: bool = False   # show NATIVE LINUX even though the port installs on Windows too
+    linux_fit: int = 0          # the fit this port gets on Linux when linux_badge is set
     vram: int = 0   # GB of video memory the build is tuned for; 0 when it does not say
     _extra: dict = field(default_factory=dict, repr=False)
 
@@ -420,6 +422,7 @@ class Effort:
     repo: str = ""
     platform: str = ""    # "linux" when the build is native to Linux
     linux_fit: int = 0    # the fit floor on Linux for a native build
+    linux_badge: bool = False   # show NATIVE LINUX for a port that also installs on Windows
     repo_gone: bool = False   # the repository is gone: NUKED, no download, an install is kept
     approach: str = ""
     target: str = ""

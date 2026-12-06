@@ -232,6 +232,42 @@ def main() -> int:
     check("text is capped", len(server.text("x" * 500, 120, "x")) == 120)
     check("the day is UTC", server.day_of(0) == "1970-01-01", server.day_of(0))
 
+    # --- the catalogue's tracker matching (CNF names its repository after its owner) ---
+    def catalogue_rules():
+        cnf = {"id": "cnf", "name": "CNF", "gpu": "NVIDIA", "repo": "", "score": 92, "verified": True}
+        owner = {"id": "gamingwithhomie", "name": "gamingwithhomie", "gpu": "NVIDIA",
+                 "repo": "gamingwithhomie/larp", "score": 90, "verified": True}
+        new = {"id": "newport", "name": "NewPort", "gpu": "AMD", "repo": "x/newport",
+               "score": 50, "verified": False}
+        saved = (server.SHIPPED, server.buildwatch)
+        server.SHIPPED = [{"id": "cnf", "name": "CNF", "gpu": "NVIDIA",
+                           "repo": "gamingwithhomie/larp", "score": 0, "verified": False,
+                           "source": "buildwatch"}]
+        server.buildwatch = lambda: {
+            "projects": [cnf, owner, new],
+            "by_repo": {owner["repo"]: owner, new["repo"]: new},
+            "by_slug": {cnf["id"]: cnf, owner["id"]: owner, new["id"]: new},
+        }
+        try:
+            rows = {row["id"]: row for row in server.catalogue()}
+            check("a tracker project named like our port updates that port",
+                  rows.get("cnf", {}).get("score") == 92 and rows["cnf"]["name"] == "CNF",
+                  str(rows.get("cnf")))
+            check("the repository the port already ships is not listed twice",
+                  "gamingwithhomie" not in rows, str(sorted(rows)))
+            check("a tracker project we do not ship still appears",
+                  rows.get("newport", {}).get("score") == 50, str(rows.get("newport")))
+        finally:
+            server.SHIPPED, server.buildwatch = saved
+
+    catalogue_rules()
+
+    # Short port ids are real: cnf, jaxe, leila. The board used to require six characters and
+    # rejected their heartbeats and reviews as invalid ids.
+    check("a short port id is accepted", server.ident("cnf", "port", minimum=1) == "cnf")
+    check("an id with a space is still refused",
+          raises(lambda: server.ident("a b", "port", minimum=1), 400) == "")
+
     print()
     print("ALL PASS" if FAILS == 0 else f"{FAILS} FAILED")
     return 1 if FAILS else 0

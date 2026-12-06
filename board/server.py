@@ -47,7 +47,7 @@ except (OSError, ValueError):
 DOWNLOADS_BASE = "https://vice.kirbybirdies.com/downloads/whiplash/"
 BUILDWATCH_URL = "https://buildwatch.online/builds.js"
 BUILDWATCH_TTL = 600
-_bw = {"at": 0.0, "projects": [], "by_repo": {}, "checked": 0.0}
+_bw = {"at": 0.0, "projects": [], "by_repo": {}, "by_slug": {}, "checked": 0.0}
 
 
 def slug(name: str) -> str:
@@ -67,7 +67,7 @@ def buildwatch() -> dict:
             text = response.read().decode("utf-8", "replace")
         start, end = text.find("{"), text.rfind("}")
         data = json.loads(text[start:(end + 1)])
-        projects, by_repo = [], {}
+        projects, by_repo, by_slug = [], {}, {}
         for project in data.get("projects") or []:
             name = (project.get("name") or "").strip()
             if not name:
@@ -91,10 +91,11 @@ def buildwatch() -> dict:
                 "verified": bool(project.get("verified")),
             }
             projects.append(item)
+            by_slug[item["id"]] = item
             if repo:
                 by_repo[repo.lower()] = item
         if projects:
-            _bw["projects"], _bw["by_repo"], _bw["at"] = projects, by_repo, now
+            _bw["projects"], _bw["by_repo"], _bw["by_slug"], _bw["at"] = projects, by_repo, by_slug, now
     except Exception as ex:  # noqa: BLE001 - the snapshot in ports.json is the fallback
         sys.stderr.write("buildwatch: %r\n" % (ex,))
     return _bw
@@ -104,11 +105,15 @@ def catalogue() -> list[dict]:
     """Every port the launcher lists: the shipped snapshot, updated and topped up from Build Watch."""
     live = buildwatch()
     by_repo = live.get("by_repo") or {}
+    by_slug = live.get("by_slug") or {}
     out: list[dict] = []
     seen_ids: set[str] = set()
+    shipped_repos: set[str] = set()
     for port in SHIPPED:
         item = dict(port)
-        row = by_repo.get((port.get("repo") or "").lower())
+        # A tracker project named like our port is that port's own row; the repository is the
+        # second match, for a tracker that names a project after its owner (CNF, #108).
+        row = by_slug.get(item["id"]) or by_repo.get((port.get("repo") or "").lower())
         if row:
             item["name"] = row["name"] or item["name"]
             item["gpu"] = row["gpu"] or item.get("gpu", "")
@@ -117,13 +122,19 @@ def catalogue() -> list[dict]:
             item["verified"] = row["verified"]
         out.append(item)
         seen_ids.add(item["id"])
+        if (port.get("repo") or "").strip():
+            shipped_repos.add(port["repo"].lower())
     for row in live.get("projects") or []:
-        # Whiplash is shipped as its AMD and NVIDIA entries, not as the tracker's one row.
+        # Whiplash is shipped as its AMD and NVIDIA entries, not as the tracker's one row, and a
+        # project behind a repository we already ship must not appear twice.
         if not row["repo"] or row["id"] in seen_ids or row["id"] == "whiplash":
+            continue
+        if row["repo"].lower() in shipped_repos:
             continue
         out.append({"id": row["id"], "name": row["name"], "gpu": row["gpu"], "repo": row["repo"],
                     "score": row["score"], "verified": row["verified"], "source": "buildwatch"})
         seen_ids.add(row["id"])
+        shipped_repos.add(row["repo"].lower())
     return out
 
 MAX_BODY = 8 * 1024
@@ -293,9 +304,11 @@ def text(value, limit: int, field: str) -> str:
     return cleaned[:limit]
 
 
-def ident(value, field: str, limit: int = 64) -> str:
+def ident(value, field: str, limit: int = 64, minimum: int = 6) -> str:
     got = text(value, limit, field)
-    if not re.fullmatch(r"[A-Za-z0-9._-]{6,%d}" % limit, got):
+    # Install ids are random and long; port ids can be short (cnf, jaxe), so the caller sets
+    # the floor. The character class is what keeps either safe.
+    if not re.fullmatch(r"[A-Za-z0-9._-]{%d,%d}" % (minimum, limit), got):
         raise Bad(400, f"{field} is not a valid id")
     return got
 
@@ -358,7 +371,7 @@ def heartbeat(conn: sqlite3.Connection, body: dict, now: int) -> None:
         playtime = int(number(body.get("playtime"), "playtime", 0, 10 ** 9))
 
     port = body.get("port")
-    port_id = ident(port, "port") if port else None
+    port_id = ident(port, "port", minimum=1) if port else None
     playing_since = now if port_id else None
     # A runner the launcher does not ship. It is counted, never listed with the real ports.
     custom = 1 if body.get("custom") is True else 0
@@ -971,7 +984,7 @@ def reviews_summary(conn: sqlite3.Connection, now: int) -> dict:
 
 def review(conn: sqlite3.Connection, body: dict, now: int) -> dict:
     install = ident(body.get("install"), "install")
-    port = ident(body.get("port"), "port")
+    port = ident(body.get("port"), "port", minimum=1)
 
     seen = conn.execute("SELECT 1 FROM install WHERE id = ?", (install,)).fetchone()
     if seen is None:
@@ -1269,7 +1282,7 @@ class Handler(BaseHTTPRequestHandler):
                         hours = 24
                     return self.send(200, history(conn, int(time.time()), hours))
                 if url.path == "/api/reviews":
-                    port = ident((parse_qs(url.query).get("port") or [""])[0], "port")
+                    port = ident((parse_qs(url.query).get("port") or [""])[0], "port", minimum=1)
                     return self.send(200, reviews(conn, port))
             self.send(404, {"error": "no such endpoint"})
         except Bad as bad:

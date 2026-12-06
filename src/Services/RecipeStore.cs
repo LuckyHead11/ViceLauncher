@@ -23,6 +23,13 @@ public static class RecipeStore
 
     public static bool ShippedExists(string id) => File.Exists(Path.Combine(Dir, id + ".json"));
 
+    /// <summary>The recipe, or null when this port has none or it cannot be read.</summary>
+    public static Recipe? TryLoad(string id)
+    {
+        try { return Load(id); }
+        catch { return null; }
+    }
+
     /// <summary>The card size a build was tuned for, in GB; 0 when its recipe does not say.</summary>
     public static int TunedVram(string id)
     {

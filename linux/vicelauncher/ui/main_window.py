@@ -1121,7 +1121,12 @@ class MainWindow(Gtk.ApplicationWindow):
 
         for e in ordered:
             try:
-                e.vram = int(recipe_store.load(e.id).vram or 0)
+                recipe = recipe_store.load(e.id)
+                e.vram = int(recipe.vram or 0)
+                if getattr(recipe, "linux_badge", False):
+                    e.linux_badge = True
+                    if getattr(recipe, "linux_fit", 0):
+                        e.linux_fit = int(recipe.linux_fit)
             except Exception:  # noqa: BLE001 - a missing or broken recipe just leaves the fit alone
                 e.vram = 0
             e.fit = score.fit(e, self.rig)
@@ -1135,7 +1140,7 @@ class MainWindow(Gtk.ApplicationWindow):
         # On Windows it is listed so it can be seen, but it has nothing to run.
         if not sys.platform.startswith("win"):
             for e in ordered:
-                if e.platform == "linux":
+                if e.platform == "linux" or getattr(e, "linux_badge", False):
                     e.fit = max(e.fit, e.linux_fit or 92)
 
         # A link the user chose applies to every row, not only the one on screen.

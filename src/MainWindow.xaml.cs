@@ -372,7 +372,13 @@ public partial class MainWindow : Window
 
             foreach (var effort in candidates)
             {
-                effort.Vram = RecipeStore.TunedVram(effort.Id);
+                var recipe = RecipeStore.TryLoad(effort.Id);
+                effort.Vram = recipe?.Vram ?? 0;
+                if (recipe is { LinuxBadge: true })
+                {
+                    effort.LinuxBadge = true;
+                    if (recipe.LinuxFit > 0) effort.LinuxFit = recipe.LinuxFit;
+                }
                 effort.Fit = Score.Fit(effort, _rig);
             }
 
@@ -386,7 +392,8 @@ public partial class MainWindow : Window
             if (!OperatingSystem.IsWindows())
             {
                 foreach (var effort in candidates.Where(e =>
-                             string.Equals(e.Platform, "linux", StringComparison.OrdinalIgnoreCase)))
+                             string.Equals(e.Platform, "linux", StringComparison.OrdinalIgnoreCase)
+                             || e.LinuxBadge))
                     effort.Fit = Math.Max(effort.Fit, effort.LinuxFit > 0 ? effort.LinuxFit : 92);
             }
 
@@ -5014,7 +5021,7 @@ public sealed class PortRow : INotifyPropertyChanged
 
     /// <summary>The row carries a NATIVE LINUX badge instead of a GPU chip.</summary>
     public bool IsNativeLinux =>
-        string.Equals(Effort.Platform, "linux", StringComparison.OrdinalIgnoreCase);
+        string.Equals(Effort.Platform, "linux", StringComparison.OrdinalIgnoreCase) || Effort.LinuxBadge;
 
     /// <summary>The repository is gone: the row says NUKED, and an install on disk is kept.</summary>
     public bool Nuked => Effort.RepoGone;
