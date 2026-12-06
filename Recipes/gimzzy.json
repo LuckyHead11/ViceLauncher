@@ -48,6 +48,32 @@
       "default": "",
       "value": "2560x1440",
       "section": "Display"
+    },
+    {
+      "key": "LARP_DATA_DIR",
+      "label": "Linux: saves folder (Windows path)",
+      "desc": "Under Proton, where the game keeps saves and settings. Defaults to the same %APPDATA%\\GimzzyLarp\\data the Windows build uses, inside the port's prefix.",
+      "kind": "Env",
+      "default": "C:\\users\\steamuser\\AppData\\Roaming\\GimzzyLarp\\data",
+      "section": "Linux"
+    },
+    {
+      "key": "LARP_RESOLUTION",
+      "label": "Linux: resolution",
+      "desc": "The output size Proton starts at, as 2560x1440. Leave the value as it is for 1920x1080; the in-game menu keeps a change for the next run.",
+      "kind": "Env",
+      "default": "1920x1080",
+      "value": "1920x1080",
+      "section": "Linux"
+    },
+    {
+      "key": "LARP_FRAME_RATE",
+      "label": "Linux: frame-rate cap",
+      "desc": "30, 40 or 60. The Windows build reads this from options.ini instead.",
+      "kind": "Env",
+      "default": "60",
+      "value": "60",
+      "section": "Linux"
     }
   ],
   "links": [
@@ -56,9 +82,14 @@
       "url": "https://fluxer.gg/9S6hrAVn"
     }
   ],
-  "notes": "GIMZZY's build of larp for GTA VI on Xbox Series files, Windows only. It brings its own shader replacements and DLSS/FSR, keeps saves and settings in %APPDATA%\\GimzzyLarp, and the shader cache beside the program on the first run unless another folder is chosen. Needs Windows 10 22H2 or 11 with an NVIDIA card and a current driver; press F9 in the game for the performance panel and F10 for the settings menu. If it closes at once, run fix-gpu.cmd in the port folder.",
+  "notes": "GIMZZY's build of larp for GTA VI on Xbox Series files. Windows runs it directly; on Linux the launcher runs bin/larp.exe through Proton with the same package. It brings its own shader replacements and DLSS/FSR, keeps saves and settings in %APPDATA%\\GimzzyLarp (inside the port's prefix under Proton), and the shader cache beside the program on the first run. Needs an NVIDIA card and a current driver. Press F9 in the game for the performance panel and F10 for the settings menu. If it closes at once on Windows, run fix-gpu.cmd in the port folder.",
   "notice": {
-    "title": "Windows only",
-    "text": "GIMZZY ships a Windows build: it needs Windows 10 22H2 or 11 and an NVIDIA card. There is no Linux package yet."
+    "title": "Windows and Linux (Proton)",
+    "text": "Windows 10 22H2/11 with an NVIDIA card runs the build directly. On Linux it runs through Proton with the same files; the first launch compiles shaders."
+  },
+  "runLinux": {
+    "exe": "app/bin/larp.exe",
+    "args": "run \"{gameExe}\" --execute -- -skipToIIS",
+    "workingDir": "app"
   }
 }

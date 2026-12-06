@@ -257,6 +257,10 @@ def run() -> int:
         cnf = recipe_store.load("cnf")
         check("CNF shows the Linux badge and gets the Linux fit floor",
               cnf.linux_badge is True and cnf.linux_fit >= 90, f"{cnf.linux_badge} {cnf.linux_fit}")
+        gimzzy = recipe_store.load("gimzzy")
+        check("GIMZZY runs larp.exe through Proton on Linux",
+              gimzzy.run.exe.endswith("larp.exe") and gimzzy.run.args.startswith("run"),
+              f"{gimzzy.run.exe} {gimzzy.run.args}")
 
     guard("recipes", recipes)
 
