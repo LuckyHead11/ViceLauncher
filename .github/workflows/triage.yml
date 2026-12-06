@@ -1,0 +1,38 @@
+name: Triage
+
+# Reads every issue with a model and puts one category label (bug, install, port, enhancement,
+# question) and one port label (port:<id>) on it. The port list is board/ports.json, the same
+# file the viceboard reads, so a new port needs no change here.
+#
+# Needs a model key: Settings → Secrets and variables → Actions → new secret GEMINI_API_KEY.
+# Another OpenAI-compatible provider works too — set AI_BASE_URL and AI_MODEL as repository
+# variables and put that provider's key in GEMINI_API_KEY. Without a key this labels nothing.
+on:
+  issues:
+    types: [opened, edited, reopened]
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: Also re-triage this many recent issues (0 = none)
+        default: "0"
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the parser
+        run: node --test scripts/triage.test.mjs
+      - name: Label the issue
+        run: node scripts/triage.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          LIMIT: ${{ inputs.limit || '0' }}
+          AI_KEY: ${{ secrets.GEMINI_API_KEY }}
+          AI_BASE_URL: ${{ vars.AI_BASE_URL }}
+          AI_MODEL: ${{ vars.AI_MODEL }}

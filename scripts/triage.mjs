@@ -1,0 +1,158 @@
+// Reads an issue with a model and puts one category label and one port label on it.
+// The port labels come from board/ports.json, the file the viceboard already reads, so a
+// new port needs no change here.
+//
+// Needs a model key in AI_KEY. Without it this does nothing and says so.
+
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+
+const MODEL_URL =
+  process.env.AI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
+const MODEL = process.env.AI_MODEL || 'gemini-3.8-flash';
+
+// The sort buckets. Exactly one of these ends up on every issue.
+export const CATEGORIES = {
+  bug: "The launcher's own windows, settings, updater or CLI misbehave",
+  install: 'Downloading, building, linking or updating a port failed',
+  port: 'A port crashed, would not start, or ran badly',
+  enhancement: 'A feature, a change or a new port is asked for',
+  question: 'Asks how something works and reports nothing broken',
+};
+const COLORS = { bug: 'd73a4a', install: 'e99695', port: 'fbca04', enhancement: 'a2eeef', question: 'd876e3' };
+
+const SYSTEM = `You sort issues for ViceLauncher, a Windows and Linux launcher that downloads, builds and runs GTA VI recompilation ports.
+Reply with JSON only, no prose and no code fence, in this shape:
+{"category":"bug|install|port|enhancement|question","port":"<id from the list> or null","why":"one short sentence"}
+- install: downloading, building, linking or updating a port failed
+- port: the port itself crashed, would not start, or ran badly
+- bug: the launcher's own windows, UI, settings, update check or CLI misbehave
+- enhancement: asks for a feature, a change or a port
+- question: asks how something works and reports nothing broken
+If a log shows a build or install error, install wins over port. If the title starts with [Suggestion], enhancement.
+Set port only when the issue clearly names one of the listed ports, otherwise null.`;
+
+const api = async (path, init = {}) => {
+  const res = await fetch(`https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}${path}`, {
+    ...init,
+    headers: {
+      Accept: 'application/vnd.github+json',
+      Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
+      'X-GitHub-Api-Version': '2022-11-28',
+      ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+    },
+  });
+  if (!res.ok) throw new Error(`${init.method || 'GET'} ${path} -> ${res.status} ${await res.text()}`);
+  return res.status === 204 ? null : res.json();
+};
+
+const norm = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+// Issues carry the error at the end of a long log, so keep both ends.
+export function excerpt(body, size = 4000) {
+  const text = String(body ?? '');
+  if (text.length <= size) return text;
+  return `${text.slice(0, 1500)}\n…\n${text.slice(-(size - 1500))}`;
+}
+
+export function parseVerdict(reply, ports) {
+  let verdict;
+  try {
+    verdict = JSON.parse(reply.slice(reply.indexOf('{'), reply.lastIndexOf('}') + 1));
+  } catch {
+    return { category: null, port: null, why: 'the model did not answer with JSON' };
+  }
+  const category = Object.hasOwn(CATEGORIES, verdict?.category) ? verdict.category : null;
+  const port = ports.find((p) => norm(p.id) === norm(verdict?.port))?.id ?? null;
+  return { category, port, why: String(verdict?.why ?? '').slice(0, 300) };
+}
+
+export function labelsFor({ category, port }) {
+  return [...(category ? [category] : []), ...(port ? [`port:${port}`] : [])];
+}
+
+const isManaged = (name) => Object.hasOwn(CATEGORIES, name) || name.startsWith('port:');
+
+async function ensureLabels(ports) {
+  const wanted = [
+    ...Object.entries(CATEGORIES).map(([name, description]) => ({ name, description, color: COLORS[name] })),
+    ...ports.map((p) => ({ name: `port:${p.id}`, color: 'c5def5', description: `Issues about ${p.name}` })),
+  ];
+  const have = new Set();
+  for (let page = 1; ; page++) {
+    const list = await api(`/labels?per_page=100&page=${page}`);
+    for (const label of list) have.add(label.name);
+    if (list.length < 100) break;
+  }
+  for (const label of wanted.filter((l) => !have.has(l.name))) {
+    await api('/labels', { method: 'POST', body: JSON.stringify(label) });
+  }
+}
+
+async function ask(issue, ports) {
+  const list = ports.map((p) => `- id: ${p.id} | name: ${p.name} | ${p.gpu}${p.repo ? ` | ${p.repo}` : ''}`);
+  const res = await fetch(MODEL_URL, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${process.env.AI_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: MODEL,
+      temperature: 0,
+      messages: [
+        { role: 'system', content: SYSTEM },
+        {
+          role: 'user',
+          content: `Ports:\n${list.join('\n')}\n\nIssue title: ${issue.title}\n\nIssue body:\n${excerpt(issue.body)}`,
+        },
+      ],
+    }),
+  });
+  if (!res.ok) throw new Error(`model -> ${res.status} ${await res.text()}`);
+  const data = await res.json();
+  return data.choices?.[0]?.message?.content ?? '';
+}
+
+async function triage(number, ports) {
+  const issue = await api(`/issues/${number}`);
+  const verdict = parseVerdict(await ask(issue, ports), ports);
+  const next = labelsFor(verdict);
+  const had = issue.labels.map((l) => l.name).filter(isManaged);
+  for (const name of had.filter((n) => !next.includes(n))) {
+    await api(`/issues/${number}/labels/${encodeURIComponent(name)}`, { method: 'DELETE' });
+  }
+  const add = next.filter((n) => !had.includes(n));
+  if (add.length) {
+    await api(`/issues/${number}/labels`, { method: 'POST', body: JSON.stringify({ labels: add }) });
+  }
+  console.log(`#${number} ${next.join(' ') || 'nothing'} — ${verdict.why} (${issue.title})`);
+}
+
+async function targets() {
+  if (process.env.ISSUE_NUMBER) return [Number(process.env.ISSUE_NUMBER)];
+  const limit = Math.min(Number(process.env.LIMIT || 0), 100);
+  if (!limit) return [];
+  const list = await api(`/issues?state=all&sort=created&direction=desc&per_page=${limit}`);
+  return list.filter((i) => !i.pull_request).map((i) => i.number);
+}
+
+async function main() {
+  if (!process.env.AI_KEY) {
+    console.log('No AI_KEY secret set, so nothing was labelled. See .github/workflows/triage.yml.');
+    return;
+  }
+  const ports = JSON.parse(await readFile(new URL('../board/ports.json', import.meta.url), 'utf8'));
+  await ensureLabels(ports);
+  let failed = 0;
+  for (const number of await targets()) {
+    try {
+      await triage(number, ports);
+    } catch (error) {
+      failed++;
+      console.error(`#${number} failed: ${error.message}`);
+    }
+  }
+  if (failed) process.exitCode = 1;
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  await main();
+}
