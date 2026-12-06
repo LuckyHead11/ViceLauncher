@@ -262,6 +262,16 @@ def main() -> int:
 
     catalogue_rules()
 
+    # A shipped port is never a custom runner, even when an older launcher reported it that way.
+    def shipped_not_custom():
+        conn = fresh()
+        beat(conn, 0, port="cnf", name="CNF", custom=True)
+        row = conn.execute("SELECT custom FROM port WHERE id = 'cnf'").fetchone()
+        check("a shipped port is never marked a custom runner",
+              row is not None and row[0] == 0, str(tuple(row)) if row else "no row")
+
+    shipped_not_custom()
+
     # Short port ids are real: cnf, jaxe, leila. The board used to require six characters and
     # rejected their heartbeats and reviews as invalid ids.
     check("a short port id is accepted", server.ident("cnf", "port", minimum=1) == "cnf")

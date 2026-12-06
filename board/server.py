@@ -41,6 +41,10 @@ try:
 except (OSError, ValueError):
     SHIPPED = []
 
+# The ids the launcher ships. "Custom" means a runner somebody made up, so a shipped port can
+# never be one, even if an older launcher reported it that way.
+SHIPPED_IDS = {str(port.get("id") or "").lower() for port in SHIPPED if port.get("id")}
+
 # The site's own scores, read live from buildwatch.online and cached for ten minutes. ports.json
 # keeps the last copy, so this failing only means the numbers are a little older. The live list also
 # names every project the tracker carries, so a port it publishes appears here without a release.
@@ -277,6 +281,11 @@ def init_db(path: str) -> None:
         snapshot_columns = {row[1] for row in conn.execute("PRAGMA table_info(snapshot)")}
         if "custom" not in snapshot_columns:
             conn.execute("ALTER TABLE snapshot ADD COLUMN custom INTEGER NOT NULL DEFAULT 0")
+        # A port that later became one the launcher ships (CNF) was marked custom by the first
+        # launchers that ran it. Clear that, so the badge and the counts are right.
+        if SHIPPED_IDS:
+            marks = ",".join("?" for _ in SHIPPED_IDS)
+            conn.execute(f"UPDATE port SET custom = 0 WHERE lower(id) IN ({marks})", tuple(SHIPPED_IDS))
         # Hours played, as every sharing launcher reports them for the port it is running.
         install_port_columns = {row[1] for row in conn.execute("PRAGMA table_info(install_port)")}
         if "playtime" not in install_port_columns:
@@ -374,7 +383,7 @@ def heartbeat(conn: sqlite3.Connection, body: dict, now: int) -> None:
     port_id = ident(port, "port", minimum=1) if port else None
     playing_since = now if port_id else None
     # A runner the launcher does not ship. It is counted, never listed with the real ports.
-    custom = 1 if body.get("custom") is True else 0
+    custom = 1 if body.get("custom") is True and port_id not in SHIPPED_IDS else 0
 
     if port_id:
         # First name and family win, so a stranger cannot rename someone's port.
@@ -1170,7 +1179,7 @@ def history(conn: sqlite3.Connection, now: int, hours: int) -> dict:
             "id": port_id,
             "name": meta["name"] if meta else port_id,
             "gpu": meta["gpu"] if meta else "",
-            "custom": bool(meta["custom"]) if meta else False,
+            "custom": bool(meta["custom"]) and port_id not in SHIPPED_IDS if meta else False,
             "playing": values,
             "uptime": round(up / len(recorded), 3) if recorded else None,
         })
