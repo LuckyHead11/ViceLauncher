@@ -173,31 +173,34 @@ def delete(settings: Settings, pid: str, slot: SaveSlot) -> None:
         pass
 
 
-def premade_dir(pid: str) -> str:
+def premade_dirs(pid: str) -> List[str]:
+    """The port's own saves, then the ones that work with every port."""
     here = os.path.dirname(os.path.abspath(__file__))          # …/linux/vicelauncher/services
     package = os.path.dirname(os.path.dirname(here))           # …/linux
     app_root = os.path.dirname(package)                        # the folder holding linux/ and Saves/
+    out: List[str] = []
     for base in (app_root, package):
-        folder = os.path.join(base, "Saves", pid)
-        if os.path.isdir(folder):
-            return folder
-    return os.path.join(app_root, "Saves", pid)
+        for folder in (os.path.join(base, "Saves", pid), os.path.join(base, "Saves", "common")):
+            if os.path.isdir(folder) and folder not in out:
+                out.append(folder)
+    return out
 
 
 def premades(pid: str) -> List[PremadeSave]:
-    folder = premade_dir(pid)
-    if not os.path.isdir(folder):
-        return []
-
     out: List[PremadeSave] = []
-    for name in os.listdir(folder):
-        if not name.lower().endswith(".zip"):
-            continue
-        path = os.path.join(folder, name)
-        if not os.path.isfile(path):
-            continue
-        out.append(PremadeSave(name=os.path.splitext(name)[0], path=path,
-                               bytes=os.path.getsize(path), made=_newest_entry(path)))
+    seen = set()
+    for folder in premade_dirs(pid):
+        for name in os.listdir(folder):
+            if not name.lower().endswith(".zip"):
+                continue
+            if name.lower() in seen:
+                continue
+            path = os.path.join(folder, name)
+            if not os.path.isfile(path):
+                continue
+            seen.add(name.lower())
+            out.append(PremadeSave(name=os.path.splitext(name)[0], path=path,
+                                   bytes=os.path.getsize(path), made=_newest_entry(path)))
     return sorted(out, key=lambda save: save.name.lower())
 
 

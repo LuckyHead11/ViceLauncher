@@ -328,6 +328,12 @@ public static class SelfTest
             SaveManager.Delete(saveSettings, "test", kept);
             Check("a deleted slot leaves the library",
                 SaveManager.Slots(saveSettings, "test").Count == 1);
+
+            var bundled = SaveManager.Premades("no-such-port");
+            Check("pre-made saves ship with every port",
+                bundled.Count >= 11 && bundled.Any(p => p.Name == "100% Story")
+                && bundled.Any(p => p.Name == "Modded Starter - Maxed Everything"),
+                string.Join(", ", bundled.Take(3).Select(p => p.Name)));
         }
         finally
         {

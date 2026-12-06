@@ -1410,6 +1410,12 @@ def run() -> int:
 
             save_manager.delete(settings, "test", kept)
             check("a deleted slot leaves the library", len(save_manager.slots(settings, "test")) == 1)
+
+            bundled = save_manager.premades("no-such-port")
+            check("pre-made saves ship with every port",
+                  len(bundled) >= 11 and any(s.name == "100% Story" for s in bundled)
+                  and any(s.name == "Modded Starter - Maxed Everything" for s in bundled),
+                  str([s.name for s in bundled[:3]]))
         finally:
             shutil.rmtree(temp, ignore_errors=True)
             shutil.rmtree(library, ignore_errors=True)

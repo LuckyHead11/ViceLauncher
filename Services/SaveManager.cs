@@ -162,21 +162,32 @@ public static class SaveManager
 
     public static string PremadeDir(string id) => Path.Combine(AppContext.BaseDirectory, "Saves", id);
 
+    /// <summary>Saves that work with every port; the port's own folder adds to these.</summary>
+    public static string CommonPremadeDir => Path.Combine(AppContext.BaseDirectory, "Saves", "common");
+
     public static List<PremadeSave> Premades(string id)
     {
-        var dir = PremadeDir(id);
-        if (!Directory.Exists(dir)) return new List<PremadeSave>();
+        var saves = new List<PremadeSave>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        return Directory.GetFiles(dir, "*.zip")
-            .Select(file => new PremadeSave
+        foreach (var dir in new[] { PremadeDir(id), CommonPremadeDir })
+        {
+            if (!Directory.Exists(dir)) continue;
+            foreach (var file in Directory.GetFiles(dir, "*.zip"))
             {
-                Name = Path.GetFileNameWithoutExtension(file),
-                Path = file,
-                Bytes = new FileInfo(file).Length,
-                Made = NewestEntry(file)
-            })
-            .OrderBy(save => save.Name, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+                var name = Path.GetFileNameWithoutExtension(file);
+                if (!seen.Add(name)) continue;
+                saves.Add(new PremadeSave
+                {
+                    Name = name,
+                    Path = file,
+                    Bytes = new FileInfo(file).Length,
+                    Made = NewestEntry(file)
+                });
+            }
+        }
+
+        return saves.OrderBy(save => save.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     // ------------------------------------------------------------------ helpers
