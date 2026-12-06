@@ -2,7 +2,7 @@ name: Release 2.2.0
 
 # One scheduled run: 08:35 America/Chicago (CST, UTC-6) on 6 December 2026 = 14:35 UTC.
 # It builds the Windows installer and portable zip, builds every Linux package, and publishes
-# v2.2.0 with all of them attached and docs/release-2.2.0.md as the release notes.
+# v2.2.0 with all of them attached and .github/release-notes/2.2.0.md as the release notes.
 # A release created with GITHUB_TOKEN does not trigger other workflows, so both platforms are
 # built here; the Linux CI workflow's own publish job is left for hand-made releases.
 on:
@@ -176,7 +176,7 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target main \
             --title "ViceLauncher 2.2.0" \
-            --notes-file docs/release-2.2.0.md \
+            --notes-file .github/release-notes/2.2.0.md \
             assets/windows/ViceLauncher-Setup-2.2.0.exe \
             assets/windows/ViceLauncher-2.2.0-portable-win-x64.zip \
             assets/windows/SHA256SUMS-win-2.2.0.txt \
