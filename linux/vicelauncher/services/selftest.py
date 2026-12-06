@@ -1551,34 +1551,6 @@ def run() -> int:
 
     guard("2.2 save manager", v22_save_manager)
 
-    def gamepad_reader():
-        from . import gamepad
-        import struct as _struct
-
-        event = _struct.pack("<IhBB", 0, 1, 0x81, 0)  # button A down, init flag set
-        check("a joystick event decodes",
-              gamepad.decode(event) == [(1, 0, 1)], str(gamepad.decode(event)))
-
-        actions = []
-        reader = gamepad.Reader(actions.append, paths=[])
-        check("no joystick means no reader thread", reader.available() is False)
-
-        reader._handle(1, 0, 1)
-        reader._handle(1, 0, 1)   # still held: the joystick API sends no repeats
-        reader._handle(1, 0, 0)
-        reader._handle(1, 0, 1)
-        check("a button press maps to an action", actions == ["a", "a"], str(actions))
-
-        actions.clear()
-        reader._handle(2, 1, -30000)
-        reader._handle(2, 1, -31000)  # same direction while held, no second press
-        reader._handle(2, 1, 0)
-        check("the stick maps to one direction press", actions == ["up"], str(actions))
-
-        from ..ui import padnav
-        check("pad navigation ignores a missing window", padnav.navigate(None, "up") is False)
-
-    guard("gamepad", gamepad_reader)
 
     def build_path():
         from . import launcher

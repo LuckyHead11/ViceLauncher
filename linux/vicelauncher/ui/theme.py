@@ -312,23 +312,6 @@ window.vl.deck list.ports > row {{ min-height: 60px; }}
 window.vl.deck list.ports label {{ font-size: 13.5px; }}
 window.vl.deck list.ports .tiny {{ font-size: 11.5px; }}
 
-/* Controller: a ring on the control the pad is on, and the key hints under the page. */
-window.vl button:focus, window.vl checkbutton:focus, window.vl radiobutton:focus,
-window.vl list.ports > row:focus, window.vl dropdown > button:focus {{
-  outline: 2px solid {p['accent']}; outline-offset: -2px; border-radius: 8px;
-}}
-window.vl .padbar {{ border-top: 1px solid {p['line']}; padding: 6px 12px; }}
-window.vl .padbadge {{
-  border-radius: 9px; min-width: 19px; min-height: 19px; font-size: 10px; font-weight: 700;
-  color: #FFFFFF; padding: 0 5px;
-}}
-window.vl .pad-badge-a {{ background-color: #5FA855; }}
-window.vl .pad-badge-b {{ background-color: #D9534F; }}
-window.vl .pad-badge-x {{ background-color: #3E7BE0; }}
-window.vl .pad-badge-y {{ background-color: #E0A93B; }}
-window.vl .padhint {{ margin-right: 16px; }}
-window.vl .padhint label {{ color: {p['muted']}; font-size: 11.5px; }}
-window.vl .padhint label.padbadge {{ color: #FFFFFF; font-weight: 700; }}
 """
 
 

@@ -24,7 +24,7 @@ instead of copied.
   - [Ports and recipes](#ports-and-recipes)
   - [Installing and updating](#installing-and-updating)
   - [Saves and playtime](#saves-and-playtime)
-  - [Controller and Steam Deck](#controller-and-steam-deck)
+  - [Steam Deck layout](#steam-deck-layout)
   - [The Vice Board](#the-vice-board)
   - [Windows and Linux](#windows-and-linux)
 - [Every supported runner](#every-supported-runner)
@@ -45,13 +45,9 @@ instead of copied.
 | | |
 | --- | --- |
 | ![The Play screen](screenshots/play.png) | ![A port's card](screenshots/port.png) |
-| *The Play screen: last played, quick picks, what's new and the board's last 48 hours.* | *A port's card: fit for this PC, score, and every flag its documentation gives.* |
+| *The Play screen: last played, quick picks, the board's last 48 hours and what's new.* | *A port's card: fit for this PC, score, and every flag its documentation gives.* |
 | ![The console](screenshots/console.png) | ![The Vice Board](screenshots/board.png) |
 | *The console: the port's output while it runs, with machine graphs beside it.* | *The Vice Board: what people are playing, how each build runs, and on which hardware.* |
-
-![Controller hints](screenshots/pad.png)
-
-*A controller's hint bar, with the focus ring on the control the pad is on.*
 
 The screenshots show this machine's real library and board data.
 
@@ -146,32 +142,15 @@ Everything below is in both the Windows and the Linux client unless it says othe
 - **Pre-made saves** shipped by a port appear in the same list (CNF brings eleven).
 - **Playtime**: per port, on its card and on the Play screen, and on the board if you share.
 
-### Controller and Steam Deck
+### Steam Deck layout
 
-- **A hint bar** at the bottom of the window while a pad is in use, with the coloured Xbox letters
-  and what each one does. It steps aside as soon as you touch the keyboard or mouse, and returns on
-  the next pad press.
-- **A focus ring** around the control the pad is on, in the main window and in dialogs, so it is
-  clear what A will press.
-- **Navigation built for a pad**: the d-pad and left stick move the selection or the focus, right
-  steps from the port list into the card, left comes back, A presses, B closes, and the shoulders
-  page through Play, Ports and Settings.
-
-| Input | Does |
-| --- | --- |
-| D-pad / left stick | Move the selection or the focus; up and down scroll a page |
-| A | Select, launch, or press the focused button |
-| B | Back to Play, or close the dialog |
-| X | Press (Space) on the focused control |
-| Y | Next control |
-| LB / RB | Previous / next page |
-| Menu | Back |
-| View | Next control |
-
-- **Steam Deck**: detection, a Deck layout with larger text and one column, Gaming Mode, and Steam
-  entries that launch a port headless with the same flags as the Play button.
-- **Steam Input** works too: the Deck's controls map to keyboard input in Gaming Mode, which the
-  launcher handles the same way.
+- **Detection**: a Deck is recognised on first start, without a setting to find.
+- **A layout that fits 1280×800**: larger text and touch targets, one column, and a status band that
+  leaves no row hidden.
+- **Gaming Mode**: the launcher starts maximised there, and Settings can switch to or from the Deck
+  layout any time.
+- **Steam entries**: every installed port becomes a non-Steam game that runs the launcher headless
+  with the same Proton prefix, flags and shaders as the Play button.
 
 ### The Vice Board
 
@@ -303,10 +282,6 @@ available from a terminal:
 ./vicelauncher --remove-from-steam
 ./vicelauncher --deck                    # is this a Deck, and which Steam did it find?
 ```
-
-The controller drives the launcher itself: the d-pad and left stick move the selection or the focus,
-A is Enter, B is Escape, the shoulders switch between Play, Ports and Settings, and the hint bar at
-the bottom says so while the pad is in use.
 
 ### First run
 
