@@ -168,6 +168,7 @@ public partial class App : Application
         var window = new MainWindow();
         MainWindow = window;
         window.Show();
+        GamePad.Start();
     }
 
     /// <summary>Deletes everything the app created except the game. Used by the uninstaller.</summary>
@@ -190,6 +191,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        GamePad.Stop();
         DebugLog.Stop();
         base.OnExit(e);
     }

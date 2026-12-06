@@ -21,7 +21,7 @@ from ..model import (Effort, FlagOption, GameFolderScan, PortState, Recipe, Rig,
                     fmt_playtime, parse_utc, utc_iso,
                      utc_now)
 from ..services import (app_updater, board, buildwatch, daily_trend, debug_log, diagnostics, error_reporter,
-                        repo_check, failure_classifier, flag_scanner, stars, fs_util, gamecheck, hails,
+                        gamepad, repo_check, failure_classifier, flag_scanner, stars, fs_util, gamecheck, hails,
                         hardlinker, history,
                         install_engine, launcher, paths, port_store, prefs, proton, recipe_store, reports, runners,
                         saves, score, shaders, star, steam_deck, system_info, toolchain, tracker_client,
@@ -31,6 +31,7 @@ from ..services.install_engine import InstallEngine, InstallProgress
 from ..services.notifier import Notifier
 from ..services.port_store import RUNTIME_KEY
 from . import theme
+from . import padnav
 from .app_update_window import AppUpdateWindow
 from .console_window import ConsoleWindow
 from .error_report_window import ErrorReportWindow
@@ -145,6 +146,47 @@ class MainWindow(Gtk.ApplicationWindow):
         GLib.timeout_add(700, self._maybe_check_setup)
         self.connect("close-request", self._on_close)
         GLib.idle_add(self._loaded)
+        self._pad = gamepad.Reader(self._pad_event)
+        self._pad.start()
+
+    # ---------------------------------------------------------------------------------- gamepad
+
+    def _pad_event(self, action: str) -> bool:
+        GLib.idle_add(self._pad_action, action)
+        return False
+
+    def _pad_action(self, action: str) -> bool:
+        """A controller action goes to the active window, so dialogs are navigated too."""
+        app = self.get_application()
+        window = (app.get_active_window() if app is not None else self) or self
+        if window is not self:
+            padnav.navigate(window, action)
+            return False
+
+        if action in ("lb", "rb", "left", "right"):
+            on_row = padnav.row_of(window.get_focus()) is not None
+            if action in ("left", "right") and on_row:
+                padnav.navigate(window, action)
+                return False
+            self._cycle_tab(-1 if action in ("lb", "left") else 1)
+            return False
+        if action == "start":
+            self._cycle_tab(1)
+            return False
+        if action == "b":
+            return False
+        if window.get_focus() is None:
+            page = self.stack.get_visible_child()
+            if page is not None:
+                page.child_focus(Gtk.DirectionType.TAB_FORWARD)
+        padnav.navigate(window, action)
+        return False
+
+    def _cycle_tab(self, step: int) -> None:
+        names = ["play", "ports", "settings"]
+        current = self.stack.get_visible_child_name()
+        index = names.index(current) if current in names else 0
+        self.stack.set_visible_child_name(names[(index + step) % len(names)])
 
     # ================================================================================== chrome
 
@@ -3413,6 +3455,8 @@ class MainWindow(Gtk.ApplicationWindow):
     # ================================================================================== closing
 
     def _on_close(self, *_):
+        if getattr(self, "_pad", None) is not None:
+            self._pad.stop()
         debug_log.write("app", f"closing · busy={self.busy} running={self.running} "
                                f"port={self.effort.id if self.effort else 'none'}")
         if self.console is not None:

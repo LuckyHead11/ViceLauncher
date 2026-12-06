@@ -41,6 +41,9 @@ instead of copied.
   and zip, and runs the Windows ports through Proton with their own prefix.
 - Steam Deck: detection, a Deck layout with larger text and one column, Gaming Mode, and Steam
   entries that launch a port headless with the same flags as the Play button.
+- Controller navigation on both systems: the d-pad and left stick move the selection and the focus,
+  A is Enter, B is Escape, the shoulders switch pages, and the Deck's own controls work in Gaming
+  Mode through Steam Input as well as through a pad that speaks the joystick API.
 - The Vice Board: optional anonymous counts and reviews that give every port a public page with
   playtime, hardware, how far people got and what went wrong. Off until you answer the one-time
   question, and it lists every field it would send.
@@ -87,6 +90,12 @@ The same thing is available from a terminal:
 ./vicelauncher --remove-from-steam
 ./vicelauncher --deck                    # is this a Deck, and which Steam did it find?
 ```
+
+The launcher itself works from the controller: the d-pad and left stick move the selection and the
+focus, A is Enter, B is Escape, the shoulders switch between Play, Ports and Settings, and Y is Tab.
+That works with the Deck's controls in Gaming Mode (Steam Input maps them) and with a pad read from
+the Linux joystick, so no keyboard is needed. A connected Xbox or DualSense pad does the same on
+Windows through XInput.
 
 ## The Vice Board
 

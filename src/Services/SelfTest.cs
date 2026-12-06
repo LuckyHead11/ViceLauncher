@@ -46,6 +46,20 @@ public static class SelfTest
         Check("a save folder the user chose wins over the recipe",
             PortTools.SaveDir(savesTest, "darner", darner) == savesTest.SaveOverrides["darner"]);
 
+        // Controller: the pad drives the same keys as the keyboard, without repeating a held button.
+        var padA = GamePad.MapForTest(0, 0x1000, 0, 0);
+        Check("a controller's A is Enter", padA.Count == 1 && padA[0] == System.Windows.Input.Key.Enter,
+            string.Join(",", padA));
+        var padDown = GamePad.MapForTest(0, 0x0002, 0, 0);
+        Check("a controller's d-pad down is Down",
+            padDown.Contains(System.Windows.Input.Key.Down), string.Join(",", padDown));
+        var padStick = GamePad.MapForTest(0, 0, 0, 20000);
+        Check("the left stick up is Up", padStick.Contains(System.Windows.Input.Key.Up),
+            string.Join(",", padStick));
+        var padHeld = GamePad.MapForTest(0x1000, 0x1000, 0, 0);
+        Check("a held controller button is not repeated",
+            !padHeld.Contains(System.Windows.Input.Key.Enter));
+
         // tracker: a payload with no stats block, a null one and an unsafe id must not empty the list
         const string noStats =
             "{\"efforts\":[" +
