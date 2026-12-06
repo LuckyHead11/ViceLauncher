@@ -1,0 +1,76 @@
+{
+  "id": "leila",
+  "buildwatch": "Leila",
+  "repo": "tshadofr/Leila",
+  "homepage": "https://github.com/tshadofr/Leila",
+  "source": {
+    "type": "url",
+    "url": "https://github.com/tshadofr/Leila/releases/download/v2.0.0/leila.exe",
+    "sha256": "c79f95799a0ee554d5de333501f6ab49a69e43b8af66a9a3231060c94b48be64",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "none"
+  },
+  "files": [
+    {
+      "path": "run-vicelauncher.cmd",
+      "text": "@echo off\r\nsetlocal EnableExtensions\r\nset \"LEILA_ROOT=%~dp0\"\r\nif \"%~1\"==\"\" (\r\n  echo Leila needs the game folder, which ViceLauncher passes.\r\n  exit /b 2\r\n)\r\nset \"LEILA_TARGET=%~1\"\r\nrem Leila keeps its own settings in %APPDATA%\\Leila\\config.json. Point it at the game folder the\r\nrem launcher knows, so its Play button is ready; leave the file untouched if it does not exist yet.\r\npowershell -NoProfile -ExecutionPolicy Bypass -Command \"$p = Join-Path $env:APPDATA 'Leila\\config.json'; if (Test-Path -LiteralPath $p) { try { $c = Get-Content -LiteralPath $p -Raw | ConvertFrom-Json; $c | Add-Member -NotePropertyName gameDir -NotePropertyValue $env:LEILA_TARGET -Force; $c | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $p -Encoding UTF8 } catch { } }\"\r\nstart \"\" /D \"%LEILA_ROOT%\" \"%LEILA_ROOT%leila.exe\"\r\nexit /b 0\r\n"
+    }
+  ],
+  "run": {
+    "exe": "app\\run-vicelauncher.cmd",
+    "args": "\"{game}\"",
+    "workingDir": "app"
+  },
+  "flags": [
+    {
+      "key": "LEILA_MFG_UNLOCKER",
+      "label": "MFG Unlocker",
+      "desc": "1 unlocks DLSS frame generation on RTX 30 cards through MFG Unlocker.",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Upscaling"
+    },
+    {
+      "key": "LEILA_PRELOAD_JOBS",
+      "label": "Preload threads",
+      "desc": "How many threads warm the shader cache. Empty uses the tool's own choice.",
+      "kind": "Env",
+      "default": "",
+      "value": "4",
+      "section": "Performance"
+    },
+    {
+      "key": "LEILA_KEEP_OLD_SHADERS",
+      "label": "Keep old shaders",
+      "desc": "1 keeps shader files a new build no longer uses, instead of deleting them.",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Diagnostics"
+    },
+    {
+      "key": "LEILA_ALLOW_MODDED",
+      "label": "Allow modded builds",
+      "desc": "1 lets a build that reports itself as modified run. Left empty, Leila keeps its own rule.",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Diagnostics"
+    }
+  ],
+  "writable": [
+    "data/**",
+    "logs/**",
+    "*.log"
+  ],
+  "links": [
+    {
+      "label": "Leila releases",
+      "url": "https://github.com/tshadofr/Leila/releases"
+    }
+  ],
+  "notes": "Leila ships as one portable exe with the engine inside. Its own window holds the settings, the shader warm-up and Play; the launcher installs it and points its saved game folder at the copy ViceLauncher already knows, so it opens ready to play. Leila keeps its settings in %APPDATA%\\Leila and its data beside the exe. First start builds shaders, with progress shown."
+}

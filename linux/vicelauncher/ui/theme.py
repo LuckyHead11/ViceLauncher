@@ -154,12 +154,13 @@ window.vl progressbar.bar4 trough, window.vl progressbar.bar4 progress {{ min-he
 
 /* entries and text */
 window.vl entry {{
-  background: {p['panel2']}; color: {p['text']}; border: 1px solid {p['line']}; border-radius: 3px;
-  font-family: {MONO}; font-size: 11.5px; box-shadow: none; min-height: 26px; padding: 0 6px;
+  background: {p['panel2']}; color: {p['text']}; border: 1px solid {p['line']}; border-radius: 4px;
+  font-size: 12.5px; box-shadow: none; min-height: 30px; padding: 0 8px;
   caret-color: {p['text']}; outline: none;
 }}
+window.vl entry.mono, window.vl entry.mono text {{ font-family: {MONO}; font-size: 11.5px; }}
 window.vl entry:focus-within {{ border-color: {p['accent']}; }}
-window.vl entry:disabled {{ opacity: 0.5; }}
+window.vl entry:disabled {{ opacity: 0.65; }}
 window.vl textview.log, window.vl textview.log text {{
   background-color: {p['panel2']}; color: {p['muted']}; font-family: {MONO}; font-size: 11px;
 }}

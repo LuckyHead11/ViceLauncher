@@ -944,7 +944,7 @@ public partial class MainWindow : Window
             SetButtonText(PlayNowButton, "Play");
             PlayNowButton.IsEnabled = false;
             PlayRepoButton.Visibility = Visibility.Collapsed;
-            PlayStatFit.Text = PlayStatBoard.Text = PlayStatLast.Text = PlayStatRuns.Text = "\u2014";
+            PlayStatFit.Text = PlayStatBoard.Text = PlayStatLast.Text = PlayStatTime.Text = "\u2014";
             BuildQuickPlay();
             BuildRecentTiles();
             return;
@@ -976,7 +976,7 @@ public partial class MainWindow : Window
         PlayStatFit.Text = e.Fit > 0 ? e.Fit + " / 100" : "\u2014";
         PlayStatBoard.Text = e.BoardVerdict > 0 ? $"{e.BoardVerdict:0.0} / 5" : "\u2014";
         PlayStatLast.Text = state.LastRunUtc is null ? "never" : Ago(state.LastRunUtc.Value);
-        PlayStatRuns.Text = state.Runs.ToString();
+        PlayStatTime.Text = state.PlaytimeText;
         PlayRepoButton.Visibility = RepoUrl(_playRow) is null ? Visibility.Collapsed : Visibility.Visible;
 
         BuildQuickPlay();
@@ -2063,7 +2063,22 @@ public partial class MainWindow : Window
         }
 
 
-        return row;
+        var outer = new StackPanel();
+        outer.Children.Add(row);
+
+        // Playtime for this port, right under its launch buttons: what it has cost so far.
+        var played = PortStore.LoadState(_settings, _effort!.Id);
+        if (played.PlaytimeSeconds >= 60)
+        {
+            outer.Children.Add(new TextBlock
+            {
+                Text = $"{played.PlaytimeText} played  ·  {played.Runs} run{(played.Runs == 1 ? "" : "s")}",
+                Style = (Style)FindResource("Meta"),
+                FontSize = 11.5,
+                Margin = new Thickness(0, 0, 0, 12)
+            });
+        }
+        return outer;
     }
 
     /// <summary>One line on the card saying whether this build's shaders are warm, and when.</summary>

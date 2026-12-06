@@ -1,7 +1,7 @@
 <Window x:Class="ViceLauncher.RunnerWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Add a runner" Icon="app.ico"
+        Title="Runners" Icon="app.ico"
         Width="620" Height="760" MinHeight="520" ResizeMode="CanResize"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         Background="{DynamicResource WindowBrush}"
@@ -19,7 +19,15 @@
       <StackPanel Margin="24,20,24,16">
         <TextBlock x:Name="HeadingText" Text="Add a runner" FontSize="19" FontWeight="SemiBold"/>
         <TextBlock x:Name="BlurbText" Style="{StaticResource Meta}" FontSize="11.5" Margin="0,4,0,12" TextWrapping="Wrap"
-                   Text="A port that is not on the tracker. Point it at a public repository, say how it installs and starts; it is stored on this PC only."/>
+                   Text="A port that is not on the tracker. Pick one you already added, or start a new one."/>
+
+        <DockPanel Margin="0,0,0,14">
+          <TextBlock Text="RUNNER" Style="{StaticResource ColHead}" VerticalAlignment="Center"/>
+          <Button x:Name="NewButton" Style="{StaticResource Ghost}" Content="New" DockPanel.Dock="Right"
+                  Margin="8,0,0,0" Click="New_Click"/>
+          <ComboBox x:Name="RunnerBox" Height="28" MinWidth="220" HorizontalAlignment="Right"
+                    SelectionChanged="Runner_Changed" ToolTip="The runners you have added"/>
+        </DockPanel>
 
         <Border Background="#10C9A227" BorderBrush="#66C9A227" BorderThickness="1" CornerRadius="8"
                 Padding="12,10" Margin="0,0,0,16">
@@ -31,7 +39,7 @@
           </StackPanel>
         </Border>
 
-        <TextBlock Text="The basics" Style="{StaticResource H2}"/>
+        <TextBlock Text="What it is" Style="{StaticResource H2}"/>
         <TextBlock Text="NAME" Style="{StaticResource ColHead}" Margin="0,0,0,4"/>
         <TextBox x:Name="NameBox" Height="30" Margin="0,0,0,2" TextChanged="Name_Changed"
                  ToolTip="The name shown in the port list. It also becomes the runner id."/>
@@ -57,7 +65,7 @@
         <TextBlock Style="{StaticResource Meta}" FontSize="10.5" Margin="0,0,0,14" TextWrapping="Wrap"
                    Text="GitHub owner/name, or the full https:// URL of a mirror. Branch is usually main."/>
 
-        <TextBlock Text="How it installs" Style="{StaticResource H2}"/>
+        <TextBlock Text="Where it comes from" Style="{StaticResource H2}"/>
         <TextBlock Text="INSTALLS FROM" Style="{StaticResource ColHead}" Margin="0,0,0,4"/>
         <ComboBox x:Name="SourceBox" Height="30" Margin="0,0,0,4" SelectionChanged="Source_Changed">
           <ComboBoxItem Content="Git source build" IsSelected="True"/>

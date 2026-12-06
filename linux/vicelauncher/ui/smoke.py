@@ -74,6 +74,14 @@ def run_smoke(app, main, seconds: int) -> None:
             GLib.timeout_add(1200, lambda: (w.close(), False)[1])
         step("save manager window", save_manager)
 
+        def runner_window():
+            from .runner_window import RunnerWindow
+
+            w = RunnerWindow(main, [], None, lambda: None)
+            w.present()
+            GLib.timeout_add(900, lambda: (w.close(), False)[1])
+        step("runner window", runner_window)
+
         def console():
             c = ConsoleWindow(app, "Smoke", 8, 32, lambda: None)
             c.present()

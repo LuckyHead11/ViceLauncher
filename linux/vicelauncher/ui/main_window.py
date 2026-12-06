@@ -17,7 +17,8 @@ from typing import Callable, Dict, List, Optional, Tuple
 from gi.repository import GLib, Gtk
 
 from .. import VERSION, resource
-from ..model import (Effort, FlagOption, GameFolderScan, PortState, Recipe, Rig, ago, fmt0, fmt1, parse_utc, utc_iso,
+from ..model import (Effort, FlagOption, GameFolderScan, PortState, Recipe, Rig, ago, fmt0, fmt1,
+                    fmt_playtime, parse_utc, utc_iso,
                      utc_now)
 from ..services import (app_updater, board, buildwatch, daily_trend, debug_log, diagnostics, error_reporter,
                         repo_check, failure_classifier, flag_scanner, stars, fs_util, gamecheck, hails,
@@ -371,7 +372,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.stat_board = self._hero_stat(top_row, "BOARD RATING")
         bottom_row = box(False, 30)
         self.stat_last = self._hero_stat(bottom_row, "LAST PLAYED")
-        self.stat_runs = self._hero_stat(bottom_row, "RUNS")
+        self.stat_playtime = self._hero_stat(bottom_row, "PLAYTIME")
         right.append(top_row)
         right.append(bottom_row)
         hero.append(right)
@@ -629,7 +630,7 @@ class MainWindow(Gtk.ApplicationWindow):
             self.stat_fit.set_text("\u2014")
             self.stat_board.set_text("\u2014")
             self.stat_last.set_text("\u2014")
-            self.stat_runs.set_text("\u2014")
+            self.stat_playtime.set_text("\u2014")
             self._play_row = None
             self.play_repo.set_visible(False)
             self._build_quick_play()
@@ -665,7 +666,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.stat_fit.set_text(f"{e.fit} / 100" if e.fit > 0 else "\u2014")
         self.stat_board.set_text(f"{e.board_verdict:0.1f} / 5" if e.board_verdict > 0 else "\u2014")
         self.stat_last.set_text("never" if not state.last_run_utc else ago(parse_utc(state.last_run_utc)))
-        self.stat_runs.set_text(str(state.runs))
+        self.stat_playtime.set_text(fmt_playtime(state.playtime_seconds))
         self.play_repo.set_visible(bool(self._repo_url(primary)))
 
         self._build_quick_play()
@@ -1714,6 +1715,10 @@ class MainWindow(Gtk.ApplicationWindow):
         row.append(badge)
         self._update_runtime_badge()
         outer.append(row)
+        if self.state is not None and self.state.playtime_seconds >= 60:
+            runs = self.state.runs
+            outer.append(margins(label(f"{fmt_playtime(self.state.playtime_seconds)} played  \u00b7  "
+                                      f"{runs} run{'' if runs == 1 else 's'}", "meta"), bottom=10))
 
         text, css = self._shader_note()
         if text:

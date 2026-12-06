@@ -1,0 +1,205 @@
+{
+  "id": "jaxe",
+  "buildwatch": "JAXE",
+  "repo": "MrEikka/jaxe",
+  "homepage": "https://git.gtahub.st/MrEikka/jaxe",
+  "source": {
+    "type": "url",
+    "url": "https://git.gtahub.st/MrEikka/jaxe/releases/download/v2026.12.06.3/jaxe-v2026.12.06.3.zip",
+    "sha256": "0916848a0851866ebc2878abd1320e5afef43dcfb1d8cc78c943325ba8a4b187",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "none"
+  },
+  "files": [
+    {
+      "path": "run-vicelauncher.cmd",
+      "text": "@echo off\r\nsetlocal EnableExtensions\r\nset \"JAXE_ROOT=%~dp0\"\r\nif \"%~1\"==\"\" (\r\n  echo jaxe needs the game executable, which ViceLauncher passes.\r\n  exit /b 2\r\n)\r\nset \"JAXE_GAME_DIR=%~dp1\"\r\nif \"%JAXE_GAME_DIR:~-1%\"==\"\\\" set \"JAXE_GAME_DIR=%JAXE_GAME_DIR:~0,-1%\"\r\nif not exist \"%JAXE_GAME_DIR%\" (\r\n  echo Game folder not found: %JAXE_GAME_DIR%\r\n  exit /b 3\r\n)\r\nset \"JAXE_CACHE_DIR=%LOCALAPPDATA%\\jaxe\\cache\"\r\nset \"JAXE_DATA_DIR=%JAXE_ROOT%data\"\r\nset \"JAXE_FSR_PATH=%JAXE_ROOT%bin\\fsr\"\r\nset \"JAXE_DLSS_PATH=%JAXE_ROOT%bin\\dlss\"\r\nset \"JAXE_XESS_PATH=%JAXE_ROOT%bin\\xess\"\r\nif not exist \"%JAXE_CACHE_DIR%\" mkdir \"%JAXE_CACHE_DIR%\"\r\nif not exist \"%JAXE_DATA_DIR%\" mkdir \"%JAXE_DATA_DIR%\"\r\npushd \"%JAXE_ROOT%\"\r\nif /I \"%JAXE_CONSOLE%\"==\"s\" (\r\n  \"%JAXE_ROOT%bin\\jaxe.exe\" run \"%~1\" --execute --console series-s --\r\n) else (\r\n  \"%JAXE_ROOT%bin\\jaxe.exe\" run \"%~1\" --execute --console series-x --\r\n)\r\nset \"RC=%ERRORLEVEL%\"\r\npopd\r\nexit /b %RC%\r\n"
+    }
+  ],
+  "run": {
+    "exe": "app\\run-vicelauncher.cmd",
+    "args": "\"{gameExe}\"",
+    "workingDir": "app"
+  },
+  "saves": "app/data/7952987A/saves",
+  "flags": [
+    {
+      "key": "JAXE_CONSOLE",
+      "label": "Series S profile (8-12 GB)",
+      "desc": "Set to s to run the Series S console profile instead of Series X. Left empty runs series-x.",
+      "kind": "Env",
+      "default": "",
+      "value": "s",
+      "section": "Profile"
+    },
+    {
+      "key": "JAXE_DISPLAY_MODE",
+      "label": "Display mode",
+      "desc": "borderless, fullscreen or windowed at startup.",
+      "kind": "Env",
+      "default": "",
+      "value": "borderless",
+      "section": "Picture"
+    },
+    {
+      "key": "JAXE_FRAME_RATE",
+      "label": "Frame rate",
+      "desc": "0 uncapped, otherwise the game's own rate. 30 is its designed speed; above 30 everything can run fast.",
+      "kind": "Env",
+      "default": "",
+      "value": "30",
+      "section": "Picture"
+    },
+    {
+      "key": "JAXE_RESOLUTION",
+      "label": "Output resolution",
+      "desc": "WxH such as 2560x1440. Empty keeps the profile's own size.",
+      "kind": "Env",
+      "default": "",
+      "value": "2560x1440",
+      "section": "Picture"
+    },
+    {
+      "key": "JAXE_UPSCALER",
+      "label": "Upscaler",
+      "desc": "off, fsr or xess. Empty keeps the profile's choice (the game's own upscaler).",
+      "kind": "Env",
+      "default": "",
+      "value": "fsr",
+      "section": "Upscaling"
+    },
+    {
+      "key": "JAXE_UPSCALER_SCALE",
+      "label": "Upscaler scale",
+      "desc": "0.6667 quality, 0.58 balanced, 0.5 performance.",
+      "kind": "Env",
+      "default": "",
+      "value": "0.6667",
+      "section": "Upscaling"
+    },
+    {
+      "key": "JAXE_FRAME_GENERATION",
+      "label": "Frame generation",
+      "desc": "2x generates one frame between the game's own. Needs FSR or XeSS.",
+      "kind": "Env",
+      "default": "",
+      "value": "2x",
+      "section": "Upscaling"
+    },
+    {
+      "key": "JAXE_FRAME_GENERATOR",
+      "label": "Frame generator",
+      "desc": "fsr or xess, matching the upscaler.",
+      "kind": "Env",
+      "default": "",
+      "value": "fsr",
+      "section": "Upscaling"
+    },
+    {
+      "key": "JAXE_CONTROLS",
+      "label": "Input mode",
+      "desc": "auto, mnk or pad.",
+      "kind": "Env",
+      "default": "",
+      "value": "auto",
+      "section": "Input"
+    },
+    {
+      "key": "JAXE_MNK",
+      "label": "Mouse and keyboard off",
+      "desc": "0 disables the native mouse and keyboard, for controller-only play.",
+      "kind": "Env",
+      "default": "",
+      "value": "0",
+      "section": "Input"
+    },
+    {
+      "key": "JAXE_ANTILAG2",
+      "label": "Anti-Lag 2",
+      "desc": "1 enables AMD Radeon Anti-Lag 2. Not used together with frame generation.",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Input"
+    },
+    {
+      "key": "JAXE_HEAP_FIRST_LANE",
+      "label": "AMD crash fix",
+      "desc": "1 for every AMD card. Empty leaves it to the engine (on for RX 6000).",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Diagnostics"
+    },
+    {
+      "key": "JAXE_MESH_COUNTS",
+      "label": "Exact mesh counts",
+      "desc": "exact makes mesh programs declare what they write; fixes RX 6000 driver crashes under load.",
+      "kind": "Env",
+      "default": "",
+      "value": "exact",
+      "section": "Diagnostics"
+    },
+    {
+      "key": "JAXE_PIPELINE_SMOOTH",
+      "label": "Smooth shader compiles",
+      "desc": "1 removes long waits for a first-seen shader; a rare effect can pop in late.",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Performance"
+    },
+    {
+      "key": "JAXE_PRELOAD_THREADS",
+      "label": "Preload threads",
+      "desc": "low, medium, high or max. Empty uses the engine's own choice.",
+      "kind": "Env",
+      "default": "",
+      "value": "medium",
+      "section": "Performance"
+    },
+    {
+      "key": "JAXE_PERF_OVERLAY",
+      "label": "Performance overlay",
+      "desc": "1 shows the F3 frame-rate overlay from the start.",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Diagnostics"
+    },
+    {
+      "key": "JAXE_D3D12_DRED",
+      "label": "Device-removed data",
+      "desc": "1 records which shader and command a device removal faulted in. A little slower.",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Diagnostics"
+    },
+    {
+      "key": "JAXE_ULTRAWIDE_DLL",
+      "label": "Ultrawide mod DLL",
+      "desc": "Path to a ultrawide mod's dxgi.dll. Empty leaves the picture at the profile's size.",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Picture"
+    }
+  ],
+  "writable": [
+    "data/**",
+    "logs/**",
+    "*.ini",
+    "*.log",
+    "*.txt"
+  ],
+  "links": [
+    {
+      "label": "jaxe releases",
+      "url": "https://git.gtahub.st/MrEikka/jaxe/releases"
+    }
+  ],
+  "notes": "JAXE's own PowerShell launcher sets its profiles and cache, then starts bin\\jaxe.exe; this recipe skips the GUI and starts that same engine directly with the game ViceLauncher already knows, so Play is one click. Its release is hosted on git.gtahub.st, not GitHub, so it is a pinned URL download with the release's SHA-256. The shader cache lives in %LOCALAPPDATA%\\jaxe\\cache and is shared between installs. First start compiles shaders once."
+}

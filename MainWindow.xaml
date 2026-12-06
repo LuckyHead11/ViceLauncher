@@ -139,8 +139,8 @@
                   <TextBlock Text="LAST PLAYED" Style="{StaticResource ColHead}" FontSize="9" Margin="0,3,0,0"/>
                 </StackPanel>
                 <StackPanel>
-                  <TextBlock x:Name="PlayStatRuns" Text="—" Style="{StaticResource Mono}" FontSize="22"/>
-                  <TextBlock Text="RUNS" Style="{StaticResource ColHead}" FontSize="9" Margin="0,3,0,0"/>
+                  <TextBlock x:Name="PlayStatTime" Text="—" Style="{StaticResource Mono}" FontSize="22"/>
+                  <TextBlock Text="PLAYTIME" Style="{StaticResource ColHead}" FontSize="9" Margin="0,3,0,0"/>
                 </StackPanel>
               </UniformGrid>
             </Grid>

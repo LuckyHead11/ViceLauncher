@@ -15,9 +15,10 @@ namespace ViceLauncher;
 public partial class RunnerWindow : Window
 {
     private readonly Action _saved;
-    private readonly string _originalId = "";
+    private string _originalId = "";
     private readonly Settings? _settings;
     private readonly List<string> _taken;
+    private bool _filling;
 
     public RunnerWindow(Action saved, RunnerEntry? existing = null,
                         IEnumerable<string>? takenIds = null, Settings? settings = null)
@@ -30,36 +31,81 @@ public partial class RunnerWindow : Window
         _taken = takenIds?.ToList() ?? new List<string>();
         RemoveButton.Visibility = Visibility.Collapsed;
 
-        if (existing is not null)
+        _filling = true;
+        try
         {
-            _originalId = existing.Id;
-            Title = "Edit runner";
-            HeadingText.Text = "Edit runner";
-            BlurbText.Text = "Change how this custom runner installs and starts. It is stored on this PC only.";
-            RemoveButton.Visibility = Visibility.Visible;
-            NameBox.Text = existing.Name;
-            RepoBox.Text = existing.Recipe.Repo.Length > 0 ? existing.Recipe.Repo : existing.Repo;
-            BranchBox.Text = existing.Recipe.Branch;
-            ExeBox.Text = existing.Recipe.Run.Exe;
-            ArgsBox.Text = existing.Recipe.Run.Args;
-            WorkBox.Text = existing.Recipe.Run.WorkingDir;
-            NotesBox.Text = existing.Notes;
-            GpuBox.Text = string.Join(", ", existing.Gpu);
-            AssetBox.Text = existing.Recipe.Source.Asset;
+            RunnerBox.Items.Add(new ComboBoxItem { Content = "New runner", Tag = "" });
+            foreach (var entry in RunnerCatalog.All().Where(e => RunnerCatalog.IsUserEntry(e.Id))
+                                                   .OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase))
+                RunnerBox.Items.Add(new ComboBoxItem { Content = entry.Name, Tag = entry.Id });
 
-            SourceBox.SelectedIndex = existing.Recipe.Source.Type switch
+            var index = 0;
+            if (existing is not null)
             {
-                "release" => 1,
-                "setup-cmd" => 2,
-                _ => 0
-            };
-
-            DestBox.SelectedIndex = string.Equals(existing.Recipe.Source.Dest, "game",
-                StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+                for (var i = 1; i < RunnerBox.Items.Count; i++)
+                    if (RunnerBox.Items[i] is ComboBoxItem { Tag: string id }
+                        && id.Equals(existing.Id, StringComparison.OrdinalIgnoreCase)) { index = i; break; }
+            }
+            RunnerBox.SelectedIndex = index;
+            Fill(index == 0 ? null : existing);
         }
-
+        finally
+        {
+            _filling = false;
+        }
         UpdateHint();
         UpdateSourceState();
+    }
+
+    private void Runner_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_filling) return;
+        var id = (RunnerBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
+        Fill(id.Length == 0 ? null : RunnerCatalog.Find(id));
+        UpdateHint();
+        UpdateSourceState();
+    }
+
+    private void New_Click(object sender, RoutedEventArgs e)
+    {
+        _filling = true;
+        RunnerBox.SelectedIndex = 0;
+        _filling = false;
+        Fill(null);
+        UpdateHint();
+        UpdateSourceState();
+        NameBox.Focus();
+    }
+
+    /// <summary>Puts one runner into the form, or clears it for a new one.</summary>
+    private void Fill(RunnerEntry? existing)
+    {
+        _originalId = existing?.Id ?? "";
+        Title = existing is null ? "Runners" : "Edit runner";
+        HeadingText.Text = existing is null ? "Add a runner" : "Edit runner";
+        RemoveButton.Visibility = existing is null ? Visibility.Collapsed : Visibility.Visible;
+
+        NameBox.Text = existing?.Name ?? "";
+        RepoBox.Text = existing is null
+            ? ""
+            : (existing.Recipe.Repo.Length > 0 ? existing.Recipe.Repo : existing.Repo);
+        BranchBox.Text = existing?.Recipe.Branch is { Length: > 0 } branch ? branch : "main";
+        ExeBox.Text = existing?.Recipe.Run.Exe ?? "";
+        ArgsBox.Text = existing?.Recipe.Run.Args ?? "";
+        WorkBox.Text = existing?.Recipe.Run.WorkingDir ?? "";
+        NotesBox.Text = existing?.Notes ?? "";
+        GpuBox.Text = existing is null ? "" : string.Join(", ", existing.Gpu);
+        AssetBox.Text = existing?.Recipe.Source.Asset is { Length: > 0 } asset ? asset : "*.zip";
+
+        SourceBox.SelectedIndex = existing?.Recipe.Source.Type switch
+        {
+            "release" => 1,
+            "setup-cmd" => 2,
+            _ => 0
+        };
+
+        DestBox.SelectedIndex = existing is not null
+            && string.Equals(existing.Recipe.Source.Dest, "game", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
     }
 
     private void Name_Changed(object sender, TextChangedEventArgs e)

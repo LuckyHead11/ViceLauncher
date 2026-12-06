@@ -561,6 +561,10 @@ function drawPortExtras(port) {
   const playing = port.playing ?? 0;
   const host = document.getElementById("port-playing");
   if (host) host.textContent = String(playing);
+
+  const hours = Number(port.hours ?? 0);
+  const hoursHost = document.getElementById("port-hours");
+  if (hoursHost) hoursHost.textContent = hours > 0 ? hours.toFixed(1) : "0";
   const note = document.getElementById("port-playing-note");
   if (note) {
     note.textContent = playing
