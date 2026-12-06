@@ -1306,6 +1306,26 @@ def run() -> int:
 
     guard("2.2 desktop shortcut", v22_shortcut)
 
+    def v22_recipe_platform():
+        from ..model import Recipe, RunSpec, SourceSpec
+        from . import recipe_store
+
+        win = SourceSpec(type="release", asset="*-windows-*.zip")
+        lin = SourceSpec(type="release", asset="*-linux-*.zip")
+        recipe = Recipe(id="x", repo="owner/name", source=win, run=RunSpec(exe="series-s.cmd"),
+                        source_linux=lin, run_linux=RunSpec(exe="linux/run.sh", args="--setup \"{gameExe}\""))
+        recipe_store._for_linux(recipe)
+        check("a recipe's Linux package replaces the Windows one", recipe.source.asset == "*-linux-*.zip",
+              recipe.source.asset)
+        check("and its Linux command replaces the Windows one", recipe.run.exe == "linux/run.sh", recipe.run.exe)
+
+        plain = Recipe(id="y", source=win, run=RunSpec(exe="series-s.cmd"))
+        recipe_store._for_linux(plain)
+        check("a Windows-only recipe is untouched on Linux", plain.source.asset == "*-windows-*.zip"
+              and plain.run.exe == "series-s.cmd")
+
+    guard("2.2 recipe platforms", v22_recipe_platform)
+
     shutil.rmtree(root, ignore_errors=True)
     shutil.rmtree(tmp, ignore_errors=True)
 

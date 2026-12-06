@@ -373,6 +373,14 @@ public static class SelfTest
             !note.BodyText.Contains("Downloads") && !note.BodyText.Contains("Build | File"), note.BodyText);
         Check("the first line becomes the summary", note.Summary == "ViceLauncher 9.9.9", note.Summary);
 
+        // A recipe that runs a project's own .cmd launcher (LARP) goes through cmd.exe.
+        var script = Runner.ScriptHost(@"C:\Games\Larp\series-s.cmd", "");
+        Check("a .cmd launcher runs through cmd.exe", script.File.Equals("cmd.exe", StringComparison.OrdinalIgnoreCase)
+              && script.Args.Contains("series-s.cmd"), script.File + " " + script.Args);
+        var plain = Runner.ScriptHost(@"C:\Games\Larp\bin\larp.exe", "run game.exe");
+        Check("an executable is left as it is", plain.File.EndsWith("larp.exe", StringComparison.OrdinalIgnoreCase)
+              && plain.Args == "run game.exe", plain.File + " " + plain.Args);
+
         Directory.Delete(root, true);
 
         // Shaders are warm for a build, not for ever: an update makes the note say so.

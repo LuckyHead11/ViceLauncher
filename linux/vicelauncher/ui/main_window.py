@@ -1030,7 +1030,13 @@ class MainWindow(Gtk.ApplicationWindow):
                 gpu = (["AMD"] if suffix == "amd" else
                        (["NVIDIA"] if suffix == "nvidia" else list(effort.gpu)))
                 name = f"{effort.name} ({tag})" if len(variants) > 1 else effort.name
-                consider(replace(effort, id=variant, name=name, gpu=gpu))
+                row = replace(effort, id=variant, name=name, gpu=gpu)
+                if not (row.repo or "").strip():
+                    try:
+                        row.repo = recipe_store.load(variant).repo
+                    except Exception:  # noqa: BLE001 - a broken recipe leaves the row as it was
+                        pass
+                consider(row)
 
 
         if result is not None:

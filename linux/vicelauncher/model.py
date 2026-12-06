@@ -293,6 +293,11 @@ class Recipe(JsonModel):
     files: list = field(default_factory=list)   # [{path, text}] written before the build
     setup_tools: list = field(default_factory=list)  # commands the project's setup.sh needs
     setup_pkgconfig: list = field(default_factory=list)  # pkg-config modules its setup.sh checks
+
+    # A port that ships separate Windows and Linux packages: the Linux front end uses these instead
+    # of source/run when they are present. The Windows build ignores them.
+    source_linux: Optional[SourceSpec] = None
+    run_linux: Optional[RunSpec] = None
     notes: str = ""
     shader_prep: ShaderPrepSpec = field(default_factory=ShaderPrepSpec)
     saves: str = ""
@@ -375,8 +380,10 @@ _ITEM_TYPES = {
 _ITEM_TYPES = {k: v for k, v in _ITEM_TYPES.items() if v is not None}
 _SUB_TYPES = {
     ("Recipe", "source"): SourceSpec,
+    ("Recipe", "source_linux"): SourceSpec,
     ("Recipe", "prep"): PrepSpec,
     ("Recipe", "run"): RunSpec,
+    ("Recipe", "run_linux"): RunSpec,
     ("Recipe", "shader_prep"): ShaderPrepSpec,
     ("RunnerEntry", "recipe"): Recipe,
 }

@@ -42,16 +42,25 @@ def load(pid: str) -> Recipe:
     from . import runners
     runner = runners.recipe(pid)
     if runner is not None:
-        return runner
+        return _for_linux(runner)
     path = os.path.join(recipes_dir(), pid + ".json")
     if not os.path.isfile(path):
         generic = os.path.join(recipes_dir(), "_generic.json")
         if os.path.isfile(generic):
             g = _read(generic)
             g.id = pid
-            return g
+            return _for_linux(g)
         return Recipe(id=pid, source=SourceSpec(type="manual"))
-    return _read(path)
+    return _for_linux(_read(path))
+
+
+def _for_linux(recipe: Recipe) -> Recipe:
+    """A recipe that ships its own Linux package: use that source and command here."""
+    if recipe.source_linux is not None:
+        recipe.source = recipe.source_linux
+    if recipe.run_linux is not None:
+        recipe.run = recipe.run_linux
+    return recipe
 
 
 def _read(path: str) -> Recipe:

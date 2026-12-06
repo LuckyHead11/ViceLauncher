@@ -20,8 +20,9 @@ public sealed class Runner
                                            string? stdin = null)
     {
         Directory.CreateDirectory(workdir);
+        var (file, launchArgs) = ScriptHost(exe, args);
 
-        var psi = new ProcessStartInfo(exe, args)
+        var psi = new ProcessStartInfo(file, launchArgs)
         {
             WorkingDirectory = workdir,
             UseShellExecute = false,
@@ -103,6 +104,29 @@ public sealed class Runner
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// A recipe may run a project's own .cmd/.bat/.ps1 launcher (LARP ships series-s.cmd). Those are
+    /// not executables to CreateProcess, so they are handed to the shell that understands them.
+    /// </summary>
+    public static (string File, string Args) ScriptHost(string exe, string args)
+    {
+        if (exe.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase) ||
+            exe.EndsWith(".bat", StringComparison.OrdinalIgnoreCase))
+        {
+            var line = "\"" + exe + "\"" + (string.IsNullOrWhiteSpace(args) ? "" : " " + args);
+            return ("cmd.exe", "/c \"" + line + "\"");
+        }
+
+        if (exe.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase))
+        {
+            var line = "-NoProfile -ExecutionPolicy Bypass -File \"" + exe + "\"" +
+                       (string.IsNullOrWhiteSpace(args) ? "" : " " + args);
+            return ("powershell.exe", line);
+        }
+
+        return (exe, args);
     }
 
     public static string Quote(string value)

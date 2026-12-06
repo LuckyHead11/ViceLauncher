@@ -220,7 +220,8 @@ Exit codes: 0 ok, 1 failed, 2 usage.");
                    ?? state.WorkDir
                    ?? PathService.PortDir(settings, id);
 
-        var info = new ProcessStartInfo(exe, args)
+        var (file, launchArgs) = Runner.ScriptHost(exe, args);
+        var info = new ProcessStartInfo(file, launchArgs)
         {
             WorkingDirectory = work,
             UseShellExecute = false

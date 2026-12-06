@@ -1,0 +1,76 @@
+{
+  "id": "cnf",
+  "buildwatch": "CNF",
+  "repo": "gamingwithhomie/larp",
+  "homepage": "https://github.com/gamingwithhomie/larp",
+  "branch": "main",
+  "source": {
+    "type": "release",
+    "asset": "larp-*-windows-nvidia-FULL.zip",
+    "dest": "app"
+  },
+  "sourceLinux": {
+    "type": "release",
+    "asset": "larp-*-linux-proton-FULL.zip",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "none"
+  },
+  "files": [
+    {
+      "path": "game-dir.txt",
+      "text": "{game}\r\n"
+    },
+    {
+      "path": "run-vicelauncher.cmd",
+      "text": "@echo off\r\nsetlocal\r\nset \"LARP_ROOT=%~dp0\"\r\nif /I \"%CNF_PROFILE%\"==\"x\" (\r\n  call \"%LARP_ROOT%series-x.cmd\"\r\n) else (\r\n  call \"%LARP_ROOT%series-s.cmd\"\r\n)\r\nexit /b %ERRORLEVEL%\r\n"
+    }
+  ],
+  "run": {
+    "exe": "app\\run-vicelauncher.cmd",
+    "args": "",
+    "workingDir": "app"
+  },
+  "runLinux": {
+    "exe": "app/linux/run.sh",
+    "args": "--setup \"{gameExe}\" --console series-s",
+    "workingDir": "app"
+  },
+  "flags": [
+    {
+      "key": "CNF_PROFILE",
+      "label": "Series X profile (16 GB+)",
+      "desc": "Windows: run series-x.cmd instead of series-s.cmd. Leave off for 8-12 GB cards; the Series S profile is the safer one there.",
+      "kind": "Env",
+      "default": "x",
+      "value": "x",
+      "section": "Profile"
+    }
+  ],
+  "writable": [
+    "cache/**",
+    "data/**",
+    "logs/**",
+    "mods/**",
+    "mfg/**",
+    "*.ini",
+    "*.log",
+    "game-dir.txt"
+  ],
+  "links": [
+    {
+      "label": "Troubleshooting and crash codes",
+      "url": "https://github.com/gamingwithhomie/larp/blob/main/docs/troubleshooting-and-crashes.md"
+    },
+    {
+      "label": "NVIDIA shader heap fix (run as admin once)",
+      "url": "https://github.com/gamingwithhomie/larp/blob/main/docs/setup-and-quickstart.md#2-step-by-step-first-launch"
+    },
+    {
+      "label": "Linux setup (Proton, umu-launcher)",
+      "url": "https://github.com/gamingwithhomie/larp/blob/main/docs/setup-and-quickstart.md"
+    }
+  ],
+  "notes": "Build Watch #1 visual parity build (92): about 16 FPS with ray tracing and 4K DLSS Quality, very steady, on a 16 GB RTX card. Windows installs the author's Windows NVIDIA FULL package and runs the Series S profile unless the Series X option is ticked. One-time NVIDIA setup: run bin\\larp.exe nv-profile --mb 2048 as administrator (1024 on 8-10 GB cards). First start compiles shaders for a long time. Linux installs the Linux/Proton package and runs its own linux/run.sh, which prepares the Proton prefix on first launch; it needs umu-launcher, winetricks and a Steam Proton installation."
+}

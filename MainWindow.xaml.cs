@@ -258,7 +258,7 @@ public partial class MainWindow : Window
                     foreach (var variant in variants)
                     {
                         var suffix = Suffix(variant);
-                        Consider(new Effort
+                        var variantEffort = new Effort
                         {
                             Id = variant,
                             Name = variants.Count > 1 ? effort.Name + " (" + suffix + ")" : effort.Name,
@@ -281,7 +281,13 @@ public partial class MainWindow : Window
                             Stability = effort.Stability,
                             Highlights = effort.Highlights,
                             Blockers = effort.Blockers
-                        });
+                        };
+                        if (string.IsNullOrWhiteSpace(variantEffort.Repo))
+                        {
+                            try { variantEffort.Repo = RecipeStore.Load(variant).Repo; }
+                            catch { }
+                        }
+                        Consider(variantEffort);
                     }
 
                 }
