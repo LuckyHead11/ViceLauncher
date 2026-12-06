@@ -97,7 +97,7 @@ public static class BuildWatchClient
             // A build with no repository is kept: the merge looks for a recipe that
             // installs it from somewhere else (Whiplash is hosted by the board itself).
             var repo = RepoOf(Str(project, "url"));
-            var vendor = Str(project, "vendor").ToLowerInvariant();
+            var vendors = VendorList(project, "vendor").Select(v => v.ToLowerInvariant()).ToHashSet();
             var score = Num(project, "score");
 
             var effort = new Effort
@@ -107,12 +107,11 @@ public static class BuildWatchClient
                 Repo = repo,
                 Summary = Str(project, "desc"),
                 Approach = Str(project, "status"),
-                Gpu = vendor switch
-                {
-                    "amd" => new[] { "AMD" },
-                    "nvidia" => new[] { "NVIDIA" },
-                    _ => Array.Empty<string>()
-                },
+                Gpu = vendors.Contains("amd") && vendors.Contains("nvidia")
+                    ? new[] { "AMD", "NVIDIA" }
+                    : vendors.Contains("amd") ? new[] { "AMD" }
+                    : vendors.Contains("nvidia") ? new[] { "NVIDIA" }
+                    : Array.Empty<string>(),
                 FromBuildWatch = true,
                 Verified = project.TryGetProperty("verified", out var verified) && verified.ValueKind == JsonValueKind.True,
                 ManualScore = score > 0 ? score : null,
@@ -164,6 +163,25 @@ public static class BuildWatchClient
 
     private static string Str(JsonElement e, string name) =>
         e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+
+    /// <summary>A field that may be one string or an array of them (Build Watch uses both).</summary>
+    private static IEnumerable<string> VendorList(JsonElement e, string name)
+    {
+        if (!e.TryGetProperty(name, out var value)) yield break;
+        if (value.ValueKind == JsonValueKind.String)
+        {
+            var text = value.GetString();
+            if (!string.IsNullOrWhiteSpace(text)) yield return text;
+            yield break;
+        }
+        if (value.ValueKind != JsonValueKind.Array) yield break;
+        foreach (var item in value.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String) continue;
+            var text = item.GetString();
+            if (!string.IsNullOrWhiteSpace(text)) yield return text;
+        }
+    }
 
     private static double Num(JsonElement e, string name) =>
         e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var d) ? d : 0;

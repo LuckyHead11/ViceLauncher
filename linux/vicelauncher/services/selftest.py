@@ -1339,6 +1339,11 @@ def run() -> int:
               recipe_store.ids_for_buildwatch("CNF") == ["cnf"],
               str(recipe_store.ids_for_buildwatch("CNF")))
 
+        multi = buildwatch.parse('{"projects":[{"name":"Hybrid","score":70,"vendor":["nvidia","amd"],'
+                                 '"url":"","metrics":{}}]}')
+        check("a build with a vendor list is read", len(multi) == 1
+              and multi[0].gpu == ["AMD", "NVIDIA"], str(multi[0].gpu if multi else None))
+
     guard("2.2 build watch", v22_buildwatch)
 
     shutil.rmtree(root, ignore_errors=True)

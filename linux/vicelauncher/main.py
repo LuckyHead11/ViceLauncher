@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 
 
@@ -41,6 +42,14 @@ def main(argv=None) -> int:
     if "--help" in flags or "-h" in flags:
         print("usage: vicelauncher [--selftest | --purge | --list-protons | --version]")
         return 0
+
+    # GTK 4.22's Vulkan renderer cannot recreate its swapchain on the NVIDIA 595 driver
+    # (VK_ERROR_OUT_OF_DATE_KHR), which leaves the port pane blank. OpenGL works; only set it when
+    # the user has not chosen a renderer, and only on NVIDIA.
+    if (sys.platform.startswith("linux") and not os.environ.get("GDK_RENDERER")
+            and (os.path.exists("/proc/driver/nvidia/version") or os.path.exists("/sys/module/nvidia"))):
+        os.environ["GDK_RENDERER"] = "gl"
+        os.environ.setdefault("GSK_RENDERER", "gl")
 
     try:
         import gi

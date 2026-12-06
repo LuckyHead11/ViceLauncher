@@ -160,6 +160,45 @@ def _find_tool(tool: str) -> Optional[str]:
     return which(tool)
 
 
+def _link_widl(log: Optional[Callable[[str], None]] = None) -> Optional[str]:
+    """Make a `widl` command from the prefixed compiler distributions actually ship.
+
+    Debian and Arch put it at /usr/bin/x86_64-w64-mingw32-widl (or wine's widl-stable), so the
+    project's setup, which calls plain `widl`, never found it and the install failed at exit 0.
+    """
+    found = _find_tool("widl")
+    if found:
+        return found
+    source = None
+    for name in ("x86_64-w64-mingw32-widl", "i686-w64-mingw32-widl", "widl-stable"):
+        source = which(name)
+        if source:
+            break
+        for folder in portable_bins():
+            candidate = os.path.join(folder, name)
+            if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+                source = candidate
+                break
+        if source:
+            break
+    if not source:
+        return None
+
+    target = os.path.join(os.path.expanduser("~"), ".local", "bin", "widl")
+    try:
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        if os.path.lexists(target):
+            os.remove(target)
+        os.symlink(source, target)
+    except OSError as ex:
+        if log:
+            log(f"Could not link widl: {ex}")
+        return None
+    if log:
+        log(f"Linked widl to {source}.")
+    return target
+
+
 def _runs(tool: str) -> bool:
     """True when the tool starts and prints something: the build reads its version line."""
     path = _find_tool(tool)
@@ -730,6 +769,8 @@ def ensure_host_compiler(log: Callable[[str], None],
 def ensure_setup_tools(tools, log: Callable[[str], None],
                        cancel: Optional[CancelToken] = None) -> None:
     """Install the commands a project's setup script names, with the distribution's package."""
+    # Debian and Arch ship the IDL compiler as x86_64-w64-mingw32-widl; the setup calls plain widl.
+    _link_widl(log)
     missing = [tool for tool in tools or [] if _find_tool(tool) is None]
     if not missing:
         return
@@ -776,19 +817,11 @@ def ensure_setup_tools(tools, log: Callable[[str], None],
             log("The portable LLVM/MinGW could not be installed.")
     if "glslangValidator" in missing:
         arch_packages.append("glslang")
-    if "widl" in missing:
-        arch_packages.append("mingw-w64-tools")
+    # widl has no official Arch package; the distribution package is installed below and its
+    # prefixed binary is linked to plain `widl`.
     if arch_packages:
         install_arch_packages(arch_packages, log, cancel)
-        # Some distributions name the Wine IDL compiler with the target prefix.
-        arch_bin = os.path.join(arch_home(), "usr", "bin")
-        prefixed = os.path.join(arch_bin, "x86_64-w64-mingw32-widl")
-        plain = os.path.join(arch_bin, "widl")
-        if os.path.isfile(prefixed) and not os.path.exists(plain):
-            try:
-                os.symlink("x86_64-w64-mingw32-widl", plain)
-            except OSError:
-                pass
+        _link_widl(log)
 
     # A glslang taken from an Arch package needs Arch's libraries: without them it prints nothing
     # at all, and mesa's build stops on that empty version line (#86). Drop it, so the
@@ -828,6 +861,7 @@ def ensure_setup_tools(tools, log: Callable[[str], None],
 
     log("Installing the tools this build needs: " + " ".join(packages) + " (one password prompt)…")
     code = run(argv, os.path.expanduser("~"), None, log, cancel)
+    _link_widl(log)
     still = [tool for tool in missing if _find_tool(tool) is None]
     if still:
         raise RuntimeError(f"Could not install {', '.join(still)} (exit {code}). Install them with: "

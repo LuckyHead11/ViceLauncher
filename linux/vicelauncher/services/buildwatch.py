@@ -97,6 +97,18 @@ def _build_repo_map() -> Dict[str, str]:
     return mapping
 
 
+def _text(value) -> str:
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _strings(value) -> List[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, list):
+        return [item for item in value if isinstance(item, str)]
+    return []
+
+
 def _number(text: str) -> float:
     digits = "".join(c for c in str(text) if c.isdigit() or c == ".")
     try:
@@ -116,25 +128,29 @@ def parse(text: str) -> List[Effort]:
 
     ports: List[Effort] = []
     for project in data.get("projects") or []:
-        name = (project.get("name") or "").strip()
+        if not isinstance(project, dict):
+            continue
+        name = _text(project.get("name"))
         if not name:
             continue
         # A build with no repository is kept: the merge looks for a recipe that installs it from
         # somewhere else (Whiplash is hosted by the board itself).
-        repo = repo_of(project.get("url") or "")
-        vendor = (project.get("vendor") or "").lower()
+        repo = repo_of(_text(project.get("url")))
+        vendors = [v.lower() for v in _strings(project.get("vendor"))]
         score = float(project.get("score") or 0)
         metrics = project.get("metrics") or {}
+        if not isinstance(metrics, dict):
+            metrics = {}
 
         effort = Effort(
             id=slug(name),
             name=name,
             repo=repo,
-            summary=project.get("desc") or "",
-            approach=project.get("status") or "",
-            gpu=["AMD"] if vendor == "amd" else (["NVIDIA"] if vendor == "nvidia" else []),
-            highlights=[_tidy(line) for line in (project.get("pros") or [])],
-            blockers=[_tidy(line) for line in (project.get("cons") or [])],
+            summary=_text(project.get("desc")),
+            approach=_text(project.get("status")),
+            gpu=[label for key, label in (("amd", "AMD"), ("nvidia", "NVIDIA")) if key in vendors],
+            highlights=[_tidy(line) for line in (project.get("pros") or []) if isinstance(line, str)],
+            blockers=[_tidy(line) for line in (project.get("cons") or []) if isinstance(line, str)],
             fps=_number(metrics.get("fps", "")),
             story=_number(metrics.get("story", "")) / 100.0,
             render=_number(metrics.get("graphics", "")) / 100.0,
