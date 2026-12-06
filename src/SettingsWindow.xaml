@@ -271,16 +271,16 @@
             <StackPanel>
               <TextBlock Text="Port sources" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,10"/>
               <CheckBox x:Name="BuildWatchCheck" Style="{StaticResource Check}"
-                        Content="Build Watch (read first)" Checked="Sources_Changed" Unchecked="Sources_Changed"
+                        Content="buildwatch.online (read first)" Checked="Sources_Changed" Unchecked="Sources_Changed"
                         Margin="0,0,0,4"
                         ToolTip="buildwatch.online — read first, with scores it measured itself"/>
               <CheckBox x:Name="PortWatchCheck" Style="{StaticResource Check}"
-                        Content="PortWatch, for ports Build Watch does not carry"
+                        Content="buildwatch.online's tracker list, for ports its build list does not carry"
                         Checked="Sources_Changed" Unchecked="Sources_Changed" Margin="0,0,0,4"/>
               <CheckBox x:Name="HailsCheck" Style="{StaticResource Check}"
                         Content="Also list the top 15 ports from vi.hails.app"
                         Checked="Sources_Changed" Unchecked="Sources_Changed" Margin="0,0,0,4"/>
-              <TextBlock Text="Build Watch is read first and its numbers win. Turning it off falls back to PortWatch. The hails ports are the only rows marked as not tested."
+              <TextBlock Text="buildwatch.online is read first and its numbers win. Its tracker list adds the ports its build list does not carry, and the hails ports are the only rows marked as not tested."
                          Style="{StaticResource Meta}" FontSize="11" Margin="24,0,0,0"/>
             </StackPanel>
           </Border>

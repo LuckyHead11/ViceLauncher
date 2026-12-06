@@ -7,10 +7,10 @@
   <a href="https://github.com/LuckyHead11/ViceLauncher/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/LuckyHead11/ViceLauncher?color=7B5CFF"></a>
 </p>
 
-ViceLauncher installs and runs the public GTA VI PC port projects. It lists the builds the trackers
-carry, scores each one against your PC, installs the one you pick into a folder on the game's drive,
-and starts it with the flags its own documentation gives. Builds no tracker lists can be added as
-runners.
+ViceLauncher installs and runs the public GTA VI PC port projects. It lists the builds
+buildwatch.online carries, scores each one against your PC, installs the one you pick into a folder on
+the game's drive, and starts it with the flags its own documentation gives. Builds buildwatch.online
+does not carry can be added as runners.
 
 It ships no game files: every port runs against the copy you already own, linked into its folder
 instead of copied.
@@ -18,6 +18,32 @@ instead of copied.
 ![The Play screen: last played, quick picks and what's new](screenshots/play.png)
 
 ![A port's card on the Ports screen, with its known-issue note and the gold rank](screenshots/port.png)
+
+## Features
+
+- Every build buildwatch.online carries in one list, scored against your exact card, processor and
+  memory, with the port's own progress, frame rate and stability beside it, and a gold, silver or
+  bronze rank for the three that are furthest along.
+- Installs into a folder on the game's drive and hardlinks the game files instead of copying them.
+  The game folder is only read, and a snapshot of it is taken so a changed file is named on launch.
+- A recipe for every supported port: the flags, environment, save folder and shader warm-up its own
+  documentation gives, shown in the app and kept up to date with the port.
+- A Play screen with the last port you played and its playtime, quick picks for the best port for
+  this PC, the one you pinned, what is trending and what is installed, and the latest release notes.
+- A save manager on every port: capture the current save as a named snapshot, then restore, import,
+  export, rename or delete it. Ports can share one save folder, and ports that ship pre-made saves
+  (CNF brings eleven) add them to the same list.
+- A runner picker for ports buildwatch.online does not list, with the same recipe, flags, launch
+  options and update checks as a shipped port, and JSON export and import for sharing one.
+- Updates for both the ports and the launcher, checked on a schedule you pick, with the port's
+  GitHub release notes inline.
+- Windows and Linux from the same source: the Linux build ships as an AppImage, deb, rpm, tarball
+  and zip, and runs the Windows ports through Proton with their own prefix.
+- Steam Deck: detection, a Deck layout with larger text and one column, Gaming Mode, and Steam
+  entries that launch a port headless with the same flags as the Play button.
+- The Vice Board: optional anonymous counts and reviews that give every port a public page with
+  playtime, hardware, how far people got and what went wrong. Off until you answer the one-time
+  question, and it lists every field it would send.
 
 ## Install
 

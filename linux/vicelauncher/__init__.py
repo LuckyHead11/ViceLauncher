@@ -12,8 +12,8 @@ REPO_ROOT = os.path.dirname(os.path.dirname(PACKAGE_DIR))
 
 
 def _read_version() -> str:
-    """Read VERSION (written into packaged builds) or ViceLauncher.csproj in a repo checkout."""
-    for rel in ("VERSION", "ViceLauncher.csproj"):
+    """Read VERSION (written into packaged builds) or the project file in a repo checkout."""
+    for rel in ("VERSION", "src/ViceLauncher.csproj", "ViceLauncher.csproj"):
         path = os.path.join(REPO_ROOT, rel)
         try:
             with open(path, encoding="utf-8") as f:
@@ -25,7 +25,7 @@ def _read_version() -> str:
         m = re.search(r"<Version>\s*([0-9][0-9.]*)\s*</Version>", text)
         if m:
             return m.group(1)
-    return "2.1.3"
+    return "0.0.0"
 
 
 VERSION = _read_version()

@@ -296,16 +296,18 @@ class SettingsWindow(Gtk.Window):
         advanced = page("advanced", "Advanced", "The switches most people never touch.")
 
         sources = card("Port sources")
-        buildwatch = check("Build Watch (read first)", settings.source_buildwatch,
+        buildwatch = check("buildwatch.online (read first)", settings.source_buildwatch,
                            lambda on: self._source("source_buildwatch", on))
         buildwatch.set_tooltip_text("buildwatch.online — read first, with scores it measured itself")
         sources.append(buildwatch)
-        sources.append(check("PortWatch, for ports Build Watch does not carry", settings.source_portwatch,
+        sources.append(check("buildwatch.online's tracker list, for ports its build list does not carry",
+                             settings.source_portwatch,
                              lambda on: self._source("source_portwatch", on)))
         sources.append(check("Also list the top 15 ports from vi.hails.app", settings.hails_sources,
                              lambda on: self._source("hails_sources", on)))
-        sources.append(note("Build Watch is read first and its numbers win. PortWatch adds the ports Build Watch "
-                            "does not carry, and the hails ports are the only rows marked as not tested."))
+        sources.append(note("buildwatch.online is read first and its numbers win. Its tracker list adds the ports "
+                            "its build list does not carry, and the hails ports are the only rows marked as "
+                            "not tested."))
         advanced.append(margins(sources, bottom=14))
 
         logs = card("Debug logs")

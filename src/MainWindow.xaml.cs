@@ -504,7 +504,7 @@ public partial class MainWindow : Window
             var trouble = result?.Error ?? buildWatch?.Error;
             DebugLog.Write("sources", (result?.Offline == true ? "offline" : "online")
                                       + " · build watch " + (buildWatch?.Ports.Count ?? 0)
-                                      + " · portwatch " + (result?.Top.Count ?? 0)
+                                      + " · tracker " + (result?.Top.Count ?? 0)
                                       + " · " + ordered.Count + " listed"
                                       + (string.IsNullOrWhiteSpace(trouble) ? "" : " · " + trouble));
             _settings.LastCheckUtc = now.ToString("o");
@@ -514,14 +514,14 @@ public partial class MainWindow : Window
             // The tracker is one of three sources and can be switched off, so everything below
             // has to cope with it not having been read at all.
             TrackerText.Text = result is null
-                ? "build watch only"
+                ? "buildwatch.online only"
                 : result.Offline
                     ? (result.BuiltIn ? "offline · built-in list" : $"offline · last data {Ago(now)}")
                     : $"checked {Ago(now)}";
             TrackerText.ToolTip = result is null
-                ? "PortWatch is switched off; Build Watch is the source."
+                ? "The tracker list is switched off; buildwatch.online's build list is the source."
                 : result.Offline
-                    ? $"Could not reach portwatch-vi.xyz: {result.Error}" +
+                    ? $"Could not reach buildwatch.online: {result.Error}" +
                       (result.BuiltIn ? " — the ports below shipped with this version and may be older." : "")
                     : null;
 

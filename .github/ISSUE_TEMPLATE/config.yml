@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
   - name: A port's own repository
-    url: https://portwatch-vi.xyz
+    url: https://buildwatch.online
     about: Crashes inside a port are usually fixed by that port's author, not by this launcher.
