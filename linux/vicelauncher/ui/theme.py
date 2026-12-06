@@ -300,6 +300,8 @@ window.vl.deck .small {{ font-size: 13px; }}
 window.vl.deck .tiny {{ font-size: 12px; }}
 window.vl.deck .colhead {{ font-size: 11px; }}
 window.vl.deck .field {{ font-size: 11.5px; }}
+window.vl.deck .settings-h1 {{ font-size: 24px; }}
+window.vl.deck .cardtitle {{ font-size: 14px; }}
 window.vl.deck .mono {{ font-size: 12.5px; }}
 window.vl.deck button {{ min-height: 40px; padding: 6px 16px; font-size: 14px; }}
 window.vl.deck button.ghost, window.vl.deck button.star {{ min-height: 36px; }}

@@ -15,7 +15,9 @@ runners.
 It ships no game files: every port runs against the copy you already own, linked into its folder
 instead of copied.
 
-![ViceLauncher](screenshots/app.png)
+![The Play screen: last played, quick picks and what's new](screenshots/play.png)
+
+![A port's card on the Ports screen, with its known-issue note and the gold rank](screenshots/port.png)
 
 ## Install
 

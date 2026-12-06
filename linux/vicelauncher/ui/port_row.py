@@ -50,6 +50,7 @@ class GoldRank(Gtk.Widget):
         # Asking for the size in do_measure segfaults this GTK/PyGObject build, so the numeral
         # asks for the size of its own text once it is on screen and the CSS font is applied.
         self.connect("map", self._size_to_text)
+        self.connect("notify::scale-factor", self._size_to_text)
 
     def _layout(self):
         return self.create_pango_layout(self._text)

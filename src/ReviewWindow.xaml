@@ -29,13 +29,13 @@
         <TextBlock Text="Frames per second (optional)" Style="{StaticResource Meta}" Margin="0,0,0,5"/>
         <TextBox x:Name="FpsBox" Background="{DynamicResource PanelBrush}"
                  Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource LineBrush}"
-                 Padding="8,6" MaxLength="4"/>
+                 MaxLength="4"/>
       </StackPanel>
       <StackPanel Grid.Column="1" Margin="8,0,0,0">
         <TextBlock Text="Resolution (optional)" Style="{StaticResource Meta}" Margin="0,0,0,5"/>
         <TextBox x:Name="ResolutionBox" Background="{DynamicResource PanelBrush}"
                  Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource LineBrush}"
-                 Padding="8,6" MaxLength="20"/>
+                 MaxLength="20"/>
       </StackPanel>
     </Grid>
 

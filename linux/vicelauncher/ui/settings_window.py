@@ -10,7 +10,7 @@ from gi.repository import Gtk
 from .. import REPO_ROOT, VERSION
 from ..model import GameFolderScan, Rig, Settings, ago, parse_utc
 from ..services import debug_log, paths, port_store, proton, steam_deck
-from .widgets import (PrimaryButton, background, box, button, check, divider, fit_to_screen, label, margins, open_uri, pick_folder, scrolled, segmented, style_window)
+from .widgets import (PrimaryButton, background, box, button, check, fit_to_screen, label, margins, open_uri, pick_folder, scrolled, segmented, style_window)
 
 INTERVALS = (("Never", 0), ("15 min", 15), ("30 min", 30), ("1 h", 60), ("3 h", 180), ("6 h", 360))
 
@@ -25,6 +25,7 @@ class SettingsWindow(Gtk.Window):
         self.set_application(parent.get_application())
         self.set_modal(True)
         fit_to_screen(self, 940, 760)
+        self.set_size_request(760, 520)
         self.settings = settings
         self.rig = rig
         self.scan = scan
@@ -50,7 +51,7 @@ class SettingsWindow(Gtk.Window):
         rail = box(True, 0, "navrail")
         rail.set_size_request(182, -1)
         body.append(rail)
-        rail.append(margins(label("SETTINGS", "h2"), left=10, top=4, bottom=10))
+        rail.append(margins(label("SETTINGS", "colhead"), left=10, top=4, bottom=10))
 
         self.stack = Gtk.Stack()
         self.stack.set_hexpand(True)
@@ -61,7 +62,6 @@ class SettingsWindow(Gtk.Window):
         for key, title in (("general", "General"), ("updates", "Updates"),
                            ("runtime", "Runtime"), ("advanced", "Advanced")):
             nav = Gtk.ToggleButton(label=title)
-            nav.add_css_class("nav")
             nav.set_halign(Gtk.Align.FILL)
             nav.set_hexpand(True)
             child = nav.get_child()
@@ -92,7 +92,8 @@ class SettingsWindow(Gtk.Window):
 
         def card(title: str) -> Gtk.Box:
             panel = box(True, 0, "settings-card")
-            panel.append(margins(label(title, "cardtitle"), bottom=10))
+            if title.strip():
+                panel.append(margins(label(title, "cardtitle"), bottom=10))
             return panel
 
         def note(text: str) -> Gtk.Widget:
@@ -185,7 +186,7 @@ class SettingsWindow(Gtk.Window):
         # ------------------------------------------------------------------------------ updates
         updates = page("updates", "Updates", "When the launcher looks for newer builds, and whether it installs them.")
 
-        upd = card("Updates")
+        upd = card("")
         upd.append(label("CHECK FOR UPDATES", "field"))
         active = next((i for i, (_l, m) in enumerate(INTERVALS) if m == settings.check_interval_minutes), 3)
         upd.append(margins(segmented([l for l, _m in INTERVALS], active, self._interval), top=4, bottom=12))
@@ -213,7 +214,6 @@ class SettingsWindow(Gtk.Window):
         pc.append(margins(label(rig.os, "meta"), top=2))
         pc.append(margins(label("The fit score on each port comes from this hardware, the port's GPU target and "
                                 "its measured frame rate.", "meta", "small", wrap=True), top=6, bottom=10))
-        pc.append(button("Check again", "secondary", self._fill_deps))
         runtime.append(margins(pc, bottom=14))
 
         deps = card("Dependencies")
@@ -296,14 +296,16 @@ class SettingsWindow(Gtk.Window):
         advanced = page("advanced", "Advanced", "The switches most people never touch.")
 
         sources = card("Port sources")
-        sources.append(check("Build Watch (read first)", settings.source_buildwatch,
-                             lambda on: self._source("source_buildwatch", on)))
+        buildwatch = check("Build Watch (read first)", settings.source_buildwatch,
+                           lambda on: self._source("source_buildwatch", on))
+        buildwatch.set_tooltip_text("buildwatch.online — read first, with scores it measured itself")
+        sources.append(buildwatch)
         sources.append(check("PortWatch, for ports Build Watch does not carry", settings.source_portwatch,
                              lambda on: self._source("source_portwatch", on)))
         sources.append(check("Also list the top 15 ports from vi.hails.app", settings.hails_sources,
                              lambda on: self._source("hails_sources", on)))
-        sources.append(note("buildwatch.online: the source the launcher reads first, and whose numbers win. The hails "
-                            "ports are the only rows marked as not tested."))
+        sources.append(note("Build Watch is read first and its numbers win. PortWatch adds the ports Build Watch "
+                            "does not carry, and the hails ports are the only rows marked as not tested."))
         advanced.append(margins(sources, bottom=14))
 
         logs = card("Debug logs")
@@ -512,17 +514,6 @@ class SettingsWindow(Gtk.Window):
         self.settings.output_folder = None
         port_store.save_settings(self.settings)
         self.output_text.set_text(paths.output_root(self.settings))
-
-    def _check_setup(self) -> None:
-        """Run the setup check and show it, with the folders as they are set now."""
-        from ..services import setup_check
-        from .error_report_window import ErrorReportWindow
-
-        items = setup_check.run(self.settings)
-        title, body = setup_check.describe(items)
-        ErrorReportWindow(self, "Setup check", body, "Checked just now, using the folders in Settings.",
-                          offer_issue=False, external_url=None, header=title,
-                          settings=self.settings).present()
 
     # ---------------------------------------------------------------------------------- misc
 

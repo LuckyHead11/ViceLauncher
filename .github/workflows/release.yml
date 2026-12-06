@@ -1,0 +1,188 @@
+name: Release 2.2.0
+
+# One scheduled run: 08:35 America/Chicago (CST, UTC-6) on 6 December 2026 = 14:35 UTC.
+# It builds the Windows installer and portable zip, builds every Linux package, and publishes
+# v2.2.0 with all of them attached and docs/release-2.2.0.md as the release notes.
+# A release created with GITHUB_TOKEN does not trigger other workflows, so both platforms are
+# built here; the Linux CI workflow's own publish job is left for hand-made releases.
+on:
+  schedule:
+    - cron: "35 14 6 12 *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - name: Skip when v2.2.0 already exists
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if gh release view v2.2.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  windows:
+    needs: guard
+    if: needs.guard.outputs.run == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "6.0.x"
+
+      - name: Build the self-contained app
+        run: dotnet publish src/ViceLauncher.csproj -c Release -r win-x64 --self-contained true -o dist/win-x64
+
+      - name: Portable zip
+        shell: pwsh
+        run: Compress-Archive -Path dist/win-x64/* -DestinationPath dist/ViceLauncher-2.2.0-portable-win-x64.zip
+
+      - name: Installer
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { choco install innosetup --no-progress -y; }
+          $work = (Get-Location).Path
+          $iss = @"
+          [Setup]
+          AppId={{6F1B2A54-7C1E-4A63-9E30-5B7A0C2D9F41}
+          AppName=ViceLauncher
+          AppVersion=2.2.0
+          AppPublisher=ViceLauncher
+          DefaultDirName={localappdata}\Programs\ViceLauncher
+          DefaultGroupName=ViceLauncher
+          DisableProgramGroupPage=yes
+          PrivilegesRequired=lowest
+          OutputDir=$work\dist
+          OutputBaseFilename=ViceLauncher-Setup-2.2.0
+          SetupIconFile=$work\src\app.ico
+          UninstallDisplayIcon={app}\ViceLauncher.exe
+          UninstallDisplayName=ViceLauncher
+          Compression=lzma2/ultra64
+          SolidCompression=yes
+          WizardStyle=modern
+          ArchitecturesAllowed=x64
+          ArchitecturesInstallIn64BitMode=x64
+          MinVersion=10.0
+          CloseApplications=yes
+          AppMutex=ViceLauncher
+
+          [Languages]
+          Name: "english"; MessagesFile: "compiler:Default.isl"
+
+          [Tasks]
+          Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"
+
+          [Files]
+          Source: "$work\dist\win-x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+          [Icons]
+          Name: "{group}\ViceLauncher"; Filename: "{app}\ViceLauncher.exe"; WorkingDir: "{app}"; IconFilename: "{app}\app.ico"
+          Name: "{group}\Uninstall ViceLauncher"; Filename: "{uninstallexe}"
+          Name: "{autodesktop}\ViceLauncher"; Filename: "{app}\ViceLauncher.exe"; WorkingDir: "{app}"; IconFilename: "{app}\app.ico"; Tasks: desktopicon
+
+          [Run]
+          Filename: "{app}\ViceLauncher.exe"; Description: "Start ViceLauncher"; Flags: nowait postinstall skipifsilent
+          "@
+          Set-Content -Path "$work\installer-release.iss" -Value $iss -Encoding ascii
+          & $iscc "$work\installer-release.iss"
+
+      - name: Windows checksums
+        shell: pwsh
+        run: |
+          Set-Location dist
+          Get-FileHash ViceLauncher-Setup-2.2.0.exe, ViceLauncher-2.2.0-portable-win-x64.zip -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash.ToLower())  $([IO.Path]::GetFileName($_.Path))" } |
+            Set-Content SHA256SUMS-win-2.2.0.txt -Encoding ascii
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            dist/ViceLauncher-Setup-2.2.0.exe
+            dist/ViceLauncher-2.2.0-portable-win-x64.zip
+            dist/SHA256SUMS-win-2.2.0.txt
+
+  linux:
+    needs: guard
+    if: needs.guard.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends rpm zip desktop-file-utils
+
+      - name: Build every Linux package
+        run: |
+          chmod +x vicelauncher scripts/build-linux.sh install-linux.sh
+          ./scripts/build-linux.sh --version 2.2.0 --fetch-appimagetool
+
+      - name: Verify what was built
+        run: |
+          V=2.2.0
+          dpkg-deb -I "dist/ViceLauncher-${V}-linux-x86_64.deb" >/dev/null
+          rpm -qip "dist/ViceLauncher-${V}-linux-x86_64.rpm" >/dev/null
+          unzip -l "dist/ViceLauncher-${V}-linux-x86_64.zip" | grep -q "ViceLauncher-${V}-linux-x86_64/vicelauncher"
+          tar -tzf "dist/ViceLauncher-${V}-linux-x86_64.tar.gz" | grep -q uninstall-linux.sh
+          test -s "dist/ViceLauncher-${V}-linux-x86_64.AppImage"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            dist/ViceLauncher-2.2.0-linux-x86_64.AppImage
+            dist/ViceLauncher-2.2.0-linux-x86_64.tar.gz
+            dist/ViceLauncher-2.2.0-linux-x86_64.zip
+            dist/ViceLauncher-2.2.0-linux-x86_64.deb
+            dist/ViceLauncher-2.2.0-linux-x86_64.rpm
+            dist/ViceLauncher-2.2.0-linux-x86_64-SHA256SUMS.txt
+
+  publish:
+    needs: [guard, windows, linux]
+    if: needs.guard.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+
+      - name: Publish v2.2.0 with every asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create v2.2.0 \
+            --repo "$GITHUB_REPOSITORY" \
+            --target main \
+            --title "ViceLauncher 2.2.0" \
+            --notes-file docs/release-2.2.0.md \
+            assets/windows/ViceLauncher-Setup-2.2.0.exe \
+            assets/windows/ViceLauncher-2.2.0-portable-win-x64.zip \
+            assets/windows/SHA256SUMS-win-2.2.0.txt \
+            assets/linux/ViceLauncher-2.2.0-linux-x86_64.AppImage \
+            assets/linux/ViceLauncher-2.2.0-linux-x86_64.tar.gz \
+            assets/linux/ViceLauncher-2.2.0-linux-x86_64.zip \
+            assets/linux/ViceLauncher-2.2.0-linux-x86_64.deb \
+            assets/linux/ViceLauncher-2.2.0-linux-x86_64.rpm \
+            assets/linux/ViceLauncher-2.2.0-linux-x86_64-SHA256SUMS.txt

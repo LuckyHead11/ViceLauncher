@@ -276,6 +276,9 @@ def run() -> int:
         check("settings.json reads case-insensitively and adds Proton defaults",
               s.theme == "light" and s.check_interval_minutes == 15 and sj["protonVersion"] == "auto"
               and sj["protonUseSlr"] is True and sj["someWindowsOnly"] is True)
+        fresh = Settings()
+        check("a fresh install lists Build Watch only",
+              fresh.source_buildwatch and not fresh.source_portwatch and not fresh.hails_sources)
         flag = FlagOption.from_json({"key": "--x", "kind": 1, "default": "1"})
         check("flags.json accepts numeric and string enum kinds",
               flag.kind == "Value" and FlagOption.from_json({"kind": "env"}).kind == "Env")

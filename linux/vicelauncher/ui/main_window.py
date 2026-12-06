@@ -875,6 +875,7 @@ class MainWindow(Gtk.ApplicationWindow):
             win.check_now = lambda finished: self.load_ports(True, True, finished)
             win.sources_changed = lambda: self.load_ports(True, False)
             win.changed = self._settings_changed
+            win.deck_changed = self._apply_deck_layout
             outer = win.get_child()
             if outer is not None:
                 win.set_child(None)
@@ -1653,14 +1654,12 @@ class MainWindow(Gtk.ApplicationWindow):
         card.append(tri)
         col = box(True, 2)
         col.append(label(notice.title, "semibold", wrap=True))
-        line = box(False, 0)
-        line.set_halign(Gtk.Align.START)
         if (notice.text or "").strip():
-            line.append(label(notice.text, "meta", wrap=True))
+            col.append(label(notice.text, "meta", wrap=True))
         if (notice.url or "").strip():
-            line.append(margins(button(notice.link or notice.url, "ghost",
-                                       lambda: open_uri(self, notice.url)), left=2))
-        col.append(line)
+            link = button(notice.link or notice.url, "ghost", lambda: open_uri(self, notice.url))
+            link.set_halign(Gtk.Align.START)
+            col.append(margins(link, top=2))
         card.append(col)
         return card
 
