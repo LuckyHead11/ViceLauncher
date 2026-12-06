@@ -144,7 +144,9 @@ function drawStatus(data) {
     if (host) host.textContent = value;
   };
   setStat("stat-playing", playingNow.toLocaleString());
-  setStat("stat-playing-sub", onlineNow ? `of ${onlineNow.toLocaleString()} open right now` : "right now");
+  setStat("stat-playing-sub", onlineNow
+    ? `players inside a port right now · ${onlineNow.toLocaleString()} launchers open`
+    : "players inside a port right now");
   setStat("stat-hours", hours >= 100 ? Math.round(hours).toLocaleString() : hours.toFixed(1));
   setStat("stat-installs", Number(data.installs ?? 0).toLocaleString());
   document.getElementById("st-updated").textContent = "updated " + when(data.generated_at);

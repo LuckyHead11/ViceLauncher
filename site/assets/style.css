@@ -187,25 +187,41 @@ h2 { font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: 
   margin: 20px 0 16px; background: var(--panel);
   border: 1px solid var(--line-soft); border-radius: 12px; overflow: hidden;
 }
-.board-stat { padding: 24px 26px 22px; display: grid; gap: 6px; align-content: start; }
+.board-stat {
+  padding: 24px 28px 22px; display: grid; gap: 10px; align-content: start;
+  transition: background 0.3s ease;
+}
 .board-stat + .board-stat { border-left: 1px solid var(--line-soft); }
-.board-stat .k {
-  font-size: 10.5px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase;
-  color: var(--muted);
+.board-stat:hover {
+  background: linear-gradient(180deg, rgba(123, 92, 255, 0.12), rgba(247, 168, 196, 0.04) 70%, transparent);
 }
 .board-stat .v {
   font-family: var(--mono); font-weight: 600;
-  font-size: clamp(44px, 6.6vw, 66px); line-height: 0.92;
-  letter-spacing: -0.045em; font-variant-numeric: tabular-nums;
+  font-size: clamp(44px, 6.2vw, 64px); line-height: 0.9;
+  letter-spacing: -0.05em; font-variant-numeric: tabular-nums;
   color: var(--text);
+  background-size: 220% 100%; background-position: 0% 0;
+  transition: background-position 0.7s ease, filter 0.3s ease, transform 0.3s ease;
 }
-.board-stat .sub { font-size: 11.5px; color: var(--dim); }
+.board-stat .sub {
+  font-size: 12px; line-height: 1.35; color: var(--dim);
+  max-width: 26ch;
+}
 @supports ((-webkit-background-clip: text) or (background-clip: text)) {
   .board-stat .v {
-    background: linear-gradient(92deg, #EFEBFF 0%, #F7A8C4 58%, #F6C67C 100%);
+    background-image: linear-gradient(100deg,
+      #EFEBFF 0%, #F7A8C4 26%, #F6C67C 42%, #F7A8C4 58%, #EFEBFF 74%, #F7A8C4 100%);
     -webkit-background-clip: text; background-clip: text;
     -webkit-text-fill-color: transparent; color: transparent;
   }
+  .board-stat:hover .v {
+    background-position: 100% 0;
+    filter: drop-shadow(0 0 16px rgba(247, 168, 196, 0.35));
+    transform: translateY(-2px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .board-stat, .board-stat .v { transition: none; }
 }
 @media (max-width: 760px) {
   .board-stats { grid-template-columns: minmax(0, 1fr); }
