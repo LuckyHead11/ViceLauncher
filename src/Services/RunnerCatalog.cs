@@ -174,7 +174,9 @@ public static class RunnerCatalog
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
             http.DefaultRequestHeaders.UserAgent.ParseAdd("ViceLauncher/" + SelfVersion());
 
-            var text = await http.GetStringAsync(RemoteUrl, ct);
+            // A timestamp keeps a stale CDN copy from hiding a fresh list.
+        var text = await http.GetStringAsync(
+            RemoteUrl + "?v=" + DateTimeOffset.UtcNow.ToUnixTimeSeconds(), ct);
             var list = JsonSerializer.Deserialize<List<RunnerEntry>>(text, Json);
             if (list is null) return false;
 
