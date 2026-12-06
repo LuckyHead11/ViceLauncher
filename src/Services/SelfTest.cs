@@ -36,9 +36,9 @@ public static class SelfTest
         // Saves: a port that keeps them in %LOCALAPPDATA% resolves to the user profile, and the
         // folder the user chose wins over the recipe.
         var savesTest = new Settings { WorkspaceRoot = Path.Combine(Path.GetTempPath(), "vl-saves-test") };
-        var darner = new Recipe { Saves = "%LOCALAPPDATA%\\darner\\data\\7952987A" };
+        var darner = new Recipe { Saves = "%LOCALAPPDATA%\\darner\\data\\7952987A\\saves" };
         var expected = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "darner", "data", "7952987A");
+            "darner", "data", "7952987A", "saves");
         var resolved = PortTools.SaveDir(savesTest, "darner", darner);
         Check("a LOCALAPPDATA save folder resolves to the user profile",
             string.Equals(resolved, expected, StringComparison.OrdinalIgnoreCase), resolved);

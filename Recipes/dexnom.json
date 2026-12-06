@@ -80,5 +80,5 @@
     "args": ""
   },
   "notes": "Setup.cmd compiles the runtime with Rust and installs it into the port folder, not into your game folder.",
-  "saves": "%LOCALAPPDATA%\\victory\\data\\7952987A"
+  "saves": "%LOCALAPPDATA%\\victory\\data\\7952987A/saves"
 }

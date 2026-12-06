@@ -97,5 +97,5 @@
     "args": "shaders \"{game}\""
   },
   "notes": "A performance fork of the Leonida Direct3D 12 runtime, tuned for a 6 GB RTX 2060 with 16 GB of RAM and a steady 30 fps on the Series S profile. It has no releases, so the install builds it from source with Rust (several minutes); the author's play scripts use the diag profile, which this recipe builds. Settings menu on F1, F3 for the numbers. DLSS needs NVIDIA's files: run Get-NVIDIA-DLSS.cmd in the port's app folder once, then Build again. Needs Windows 10 or 11, an AVX2 CPU and a Direct3D 12 card with shader model 6.6.",
-  "saves": "%LOCALAPPDATA%\\leonida\\data\\7952987A"
+  "saves": "%LOCALAPPDATA%\\leonida\\data\\7952987A/saves"
 }

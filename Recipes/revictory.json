@@ -28,5 +28,5 @@
     "args": ""
   },
   "notes": "AMD RDNA 4 fork of VIctory with no releases: it is built from source with Rust. Started without arguments, victory.exe opens its own window with the game folder and the settings.",
-  "saves": "%LOCALAPPDATA%\\revictory\\data\\7952987A"
+  "saves": "%LOCALAPPDATA%\\revictory\\data\\7952987A/saves"
 }

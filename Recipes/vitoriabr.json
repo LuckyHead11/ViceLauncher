@@ -28,5 +28,5 @@
     "cache/**"
   ],
   "notes": "Source only: builds victory from source with Rust. The README is in Portuguese.",
-  "saves": "%LOCALAPPDATA%\\victory\\data\\7952987A"
+  "saves": "%LOCALAPPDATA%\\victory\\data\\7952987A/saves"
 }

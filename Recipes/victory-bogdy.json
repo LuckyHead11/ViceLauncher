@@ -19,5 +19,5 @@
   },
   "flags": [],
   "notes": "Bogdy's experimental AMD build (beta 16, znver2). The launcher downloads the exact release executable and checks its SHA-256. The project has no verified playable build yet and is tuned for AMD cards on Windows.",
-  "saves": "%LOCALAPPDATA%\\VIctoryBogdy\\data\\7952987A"
+  "saves": "%LOCALAPPDATA%\\VIctoryBogdy\\data\\7952987A/saves"
 }

@@ -210,5 +210,5 @@
   },
   "notes": "The AMD side of Whiplash, built from the project's own source and hosted here because it has no public repository. A Radeon RDNA 2 or newer card with ray tracing and mesh shaders, AVX2, and 64 GB of RAM. It starts with the settings the project measures with; the first run stutters while the driver builds pipelines, so warm the shaders once.",
   "buildwatch": "Whiplash",
-  "saves": "app/data/7952987A"
+  "saves": "app/data/7952987A/saves"
 }
