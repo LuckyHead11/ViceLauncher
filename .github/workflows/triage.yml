@@ -4,9 +4,11 @@ name: Triage
 # question) and one port label (port:<id>) on it. The port list is board/ports.json, the same
 # file the viceboard reads, so a new port needs no change here.
 #
-# Needs a model key: Settings → Secrets and variables → Actions → new secret GEMINI_API_KEY.
-# Another OpenAI-compatible provider works too — set AI_BASE_URL and AI_MODEL as repository
-# variables and put that provider's key in GEMINI_API_KEY. Without a key this labels nothing.
+# Needs one repository secret: OPENCODE_API_KEY, a Console personal API key (oc_sk_…) from
+# https://opencode.ai/console → Account → Personal API keys. It is used against the Go base URL
+# with deepseek-v4.1-flash. On a balance-funded key instead of Go, set the repository variable
+# AI_BASE_URL to https://opencode.ai/inference/openai/v1/chat/completions. AI_MODEL overrides
+# the model. Without the secret this labels nothing.
 on:
   issues:
     types: [opened, edited, reopened]
@@ -33,6 +35,6 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
           LIMIT: ${{ inputs.limit || '0' }}
-          AI_KEY: ${{ secrets.GEMINI_API_KEY }}
+          AI_KEY: ${{ secrets.OPENCODE_API_KEY }}
           AI_BASE_URL: ${{ vars.AI_BASE_URL }}
           AI_MODEL: ${{ vars.AI_MODEL }}

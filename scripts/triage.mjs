@@ -2,14 +2,15 @@
 // The port labels come from board/ports.json, the file the viceboard already reads, so a
 // new port needs no change here.
 //
-// Needs a model key in AI_KEY. Without it this does nothing and says so.
+// Needs a model key in AI_KEY (an OpenCode Console key, oc_sk_…). Without it this does nothing.
 
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
-const MODEL_URL =
-  process.env.AI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
-const MODEL = process.env.AI_MODEL || 'gemini-3.8-flash';
+// Go and pay-as-you-go are served from different base URLs. This is Go's; on a balance-funded
+// key, set AI_BASE_URL to https://opencode.ai/inference/openai/v1/chat/completions instead.
+const MODEL_URL = process.env.AI_BASE_URL || 'https://opencode.ai/inference/go/openai/v1/chat/completions';
+const MODEL = process.env.AI_MODEL || 'deepseek-v4.1-flash';
 
 // The sort buckets. Exactly one of these ends up on every issue.
 export const CATEGORIES = {
@@ -93,7 +94,13 @@ async function ask(issue, ports) {
   const list = ports.map((p) => `- id: ${p.id} | name: ${p.name} | ${p.gpu}${p.repo ? ` | ${p.repo}` : ''}`);
   const res = await fetch(MODEL_URL, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${process.env.AI_KEY}`, 'Content-Type': 'application/json' },
+    headers: {
+      Authorization: `Bearer ${process.env.AI_KEY}`,
+      'Content-Type': 'application/json',
+      'User-Agent': 'vice-triage/1.0',
+      // Go requires a stable session id per conversation; this keeps one issue's retries together.
+      'x-opencode-session': `vice-triage-${issue.number}`,
+    },
     body: JSON.stringify({
       model: MODEL,
       temperature: 0,
@@ -136,7 +143,7 @@ async function targets() {
 
 async function main() {
   if (!process.env.AI_KEY) {
-    console.log('No AI_KEY secret set, so nothing was labelled. See .github/workflows/triage.yml.');
+    console.log('No OPENCODE_API_KEY secret set, so nothing was labelled. See .github/workflows/triage.yml.');
     return;
   }
   const ports = JSON.parse(await readFile(new URL('../board/ports.json', import.meta.url), 'utf8'));
