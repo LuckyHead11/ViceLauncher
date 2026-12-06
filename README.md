@@ -37,6 +37,7 @@ instead of copied.
 - [Updating](#updating)
 - [The Vice Board](#the-vice-board-1)
 - [Security and privacy](#security-and-privacy)
+- [Where everything is kept](#where-everything-is-kept)
 - [Troubleshooting](#troubleshooting)
 - [Build from source](#build-from-source)
 - [Star history](#star-history)
@@ -81,11 +82,15 @@ ViceLauncher turns that into: pick a build, press Install, press Play.
   a Deck layout by itself.
 - **A save manager that knows each port's folder.** Capture the current save as a named slot, then
   restore, import, export, rename or delete it. Ports that ship pre-made saves add them to the same
-  list. Every port has a **Change folder** button, so a port that moves its saves can be fixed
-  without waiting for a launcher update.
+  list, and any save from another port can be copied in under its own name. Every port has a
+  **Change folder** button, and automatic backups are taken before each Play and before every
+  update, so a crash or a bad update never costs a save.
 - **Playtime that adds up.** Hours are tracked per port, shown on its card and on the Play screen,
   and shared with the board (if you opted in) so other people can see which builds people actually
   play.
+- **Every play leaves evidence.** A session report records the average, median, 5% and 1% lows, the
+  time in each frame-rate band, peak memory and what the build itself reported, with a graph — kept
+  on your PC and shared only when you press Share.
 - **Your game stays yours.** The game folder is only ever read. Ports get hardlinks, and a snapshot
   of the tree is taken at install and checked on every launch, naming any file that changed.
 - **No account, no telemetry.** The optional public board is the only thing that talks back. It asks
@@ -99,7 +104,9 @@ ViceLauncher turns that into: pick a build, press Install, press Play.
 
 ## Features
 
-Everything below is in both the Windows and the Linux client unless it says otherwise.
+Everything below is in both the Windows and the Linux client unless it says otherwise. Session
+recording is the one exception: the recorder and its tab are in the Windows client for now, while
+the save manager and automatic backups are in both.
 
 ### Ports and recipes
 
@@ -133,17 +140,27 @@ Everything below is in both the Windows and the Linux client unless it says othe
 
 ### Saves and playtime
 
-- **Named saves per port**: capture the current save folder as a slot, restore it later, rename it,
-  or add a note.
+- **A save manager beside Play on every port**, in a window of its own:
+  - **My saves**: capture the current save folder as a named slot, then restore, export, rename or
+    delete it. Restoring keeps the saves in place as an export first, so nothing is lost.
+  - **Automatic backups**: taken before a play, after a session if you ask, and always before an
+    update or reinstall.
+  - **Pre-made saves** a port ships, with one button to add them to your own list.
+  - **Saves in other ports**, each under the name it was saved with, with one button to copy it into
+    the port on screen.
+  - Each section says how many it holds; a save from another port carries that port's badge, and
+    automatic backups carry **AUTO**.
+- **Automatic backups**: before each Play (default on), after each session (off by default), and
+  always before a port is updated or reinstalled, whatever the switches say. The newest **3, 5, 10
+  or 20** per port stay; older ones go. They sit beside the named saves, under the launcher's data
+  folder, and can be restored, exported or deleted from the save manager. **Settings → Saves**
+  controls it.
 - **Import and export**: a slot is a zip, or a folder; either direction works, and an import backs
   the current saves up first.
 - **The right folder by default**: the per-title folder under `%LOCALAPPDATA%`, the `data` folder
-  beside a portable port, or the matching location inside the port's Proton prefix on Linux.
-- **Change folder** on every port, and **Use recipe folder** to put it back.
-- **Automatic backups**: before each Play (and after a session if you turn it on), the launcher zips
-  the port's save folder and keeps the last few. A port is also backed up before it is updated. The
-  backups appear in the save manager, ready to restore, export or delete. **Settings → Saves**
-  controls it.
+  beside a portable port, or the matching location inside the port's Proton prefix on Linux. Every
+  port is configured for its own layout, and **Change folder** is there for a port that moves them.
+- **Use recipe folder** puts a changed folder back to what the port's recipe names.
 - **Saves from other ports**: every save the other ports keep appears under its own name, and one
   button copies it into the port on screen.
 - **Pre-made saves** shipped by a port appear in the same list (CNF brings eleven).
@@ -151,17 +168,32 @@ Everything below is in both the Windows and the Linux client unless it says othe
 
 ### Session reports
 
-- **Every play is kept**, the last 20 per port, on this PC: average, median, 5% and 1% lows, the
-  time in each frame-rate band, peak memory and what the build itself reported.
+Every play leaves a report, kept on this PC, so a build's numbers are evidence rather than a memory.
+
+- **What is recorded**: average, median, 5% and 1% lows, frames, the time in each frame-rate band
+  (`<15`, `15–20`, `20–25`, `25–30`, `30–40`, `40–60`, `60+`), peak process memory, peak RAM and
+  VRAM, average CPU, the build/version and the machine.
+- **Where the numbers come from**: the frame-time lines the port prints itself — `73.0 fps, 13.7
+  ms/frame` for LARP builds, `frame times: … median … p95 … p99` for the VIctory family. The 5% and
+  1% lows use the build's own p95/p99 when it reports them, otherwise the sample distribution.
 - **The first two minutes are left out** of every figure, so shader compilation and loading do not
   count against a build.
-- **A fourth tab** lists the sessions. Each report has the FPS over time, the bands, the build's own
-  notes, the machine and any screenshots, with a **Share** button.
-- **Screenshots**: up to five an hour while a port runs, one about every 12 minutes, kept locally
-  until a report is shared. Sharing asks before attaching one.
+- **Build notes** are kept too: the DLSS/FSR/XeSS, resolution, frame-cap and settings lines the port
+  prints, so a report says how the build was configured.
+- **The last 20 sessions per port** stay, under `%LOCALAPPDATA%\ViceLauncher\sessions`.
+- **The Sessions tab** (after Ports) shows each report as a **card** with the
+  port, build, date, duration, average, 1% low, peak memory and a **graph of that session**. Click a
+  card for the full report: nine stat cards, the FPS chart, the band bars with seconds and
+  percentages, the build's notes, the machine, screenshots and the Share button.
+- **Screenshots**: up to **five in any rolling hour** while a port runs, one about every 12 minutes,
+  960 px wide, stored with the report. They stay on this PC.
 - **Settings → Sessions** turns the reports, the system sampling and the screenshots on or off.
-- **The board's Sessions page** shows what people chose to share: port by port with average frames,
-  1% lows and memory, and each report in full.
+- **Sharing is a button, never automatic**: Share asks first whether to attach one screenshot (the
+  first; the rest stay here), then sends the report to the board. A report carries its stats, bands,
+  build notes, machine and the launcher's version, and appears on the board's Sessions page.
+- **The board's Sessions page** shows what people chose to share: a port-by-port table with runs,
+  average frames, 1% lows, peak and mean memory and VRAM, and each report in full with its chart,
+  bands, notes and screenshot.
 
 ### Steam Deck layout
 
@@ -177,14 +209,16 @@ Everything below is in both the Windows and the Linux client unless it says othe
 
 - **Optional anonymous counts and reviews** that give every port a public page with playtime,
   hardware, how far people got and what went wrong.
+- **A Sessions page** for the play reports people chose to share, port by port and one report at a
+  time, with each session's frames, memory and screenshot.
 - **A site that needs no install**: who is playing right now, each build's progress, average verdict
-  and review count, 14-day charts, hardware insights and a page per port.
+  and review count, 14-day charts, hardware insights, sessions and a page per port.
 - **Off until you answer** the one-time question, with every field listed before you answer.
 
 ### Windows and Linux
 
-- **The same features on both**: recipes, flags, save manager, playtime, runner picker, the same
-  four-section Settings and the board.
+- **The same features on both**: recipes, flags, save manager, automatic save backups, playtime,
+  runner picker, the same settings sections and the board. Session recording is Windows-only for now.
 - **Every Linux package**: AppImage, `.deb`, `.rpm`, tarball and zip, built from the same tree.
 - **Proton when needed, native when possible**: Windows builds run in a Proton prefix inside the
   port's folder; CNF and VIctory-xmem use their native Linux builds.
@@ -338,13 +372,20 @@ them, and the client says which one it is fetching.
 
 [The public site](https://luckyhead11.github.io/ViceLauncher/) shows what the launcher sees, without
 installing anything: who is playing, each build's progress, average verdict and review count, 14-day
-charts, and a page per port with its score, the stages people reached, the problems they reported,
-reviews with the machine each ran on, and the builds the board hosts.
+charts, hardware insights, shared sessions, and a page per port with its score, the stages people
+reached, the problems they reported, reviews with the machine each ran on, and the builds the board
+hosts.
 
-Sharing is optional and asked once. It sends your CPU, RAM, GPU (and on Linux the distribution), the
-port, how far the build got and how it ran. It never sends your name, account, game folder, saves,
-logs or address. Yes, no and not now are all fine; a no is permanent, and the switch is in
-**Settings > Share anonymous counts and reviews with the board**. Nothing else talks to the board.
+The **Sessions** page is the play reports people chose to share: a port-by-port table with runs,
+average frames, 1% lows, peak and mean memory and VRAM, then each report in full — its chart, the
+time in each band, what the build reported, the machine and the screenshot its owner attached. Only a
+report someone pressed Share on is there.
+
+Sharing counts and reviews is optional and asked once. It sends your CPU, RAM, GPU (and on Linux the
+distribution), the port, how far the build got and how it ran. A session report is sent only when you
+press Share on that report, and it asks before attaching one screenshot. It never sends your name,
+account, game folder or saves. Yes, no and not now are all fine; a no is permanent, and the switch is
+in **Settings > Share anonymous counts and reviews with the board**. Nothing else talks to the board.
 
 ## Security and privacy
 
@@ -359,8 +400,24 @@ logs or address. Yes, no and not now are all fine; a no is permanent, and the sw
   updates, the runner list), the board only if you opted in, and rustup, winget or cargo only for a
   source build. Crash and install reports are prepared on your PC and opened in your browser, for you
   to read and edit before you send them.
+- Session reports and the screenshots with them stay on your PC until you press Share. A shared report
+  carries the figures listed above and at most one screenshot you chose, and is visible to everyone on
+  the board.
 - Settings and logs stay local: `%LOCALAPPDATA%\ViceLauncher` on Windows, the XDG data directory on
-  Linux. Ports live only in the ports folder you chose.
+  Linux. Ports and the local session library live only in the folders you chose.
+
+## Where everything is kept
+
+| What | Windows | Linux |
+| --- | --- | --- |
+| Settings, logs, run reports | `%LOCALAPPDATA%\ViceLauncher` | `~/.local/share/vicelauncher` |
+| Named saves and automatic backups | `%LOCALAPPDATA%\ViceLauncher\saves\<port>` (backups in `auto\`) | the same library under the XDG data folder |
+| Session reports and their screenshots | `%LOCALAPPDATA%\ViceLauncher\sessions\<port>` | Windows client only for now |
+| Ports | the ports folder chosen in Settings | the same |
+| Game | your own game folder, only ever read | the same |
+
+Everything the launcher keeps is under its own data folder, never inside a port. The uninstaller
+removes that folder; deleting it by hand clears the libraries too.
 
 ## Troubleshooting
 
@@ -372,6 +429,12 @@ logs or address. Yes, no and not now are all fine; a no is permanent, and the sw
   card's Fix button installs it where that is possible.
 - **The save manager shows the wrong folder.** Use **Change folder** on the port; the launcher keeps
   your choice and the recipe folder stays one button away.
+- **Where are the automatic backups?** In the port's save manager, under **Automatic backups**. They
+  are made before each Play and before every update; **Settings → Saves** changes when and how many.
+- **A session has no frame figures.** That build printed no frame-time lines, so the report keeps the
+  time, memory and build notes only. It still appears as a card.
+- **A session has no screenshots.** Capture needs the game window; a port started through a launcher
+  script can hide it. Screenshots can also be switched off in **Settings → Sessions**.
 - **Linux: Proton is missing.** Install Steam and one Proton version; Settings → Runner shows what
   the launcher found.
 - **Something crashed.** The Review and report buttons attach the last lines of the log and open a
