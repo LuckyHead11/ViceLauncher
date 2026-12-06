@@ -950,11 +950,10 @@ public partial class MainWindow : Window
         RefreshSessions(keepSelection: false);
     }
 
-    /// <summary>Reloads the session list and keeps the open report open when it is still there.</summary>
+    /// <summary>The cards: one per session, with a brief overview and its own frame-rate graph.</summary>
     private void RefreshSessions(bool keepSelection = true)
     {
-        if (SessionList is null) return;
-        var previous = keepSelection ? _sessionSelected : null;
+        if (SessionCards is null) return;
         _sessions = SessionStore.List(_settings);
 
         var ports = _sessions.Select(s => (s.PortId, s.PortName))
@@ -981,42 +980,57 @@ public partial class MainWindow : Window
         }
         else if (SessionPortFilter.SelectedIndex < 0) SessionPortFilter.SelectedIndex = 0;
 
-        SessionList.Children.Clear();
-        SessionDetail.Children.Clear();
+        SessionCards.Children.Clear();
+        SessionsHome.Visibility = Visibility.Visible;
+        SessionDetailScroll.Visibility = Visibility.Collapsed;
         SessionsHint.Text = _sessions.Count == 0
             ? "Nothing kept yet. Play a port and its report lands here."
-            : $"{_sessions.Count} kept · the last 20 per port. Pick one for the full report.";
+            : $"{_sessions.Count} kept · the last 20 per port. Click a card for the full report.";
+
         if (_sessions.Count == 0)
         {
-            SessionDetail.Children.Add(Heading("No sessions yet"));
-            SessionDetail.Children.Add(Muted(
+            SessionCards.Children.Add(EmptySessionCard(
+                "No sessions yet",
                 "Press Play on any port. When it closes, its frame times, the time in each band, its " +
                 "memory and the build's own notes are kept here."));
             return;
         }
 
         var shown = _sessions.Where(s => _sessionPort is null || s.PortId == _sessionPort).ToList();
-        foreach (var report in shown) SessionList.Children.Add(SessionCard(report));
-
-        var pick = shown.FirstOrDefault(s => SessionKey(s) == previous) ?? shown.FirstOrDefault();
-        if (pick is not null) LoadSession(pick);
+        if (shown.Count == 0)
+        {
+            SessionCards.Children.Add(EmptySessionCard("No sessions for this port yet",
+                "Play it once, or pick another port above."));
+            return;
+        }
+        foreach (var report in shown) SessionCards.Children.Add(SessionCard(report));
     }
 
-    private void SelectSession(SessionReport report)
+    private UIElement EmptySessionCard(string title, string text)
+    {
+        var stack = new StackPanel { MaxWidth = 640 };
+        stack.Children.Add(Heading(title));
+        stack.Children.Add(Muted(text));
+        return stack;
+    }
+
+    private void OpenSession(SessionReport report)
     {
         _sessionSelected = SessionKey(report);
-        RefreshSessions();
+        LoadSession(report);
+        SessionsHome.Visibility = Visibility.Collapsed;
+        SessionDetailScroll.Visibility = Visibility.Visible;
+        SessionDetailScroll.ScrollToTop();
     }
 
     private UIElement SessionCard(SessionReport report)
     {
-        var selected = SessionKey(report) == _sessionSelected;
         var stack = new StackPanel();
         var top = new DockPanel { LastChildFill = true };
         var name = new TextBlock
         {
             Text = report.PortName,
-            FontSize = 12.5,
+            FontSize = 13,
             FontWeight = FontWeights.SemiBold,
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis
@@ -1027,7 +1041,7 @@ public partial class MainWindow : Window
             {
                 Text = $"{report.AvgFps:0.#} fps",
                 Style = (Style)FindResource("Mono"),
-                FontSize = 11,
+                FontSize = 12,
                 Foreground = Brush(report.AvgFps >= 30 ? "SuccessBrush" : "AccentBrush"),
                 VerticalAlignment = VerticalAlignment.Center
             };
@@ -1037,27 +1051,96 @@ public partial class MainWindow : Window
         top.Children.Add(name);
         stack.Children.Add(top);
         stack.Children.Add(Meta($"{report.StartedText} · {report.DurationText}"));
-        stack.Children.Add(Meta(report.Build + (report.HasFrames ? $" · 1% low {report.Low1Fps:0.#}" : "")));
+        stack.Children.Add(Meta(report.Build));
+
+        if (report.Samples.Count > 1)
+        {
+            var chart = new Controls.ChartSurface
+            {
+                Height = 62,
+                Margin = new Thickness(0, 10, 0, 8),
+                Capacity = Math.Max(2, report.Samples.Count),
+                Max = Math.Max(10, report.Samples.Max(s => s.Fps) * 1.1)
+            };
+            foreach (var sample in report.Samples) chart.Add(sample.Fps);
+            stack.Children.Add(chart);
+        }
+        else
+        {
+            stack.Children.Add(new Border
+            {
+                Height = 62,
+                Margin = new Thickness(0, 10, 0, 8),
+                Background = (Brush)FindResource("Panel2Brush"),
+                CornerRadius = new CornerRadius(6),
+                Child = new TextBlock
+                {
+                    Text = "No frame data in this session",
+                    Style = (Style)FindResource("Meta"),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                }
+            });
+        }
+
+        var stats = new UniformGrid { Columns = 3 };
+        stats.Children.Add(MiniStat("AVERAGE", report.HasFrames ? $"{report.AvgFps:0.#} fps" : "—"));
+        stats.Children.Add(MiniStat("1% LOW", report.HasFrames ? $"{report.Low1Fps:0.#} fps" : "—"));
+        stats.Children.Add(MiniStat("PEAK MEMORY", report.PeakWorkingSet > 0 ? report.PeakMemoryText : "—"));
+        stack.Children.Add(stats);
 
         var border = new Border
         {
-            Background = (Brush)FindResource(selected ? "Panel2Brush" : "PanelBrush"),
-            BorderBrush = (Brush)FindResource(selected ? "AccentBrush" : "LineBrush"),
+            Width = 336,
+            Background = (Brush)FindResource("PanelBrush"),
+            BorderBrush = (Brush)FindResource("LineBrush"),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(11, 9, 11, 9),
-            Margin = new Thickness(0, 0, 0, 8),
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(12, 10, 12, 10),
+            Margin = new Thickness(0, 0, 12, 12),
             Cursor = System.Windows.Input.Cursors.Hand,
             Child = stack
         };
-        border.MouseLeftButtonUp += (_, _) => SelectSession(report);
+        border.MouseEnter += (_, _) => border.BorderBrush = Brush("AccentBrush");
+        border.MouseLeave += (_, _) => border.BorderBrush = Brush("LineBrush");
+        border.MouseLeftButtonUp += (_, _) => OpenSession(report);
         return border;
+    }
+
+    private UIElement MiniStat(string label, string value)
+    {
+        var stack = new StackPanel { Margin = new Thickness(0, 0, 6, 0) };
+        stack.Children.Add(new TextBlock
+        {
+            Text = value,
+            Style = (Style)FindResource("Mono"),
+            FontSize = 13
+        });
+        stack.Children.Add(new TextBlock
+        {
+            Text = label,
+            Style = (Style)FindResource("ColHead"),
+            FontSize = 8.5,
+            Margin = new Thickness(0, 1, 0, 0)
+        });
+        return stack;
     }
 
     private void LoadSession(SessionReport report)
     {
         _sessionSelected = SessionKey(report);
         SessionDetail.Children.Clear();
+
+        var back = new Button
+        {
+            Style = (Style)FindResource("Ghost"),
+            Content = "All sessions",
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Padding = new Thickness(8, 4, 8, 4),
+            Margin = new Thickness(0, 0, 0, 8)
+        };
+        back.Click += (_, _) => RefreshSessions();
+        SessionDetail.Children.Add(back);
 
         var head = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
         head.Children.Add(new TextBlock
