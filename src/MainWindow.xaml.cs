@@ -3653,6 +3653,18 @@ public partial class MainWindow : Window
         state.Phase = "Fetching";
         PortStore.SaveState(_settings, effort.Id, state);
 
+        // An update or reinstall can replace the port's files; the saves get a backup first.
+        try
+        {
+            var backup = SaveManager.Backup(_settings, effort.Id, recipe, "before update", _settings.AutoSaveKeep);
+            if (backup is not null)
+                AppendLog("Save backup kept before the update: " + backup.SizeText + ".");
+        }
+        catch (Exception ex)
+        {
+            AppendLog("Could not back up the saves before the update: " + ex.Message);
+        }
+
         _busy = true;
         _installingId = effort.Id;
         _installCts = new CancellationTokenSource();

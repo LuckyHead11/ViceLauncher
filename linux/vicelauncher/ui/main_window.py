@@ -2387,6 +2387,15 @@ class MainWindow(Gtk.ApplicationWindow):
         state.phase = "Fetching"
         port_store.save_state(self.settings, effort.id, state)
 
+        # An update or reinstall can replace the port's files; the saves get a backup first.
+        try:
+            item = save_manager.backup(self.settings, effort.id, recipe, "before update",
+                                       self.settings.auto_save_keep)
+            if item is not None:
+                self.append_log(f"Save backup kept before the update: {item.size_text}.")
+        except Exception as ex:  # noqa: BLE001
+            self.append_log("Could not back up the saves before the update: " + str(ex))
+
         self.busy = True
         self.installing_id = effort.id
         cancel = self.install_cancel = CancelToken()

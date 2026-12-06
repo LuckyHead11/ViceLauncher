@@ -340,6 +340,9 @@ class SettingsWindow(Gtk.Window):
         keep_row.append(keep)
         keep_row.append(label("backups per port", "meta", "small"))
         backup_card.append(keep_row)
+        backup_card.append(margins(label(
+            "Whatever the switches say, a port's saves are backed up once more automatically before "
+            "that port is updated or reinstalled.", "meta", "small", wrap=True), left=24, top=10))
         saves.append(backup_card)
 
         # ----------------------------------------------------------------------------- advanced

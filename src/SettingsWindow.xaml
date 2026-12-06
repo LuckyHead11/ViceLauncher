@@ -308,6 +308,10 @@
                 <TextBlock Text="backups per port" Style="{StaticResource Meta}" FontSize="11"
                            VerticalAlignment="Center" Margin="8,0,0,0"/>
               </StackPanel>
+
+              <TextBlock Text="Whatever the switches say, a port's saves are backed up once more automatically before that port is updated or reinstalled."
+                         Style="{StaticResource Meta}" FontSize="11" Margin="24,12,0,0" MaxWidth="520"
+                         TextWrapping="Wrap"/>
             </StackPanel>
           </Border>
         </StackPanel>
