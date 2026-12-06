@@ -261,6 +261,22 @@ def run() -> int:
         check("GIMZZY runs larp.exe through Proton on Linux",
               gimzzy.run.exe.endswith("larp.exe") and gimzzy.run.args.startswith("run"),
               f"{gimzzy.run.exe} {gimzzy.run.args}")
+
+        # Every shipped port, and every runner, must point the save manager at its saves folder.
+        from . import runners as _runners
+        bad_saves = []
+        for filename in os.listdir(recipe_store.recipes_dir()):
+            if not filename.endswith(".json") or filename.startswith("_"):
+                continue
+            recipe = recipe_store.load(filename[:-5])
+            path = (recipe.saves or "").replace("\\", "/").rstrip("/")
+            if not path.endswith("/saves") or "7952987A" not in path:
+                bad_saves.append((recipe.id, path))
+        for runner in _runners.all_entries():
+            path = (runner.recipe.saves or "").replace("\\", "/").rstrip("/")
+            if not path.endswith("/saves") or "7952987A" not in path:
+                bad_saves.append((runner.id, path))
+        check("every port names its per-title saves folder", not bad_saves, str(bad_saves[:4]))
         from . import app_updater
         was = os.environ.pop("APPIMAGE", None)
         try:

@@ -137,5 +137,5 @@
     "args": "warm --used"
   },
   "notes": "A VIctory-NVIDIA fork that carries Darner's stability, speed and memory work plus fixes from Mandy and Neo, with DLSS, DLSS and FSR frame generation, an F1 settings menu and an F3 panel. It ships a ready victory.exe in its releases, so the install downloads it and updates the port when a new release is out. Ray tracing is off by default. Needs Windows 10 or 11 with an AVX2 CPU, an NVIDIA RTX card and 32 GB of RAM.",
-  "saves": "%LOCALAPPDATA%\\victory\\data\\7952987A/saves"
+  "saves": "%LOCALAPPDATA%/victory/data/7952987A/saves"
 }

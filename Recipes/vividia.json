@@ -19,5 +19,5 @@
   },
   "flags": [],
   "notes": "An NVIDIA-tuned VIctory fork with D3D12.X memory and command changes, built from source with cargo and run with the title's Series X profile. Needs Rust and a D3D12 card with shader model 6.6.",
-  "saves": "%LOCALAPPDATA%\\victory\\data\\7952987A/saves"
+  "saves": "%LOCALAPPDATA%/victory/data/7952987A/saves"
 }

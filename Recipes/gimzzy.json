@@ -28,7 +28,7 @@
       "text": "@echo off\r\nsetlocal\r\nif not exist \"%APPDATA%\\GimzzyLarp\" mkdir \"%APPDATA%\\GimzzyLarp\"\r\nif not exist \"%APPDATA%\\GimzzyLarp\\cache-dir.txt\" >\"%APPDATA%\\GimzzyLarp\\cache-dir.txt\" echo default\r\nset \"GIMZZY_SS=\"\r\nif \"%GIMZZY_SERIES_S%\"==\"1\" set \"GIMZZY_SS=-SeriesS\"\r\nset \"GIMZZY_SIZE=%GIMZZY_RESOLUTION%\"\r\nif \"%GIMZZY_SIZE%\"==\"\" set \"GIMZZY_SIZE=1920x1080\"\r\npowershell -NoProfile -ExecutionPolicy Bypass -File \"%~dp0bin\\launch.ps1\" %GIMZZY_SS% -Resolution %GIMZZY_SIZE%\r\nexit /b %ERRORLEVEL%\r\n"
     }
   ],
-  "saves": "%APPDATA%\\GimzzyLarp\\data\\7952987A\\saves",
+  "saves": "%APPDATA%/GimzzyLarp/data/7952987A/saves",
   "flags": [
     {
       "key": "GIMZZY_SERIES_S",

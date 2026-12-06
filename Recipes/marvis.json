@@ -41,5 +41,5 @@
     "args": "translate --cache --pipelines \"{game}\\shaders.rpf\" \"{game}\\game_scarlett_master.exe\" \"{game}\\XboxBvhBuilder.dll\" \"{game}\\amd_fidelityfx_upscaler_xbox.dll\""
   },
   "notes": "The original VIctory layer the other builds fork. Builds from source with Rust.",
-  "saves": "%LOCALAPPDATA%\\victory\\data\\7952987A/saves"
+  "saves": "%LOCALAPPDATA%/victory/data/7952987A/saves"
 }

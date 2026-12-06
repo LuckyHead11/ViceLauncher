@@ -41,5 +41,5 @@
     "args": "warm --used"
   },
   "notes": "Source build of the fork most other builds are based on. It needs the game executable as an argument unless it sits beside the game.",
-  "saves": "%LOCALAPPDATA%\\victory\\data\\7952987A/saves"
+  "saves": "%LOCALAPPDATA%/victory/data/7952987A/saves"
 }

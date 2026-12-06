@@ -36,5 +36,5 @@
     "logs/**"
   ],
   "notes": "Runs the bundled engine directly. Kelvaroq.exe is the desktop workspace, which only opens its own window.",
-  "saves": "%LOCALAPPDATA%\\kelvaroq\\data"
+  "saves": "%LOCALAPPDATA%/kelvaroq/data/7952987A/saves"
 }

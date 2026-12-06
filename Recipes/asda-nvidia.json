@@ -19,5 +19,5 @@
   },
   "flags": [],
   "notes": "Build Watch lists this build behind an anonymous.4open.science link, which the launcher cannot clone and which currently answers 401. There is no repository to install from; the button opens the project page.",
-  "saves": "%LOCALAPPDATA%\\victory\\data\\7952987A/saves"
+  "saves": "%LOCALAPPDATA%/victory/data/7952987A/saves"
 }

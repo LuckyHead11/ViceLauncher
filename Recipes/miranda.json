@@ -63,5 +63,5 @@
     "args": ""
   },
   "notes": "Fork of VIctory-NVIDIA with crash fixes and an offline shader comparison tool. It is a single binary published as a release asset.",
-  "saves": "%LOCALAPPDATA%\\victory\\data\\7952987A/saves"
+  "saves": "%LOCALAPPDATA%/victory/data/7952987A/saves"
 }

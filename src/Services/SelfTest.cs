@@ -273,6 +273,23 @@ public static class SelfTest
             try { RecipeStore.Load(Path.GetFileNameWithoutExtension(file)); }
             catch (Exception ex) { ok = false; why = ex.Message; }
             Check("recipe parses: " + name, ok, why);
+            if (ok && !name.StartsWith("_", StringComparison.Ordinal))
+            {
+                var shipped = RecipeStore.Load(Path.GetFileNameWithoutExtension(file));
+                var saves = (shipped.Saves ?? "").Replace('\\', '/').TrimEnd('/');
+                Check("recipe saves folder: " + name,
+                    saves.EndsWith("/saves", StringComparison.OrdinalIgnoreCase)
+                    && saves.Contains("7952987A", StringComparison.OrdinalIgnoreCase), saves);
+            }
+        }
+
+        // Runners carry their own recipe; the save manager needs the same per-title folder there.
+        foreach (var runner in RunnerCatalog.All())
+        {
+            var saves = (runner.Recipe.Saves ?? "").Replace('\\', '/').TrimEnd('/');
+            Check("runner saves folder: " + runner.Id,
+                saves.EndsWith("/saves", StringComparison.OrdinalIgnoreCase)
+                && saves.Contains("7952987A", StringComparison.OrdinalIgnoreCase), saves);
         }
 
         // The gold outline belongs to the furthest-along port that can actually be installed.

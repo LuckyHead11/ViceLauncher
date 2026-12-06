@@ -77,7 +77,7 @@
       },
       "notes": "Builds from source with Rust and MSVC build tools, so the first install takes a while. The Series X profile is used at launch; the runtime pretranslates shaders itself when the cache is cold, and Prepare shaders does the same scan ahead of time. Its README reports RDNA2 world-load resets on Windows 11 that need a relay-mode override, so NVIDIA is the tested path. Development was paused by its author on 27 November 2026.",
       "homepage": "https://git.gtahub.st/github/TaynanGT--Vice-Tay",
-      "saves": "%LOCALAPPDATA%\\vice-tay\\data\\7952987A/saves"
+      "saves": "%LOCALAPPDATA%/vice-tay/data/7952987A/saves"
     }
   },
   {
@@ -283,7 +283,7 @@
         "exe": "game\\darner.exe",
         "args": "preload \"{game}\" --used"
       },
-      "saves": "%LOCALAPPDATA%\\darner\\data\\7952987A/saves"
+      "saves": "%LOCALAPPDATA%/darner/data/7952987A/saves"
     }
   },
   {
@@ -508,7 +508,7 @@
         }
       ],
       "vram": 6,
-      "saves": "%LOCALAPPDATA%\\victory\\data\\7952987A/saves"
+      "saves": "%LOCALAPPDATA%/victory/data/7952987A/saves"
     }
   },
   {
