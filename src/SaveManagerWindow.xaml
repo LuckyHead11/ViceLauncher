@@ -1,7 +1,7 @@
 <Window x:Class="ViceLauncher.SaveManagerWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Save manager" Width="800" Height="700" MinWidth="640" MinHeight="460"
+        Title="Save manager" Width="960" Height="760" MinWidth="720" MinHeight="520"
         WindowStyle="SingleBorderWindow" ShowInTaskbar="False" ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource WindowBrush}"
@@ -10,40 +10,106 @@
         Icon="app.ico" UseLayoutRounding="True"
         TextOptions.TextFormattingMode="Ideal">
 
-  <DockPanel Margin="26,20,26,20">
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
 
-    <StackPanel DockPanel.Dock="Top">
-      <TextBlock Text="SAVE MANAGER" FontSize="19" FontWeight="SemiBold"/>
-      <TextBlock x:Name="PortLine" Style="{StaticResource Meta}" Margin="0,6,0,0"/>
-      <TextBlock x:Name="FolderLine" Style="{StaticResource Meta}" Margin="0,3,0,0" TextWrapping="Wrap"/>
-      <WrapPanel x:Name="Actions" Margin="0,14,0,0"/>
-      <TextBlock x:Name="Status" Style="{StaticResource Meta}" Margin="0,10,0,0"
-                 TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"/>
-    </StackPanel>
-
-    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
-      <Button Content="Close" Style="{StaticResource Ghost}" Click="Close_Click"/>
-    </StackPanel>
-
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                  Margin="0,16,0,0">
+    <!-- the port, and where its saves live -->
+    <Border Grid.Row="0" Background="{DynamicResource PlayCardBrush}"
+            BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1"
+            Padding="26,20,26,16">
       <StackPanel>
-        <TextBlock x:Name="SlotsHead" Text="YOUR SAVES" Style="{StaticResource H2}" Margin="0"/>
-        <StackPanel x:Name="SlotList" Margin="0,8,0,0"/>
+        <TextBlock Text="SAVE MANAGER" Style="{StaticResource ColHead}"/>
+        <TextBlock x:Name="PortLine" FontSize="26" FontWeight="SemiBold" Margin="0,4,0,0"
+                   TextTrimming="CharacterEllipsis"/>
+        <DockPanel Margin="0,12,0,0">
+          <Button Content="Change" Style="{StaticResource Ghost}" DockPanel.Dock="Right"
+                  Padding="8,3" FontSize="11" Click="ChangeFolder_Click"
+                  ToolTip="Point this port's saves at the folder it really writes to"/>
+          <Button x:Name="UseRecipeButton" Content="Use recipe folder" Style="{StaticResource Ghost}"
+                  DockPanel.Dock="Right" Padding="8,3" FontSize="11" Margin="0,0,6,0"
+                  Visibility="Collapsed" Click="UseRecipe_Click"
+                  ToolTip="Go back to the folder the port's recipe names"/>
+          <Border Background="{DynamicResource Panel2Brush}" BorderBrush="{DynamicResource LineBrush}"
+                  BorderThickness="1" CornerRadius="7" Padding="9,4" MaxWidth="640"
+                  HorizontalAlignment="Left">
+            <TextBlock x:Name="FolderLine" FontFamily="Cascadia Mono, Consolas" FontSize="10.5"
+                       Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
+          </Border>
+        </DockPanel>
+      </StackPanel>
+    </Border>
 
-        <TextBlock x:Name="AutoHead" Text="AUTOMATIC BACKUPS" Style="{StaticResource H2}" Margin="0,26,0,0"
-                   Visibility="Collapsed"/>
+    <!-- the actions that apply to the port, not to one save -->
+    <Border Grid.Row="1" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1"
+            Padding="26,12">
+      <DockPanel>
+        <StackPanel Orientation="Horizontal">
+          <Button x:Name="CaptureButton" Style="{StaticResource Primary}" Content="Save current"
+                  Padding="16,7" Click="Capture_Click"
+                  ToolTip="Keep the port's save folder as a named save"/>
+          <Button Style="{StaticResource Secondary}" Content="Import zip" Margin="8,0,0,0"
+                  Padding="12,6" Click="ImportZip_Click"/>
+          <Button Style="{StaticResource Secondary}" Content="Import folder" Margin="8,0,0,0"
+                  Padding="12,6" Click="ImportFolder_Click"/>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+          <Button Style="{StaticResource Ghost}" Content="My saves folder" Padding="10,5"
+                  FontSize="11.5" Click="OpenMine_Click"
+                  ToolTip="The launcher's library for this port"/>
+          <Button Style="{StaticResource Ghost}" Content="Open save folder" Padding="10,5"
+                  Margin="8,0,0,0" FontSize="11.5" Click="OpenSaveFolder_Click"
+                  ToolTip="The folder the port writes its saves to"/>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <!-- the library, in four sections -->
+    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="26,18,26,22">
+        <DockPanel Margin="0,0,0,8">
+          <TextBlock Text="MY SAVES" Style="{StaticResource H2}" Margin="0"/>
+          <TextBlock x:Name="SlotsCount" Style="{StaticResource Meta}" HorizontalAlignment="Right"
+                     VerticalAlignment="Center"/>
+        </DockPanel>
+        <StackPanel x:Name="SlotList"/>
+
+        <DockPanel x:Name="AutoHead" Margin="0,24,0,8" Visibility="Collapsed">
+          <TextBlock Text="AUTOMATIC BACKUPS" Style="{StaticResource H2}" Margin="0"/>
+          <TextBlock x:Name="AutoCount" Style="{StaticResource Meta}" HorizontalAlignment="Right"
+                     VerticalAlignment="Center"/>
+        </DockPanel>
         <StackPanel x:Name="AutoList"/>
 
-        <TextBlock x:Name="PremadeHead" Text="PRE-MADE SAVES" Style="{StaticResource H2}" Margin="0,26,0,0"
-                   Visibility="Collapsed"/>
+        <DockPanel x:Name="PremadeHead" Margin="0,24,0,8" Visibility="Collapsed">
+          <TextBlock Text="PRE-MADE SAVES" Style="{StaticResource H2}" Margin="0"/>
+          <TextBlock x:Name="PremadeCount" Style="{StaticResource Meta}" HorizontalAlignment="Right"
+                     VerticalAlignment="Center"/>
+        </DockPanel>
         <StackPanel x:Name="PremadeList"/>
 
-        <TextBlock x:Name="OtherHead" Text="SAVES IN OTHER PORTS" Style="{StaticResource H2}" Margin="0,26,0,0"
-                   Visibility="Collapsed"/>
+        <DockPanel x:Name="OtherHead" Margin="0,24,0,8" Visibility="Collapsed">
+          <TextBlock Text="SAVES IN OTHER PORTS" Style="{StaticResource H2}" Margin="0"/>
+          <TextBlock x:Name="OtherCount" Style="{StaticResource Meta}" HorizontalAlignment="Right"
+                     VerticalAlignment="Center"/>
+        </DockPanel>
         <StackPanel x:Name="OtherList"/>
       </StackPanel>
     </ScrollViewer>
 
-  </DockPanel>
+    <!-- status and close -->
+    <Border Grid.Row="3" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0"
+            Padding="26,9">
+      <DockPanel>
+        <Button Content="Close" Style="{StaticResource Ghost}" DockPanel.Dock="Right"
+                Padding="12,5" Click="Close_Click"/>
+        <TextBlock x:Name="Status" Style="{StaticResource Meta}" VerticalAlignment="Center"
+                   TextTrimming="CharacterEllipsis" Margin="0,0,16,0"/>
+      </DockPanel>
+    </Border>
+  </Grid>
 </Window>

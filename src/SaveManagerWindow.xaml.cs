@@ -30,10 +30,8 @@ public partial class SaveManagerWindow : Window
         _recipe = recipe;
 
         SourceInitialized += (_, _) => WindowChrome.Apply(this);
-        PortLine.Text = $"{effort.Name} · {effort.Repo}";
-        FolderLine.Text = "Saves folder: " + SaveManager.SaveFolder(settings, effort.Id, recipe);
+        PortLine.Text = effort.Name;
         UpdateFolderLineForChosen();
-        BuildActions();
         Reload();
     }
 
@@ -41,12 +39,13 @@ public partial class SaveManagerWindow : Window
         _settings.SaveOverrides is not null && _settings.SaveOverrides.ContainsKey(_effort.Id);
 
     private void UpdateFolderLine() =>
-        FolderLine.Text = "Saves folder: " + SaveManager.SaveFolder(_settings, _effort.Id, _recipe);
+        FolderLine.Text = SaveManager.SaveFolder(_settings, _effort.Id, _recipe);
 
     private void UpdateFolderLineForChosen()
     {
         UpdateFolderLine();
         if (HasChosenFolder) FolderLine.Text += "  (chosen by you)";
+        UseRecipeButton.Visibility = HasChosenFolder ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>Lets the user point a port's saves at the folder it really writes to.</summary>
@@ -87,90 +86,28 @@ public partial class SaveManagerWindow : Window
         catch (Exception ex) { SetStatus("Could not open the folder: " + ex.Message); }
     }
 
-    private void BuildActions()
+    private void Capture_Click(object sender, RoutedEventArgs e) => Capture();
+    private void ImportZip_Click(object sender, RoutedEventArgs e) => ImportZip();
+    private void ImportFolder_Click(object sender, RoutedEventArgs e) => ImportFolder();
+    private void ChangeFolder_Click(object sender, RoutedEventArgs e) => ChangeFolder();
+    private void UseRecipe_Click(object sender, RoutedEventArgs e) => UseRecipeFolder();
+    private void OpenSaveFolder_Click(object sender, RoutedEventArgs e) => OpenSaveFolder();
+
+    private void OpenMine_Click(object sender, RoutedEventArgs e)
     {
-        var capture = new Button
+        try
         {
-            Style = (Style)FindResource("Primary"),
-            Content = "Save current",
-            MinWidth = 128,
-            ToolTip = "Keep the port's save folder as a named save"
-        };
-        capture.Click += (_, _) => Capture();
-        Actions.Children.Add(capture);
-
-        var zip = new Button
-        {
-            Style = (Style)FindResource("Secondary"),
-            Content = "Import zip…",
-            Margin = new Thickness(8, 0, 0, 0)
-        };
-        zip.Click += (_, _) => ImportZip();
-        Actions.Children.Add(zip);
-
-        var folder = new Button
-        {
-            Style = (Style)FindResource("Secondary"),
-            Content = "Import folder…",
-            Margin = new Thickness(8, 0, 0, 0)
-        };
-        folder.Click += (_, _) => ImportFolder();
-        Actions.Children.Add(folder);
-
-        var open = new Button
-        {
-            Style = (Style)FindResource("Ghost"),
-            Content = "Open my saves folder",
-            Margin = new Thickness(8, 0, 0, 0)
-        };
-        open.Click += (_, _) =>
-        {
-            try
-            {
-                var folder = SaveManager.Root(_settings, _effort.Id);
-                Directory.CreateDirectory(folder);
-                Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true });
-            }
-            catch (Exception ex) { SetStatus("Could not open the folder: " + ex.Message); }
-        };
-        Actions.Children.Add(open);
-
-        var change = new Button
-        {
-            Style = (Style)FindResource("Secondary"),
-            Content = "Change folder…",
-            Margin = new Thickness(8, 0, 0, 0),
-            ToolTip = "Point this port's saves at the folder it really writes to"
-        };
-        change.Click += (_, _) => ChangeFolder();
-        Actions.Children.Add(change);
-
-        if (HasChosenFolder)
-        {
-            var reset = new Button
-            {
-                Style = (Style)FindResource("Ghost"),
-                Content = "Use recipe folder",
-                Margin = new Thickness(8, 0, 0, 0)
-            };
-            reset.Click += (_, _) => UseRecipeFolder();
-            Actions.Children.Add(reset);
+            var folder = SaveManager.Root(_settings, _effort.Id);
+            Directory.CreateDirectory(folder);
+            Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true });
         }
-
-        var openSaves = new Button
-        {
-            Style = (Style)FindResource("Ghost"),
-            Content = "Open save folder",
-            Margin = new Thickness(8, 0, 0, 0)
-        };
-        openSaves.Click += (_, _) => OpenSaveFolder();
-        Actions.Children.Add(openSaves);
+        catch (Exception ex) { SetStatus("Could not open the folder: " + ex.Message); }
     }
 
     private void Reload()
     {
         var slots = SaveManager.Slots(_settings, _effort.Id);
-        SlotsHead.Text = slots.Count == 0 ? "YOUR SAVES" : $"YOUR SAVES · {slots.Count}";
+        SlotsCount.Text = slots.Count == 1 ? "1 kept" : $"{slots.Count} kept";
         SlotList.Children.Clear();
         if (slots.Count == 0)
             SlotList.Children.Add(Muted("Nothing kept yet. “Save current” keeps this port's save folder as one."));
@@ -179,12 +116,13 @@ public partial class SaveManagerWindow : Window
         // The automatic backups made before or after a play, newest first.
         var autos = SaveManager.AutoBackups(_settings, _effort.Id);
         AutoHead.Visibility = autos.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        AutoHead.Text = autos.Count == 1 ? "AUTOMATIC BACKUPS · 1" : $"AUTOMATIC BACKUPS · {autos.Count}";
+        AutoCount.Text = autos.Count == 1 ? "1 backup" : $"{autos.Count} backups";
         AutoList.Children.Clear();
         foreach (var backup in autos) AutoList.Children.Add(AutoRow(backup));
 
         var premades = SaveManager.Premades(_effort.Id);
         PremadeHead.Visibility = Visibility.Visible;
+        PremadeCount.Text = premades.Count == 1 ? "1 ready" : $"{premades.Count} ready";
         PremadeList.Children.Clear();
         if (premades.Count == 0)
             PremadeList.Children.Add(Muted("No pre-made saves ship with this port."));
@@ -194,7 +132,7 @@ public partial class SaveManagerWindow : Window
         // Saves kept by every other port, with the name they were saved under.
         var others = SaveManager.OtherSlots(_settings, _effort.Id);
         OtherHead.Visibility = others.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        OtherHead.Text = others.Count == 1 ? "SAVES IN OTHER PORTS · 1" : $"SAVES IN OTHER PORTS · {others.Count}";
+        OtherCount.Text = others.Count == 1 ? "1 to copy" : $"{others.Count} to copy";
         OtherList.Children.Clear();
         foreach (var other in others) OtherList.Children.Add(OtherSlotRow(other));
     }
@@ -207,16 +145,19 @@ public partial class SaveManagerWindow : Window
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         var text = new StackPanel();
-        text.Children.Add(new TextBlock
+        var titleLine = new StackPanel { Orientation = Orientation.Horizontal };
+        titleLine.Children.Add(Badge(other.PortName));
+        titleLine.Children.Add(new TextBlock
         {
             Text = other.Slot.Name,
             FontSize = 12.5,
             FontWeight = FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis
         });
+        text.Children.Add(titleLine);
         text.Children.Add(new TextBlock
         {
-            Text = other.PortName + " · " + other.Slot.Detail,
+            Text = other.Slot.Detail,
             Style = (Style)FindResource("Meta"),
             Margin = new Thickness(0, 3, 0, 0),
             TextWrapping = TextWrapping.Wrap
@@ -228,16 +169,7 @@ public partial class SaveManagerWindow : Window
         Grid.SetColumn(add, 1);
         grid.Children.Add(add);
 
-        return new Border
-        {
-            Background = (Brush)FindResource("PanelBrush"),
-            BorderBrush = (Brush)FindResource("LineBrush"),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(12, 10, 10, 10),
-            Margin = new Thickness(0, 0, 0, 8),
-            Child = grid
-        };
+        return RowBorder(grid);
     }
 
     private void AddOther(OtherSlot other)
@@ -287,16 +219,7 @@ public partial class SaveManagerWindow : Window
         Grid.SetColumn(buttons, 1);
         grid.Children.Add(buttons);
 
-        return new Border
-        {
-            Background = (Brush)FindResource("PanelBrush"),
-            BorderBrush = (Brush)FindResource("LineBrush"),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(12, 10, 10, 10),
-            Margin = new Thickness(0, 0, 0, 8),
-            Child = grid
-        };
+        return RowBorder(grid);
     }
 
     private UIElement PremadeRow(PremadeSave premade)
@@ -306,13 +229,16 @@ public partial class SaveManagerWindow : Window
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         var text = new StackPanel();
-        text.Children.Add(new TextBlock
+        var titleLine = new StackPanel { Orientation = Orientation.Horizontal };
+        titleLine.Children.Add(Badge("READY"));
+        titleLine.Children.Add(new TextBlock
         {
             Text = premade.Name,
             FontSize = 12.5,
             FontWeight = FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis
         });
+        text.Children.Add(titleLine);
         text.Children.Add(new TextBlock
         {
             Text = premade.Detail,
@@ -326,16 +252,7 @@ public partial class SaveManagerWindow : Window
         Grid.SetColumn(add, 1);
         grid.Children.Add(add);
 
-        return new Border
-        {
-            Background = (Brush)FindResource("PanelBrush"),
-            BorderBrush = (Brush)FindResource("LineBrush"),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(12, 10, 10, 10),
-            Margin = new Thickness(0, 0, 0, 8),
-            Child = grid
-        };
+        return RowBorder(grid);
     }
 
     /// <summary>One automatic backup, with the three things worth doing to it.</summary>
@@ -346,7 +263,9 @@ public partial class SaveManagerWindow : Window
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         var text = new StackPanel();
-        text.Children.Add(new TextBlock
+        var titleLine = new StackPanel { Orientation = Orientation.Horizontal };
+        titleLine.Children.Add(Badge("AUTO"));
+        titleLine.Children.Add(new TextBlock
         {
             Text = string.IsNullOrWhiteSpace(backup.Reason)
                 ? "Automatic backup"
@@ -355,6 +274,7 @@ public partial class SaveManagerWindow : Window
             FontWeight = FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis
         });
+        text.Children.Add(titleLine);
         text.Children.Add(new TextBlock
         {
             Text = backup.Detail,
@@ -376,16 +296,7 @@ public partial class SaveManagerWindow : Window
         Grid.SetColumn(buttons, 1);
         grid.Children.Add(buttons);
 
-        return new Border
-        {
-            Background = (Brush)FindResource("PanelBrush"),
-            BorderBrush = (Brush)FindResource("LineBrush"),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(12, 10, 10, 10),
-            Margin = new Thickness(0, 0, 0, 8),
-            Child = grid
-        };
+        return RowBorder(grid);
     }
 
     private void RestoreAuto(AutoBackup backup)
@@ -446,10 +357,53 @@ public partial class SaveManagerWindow : Window
         {
             Style = (Style)FindResource(style),
             Content = text,
-            Margin = new Thickness(6, 0, 0, 0)
+            FontSize = 11.5,
+            Padding = new Thickness(9, 4, 9, 4),
+            Margin = new Thickness(5, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center
         };
         button.Click += (_, _) => onClick();
         return button;
+    }
+
+    /// <summary>One row of the library, with the same hover as the rest of the app.</summary>
+    private Border RowBorder(UIElement content)
+    {
+        var border = new Border
+        {
+            Background = (Brush)FindResource("PanelBrush"),
+            BorderBrush = (Brush)FindResource("LineBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(14, 11, 12, 11),
+            Margin = new Thickness(0, 0, 0, 7),
+            Child = content
+        };
+        border.MouseEnter += (_, _) => border.BorderBrush = (Brush)FindResource("AccentBrush");
+        border.MouseLeave += (_, _) => border.BorderBrush = (Brush)FindResource("LineBrush");
+        return border;
+    }
+
+    /// <summary>A small label that says where a save came from.</summary>
+    private UIElement Badge(string text)
+    {
+        return new Border
+        {
+            Background = (Brush)FindResource("Panel2Brush"),
+            BorderBrush = (Brush)FindResource("LineBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(5),
+            Padding = new Thickness(6, 1, 6, 1),
+            Margin = new Thickness(0, 0, 8, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new TextBlock
+            {
+                Text = text,
+                FontSize = 8.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = (Brush)FindResource("AccentBrush")
+            }
+        };
     }
 
     private TextBlock Muted(string text) => new()

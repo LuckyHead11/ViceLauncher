@@ -36,55 +36,63 @@ class SaveManagerWindow(Gtk.Window):
         outer = box(True, 0)
         self.set_child(outer)
 
-        head = margins(box(True, 5), 18, 24, 10, 24)
-        head.append(label("SAVE MANAGER", "h-big"))
-        head.append(label(f"{effort.name} · {effort.repo}", "meta", "small"))
-        self.folder_label = label("", "meta", "small", wrap=True)
-        head.append(self.folder_label)
+        # The port, and where its saves live.
+        hero = margins(box(True, 3, "savehero"), 18, 26, 12, 26)
+        hero.append(label("SAVE MANAGER", "colhead"))
+        hero.append(label(effort.name, "saveport"))
+        path_row = margins(box(False, 8), top=8)
+        chip = box(False, 0, "savepath")
+        self.folder_label = label("", "mono", "small", ellipsize=True)
+        chip.append(self.folder_label)
+        path_row.append(chip)
+        path_row.append(button("Change", "ghost", self._change_folder,
+                               tooltip="Point this port's saves at the folder it really writes to"))
+        self.reset_button = button("Use recipe folder", "ghost", self._reset_folder)
+        self.reset_button.set_visible(False)
+        path_row.append(self.reset_button)
+        hero.append(path_row)
+        outer.append(hero)
 
-        actions = margins(box(False, 8), top=6)
-        actions.append(button("Save current", "primary", self._capture,
+        # Actions that apply to the port, not to one save.
+        toolbar = margins(box(False, 8), 10, 26, 10, 26)
+        toolbar.append(button("Save current", "primary", self._capture,
                               tooltip="Keep the port's save folder as a named save"))
-        actions.append(button("Import zip…", "secondary", self._import_zip))
-        actions.append(button("Import folder…", "secondary", self._import_folder))
-        actions.append(button("Open my saves folder", "ghost", self._open_folder))
-        actions.append(button("Change folder…", "secondary", self._change_folder,
-                              tooltip="Point this port's saves at the folder it really writes to"))
-        actions.append(button("Use recipe folder", "ghost", self._reset_folder))
-        actions.append(button("Open save folder", "ghost", self._open_save_folder))
-        head.append(actions)
+        toolbar.append(button("Import zip…", "secondary", self._import_zip))
+        toolbar.append(button("Import folder…", "secondary", self._import_folder))
+        spacer = box(False, 0)
+        spacer.set_hexpand(True)
+        toolbar.append(spacer)
+        toolbar.append(button("My saves folder", "ghost", self._open_folder))
+        toolbar.append(button("Open save folder", "ghost", self._open_save_folder))
+        outer.append(toolbar)
 
-        self.status = margins(label("", "meta", "small", wrap=True), top=6)
-        head.append(self.status)
-        outer.append(head)
-
-        content = margins(box(True, 0), 0, 24, 10, 24)
+        content = margins(box(True, 0), 0, 26, 10, 26)
         body = scrolled(content)
         body.set_vexpand(True)
         outer.append(body)
 
-        content.append(margins(label("YOUR SAVES", "h2"), bottom=6))
-        self.slots_box = box(True, 0)
-        content.append(self.slots_box)
+        def section(title: str, top: int = 22):
+            row = margins(box(False, 8), top=top, bottom=6)
+            row.append(label(title, "h2"))
+            count = label("", "meta", "tiny", xalign=1)
+            count.set_hexpand(True)
+            row.append(count)
+            content.append(row)
+            host = box(True, 0)
+            content.append(host)
+            return row, count, host
 
-        content.append(margins(label("PRE-MADE SAVES", "h2"), top=22, bottom=6))
-        self.premade_box = box(True, 0)
-        content.append(self.premade_box)
-
-        self.auto_head = label("AUTOMATIC BACKUPS", "h2")
+        _, self.slots_count, self.slots_box = section("MY SAVES", 6)
+        self.auto_head, self.auto_count, self.auto_box = section("AUTOMATIC BACKUPS")
         self.auto_head.set_visible(False)
-        content.append(margins(self.auto_head, top=22, bottom=6))
-        self.auto_box = box(True, 0)
-        content.append(self.auto_box)
-
-        self.other_head = label("SAVES IN OTHER PORTS", "h2")
+        _, self.premade_count, self.premade_box = section("PRE-MADE SAVES")
+        self.other_head, self.other_count, self.other_box = section("SAVES IN OTHER PORTS")
         self.other_head.set_visible(False)
-        content.append(margins(self.other_head, top=22, bottom=6))
-        self.other_box = box(True, 0)
-        content.append(self.other_box)
 
-        footer = margins(box(False, 8), 0, 24, 14, 24)
-        footer.set_halign(Gtk.Align.END)
+        footer = margins(box(False, 8), 6, 26, 12, 26)
+        self.status = label("", "meta", "small", ellipsize=True)
+        self.status.set_hexpand(True)
+        footer.append(self.status)
         footer.append(button("Close", "ghost", self.close))
         outer.append(footer)
 
@@ -94,7 +102,8 @@ class SaveManagerWindow(Gtk.Window):
     def _update_folder_line(self) -> None:
         folder = save_manager.save_folder(self.settings, self.effort.id, self.recipe)
         chosen = bool((getattr(self.settings, "save_overrides", None) or {}).get(self.effort.id))
-        self.folder_label.set_text("Saves folder: " + folder + ("  (chosen by you)" if chosen else ""))
+        self.folder_label.set_text(folder + ("  (chosen by you)" if chosen else ""))
+        self.reset_button.set_visible(chosen)
 
     def _change_folder(self) -> None:
         current = save_manager.save_folder(self.settings, self.effort.id, self.recipe)
@@ -134,6 +143,7 @@ class SaveManagerWindow(Gtk.Window):
     def _reload(self) -> None:
         _clear(self.slots_box)
         items = save_manager.slots(self.settings, self.effort.id)
+        self.slots_count.set_text(f"{len(items)} kept")
         if not items:
             self.slots_box.append(label("Nothing kept yet. “Save current” keeps this port's save "
                                         "folder as one.", "meta", wrap=True))
@@ -142,6 +152,7 @@ class SaveManagerWindow(Gtk.Window):
 
         _clear(self.premade_box)
         premades = save_manager.premades(self.effort.id)
+        self.premade_count.set_text(f"{len(premades)} ready")
         if not premades:
             self.premade_box.append(label("No pre-made saves ship with this port.", "meta", wrap=True))
         for premade in premades:
@@ -151,8 +162,7 @@ class SaveManagerWindow(Gtk.Window):
         _clear(self.auto_box)
         autos = save_manager.auto_backups(self.settings, self.effort.id)
         self.auto_head.set_visible(bool(autos))
-        if autos:
-            self.auto_head.set_text("AUTOMATIC BACKUPS \u00b7 " + str(len(autos)))
+        self.auto_count.set_text(f"{len(autos)} backups")
         for item in autos:
             self.auto_box.append(self._auto_row(item))
 
@@ -160,10 +170,12 @@ class SaveManagerWindow(Gtk.Window):
         _clear(self.other_box)
         others = save_manager.other_slots(self.settings, self.effort.id)
         self.other_head.set_visible(bool(others))
-        if others:
-            self.other_head.set_text("SAVES IN OTHER PORTS \u00b7 " + str(len(others)))
+        self.other_count.set_text(f"{len(others)} to copy")
         for other in others:
             self.other_box.append(self._other_row(other))
+
+    def _badge(self, text: str) -> Gtk.Widget:
+        return label(text, "badge")
 
     def _slot_row(self, slot: save_manager.SaveSlot) -> Gtk.Widget:
         card = margins(box(False, 8, "card", "savecard"), bottom=8)
@@ -186,7 +198,10 @@ class SaveManagerWindow(Gtk.Window):
         card = margins(box(False, 8, "card", "savecard"), bottom=8)
         text = box(True, 2)
         text.set_hexpand(True)
-        text.append(label(premade.name, "semibold", ellipsize=True))
+        title = box(False, 6)
+        title.append(self._badge("READY"))
+        title.append(label(premade.name, "semibold", ellipsize=True))
+        text.append(title)
         text.append(label(premade.detail, "meta", "small"))
         card.append(text)
         card.append(button("Add to my saves", "secondary", lambda: self._add_premade(premade)))
@@ -196,8 +211,11 @@ class SaveManagerWindow(Gtk.Window):
         card = margins(box(False, 8, "card", "savecard"), bottom=8)
         text = box(True, 2)
         text.set_hexpand(True)
-        title = ("Automatic " + item.reason).strip() if item.reason else "Automatic backup"
-        text.append(label(title, "semibold", ellipsize=True))
+        title = box(False, 6)
+        title.append(self._badge("AUTO"))
+        title.append(label(item.reason.capitalize() if item.reason else "Automatic backup",
+                           "semibold", ellipsize=True))
+        text.append(title)
         text.append(label(item.detail, "meta", "small", wrap=True))
         card.append(text)
         actions = box(False, 4)
@@ -212,8 +230,11 @@ class SaveManagerWindow(Gtk.Window):
         card = margins(box(False, 8, "card", "savecard"), bottom=8)
         text = box(True, 2)
         text.set_hexpand(True)
-        text.append(label(other.slot.name if other.slot else "", "semibold", ellipsize=True))
-        detail = other.port_name + (" \u00b7 " + other.slot.detail if other.slot else "")
+        title = box(False, 6)
+        title.append(self._badge(other.port_name))
+        title.append(label(other.slot.name if other.slot else "", "semibold", ellipsize=True))
+        text.append(title)
+        detail = other.slot.detail if other.slot else ""
         text.append(label(detail, "meta", "small", wrap=True))
         card.append(text)
         card.append(button("Add to my saves", "secondary", lambda: self._add_other(other)))

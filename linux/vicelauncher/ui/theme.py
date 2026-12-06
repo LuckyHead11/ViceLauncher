@@ -312,6 +312,16 @@ window.vl.deck list.ports > row {{ min-height: 60px; }}
 window.vl.deck list.ports label {{ font-size: 13.5px; }}
 window.vl.deck list.ports .tiny {{ font-size: 11.5px; }}
 
+/* Save manager: the port header, the actions, and the source badges. */
+window.vl .savehero {{ background: alpha({p['panel']}, 0.55); border-bottom: 1px solid {p['line']}; }}
+window.vl .saveport {{ font-size: 24px; font-weight: 600; }}
+window.vl .savepath {{ background: {p['panel2']}; border: 1px solid {p['line']}; border-radius: 6px; padding: 3px 9px; }}
+window.vl .savepath label {{ color: {p['muted']}; font-size: 10.5px; }}
+window.vl .badge {{
+  background: {p['panel2']}; border: 1px solid {p['line']}; border-radius: 5px; padding: 0 6px;
+  font-size: 8.5px; font-weight: 600; color: {p['accent']};
+}}
+
 """
 
 
