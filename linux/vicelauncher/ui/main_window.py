@@ -1659,8 +1659,9 @@ class MainWindow(Gtk.ApplicationWindow):
         return card
 
     def _build_actions(self) -> Gtk.Widget:
+        # Two tidy rows: what starts the port, then the things you do around it.
         outer = box(True, 0)
-        row = margins(box(False, 0), bottom=14)
+        row = margins(box(False, 0), bottom=8)
         self.primary = PrimaryButton("", self._primary_clicked, big=True)
         self.primary.button.set_size_request(138, -1)
         row.append(self.primary.widget)
@@ -1669,62 +1670,72 @@ class MainWindow(Gtk.ApplicationWindow):
         row.append(self.cancel_button)
 
         # Right beside Launch: the port's named saves, including the pre-made ones it ships with.
-        row.append(margins(button("Save manager", "ghost", self._open_save_manager,
+        row.append(margins(button("Save manager", "secondary", self._open_save_manager,
                                   tooltip="Keep, import, restore and share this port's saves"), left=8))
         pinned = (self.settings.favorite_port or "").lower() == self.effort.id.lower()
         row.append(margins(button("\u2605 Pinned" if pinned else "\u2606 Pin to Play", "ghost",
                                   self._toggle_favorite,
                                   tooltip="Pin this port to the Play screen"), left=8))
-        row.append(margins(button("Desktop shortcut", "ghost", self._make_shortcut,
-                                  tooltip="Put a shortcut on the Desktop that starts this port"), left=8))
 
-        # Right beside Launch: only for an installed port whose warm-up command is known.
+        # Only for an installed port whose warm-up command is known.
         prepared = bool(self.state is not None and self.state.shaders_prepared_at)
         self.prep_button = margins(button("Prepare shaders again" if prepared else "Prepare shaders",
                                           "secondary", self._prepare_clicked), left=8)
         self.prep_button.set_visible(self._can_prepare())
         row.append(self.prep_button)
 
-        row.append(margins(button("Open folder", "secondary",
-                                  lambda: open_uri(self, paths.port_dir(self.settings, self.effort.id))), left=8))
-        self.uninstall_button = margins(button("Uninstall", "ghost", self._uninstall_clicked), left=8)
-        self.uninstall_button.set_visible(port_store.port_exists(self.settings, self.effort.id))
-        row.append(self.uninstall_button)
+        self.tools_button = margins(button("Tools", "ghost", self._open_tools), left=16)
+        row.append(self.tools_button)
+        outer.append(row)
+
+        sep = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL)
+        sep.set_margin_top(2)
+        sep.set_margin_bottom(10)
+        outer.append(sep)
+
+        # The utility row: everything that opens, links or removes, kept apart from Launch.
+        utility = box(False, 0)
+        utility.append(button("Open folder", "ghost",
+                              lambda: open_uri(self, paths.port_dir(self.settings, self.effort.id))))
+        utility.append(margins(button("Desktop shortcut", "ghost", self._make_shortcut,
+                                      tooltip="Put a shortcut on the Desktop that starts this port"), left=8))
         repo_url = ((self.recipe.homepage if self.recipe is not None else "") or self.effort.repo or "").strip()
         if repo_url:
             if "://" not in repo_url:
                 repo_url = "https://github.com/" + repo_url
-            row.append(margins(self._repo_button(repo_url), left=4))
+            utility.append(margins(self._repo_button(repo_url), left=8))
         # Only when sharing is on: a review is a public post, and it is one per port per day.
         if self.settings.share_data is True and port_store.port_exists(self.settings, self.effort.id):
-            row.append(margins(button("How did it run?", "ghost", self._open_review,
-                                      tooltip="Post a public review of this port: a verdict, and the machine it ran on."),
-                               left=4))
-        self.log_toggle = margins(button("Log", "ghost", self._toggle_log), left=4)
+            utility.append(margins(button("How did it run?", "ghost", self._open_review,
+                                          tooltip="Post a public review of this port: a verdict, and the machine it ran on."),
+                                   left=8))
+        self.log_toggle = margins(button("Log", "ghost", self._toggle_log), left=8)
         self.log_toggle.set_sensitive(False)
-        row.append(self.log_toggle)
-
-        self.tools_button = margins(button("Tools", "secondary", self._open_tools), left=8)
-        row.append(self.tools_button)
+        utility.append(self.log_toggle)
         if runners.is_user_entry(self.effort.id):
-            row.append(margins(button("Edit runner", "ghost", self._edit_runner_clicked), left=4))
+            utility.append(margins(button("Edit runner", "ghost", self._edit_runner_clicked), left=8))
+
+        self.uninstall_button = margins(button("Uninstall", "ghost", self._uninstall_clicked), left=8)
+        self.uninstall_button.set_visible(port_store.port_exists(self.settings, self.effort.id))
+        utility.append(self.uninstall_button)
 
         spacer = box(False)
         spacer.set_hexpand(True)
-        row.append(spacer)
+        utility.append(spacer)
         badge = box(False, 0, "runtime-chip")
         badge.set_valign(Gtk.Align.CENTER)
         self.runtime_badge = label("", "text", ellipsize=True, max_chars=26)
         badge.append(self.runtime_badge)
-        badge.set_tooltip_text("How this port runs on Linux. Change it under Options → Runtime.")
+        badge.set_tooltip_text("How this port runs on Linux. Change it under Options \u2192 Runtime.")
         badge.set_visible(not self.deck_layout)
-        row.append(badge)
+        utility.append(badge)
         self._update_runtime_badge()
-        outer.append(row)
+        outer.append(utility)
+
         if self.state is not None and self.state.playtime_seconds >= 60:
             runs = self.state.runs
             outer.append(margins(label(f"{fmt_playtime(self.state.playtime_seconds)} played  \u00b7  "
-                                      f"{runs} run{'' if runs == 1 else 's'}", "meta"), bottom=10))
+                                      f"{runs} run{'' if runs == 1 else 's'}", "meta"), top=10, bottom=10))
 
         text, css = self._shader_note()
         if text:

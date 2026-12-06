@@ -1922,11 +1922,14 @@ public partial class MainWindow : Window
 
     private UIElement BuildActions()
     {
-        var row = new WrapPanel
+        // Two tidy rows: what starts the port, then the things you do around it. Wrapping keeps
+        // every button usable on a narrow window instead of clipping the last one.
+        var primaryRow = new WrapPanel
         {
             Orientation = Orientation.Horizontal,
-            Margin = new Thickness(0, 0, 0, 14)
+            Margin = new Thickness(0, 0, 0, 8)
         };
+        var secondaryRow = new WrapPanel { Orientation = Orientation.Horizontal };
 
         _primary = new Button
         {
@@ -1936,7 +1939,7 @@ public partial class MainWindow : Window
             FontSize = 13.5
         };
         _primary.Click += Primary_Click;
-        row.Children.Add(_primary);
+        primaryRow.Children.Add(_primary);
 
         _cancel = new Button
         {
@@ -1946,12 +1949,12 @@ public partial class MainWindow : Window
             Visibility = Visibility.Collapsed
         };
         _cancel.Click += (_, _) => _installCts?.Cancel();
-        row.Children.Add(_cancel);
+        primaryRow.Children.Add(_cancel);
 
         // Next to Launch: the port's named saves, including the pre-made ones it ships with.
         var saveManager = new Button
         {
-            Style = (Style)FindResource("Ghost"),
+            Style = (Style)FindResource("Secondary"),
             Content = "Save manager",
             Margin = new Thickness(8, 0, 0, 0),
             IsEnabled = _recipe is not null,
@@ -1962,7 +1965,7 @@ public partial class MainWindow : Window
             if (_effort is null || _recipe is null) return;
             new SaveManagerWindow(_settings, _effort, _recipe).ShowDialog();
         };
-        row.Children.Add(saveManager);
+        primaryRow.Children.Add(saveManager);
 
         // Pin this port to the Play screen; one port at a time.
         var pin = new Button
@@ -1970,19 +1973,28 @@ public partial class MainWindow : Window
             Style = (Style)FindResource("Ghost"),
             Content = string.Equals(_settings.FavoritePort, _effort?.Id, StringComparison.OrdinalIgnoreCase)
                 ? "\u2605 Pinned" : "\u2606 Pin to Play",
-            Margin = new Thickness(16, 0, 0, 0)
-        };
-        pin.Click += (_, _) => { if (_effort is not null) ToggleFavorite(_effort.Id); };
-        row.Children.Add(pin);
-
-        var open = new Button
-        {
-            Style = (Style)FindResource("Secondary"),
-            Content = "Open folder",
             Margin = new Thickness(8, 0, 0, 0)
         };
+        pin.Click += (_, _) => { if (_effort is not null) ToggleFavorite(_effort.Id); };
+        primaryRow.Children.Add(pin);
+
+        var tools = new Button
+        {
+            Style = (Style)FindResource("Ghost"),
+            Content = "Tools",
+            Margin = new Thickness(16, 0, 0, 0)
+        };
+        tools.Click += (_, _) => OpenPortTools();
+        primaryRow.Children.Add(tools);
+
+        // The utility row: everything that opens, links or removes, kept apart from Launch.
+        var open = new Button
+        {
+            Style = (Style)FindResource("Ghost"),
+            Content = "Open folder"
+        };
         open.Click += (_, _) => OpenPath(PathService.PortDir(_settings, _effort!.Id));
-        row.Children.Add(open);
+        secondaryRow.Children.Add(open);
 
         var shortcut = new Button
         {
@@ -1997,31 +2009,7 @@ public partial class MainWindow : Window
             var result = DesktopShortcuts.Create(_settings, _effort.Id);
             StatusText.Text = result.Message;
         };
-        row.Children.Add(shortcut);
-
-        _uninstall = new Button
-        {
-            Style = (Style)FindResource("Ghost"),
-            Content = "Uninstall",
-            Margin = new Thickness(8, 0, 0, 0),
-            Visibility = PortStore.PortExists(_settings, _effort!.Id) ? Visibility.Visible : Visibility.Collapsed
-        };
-        _uninstall.Click += Uninstall_Click;
-        row.Children.Add(_uninstall);
-
-        // Only when sharing is on: a review is a public post, and it is one per port per day.
-        if (_settings.ShareData == true && PortStore.PortExists(_settings, _effort!.Id))
-        {
-            var rate = new Button
-            {
-                Style = (Style)FindResource("Ghost"),
-                Content = "Review",
-                ToolTip = "Post a public review of this port: a verdict, and the machine it ran on.",
-                Margin = new Thickness(4, 0, 0, 0)
-            };
-            rate.Click += (_, _) => OpenReview();
-            row.Children.Add(rate);
-        }
+        secondaryRow.Children.Add(shortcut);
 
         var repoUrl = _recipe?.Homepage;
         if (string.IsNullOrWhiteSpace(repoUrl) && !string.IsNullOrWhiteSpace(_effort?.Repo))
@@ -2033,8 +2021,8 @@ public partial class MainWindow : Window
             var repo = new Button
             {
                 Style = (Style)FindResource("Secondary"),
-                Margin = new Thickness(4, 0, 0, 0),
-                Padding = new Thickness(12, 8, 12, 8),
+                Margin = new Thickness(8, 0, 0, 0),
+                Padding = new Thickness(12, 6, 12, 6),
                 ToolTip = "Open this port's repository on GitHub"
             };
             var content = new StackPanel { Orientation = Orientation.Horizontal };
@@ -2057,18 +2045,22 @@ public partial class MainWindow : Window
             });
             repo.Content = content;
             repo.Click += (_, _) => OpenPath(repoUrl);
-            row.Children.Add(repo);
+            secondaryRow.Children.Add(repo);
         }
 
-        var tools = new Button
+        // Only when sharing is on: a review is a public post, and it is one per port per day.
+        if (_settings.ShareData == true && PortStore.PortExists(_settings, _effort!.Id))
         {
-            Style = (Style)FindResource("Secondary"),
-            Content = "Tools",
-            Margin = new Thickness(4, 0, 0, 0)
-        };
-        tools.Click += (_, _) => OpenPortTools();
-        row.Children.Add(tools);
-
+            var rate = new Button
+            {
+                Style = (Style)FindResource("Ghost"),
+                Content = "Review",
+                ToolTip = "Post a public review of this port: a verdict, and the machine it ran on.",
+                Margin = new Thickness(8, 0, 0, 0)
+            };
+            rate.Click += (_, _) => OpenReview();
+            secondaryRow.Children.Add(rate);
+        }
 
         if (RunnerCatalog.IsUserEntry(_effort!.Id))
         {
@@ -2076,7 +2068,7 @@ public partial class MainWindow : Window
             {
                 Style = (Style)FindResource("Ghost"),
                 Content = "Edit runner",
-                Margin = new Thickness(4, 0, 0, 0)
+                Margin = new Thickness(8, 0, 0, 0)
             };
             edit.Click += (_, _) =>
             {
@@ -2090,24 +2082,40 @@ public partial class MainWindow : Window
 
                 _ = LoadPortsAsync(false, notify: false);
             };
-            row.Children.Add(edit);
+            secondaryRow.Children.Add(edit);
         }
 
+        _uninstall = new Button
+        {
+            Style = (Style)FindResource("Ghost"),
+            Content = "Uninstall",
+            Margin = new Thickness(8, 0, 0, 0),
+            Visibility = PortStore.PortExists(_settings, _effort!.Id) ? Visibility.Visible : Visibility.Collapsed
+        };
+        _uninstall.Click += Uninstall_Click;
+        secondaryRow.Children.Add(_uninstall);
 
         var outer = new StackPanel();
-        outer.Children.Add(row);
-        row.Margin = new Thickness(0, 0, 0, 4);
+        outer.Children.Add(primaryRow);
+        outer.Children.Add(new Border
+        {
+            Height = 1,
+            Background = Brush("LineBrush"),
+            Opacity = 0.6,
+            Margin = new Thickness(0, 0, 0, 10)
+        });
+        outer.Children.Add(secondaryRow);
 
-        // Playtime for this port, right under its launch buttons: what it has cost so far.
+        // Playtime for this port, right under its buttons: what it has cost so far.
         var played = PortStore.LoadState(_settings, _effort!.Id);
         if (played.PlaytimeSeconds >= 60)
         {
             outer.Children.Add(new TextBlock
             {
-                Text = $"{played.PlaytimeText} played  ·  {played.Runs} run{(played.Runs == 1 ? "" : "s")}",
+                Text = $"{played.PlaytimeText} played  \u00b7  {played.Runs} run{(played.Runs == 1 ? "" : "s")}",
                 Style = (Style)FindResource("Meta"),
                 FontSize = 11.5,
-                Margin = new Thickness(0, 0, 0, 12)
+                Margin = new Thickness(0, 10, 0, 12)
             });
         }
         return outer;
