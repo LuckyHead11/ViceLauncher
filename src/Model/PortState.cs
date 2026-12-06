@@ -40,6 +40,15 @@ public sealed class Settings
     /// <summary>Open the detached console window with live CPU/RAM/GPU graphs while a port runs.</summary>
     public bool ShowConsole { get; set; } = true;
 
+    /// <summary>Keep a report of every play session: frame times, bands, memory and what the build said.</summary>
+    public bool SessionReports { get; set; } = true;
+
+    /// <summary>Take up to five screenshots an hour while a port runs, one for a shared report.</summary>
+    public bool SessionScreenshots { get; set; } = true;
+
+    /// <summary>Sample CPU, RAM and VRAM during a session and keep their peaks in the report.</summary>
+    public bool SessionSystem { get; set; } = true;
+
     /// <summary>Desktop notification when a newly listed port looks strong on this machine.</summary>
     public bool NotifyNewPorts { get; set; } = true;
 

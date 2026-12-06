@@ -8,6 +8,9 @@ identifier is the random install id the launcher makes for itself.
 """
 from __future__ import annotations
 
+import base64
+import binascii
+import hashlib
 import json
 import os
 import re
@@ -22,7 +25,7 @@ from urllib.parse import parse_qs, urlparse
 DB_PATH = os.environ.get("VICEBOARD_DB", "/var/lib/viceboard/board.db")
 ADDR = os.environ.get("VICEBOARD_ADDR", "127.0.0.1")
 PORT = int(os.environ.get("VICEBOARD_PORT", "8790"))
-VERSION = "2.1.4"
+VERSION = "2.2.2"
 
 ONLINE_WINDOW = 10 * 60      # seen in the last ten minutes
 PLAYING_WINDOW = 5 * 60      # and named a port in the last five
@@ -141,7 +144,9 @@ def catalogue() -> list[dict]:
         shipped_repos.add(row["repo"].lower())
     return out
 
-MAX_BODY = 8 * 1024
+MAX_BODY = 512 * 1024
+# A shared session can carry one screenshot, so its route uses its own, larger limit.
+SESSION_BODY = 5 * 1024 * 1024
 
 # The things these ports actually do: they run, but badly. Taken from the ports' own
 # issue trackers rather than invented.
@@ -234,6 +239,39 @@ CREATE TABLE IF NOT EXISTS port_snapshot (
   PRIMARY KEY (at, port)
 );
 CREATE INDEX IF NOT EXISTS port_snapshot_port ON port_snapshot(port, at);
+
+CREATE TABLE IF NOT EXISTS session (
+  sid              TEXT PRIMARY KEY,
+  install_id       TEXT NOT NULL,
+  session_id       TEXT NOT NULL,
+  port             TEXT NOT NULL,
+  name             TEXT NOT NULL,
+  build            TEXT NOT NULL DEFAULT '',
+  gpu              TEXT NOT NULL DEFAULT '',
+  machine          TEXT NOT NULL DEFAULT '',
+  started          INTEGER NOT NULL,
+  seconds          REAL NOT NULL,
+  measured         REAL NOT NULL,
+  avg              REAL NOT NULL DEFAULT 0,
+  median           REAL NOT NULL DEFAULT 0,
+  low5             REAL NOT NULL DEFAULT 0,
+  low1             REAL NOT NULL DEFAULT 0,
+  frames           INTEGER NOT NULL DEFAULT 0,
+  peak_working_set INTEGER NOT NULL DEFAULT 0,
+  peak_ram         REAL NOT NULL DEFAULT 0,
+  peak_vram        REAL NOT NULL DEFAULT 0,
+  avg_cpu          REAL NOT NULL DEFAULT 0,
+  bands            TEXT NOT NULL DEFAULT '[]',
+  samples          TEXT NOT NULL DEFAULT '[]',
+  notes            TEXT NOT NULL DEFAULT '[]',
+  app_version      TEXT NOT NULL DEFAULT '',
+  screenshot       BLOB,
+  shot_type        TEXT NOT NULL DEFAULT '',
+  created_at       INTEGER NOT NULL,
+  UNIQUE (install_id, port, session_id)
+);
+CREATE INDEX IF NOT EXISTS session_port ON session(port, started DESC);
+CREATE INDEX IF NOT EXISTS session_started ON session(started DESC);
 """
 
 
@@ -1201,6 +1239,203 @@ def history(conn: sqlite3.Connection, now: int, hours: int) -> dict:
     }
 
 
+# ---------------------------------------------------------------- sessions
+
+# One installation cannot fill the table: the oldest of its own reports go first.
+SESSION_KEEP_PER_INSTALL = 200
+SESSION_DAYS = 400
+
+
+def _session_key(install: str, port: str, client_id: str) -> str:
+    return hashlib.sha256(f"{install}\n{port}\n{client_id}".encode()).hexdigest()[:20]
+
+
+def _session_number(body: dict, name: str, low: float, high: float) -> float:
+    value = body.get(name)
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return 0.0
+    return round(min(high, max(low, float(value))), 2)
+
+
+def _session_int(body: dict, name: str, low: int, high: int) -> int:
+    value = body.get(name)
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return 0
+    return int(min(high, max(low, float(value))))
+
+
+def _session_json(body: dict, name: str, limit: int) -> str:
+    value = body.get(name)
+    if not isinstance(value, list):
+        return "[]"
+    trimmed = value[:limit]
+    return json.dumps(trimmed, separators=(",", ":"))[:200000]
+
+
+def share_session(conn: sqlite3.Connection, body: dict, now: int) -> dict:
+    """Stores one session report, replacing the same session when it is shared again."""
+    install = ident(body.get("install"), "install", minimum=6)
+    known = conn.execute("SELECT 1 FROM install WHERE id = ?", (install,)).fetchone()
+    if known is None:
+        raise Bad(422, "this launcher has not checked in yet")
+
+    port = ident(body.get("port"), "port", minimum=1)
+    name = text(body.get("name"), 40, "name")
+    if not conn.execute("SELECT 1 FROM port WHERE id = ?", (port,)).fetchone():
+        raise Bad(422, "that port is not on the board yet")
+
+    client_id = text(body.get("id"), 40, "id")
+    sid = _session_key(install, port, client_id)
+
+    shot, shot_type = None, ""
+    raw_shot = body.get("screenshot")
+    if isinstance(raw_shot, str) and raw_shot:
+        if len(raw_shot) > 4 * 1024 * 1024:
+            raise Bad(413, "screenshot too large")
+        try:
+            shot = base64.b64decode(raw_shot, validate=True)
+        except (binascii.Error, ValueError):
+            raise Bad(400, "screenshot must be base64") from None
+        if len(shot) > 3 * 1024 * 1024:
+            raise Bad(413, "screenshot too large")
+        if shot.startswith(b"\x89PNG\r\n\x1a\n"):
+            shot_type = "image/png"
+        elif shot.startswith(b"\xff\xd8\xff"):
+            shot_type = "image/jpeg"
+        else:
+            raise Bad(400, "screenshot must be PNG or JPEG")
+
+    values = (
+        sid, install, client_id, port, name,
+        text(body.get("build"), 80, "build"),
+        text(body.get("gpu"), 20, "gpu"),
+        text(body.get("machine"), 160, "machine"),
+        _session_int(body, "started", 0, now + 86400),
+        _session_number(body, "seconds", 0, 7 * 86400),
+        _session_number(body, "measured", 0, 7 * 86400),
+        _session_number(body, "avg", 0, 2000),
+        _session_number(body, "median", 0, 2000),
+        _session_number(body, "low5", 0, 2000),
+        _session_number(body, "low1", 0, 2000),
+        _session_int(body, "frames", 0, 100_000_000),
+        _session_int(body, "peak_working_set", 0, 1 << 46),
+        _session_number(body, "peak_ram", 0, 100),
+        _session_number(body, "peak_vram", 0, 1024),
+        _session_number(body, "avg_cpu", 0, 100),
+        _session_json(body, "bands", 12),
+        _session_json(body, "samples", 900),
+        _session_json(body, "notes", 20),
+        text(body.get("version"), 20, "version"),
+        shot, shot_type, now,
+    )
+    conn.execute(
+        "INSERT INTO session (sid, install_id, session_id, port, name, build, gpu, machine, started,"
+        " seconds, measured, avg, median, low5, low1, frames, peak_working_set, peak_ram, peak_vram,"
+        " avg_cpu, bands, samples, notes, app_version, screenshot, shot_type, created_at)"
+        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+        " ON CONFLICT(sid) DO UPDATE SET build=excluded.build, gpu=excluded.gpu, machine=excluded.machine,"
+        " started=excluded.started, seconds=excluded.seconds, measured=excluded.measured, avg=excluded.avg,"
+        " median=excluded.median, low5=excluded.low5, low1=excluded.low1, frames=excluded.frames,"
+        " peak_working_set=excluded.peak_working_set, peak_ram=excluded.peak_ram, peak_vram=excluded.peak_vram,"
+        " avg_cpu=excluded.avg_cpu, bands=excluded.bands, samples=excluded.samples, notes=excluded.notes,"
+        " app_version=excluded.app_version,"
+        " screenshot=COALESCE(excluded.screenshot, session.screenshot),"
+        " shot_type=COALESCE(NULLIF(excluded.shot_type,''), session.shot_type),"
+        " created_at=excluded.created_at",
+        values,
+    )
+
+    # Keep the table bounded per installation and drop the very old.
+    conn.execute(
+        "DELETE FROM session WHERE install_id = ? AND sid NOT IN"
+        " (SELECT sid FROM session WHERE install_id = ? ORDER BY started DESC LIMIT ?)",
+        (install, install, SESSION_KEEP_PER_INSTALL),
+    )
+    conn.execute("DELETE FROM session WHERE started < ?", (now - SESSION_DAYS * 86400,))
+    conn.commit()
+    return {"sid": sid, "url": "/api/session/" + sid}
+
+
+def _session_row(row: sqlite3.Row) -> dict:
+    return {
+        "sid": row["sid"],
+        "port": row["port"],
+        "name": row["name"],
+        "build": row["build"],
+        "gpu": row["gpu"],
+        "machine": row["machine"],
+        "started": row["started"],
+        "seconds": row["seconds"],
+        "measured": row["measured"],
+        "avg": row["avg"],
+        "median": row["median"],
+        "low5": row["low5"],
+        "low1": row["low1"],
+        "frames": row["frames"],
+        "peak_working_set": row["peak_working_set"],
+        "peak_ram": row["peak_ram"],
+        "peak_vram": row["peak_vram"],
+        "avg_cpu": row["avg_cpu"],
+        "version": row["app_version"],
+        "has_shot": row["screenshot"] is not None,
+    }
+
+
+def list_sessions(conn: sqlite3.Connection, port: str | None = None, limit: int = 60) -> dict:
+    limit = min(200, max(1, limit))
+    where = "WHERE port = ?" if port else ""
+    args = (port, limit) if port else (limit,)
+    rows = conn.execute(
+        "SELECT * FROM session " + where + " ORDER BY started DESC LIMIT ?", args
+    ).fetchall()
+    sessions = [_session_row(row) for row in rows]
+
+    ports = []
+    for row in conn.execute(
+        "SELECT port, name, gpu, count(*) AS runs, avg(avg) AS avg_fps, avg(low1) AS low1,"
+        " max(peak_working_set) AS peak_mem, avg(peak_working_set) AS mean_mem,"
+        " max(peak_ram) AS peak_ram, max(peak_vram) AS peak_vram, max(started) AS last_started"
+        " FROM session GROUP BY port ORDER BY last_started DESC"
+    ).fetchall():
+        ports.append({
+            "port": row["port"],
+            "name": row["name"],
+            "gpu": row["gpu"],
+            "runs": row["runs"],
+            "avg": round(row["avg_fps"] or 0, 1),
+            "low1": round(row["low1"] or 0, 1),
+            "peak_mem": int(row["peak_mem"] or 0),
+            "mean_mem": int(row["mean_mem"] or 0),
+            "peak_ram": round(row["peak_ram"] or 0, 1),
+            "peak_vram": round(row["peak_vram"] or 0, 1),
+            "last_started": row["last_started"],
+        })
+    total = conn.execute("SELECT count(*) FROM session " + where,
+                         (port,) if port else ()).fetchone()[0]
+    return {"sessions": sessions, "ports": ports, "total": total}
+
+
+def session_detail(conn: sqlite3.Connection, sid: str) -> dict:
+    sid = text(sid, 20, "session")
+    row = conn.execute("SELECT * FROM session WHERE sid = ?", (sid,)).fetchone()
+    if row is None:
+        raise Bad(404, "no such session")
+    body = _session_row(row)
+    body["bands"] = json.loads(row["bands"] or "[]")
+    body["samples"] = json.loads(row["samples"] or "[]")
+    body["notes"] = json.loads(row["notes"] or "[]")
+    body["shot_url"] = "/api/session/" + sid + "/shot" if row["screenshot"] else None
+    return body
+
+
+def session_shot(conn: sqlite3.Connection, sid: str) -> tuple[bytes, str]:
+    sid = text(sid, 20, "session")
+    row = conn.execute("SELECT screenshot, shot_type FROM session WHERE sid = ?", (sid,)).fetchone()
+    if row is None or row["screenshot"] is None:
+        raise Bad(404, "no screenshot for that session")
+    return bytes(row["screenshot"]), row["shot_type"] or "image/png"
+
+
 # ---------------------------------------------------------------- http
 
 _cache_lock = threading.Lock()
@@ -1243,11 +1478,27 @@ class Handler(BaseHTTPRequestHandler):
         if payload:
             self.wfile.write(payload)
 
-    def body(self) -> dict:
+    def send_bytes(self, status: int, payload: bytes, content_type: str, extra: dict | None = None):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(payload)))
+        self.send_header("Cache-Control", "public, max-age=86400")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        allowed = self.origin()
+        if allowed:
+            self.send_header("Access-Control-Allow-Origin", allowed)
+            self.send_header("Vary", "Origin")
+        for key, value in (extra or {}).items():
+            self.send_header(key, value)
+        self.end_headers()
+        if payload:
+            self.wfile.write(payload)
+
+    def body(self, limit: int | None = None) -> dict:
         length = int(self.headers.get("Content-Length") or 0)
         if length <= 0:
             return {}
-        if length > MAX_BODY:
+        if length > (limit or MAX_BODY):
             raise Bad(413, "body too large")
         raw = self.rfile.read(length)
         try:
@@ -1293,6 +1544,22 @@ class Handler(BaseHTTPRequestHandler):
                 if url.path == "/api/reviews":
                     port = ident((parse_qs(url.query).get("port") or [""])[0], "port", minimum=1)
                     return self.send(200, reviews(conn, port))
+                if url.path == "/api/sessions":
+                    query = parse_qs(url.query)
+                    port = (query.get("port") or [None])[0]
+                    if port:
+                        port = ident(port, "port", minimum=1)
+                    try:
+                        limit = int((query.get("limit") or ["60"])[0])
+                    except ValueError:
+                        limit = 60
+                    return self.send(200, list_sessions(conn, port, limit))
+                if url.path.startswith("/api/session/"):
+                    rest = url.path[len("/api/session/"):]
+                    if rest.endswith("/shot"):
+                        data, kind = session_shot(conn, rest[:-len("/shot")])
+                        return self.send_bytes(200, data, kind)
+                    return self.send(200, session_detail(conn, rest))
             self.send(404, {"error": "no such endpoint"})
         except Bad as bad:
             self.send(bad.status, {"error": bad.message, **bad.extra})
@@ -1303,7 +1570,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         url = urlparse(self.path)
         try:
-            body = self.body()
+            body = self.body(SESSION_BODY if url.path == "/api/session" else None)
             with connect() as conn:
                 now = int(time.time())
                 if url.path == "/api/heartbeat":
@@ -1311,6 +1578,9 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(204)
                 if url.path == "/api/review":
                     answer = review(conn, body, now)
+                    return self.send(201, answer)
+                if url.path == "/api/session":
+                    answer = share_session(conn, body, now)
                     return self.send(201, answer)
             self.send(404, {"error": "no such endpoint"})
         except Bad as bad:

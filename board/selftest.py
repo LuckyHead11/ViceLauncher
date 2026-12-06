@@ -278,6 +278,52 @@ def main() -> int:
     check("an id with a space is still refused",
           raises(lambda: server.ident("a b", "port", minimum=1), 400) == "")
 
+    # A shared session is stored, listed, opened and served back with its screenshot.
+    def sessions():
+        conn = fresh()
+        now = 1_764_460_800
+        beat(conn, now, port="darner", name="Darner", gpu="NVIDIA")
+        body = {
+            "install": "install-aaaaaa", "id": "20261206-200000", "port": "darner",
+            "name": "Darner", "build": "v1.1.12", "gpu": "NVIDIA",
+            "machine": "RTX 5070 · Ryzen 5 · 31 GB", "started": now, "seconds": 1800,
+            "measured": 1680, "avg": 27.4, "median": 28.1, "low5": 22.0, "low1": 18.3,
+            "frames": 46000, "peak_working_set": 12_000_000_000, "peak_ram": 78.2,
+            "peak_vram": 10.3, "avg_cpu": 42.0, "bands": [{"label": "<15", "seconds": 10, "percent": 0.6}],
+            "samples": [{"t": 121, "fps": 28}], "notes": ["dlss on"], "version": "2.2.2",
+        }
+        answer = server.share_session(conn, body, now)
+        check("a session is stored", len(answer.get("sid", "")) > 0, str(answer))
+        listing = server.list_sessions(conn)
+        check("and listed with its statistics",
+              listing["total"] == 1 and listing["ports"][0]["runs"] == 1
+              and listing["ports"][0]["peak_mem"] == 12_000_000_000, str(listing["ports"][:1]))
+        detail = server.session_detail(conn, answer["sid"])
+        check("the detail carries bands and samples",
+              len(detail["bands"]) == 1 and len(detail["samples"]) == 1
+              and detail["has_shot"] is False)
+
+        body["avg"] = 30.0
+        server.share_session(conn, body, now)
+        check("re-sharing updates the same session",
+              server.list_sessions(conn)["total"] == 1
+              and server.session_detail(conn, answer["sid"])["avg"] == 30.0)
+
+        check("an unknown install is refused",
+              raises(lambda: server.share_session(conn, {**body, "install": "nope-nope"}, now), 422) == "")
+        check("an unknown port is refused",
+              raises(lambda: server.share_session(conn, {**body, "port": "nope"}, now), 422) == "")
+
+        png = ("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGA"
+               "hKmMIQAAAABJRU5ErkJggg==")
+        server.share_session(conn, {**body, "screenshot": png}, now)
+        detail = server.session_detail(conn, answer["sid"])
+        data, kind = server.session_shot(conn, answer["sid"])
+        check("a shared screenshot is served back",
+              detail["has_shot"] and kind == "image/png" and data.startswith(b"\x89PNG"))
+
+    sessions()
+
     print()
     print("ALL PASS" if FAILS == 0 else f"{FAILS} FAILED")
     return 1 if FAILS else 0

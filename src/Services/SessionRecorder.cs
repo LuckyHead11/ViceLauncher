@@ -1,0 +1,244 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Windows.Threading;
+using ViceLauncher.Model;
+using Drawing = System.Drawing;
+using Drawing2D = System.Drawing.Imaging;
+
+namespace ViceLauncher.Services;
+
+/// <summary>
+/// Collects one play session while it runs: the frame times the port prints, the machine's peaks,
+/// and a handful of screenshots, then keeps the report in the local library.
+/// </summary>
+public sealed class SessionRecorder : IDisposable
+{
+    private readonly Settings _settings;
+    private readonly SessionReport _report;
+    private readonly Stopwatch _clock = Stopwatch.StartNew();
+    private readonly List<FrameSample> _samples = new();
+    private readonly HashSet<string> _notes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<double> _shotTimes = new();
+
+    private DispatcherTimer? _systemTimer;
+    private DispatcherTimer? _shotTimer;
+    private SystemMonitor? _monitor;
+    private Process? _process;
+    private double _cpuTotal;
+    private int _cpuSamples;
+    private long _peakWorkingSet;
+    private double _shotInterval = 12 * 60;
+    private double _lastShotAt = -1;
+
+    public SessionRecorder(Settings settings, Effort effort, string build, Rig rig)
+    {
+        _settings = settings;
+        _report = new SessionReport
+        {
+            Id = DateTimeOffset.Now.ToString("yyyyMMdd-HHmmss"),
+            PortId = effort.Id,
+            PortName = effort.Name,
+            Build = string.IsNullOrWhiteSpace(build) ? "unknown" : build,
+            Gpu = string.Join("/", effort.Gpu),
+            Machine = $"{rig.GpuName} · {rig.Cpu} · {rig.RamGb} GB",
+            Started = DateTimeOffset.Now
+        };
+    }
+
+    public SessionReport Report => _report;
+
+    /// <summary>Every line the port prints, with the moment it arrived.</summary>
+    public void Line(string raw)
+    {
+        var at = _clock.Elapsed.TotalSeconds;
+        var sample = SessionParser.Parse(raw, at);
+        if (sample is not null)
+        {
+            _samples.Add(sample.Value);
+            return;
+        }
+        var note = SessionParser.BuildNote(raw);
+        if (note is not null && _notes.Count < 12 && _notes.Add(note))
+            _report.BuildNotes.Add(note);
+    }
+
+    /// <summary>The port's process, once it is up. Timers need the window's thread, so marshal to it.</summary>
+    public void Attach(Process process)
+    {
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is not null && !dispatcher.CheckAccess())
+        {
+            dispatcher.BeginInvoke(new Action(() => Attach(process)));
+            return;
+        }
+
+        _process = process;
+        if (_settings.SessionSystem && _monitor is null)
+        {
+            _monitor = new SystemMonitor(0);
+            _systemTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+            _systemTimer.Tick += (_, _) => SampleSystem();
+            _systemTimer.Start();
+        }
+        if (_settings.SessionScreenshots && _shotTimer is null)
+        {
+            _shotTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
+            _shotTimer.Tick += (_, _) => MaybeShot();
+            _shotTimer.Start();
+        }
+    }
+
+    private void SampleSystem()
+    {
+        if (_monitor is null) return;
+        try
+        {
+            var metrics = _monitor.Sample();
+            if (metrics.RamTotalGb > 0)
+                _report.PeakRamPercent = Math.Max(_report.PeakRamPercent,
+                    metrics.RamUsedGb * 100 / metrics.RamTotalGb);
+            _report.PeakVramGb = Math.Max(_report.PeakVramGb, metrics.VramUsedGb);
+            _cpuTotal += metrics.CpuPercent;
+            _cpuSamples++;
+        }
+        catch
+        {
+            // A counter that is unavailable this second is not a reason to lose the session.
+        }
+        if (_process is not null)
+        {
+            try
+            {
+                if (!_process.HasExited)
+                    _peakWorkingSet = Math.Max(_peakWorkingSet, _process.WorkingSet64);
+            }
+            catch { }
+        }
+    }
+
+    private void MaybeShot()
+    {
+        var at = _clock.Elapsed.TotalSeconds;
+        if (at < _shotInterval || at - _lastShotAt < _shotInterval) return;
+        // Five in any rolling hour, never more.
+        if (_shotTimes.Count(t => at - t < 3600) >= 5) return;
+        if (Capture() is { } name)
+        {
+            _report.Shots.Add(name);
+            _shotTimes.Add(at);
+            _lastShotAt = at;
+        }
+    }
+
+    private string? Capture()
+    {
+        if (_process is null) return null;
+        var window = _process.MainWindowHandle;
+        if (window == IntPtr.Zero) return null;
+        if (!GetWindowRect(window, out var rect)) return null;
+        var width = rect.Right - rect.Left;
+        var height = rect.Bottom - rect.Top;
+        if (width < 200 || height < 120) return null;
+
+        try
+        {
+            using var full = new Drawing.Bitmap(width, height);
+            using (var graphics = Drawing.Graphics.FromImage(full))
+            {
+                var hdc = graphics.GetHdc();
+                try { PrintWindow(window, hdc, 2); }
+                finally { graphics.ReleaseHdc(hdc); }
+            }
+
+            // Keep a share-sized copy: 960 px wide is enough to see the frame and stays small.
+            var scale = Math.Min(1.0, 960.0 / width);
+            var small = scale < 1
+                ? new Drawing.Bitmap(full, (int)(width * scale), (int)(height * scale))
+                : full;
+            var name = $"{_report.Id}-{_report.Shots.Count + 1}.png";
+            var folder = Path.Combine(PathService.LocalRoot, "sessions", _report.PortId);
+            Directory.CreateDirectory(folder);
+            small.Save(Path.Combine(folder, name), Drawing2D.ImageFormat.Png);
+            if (!ReferenceEquals(small, full)) small.Dispose();
+            return name;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Closes the session, works out the numbers and writes the report.</summary>
+    public SessionReport Finish(int exitCode)
+    {
+        _clock.Stop();
+        _systemTimer?.Stop();
+        _shotTimer?.Stop();
+        _systemTimer = null;
+        _shotTimer = null;
+        _monitor?.Dispose();
+        _monitor = null;
+
+        _report.Seconds = Math.Max(0, _clock.Elapsed.TotalSeconds);
+        _report.ExitCode = exitCode;
+        if (_process is not null)
+        {
+            try
+            {
+                _report.PeakWorkingSet = Math.Max(_peakWorkingSet, _process.PeakWorkingSet64);
+                _report.PeakPaged = _process.PeakPagedMemorySize64;
+            }
+            catch
+            {
+                _report.PeakWorkingSet = _peakWorkingSet;
+            }
+        }
+        else
+        {
+            _report.PeakWorkingSet = _peakWorkingSet;
+        }
+        if (_cpuSamples > 0) _report.AvgCpuPercent = Math.Round(_cpuTotal / _cpuSamples, 1);
+
+        var stats = SessionStats.Compute(_samples, _report.Seconds);
+        _report.MeasuredSeconds = stats.MeasuredSeconds;
+        _report.AvgFps = Math.Round(stats.AvgFps, 1);
+        _report.MedianFps = Math.Round(stats.MedianFps, 1);
+        _report.Low5Fps = Math.Round(stats.Low5Fps, 1);
+        _report.Low1Fps = Math.Round(stats.Low1Fps, 1);
+        _report.Frames = stats.Frames;
+        _report.Bands = stats.Bands;
+
+        // Keep the graph readable and the file small: at most 600 readings, spread evenly.
+        var step = Math.Max(1, _samples.Count / 600);
+        _report.Samples = _samples.Where((_, i) => i % step == 0).ToList();
+
+        // A launch that failed in three seconds is not a session; keep the library meaningful.
+        if (_report.Seconds >= 20 || _report.Samples.Count > 0)
+            SessionStore.Save(_settings, _report);
+        return _report;
+    }
+
+    public void Dispose()
+    {
+        _systemTimer?.Stop();
+        _shotTimer?.Stop();
+        _monitor?.Dispose();
+        _monitor = null;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Rect
+    {
+        public int Left, Top, Right, Bottom;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowRect(IntPtr window, out Rect rect);
+
+    [DllImport("user32.dll")]
+    private static extern bool PrintWindow(IntPtr window, IntPtr hdc, uint flags);
+}

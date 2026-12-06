@@ -66,6 +66,9 @@ public partial class SettingsWindow : Window
         ConsoleCheck.IsChecked = settings.ShowConsole;
         NotifyCheck.IsChecked = settings.NotifyNewPorts;
         TrayCheck.IsChecked = settings.KeepInTray;
+        SessionCheck.IsChecked = settings.SessionReports;
+        SessionSystemCheck.IsChecked = settings.SessionSystem;
+        SessionScreenshotsCheck.IsChecked = settings.SessionScreenshots;
 
         RefreshFolders();
         FillGpuPick();
@@ -91,6 +94,7 @@ public partial class SettingsWindow : Window
         SecGeneral.Visibility = key == "general" ? Visibility.Visible : Visibility.Collapsed;
         SecUpdates.Visibility = key == "updates" ? Visibility.Visible : Visibility.Collapsed;
         SecRuntime.Visibility = key == "runtime" ? Visibility.Visible : Visibility.Collapsed;
+        SecSessions.Visibility = key == "sessions" ? Visibility.Visible : Visibility.Collapsed;
         SecAdvanced.Visibility = key == "advanced" ? Visibility.Visible : Visibility.Collapsed;
         SettingsScroll.ScrollToTop();
     }
@@ -441,6 +445,15 @@ public partial class SettingsWindow : Window
     {
         if (!_ready) return;
         _settings.ShowConsole = ConsoleCheck.IsChecked == true;
+        PortStore.SaveSettings(_settings);
+    }
+
+    private void SessionSetting_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_ready) return;
+        _settings.SessionReports = SessionCheck.IsChecked == true;
+        _settings.SessionSystem = SessionSystemCheck.IsChecked == true;
+        _settings.SessionScreenshots = SessionScreenshotsCheck.IsChecked == true;
         PortStore.SaveSettings(_settings);
     }
 

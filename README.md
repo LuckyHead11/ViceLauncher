@@ -24,6 +24,7 @@ instead of copied.
   - [Ports and recipes](#ports-and-recipes)
   - [Installing and updating](#installing-and-updating)
   - [Saves and playtime](#saves-and-playtime)
+  - [Session reports](#session-reports)
   - [Steam Deck layout](#steam-deck-layout)
   - [The Vice Board](#the-vice-board)
   - [Windows and Linux](#windows-and-linux)
@@ -143,6 +144,20 @@ Everything below is in both the Windows and the Linux client unless it says othe
   button copies it into the port on screen.
 - **Pre-made saves** shipped by a port appear in the same list (CNF brings eleven).
 - **Playtime**: per port, on its card and on the Play screen, and on the board if you share.
+
+### Session reports
+
+- **Every play is kept**, the last 20 per port, on this PC: average, median, 5% and 1% lows, the
+  time in each frame-rate band, peak memory and what the build itself reported.
+- **The first two minutes are left out** of every figure, so shader compilation and loading do not
+  count against a build.
+- **A fourth tab** lists the sessions. Each report has the FPS over time, the bands, the build's own
+  notes, the machine and any screenshots, with a **Share** button.
+- **Screenshots**: up to five an hour while a port runs, one about every 12 minutes, kept locally
+  until a report is shared. Sharing asks before attaching one.
+- **Settings → Sessions** turns the reports, the system sampling and the screenshots on or off.
+- **The board's Sessions page** shows what people chose to share: port by port with average frames,
+  1% lows and memory, and each report in full.
 
 ### Steam Deck layout
 

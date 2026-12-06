@@ -380,6 +380,42 @@ public static class SelfTest
                     copy.Name == "Other port save" && copy.Note == "kept as named"
                     && SaveManager.Slots(saveSettings, "test").Any(s => s.Id == copy.Id));
             }
+
+            // Session reports: the frame-time parser, the two-minute warm-up, and the bands.
+            var parsed = SessionParser.Parse(
+                "INFO victory_gpu::frame_times: frame times: 687 frames, median 33.3 ms, p95 40.0, p99 50.0, longest 60",
+                125);
+            Check("a victory frame-time line becomes a sample",
+                parsed is { } victory && Math.Abs(victory.Fps - 30.03) < 0.05
+                && Math.Abs(victory.Low5!.Value - 25) < 0.05
+                && Math.Abs(victory.Low1!.Value - 20) < 0.05, parsed?.ToString() ?? "none");
+            var larp = SessionParser.Parse(" 73.0 fps, 13.7 ms/frame (0.1 ms preparing)", 130);
+            Check("a larp fps line becomes a sample",
+                larp is { } larpSample && Math.Abs(larpSample.Fps - 73) < 0.01, larp?.ToString() ?? "none");
+
+            var stats = SessionStats.Compute(new List<FrameSample>
+            {
+                new(0, 5, null, null, 0), new(60, 5, null, null, 0),       // warm-up, left out
+                new(121, 20, null, null, 0), new(131, 40, null, null, 0), new(141, 60, null, null, 0)
+            }, 151);
+            Check("the first two minutes are left out of a session",
+                Math.Abs(stats.MeasuredSeconds - 31) < 0.1 && stats.AvgFps > 39,
+                $"{stats.MeasuredSeconds} s, {stats.AvgFps:0.#} fps");
+            Check("the bands add up to the measured time",
+                Math.Abs(stats.Bands.Sum(b => b.Seconds) - 30) < 1.5,
+                string.Join(", ", stats.Bands.Select(b => b.Label + ":" + b.Seconds)));
+
+            var reportSettings = saveSettings;
+            var stored = new SessionReport
+            {
+                Id = "selftest-report", PortId = "selftest-sessions", PortName = "Test port",
+                Started = DateTimeOffset.Now, Seconds = 300, AvgFps = 30, Samples = new List<FrameSample> { new(130, 30, null, null, 1) }
+            };
+            SessionStore.Save(reportSettings, stored);
+            var reloaded = SessionStore.Load(reportSettings, "selftest-sessions", "selftest-report");
+            Check("a session report round-trips with its samples",
+                reloaded?.PortName == "Test port" && reloaded.Samples.Count == 1 && reloaded.AvgFps == 30);
+            try { Directory.Delete(SessionStore.Root(reportSettings, "selftest-sessions"), true); } catch { }
         }
         finally
         {

@@ -45,6 +45,8 @@
                        GroupName="tabs" IsChecked="True" Checked="Tab_Checked" Tag="play"/>
           <RadioButton x:Name="TabPorts" Style="{StaticResource Tab}" Content="Ports"
                        GroupName="tabs" Checked="Tab_Checked" Tag="ports"/>
+          <RadioButton x:Name="TabSessions" Style="{StaticResource Tab}" Content="Sessions"
+                       GroupName="tabs" Checked="Tab_Checked" Tag="sessions"/>
           <RadioButton x:Name="TabSettings" Style="{StaticResource Tab}" Content="Settings"
                        GroupName="tabs" Checked="Tab_Checked" Tag="settings"/>
         </StackPanel>
@@ -394,6 +396,35 @@
         <ScrollViewer Grid.Column="2" x:Name="DetailScroll" VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled" Padding="0">
           <StackPanel x:Name="DetailPanel" Margin="28,16,28,24"/>
+        </ScrollViewer>
+      </Grid>
+
+      <!-- ============================== SESSIONS ============================== -->
+      <Grid x:Name="SessionsPage" Visibility="Collapsed">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="340"/>
+          <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <Border Grid.Column="0" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0">
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Top" Margin="18,16,16,0">
+              <TextBlock Text="SESSION REPORTS" Style="{StaticResource ColHead}"/>
+              <TextBlock x:Name="SessionsHint" Style="{StaticResource Meta}" FontSize="10.5"
+                         Margin="0,4,0,0" TextWrapping="Wrap"
+                         Text="Every play is kept here: frame times, the time in each band, memory and what the build reported."/>
+              <ComboBox x:Name="SessionPortFilter" Margin="0,10,0,0"
+                        SelectionChanged="SessionPortFilter_Changed"/>
+            </StackPanel>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="10,10,10,12">
+              <StackPanel x:Name="SessionList"/>
+            </ScrollViewer>
+          </DockPanel>
+        </Border>
+
+        <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled">
+          <StackPanel x:Name="SessionDetail" Margin="28,18,28,26"/>
         </ScrollViewer>
       </Grid>
 

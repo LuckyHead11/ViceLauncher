@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
@@ -234,6 +235,67 @@ public static partial class BoardClient
         catch (Exception ex)
         {
             DebugLog.Write("board", "review failed: " + ex.Message);
+            return new ReviewAnswer(false, "The board could not be reached, so nothing was sent.", null);
+        }
+    }
+
+    /// <summary>Sends one session report to the board, with at most one screenshot.</summary>
+    public static async Task<ReviewAnswer> ShareSessionAsync(Settings s, SessionReport report, string? shotPath)
+    {
+        string? shot = null;
+        if (!string.IsNullOrWhiteSpace(shotPath) && System.IO.File.Exists(shotPath))
+        {
+            try
+            {
+                var bytes = await System.IO.File.ReadAllBytesAsync(shotPath);
+                if (bytes.Length is > 0 and <= 3 * 1024 * 1024) shot = Convert.ToBase64String(bytes);
+            }
+            catch { }
+        }
+
+        var body = new
+        {
+            install = InstallId(s),
+            id = report.Id,
+            port = report.PortId,
+            name = report.PortName,
+            build = report.Build,
+            gpu = report.Gpu,
+            machine = report.Machine,
+            started = report.Started.ToUnixTimeSeconds(),
+            seconds = Math.Round(report.Seconds, 1),
+            measured = Math.Round(report.MeasuredSeconds, 1),
+            avg = report.AvgFps,
+            median = report.MedianFps,
+            low5 = report.Low5Fps,
+            low1 = report.Low1Fps,
+            frames = report.Frames,
+            peak_working_set = report.PeakWorkingSet,
+            peak_ram = Math.Round(report.PeakRamPercent, 1),
+            peak_vram = Math.Round(report.PeakVramGb, 2),
+            avg_cpu = Math.Round(report.AvgCpuPercent, 1),
+            bands = report.Bands.Select(b => new { label = b.Label, seconds = b.Seconds, percent = b.Percent }),
+            samples = report.Samples.Select(x => new { t = Math.Round(x.At, 1), fps = Math.Round(x.Fps, 1) }),
+            notes = report.BuildNotes,
+            version = Version,
+            screenshot = shot
+        };
+
+        try
+        {
+            using var content = new StringContent(JsonSerializer.Serialize(body, Json),
+                System.Text.Encoding.UTF8, "application/json");
+            using var res = await Http.PostAsync(BaseUrl(s) + "/api/session", content);
+            var text = await res.Content.ReadAsStringAsync();
+            if (res.IsSuccessStatusCode)
+                return new ReviewAnswer(true, "Shared. It is on the Vice Board's Sessions page.", null);
+            if ((int)res.StatusCode == 413)
+                return new ReviewAnswer(false, "The screenshot was too large for the board; share again without it.", null);
+            return new ReviewAnswer(false, ServerSays(text) ?? $"The board refused the report ({(int)res.StatusCode}).", null);
+        }
+        catch (Exception ex)
+        {
+            DebugLog.Write("board", "session share failed: " + ex.Message);
             return new ReviewAnswer(false, "The board could not be reached, so nothing was sent.", null);
         }
     }

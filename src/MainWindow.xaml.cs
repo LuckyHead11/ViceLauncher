@@ -12,6 +12,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Threading;
 using ViceLauncher.Model;
@@ -45,6 +46,12 @@ public partial class MainWindow : Window
     private PortState _state = new();
     private CancellationTokenSource? _installCts;
     private CancellationTokenSource? _runCts;
+    private SessionRecorder? _session;
+    private List<SessionReport> _sessions = new();
+    private string? _sessionSelected;
+    private string? _sessionPort;
+    private bool _sessionFilterReady;
+    private bool _sessionFilterBusy;
     private bool _busy;
     private bool _running;
     private bool _restoring;
@@ -903,6 +910,7 @@ public partial class MainWindow : Window
         switch (key)
         {
             case "ports": TabPorts.IsChecked = true; break;
+            case "sessions": TabSessions.IsChecked = true; break;
             case "settings": TabSettings.IsChecked = true; break;
             default: TabPlay.IsChecked = true; break;
         }
@@ -912,6 +920,7 @@ public partial class MainWindow : Window
     {
         PlayPage.Visibility = key == "play" ? Visibility.Visible : Visibility.Collapsed;
         PortsPage.Visibility = key == "ports" ? Visibility.Visible : Visibility.Collapsed;
+        SessionsPage.Visibility = key == "sessions" ? Visibility.Visible : Visibility.Collapsed;
         SettingsPage.Visibility = key == "settings" ? Visibility.Visible : Visibility.Collapsed;
 
         if (_uiReady)
@@ -921,8 +930,402 @@ public partial class MainWindow : Window
         }
 
         if (key == "play") RefreshPlay();
+        else if (key == "sessions") RefreshSessions();
         else if (key == "settings") ShowSettingsPage();
     }
+
+    // ---------------------------------------------------------------- sessions
+
+    private sealed record SessionPortChoice(string? Id, string Label)
+    {
+        public override string ToString() => Label;
+    }
+
+    private string SessionKey(SessionReport report) => report.PortId + "/" + report.Id;
+
+    private void SessionPortFilter_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_uiReady || _sessionFilterBusy) return;
+        _sessionPort = (SessionPortFilter.SelectedItem as SessionPortChoice)?.Id;
+        RefreshSessions(keepSelection: false);
+    }
+
+    /// <summary>Reloads the session list and keeps the open report open when it is still there.</summary>
+    private void RefreshSessions(bool keepSelection = true)
+    {
+        if (SessionList is null) return;
+        var previous = keepSelection ? _sessionSelected : null;
+        _sessions = SessionStore.List(_settings);
+
+        var ports = _sessions.Select(s => (s.PortId, s.PortName))
+            .DistinctBy(p => p.PortId)
+            .OrderBy(p => p.PortName, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var wanted = ports.Count + 1;
+        if (!_sessionFilterReady || SessionPortFilter.Items.Count != wanted)
+        {
+            _sessionFilterReady = true;
+            _sessionFilterBusy = true;
+            try
+            {
+                SessionPortFilter.Items.Clear();
+                SessionPortFilter.Items.Add(new SessionPortChoice(null, "All ports"));
+                foreach (var (id, name) in ports) SessionPortFilter.Items.Add(new SessionPortChoice(id, name));
+                SessionPortFilter.SelectedIndex = 0;
+                _sessionPort = null;
+            }
+            finally
+            {
+                _sessionFilterBusy = false;
+            }
+        }
+        else if (SessionPortFilter.SelectedIndex < 0) SessionPortFilter.SelectedIndex = 0;
+
+        SessionList.Children.Clear();
+        SessionDetail.Children.Clear();
+        SessionsHint.Text = _sessions.Count == 0
+            ? "Nothing kept yet. Play a port and its report lands here."
+            : $"{_sessions.Count} kept · the last 20 per port. Pick one for the full report.";
+        if (_sessions.Count == 0)
+        {
+            SessionDetail.Children.Add(Heading("No sessions yet"));
+            SessionDetail.Children.Add(Muted(
+                "Press Play on any port. When it closes, its frame times, the time in each band, its " +
+                "memory and the build's own notes are kept here."));
+            return;
+        }
+
+        var shown = _sessions.Where(s => _sessionPort is null || s.PortId == _sessionPort).ToList();
+        foreach (var report in shown) SessionList.Children.Add(SessionCard(report));
+
+        var pick = shown.FirstOrDefault(s => SessionKey(s) == previous) ?? shown.FirstOrDefault();
+        if (pick is not null) LoadSession(pick);
+    }
+
+    private void SelectSession(SessionReport report)
+    {
+        _sessionSelected = SessionKey(report);
+        RefreshSessions();
+    }
+
+    private UIElement SessionCard(SessionReport report)
+    {
+        var selected = SessionKey(report) == _sessionSelected;
+        var stack = new StackPanel();
+        var top = new DockPanel { LastChildFill = true };
+        var name = new TextBlock
+        {
+            Text = report.PortName,
+            FontSize = 12.5,
+            FontWeight = FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        if (report.HasFrames)
+        {
+            var fps = new TextBlock
+            {
+                Text = $"{report.AvgFps:0.#} fps",
+                Style = (Style)FindResource("Mono"),
+                FontSize = 11,
+                Foreground = Brush(report.AvgFps >= 30 ? "SuccessBrush" : "AccentBrush"),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            DockPanel.SetDock(fps, Dock.Right);
+            top.Children.Add(fps);
+        }
+        top.Children.Add(name);
+        stack.Children.Add(top);
+        stack.Children.Add(Meta($"{report.StartedText} · {report.DurationText}"));
+        stack.Children.Add(Meta(report.Build + (report.HasFrames ? $" · 1% low {report.Low1Fps:0.#}" : "")));
+
+        var border = new Border
+        {
+            Background = (Brush)FindResource(selected ? "Panel2Brush" : "PanelBrush"),
+            BorderBrush = (Brush)FindResource(selected ? "AccentBrush" : "LineBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(11, 9, 11, 9),
+            Margin = new Thickness(0, 0, 0, 8),
+            Cursor = System.Windows.Input.Cursors.Hand,
+            Child = stack
+        };
+        border.MouseLeftButtonUp += (_, _) => SelectSession(report);
+        return border;
+    }
+
+    private void LoadSession(SessionReport report)
+    {
+        _sessionSelected = SessionKey(report);
+        SessionDetail.Children.Clear();
+
+        var head = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
+        head.Children.Add(new TextBlock
+        {
+            Text = report.PortName,
+            FontSize = 30,
+            FontWeight = FontWeights.SemiBold,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        });
+        var share = new Button
+        {
+            Style = (Style)FindResource("Secondary"),
+            Content = "Share to the Vice Board",
+            Padding = new Thickness(12, 6, 12, 6),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        DockPanel.SetDock(share, Dock.Right);
+        head.Children.Add(share);
+        SessionDetail.Children.Add(head);
+        SessionDetail.Children.Add(Meta($"{report.StartedText} · {report.DurationText} · build {report.Build}"));
+        SessionDetail.Children.Add(Meta(report.Machine));
+
+        var status = new TextBlock
+        {
+            Style = (Style)FindResource("Meta"),
+            Margin = new Thickness(0, 8, 0, 0),
+            TextWrapping = TextWrapping.Wrap
+        };
+        share.Click += async (_, _) => await ShareSession(report, share, status);
+
+        var stats = new UniformGrid { Columns = 3, Margin = new Thickness(0, 16, 0, 0) };
+        void Cell(string label, string value) => stats.Children.Add(StatCell(label, value));
+        Cell("AVERAGE", report.HasFrames ? $"{report.AvgFps:0.#} fps" : "—");
+        Cell("MEDIAN", report.HasFrames ? $"{report.MedianFps:0.#} fps" : "—");
+        Cell("5% LOW", report.HasFrames ? $"{report.Low5Fps:0.#} fps" : "—");
+        Cell("1% LOW", report.HasFrames ? $"{report.Low1Fps:0.#} fps" : "—");
+        Cell("FRAMES", report.Frames > 0 ? report.Frames.ToString("N0") : "—");
+        Cell("PEAK MEMORY", report.PeakWorkingSet > 0 ? report.PeakMemoryText : "—");
+        Cell("PEAK RAM", report.PeakRamPercent > 0 ? $"{report.PeakRamPercent:0.#}%" : "—");
+        Cell("PEAK VRAM", report.PeakVramGb > 0 ? $"{report.PeakVramGb:0.0} GB" : "—");
+        Cell("AVERAGE CPU", report.AvgCpuPercent > 0 ? $"{report.AvgCpuPercent:0.#}%" : "—");
+        SessionDetail.Children.Add(stats);
+
+        if (report.SkipSeconds > 0)
+            SessionDetail.Children.Add(Muted($"The first {report.SkipSeconds / 60:0} minutes are left out of " +
+                                             $"every figure above: {report.MeasuredSeconds / 60:0.#} minutes were measured."));
+        if (!report.HasFrames)
+            SessionDetail.Children.Add(Muted("This build did not print frame times, so only the time, memory and notes are here."));
+
+        if (report.Samples.Count > 1)
+        {
+            var chart = new Controls.ChartSurface
+            {
+                Height = 150,
+                Capacity = Math.Max(2, report.Samples.Count),
+                Max = Math.Max(10, report.Samples.Max(s => s.Fps) * 1.1)
+            };
+            foreach (var sample in report.Samples) chart.Add(sample.Fps);
+            SessionDetail.Children.Add(Section("FRAME RATE OVER THE SESSION", chart,
+                $"{report.Samples[0].At / 60:0.#} min to {report.Samples[^1].At / 60:0.#} min · " +
+                $"peak {report.Samples.Max(s => s.Fps):0.#} fps"));
+        }
+
+        if (report.Bands.Count > 0 && report.Bands.Any(b => b.Seconds > 0))
+        {
+            var bands = new StackPanel();
+            foreach (var band in report.Bands)
+                bands.Children.Add(BandRow(band));
+            SessionDetail.Children.Add(Section("TIME IN EACH FRAME-RATE BAND", bands,
+                "After the first two minutes; each reading stands for the time until the next one."));
+        }
+
+        if (report.BuildNotes.Count > 0)
+        {
+            var notes = new StackPanel();
+            foreach (var note in report.BuildNotes)
+                notes.Children.Add(new TextBlock
+                {
+                    Text = "·  " + note,
+                    Style = (Style)FindResource("Meta"),
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 2, 0, 2)
+                });
+            SessionDetail.Children.Add(Section("WHAT THE BUILD REPORTED", notes, ""));
+        }
+
+        if (report.Shots.Count > 0)
+        {
+            var shots = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+            foreach (var shot in report.Shots)
+            {
+                var path = SessionStore.ShotPath(_settings, report.PortId, shot);
+                if (!File.Exists(path)) continue;
+                try
+                {
+                    var image = new Image
+                    {
+                        Source = new System.Windows.Media.Imaging.BitmapImage(new Uri(path)),
+                        Width = 230,
+                        Margin = new Thickness(0, 0, 8, 8),
+                        Cursor = System.Windows.Input.Cursors.Hand
+                    };
+                    image.MouseLeftButtonUp += (_, _) =>
+                    {
+                        try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); } catch { }
+                    };
+                    shots.Children.Add(new Border
+                    {
+                        Background = (Brush)FindResource("PanelBrush"),
+                        BorderBrush = (Brush)FindResource("LineBrush"),
+                        BorderThickness = new Thickness(1),
+                        CornerRadius = new CornerRadius(8),
+                        Padding = new Thickness(4),
+                        Margin = new Thickness(0, 0, 8, 8),
+                        Child = image
+                    });
+                }
+                catch { }
+            }
+            if (shots.Children.Count > 0)
+                SessionDetail.Children.Add(Section("SCREENSHOTS", shots,
+                    $"{report.Shots.Count} kept · up to five an hour while the port ran"));
+        }
+
+        SessionDetail.Children.Add(status);
+    }
+
+    private async Task ShareSession(SessionReport report, Button button, TextBlock status)
+    {
+        string? shot = null;
+        if (report.Shots.Count > 0)
+        {
+            var answer = MessageBox.Show(this,
+                "Include one screenshot with the report?\n\nOnly the first is uploaded; the rest stay on this PC.",
+                "Share this session", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (answer == MessageBoxResult.Yes)
+                shot = SessionStore.ShotPath(_settings, report.PortId, report.Shots[0]);
+        }
+
+        button.IsEnabled = false;
+        status.Text = "Sharing…";
+        try
+        {
+            var result = await BoardClient.ShareSessionAsync(_settings, report, shot);
+            status.Text = result.Message;
+        }
+        catch (Exception ex)
+        {
+            status.Text = "Could not share: " + ex.Message;
+        }
+        finally
+        {
+            button.IsEnabled = true;
+        }
+    }
+
+    private UIElement Section(string title, UIElement content, string? sub)
+    {
+        var stack = new StackPanel();
+        stack.Children.Add(new TextBlock
+        {
+            Text = title,
+            Style = (Style)FindResource("ColHead"),
+            Margin = new Thickness(0, 0, 0, 2)
+        });
+        if (!string.IsNullOrWhiteSpace(sub)) stack.Children.Add(Muted(sub!));
+        stack.Children.Add(new Border
+        {
+            Background = (Brush)FindResource("PanelBrush"),
+            BorderBrush = (Brush)FindResource("LineBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(14, 10, 14, 10),
+            Margin = new Thickness(0, 8, 0, 0),
+            Child = content
+        });
+        var outer = new StackPanel { Margin = new Thickness(0, 20, 0, 0) };
+        outer.Children.Add(stack);
+        return outer;
+    }
+
+    private UIElement StatCell(string label, string value)
+    {
+        var stack = new StackPanel { Margin = new Thickness(0, 0, 12, 14) };
+        stack.Children.Add(new TextBlock
+        {
+            Text = value,
+            Style = (Style)FindResource("Mono"),
+            FontSize = 21
+        });
+        stack.Children.Add(new TextBlock
+        {
+            Text = label,
+            Style = (Style)FindResource("ColHead"),
+            FontSize = 9,
+            Margin = new Thickness(0, 2, 0, 0)
+        });
+        return stack;
+    }
+
+    private UIElement BandRow(SessionBand band)
+    {
+        var grid = new Grid { Margin = new Thickness(0, 3, 0, 3) };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(270) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.Children.Add(new TextBlock
+        {
+            Text = band.Label,
+            Style = (Style)FindResource("Mono"),
+            FontSize = 11,
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        var bar = new Border
+        {
+            Height = 10,
+            Width = Math.Max(0, 2.6 * Math.Min(100, band.Percent)),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            CornerRadius = new CornerRadius(5),
+            Background = Brush(BandColor(band.Label))
+        };
+        var host = new Border
+        {
+            Height = 10,
+            Background = (Brush)FindResource("Panel2Brush"),
+            CornerRadius = new CornerRadius(5),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = bar
+        };
+        Grid.SetColumn(host, 1);
+        grid.Children.Add(host);
+        var text = new TextBlock
+        {
+            Text = $"{band.Seconds:0.#} s · {band.Percent:0.#}%",
+            Style = (Style)FindResource("Meta"),
+            FontSize = 10.5,
+            Margin = new Thickness(10, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        Grid.SetColumn(text, 2);
+        grid.Children.Add(text);
+        return grid;
+    }
+
+    private static string BandColor(string label) => label switch
+    {
+        "<15" => "DangerBrush",
+        "15-20" => "WarnBrush",
+        "20-25" or "25-30" => "AccentBrush",
+        _ => "SuccessBrush"
+    };
+
+    private TextBlock Heading(string text) => new()
+    {
+        Text = text,
+        FontSize = 30,
+        FontWeight = FontWeights.SemiBold,
+        TextWrapping = TextWrapping.Wrap
+    };
+
+    private TextBlock Meta(string text) => new()
+    {
+        Text = text,
+        Style = (Style)FindResource("Meta"),
+        Margin = new Thickness(0, 2, 0, 0),
+        TextWrapping = TextWrapping.Wrap
+    };
 
     // ---------------------------------------------------------------- play screen
 
@@ -3754,6 +4157,10 @@ public partial class MainWindow : Window
         SetRowRunning(effort.Id, true);
         _runCts = new CancellationTokenSource();
         var startedAt = DateTime.UtcNow;
+        _session?.Dispose();
+        _session = _settings.SessionReports
+            ? new SessionRecorder(_settings, effort, state.InstalledRef ?? state.Phase, _rig)
+            : null;
         state.Runs++;
         state.LastRunUtc = DateTime.UtcNow;
         NoteRun(effort.Id);
@@ -3922,6 +4329,29 @@ public partial class MainWindow : Window
 
             PortStore.SaveState(_settings, effort.Id, state);
 
+            // The report is written after the playtime, so it can be shown with the port's card.
+            var recorder = _session;
+            _session = null;
+            if (recorder is not null)
+            {
+                try
+                {
+                    var finished = recorder.Finish(attempt?.ExitCode ?? -1);
+                    if (finished.HasFrames || finished.Seconds >= 60)
+                        AppendLog("Session kept: " + finished.Summary
+                                  + (finished.HasFrames ? $" · 1% low {finished.Low1Fps:0.#} fps" : ""));
+                    if (SessionsPage.Visibility == Visibility.Visible) RefreshSessions();
+                }
+                catch (Exception ex)
+                {
+                    AppendLog("Could not keep the session: " + ex.Message);
+                }
+                finally
+                {
+                    recorder.Dispose();
+                }
+            }
+
             if (ReferenceEquals(_effort, effort))
             {
                 _state = state;
@@ -3952,11 +4382,13 @@ public partial class MainWindow : Window
             {
                 AppendLog(line);
                 _console?.Append(line);
+                _session?.Line(line);
             })),
             _runCts!.Token,
             proc =>
             {
                 _currentProcess = proc;
+                _session?.Attach(proc);
                 _ = WatchWindowAsync(proc, title => window = title);
             },
             _recipe?.Run.Stdin));
