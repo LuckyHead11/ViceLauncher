@@ -33,8 +33,6 @@
 
         <TextBlock x:Name="PremadeHead" Text="PRE-MADE SAVES" Style="{StaticResource H2}" Margin="0,26,0,0"
                    Visibility="Collapsed"/>
-        <TextBlock x:Name="PremadeCredit" Text="Pre-made saves by AmericasLauncher."
-                   Style="{StaticResource Meta}" Margin="0,4,0,10" Visibility="Collapsed"/>
         <StackPanel x:Name="PremadeList"/>
       </StackPanel>
     </ScrollViewer>

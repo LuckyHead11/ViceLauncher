@@ -18,8 +18,6 @@ from typing import Callable, List, Optional
 from ..model import Recipe, Settings
 from . import paths, saves
 
-PREMADE_CREDIT = "Pre-made saves by AmericasLauncher."
-
 
 @dataclass
 class SaveSlot:
@@ -94,6 +92,15 @@ def save_folder(settings: Settings, pid: str, recipe: Optional[Recipe]) -> str:
 def slots(settings: Settings, pid: str) -> List[SaveSlot]:
     folder = root(settings, pid)
     items = _read(folder)
+
+    # Slots imported before the credit was dropped carry its note; keep the note, drop the name.
+    changed = False
+    for slot in items:
+        if "AmericasLauncher" in (slot.note or ""):
+            slot.note = slot.note.replace("Pre-made save by AmericasLauncher.", "Pre-made save.")
+            changed = True
+    if changed:
+        _write(folder, items)
 
     # A slot whose archive was deleted elsewhere must not stay on the list.
     kept = [slot for slot in items if os.path.isfile(os.path.join(folder, slot.archive))]

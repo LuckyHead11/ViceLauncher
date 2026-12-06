@@ -14,7 +14,7 @@ namespace ViceLauncher;
 /// <summary>
 /// The save manager: named saves per port, captured from the port's own save folder, imported from a
 /// zip or folder, restored, renamed and exported. The pre-made saves that ship with a port are listed
-/// below the user's own, credited to AmericasLauncher.
+/// below the user's own.
 /// </summary>
 public partial class SaveManagerWindow : Window
 {
@@ -178,7 +178,6 @@ public partial class SaveManagerWindow : Window
 
         var premades = SaveManager.Premades(_effort.Id);
         PremadeHead.Visibility = Visibility.Visible;
-        PremadeCredit.Visibility = premades.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         PremadeList.Children.Clear();
         if (premades.Count == 0)
             PremadeList.Children.Add(Muted("No pre-made saves ship with this port."));
@@ -352,7 +351,7 @@ public partial class SaveManagerWindow : Window
     {
         try
         {
-            var note = "Pre-made save by AmericasLauncher.";
+            var note = "Pre-made save.";
             var slot = SaveManager.Import(_settings, _effort.Id, premade.Path, premade.Name, note);
             SetStatus($"Added “{slot.Name}” to your saves. Press Restore on it to use it.");
             Reload();

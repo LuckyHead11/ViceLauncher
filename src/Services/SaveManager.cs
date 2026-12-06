@@ -42,8 +42,6 @@ public sealed class PremadeSave
 /// </summary>
 public static class SaveManager
 {
-    public const string PremadeCredit = "Pre-made saves by AmericasLauncher.";
-
     private sealed class Library
     {
         public List<SaveSlot> Slots { get; set; } = new();
@@ -76,7 +74,17 @@ public static class SaveManager
 
         // A slot whose archive was deleted elsewhere must not stay on the list.
         var lost = library.Slots.RemoveAll(slot => !File.Exists(Path.Combine(dir, slot.Archive))) > 0;
-        if (lost) Write(dir, library);
+
+        // Slots imported before the credit was dropped carry its note; keep the note, drop the name.
+        var renamed = false;
+        foreach (var slot in library.Slots)
+        {
+            if (!slot.Note.Contains("AmericasLauncher", StringComparison.OrdinalIgnoreCase)) continue;
+            slot.Note = slot.Note.Replace("Pre-made save by AmericasLauncher.", "Pre-made save.",
+                StringComparison.OrdinalIgnoreCase);
+            renamed = true;
+        }
+        if (lost || renamed) Write(dir, library);
 
         return library.Slots.OrderByDescending(slot => slot.Created).ToList();
     }

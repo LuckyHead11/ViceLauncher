@@ -67,9 +67,7 @@ class SaveManagerWindow(Gtk.Window):
         self.slots_box = box(True, 0)
         content.append(self.slots_box)
 
-        content.append(margins(label("PRE-MADE SAVES", "h2"), top=22, bottom=2))
-        self.premade_credit = label(save_manager.PREMADE_CREDIT, "meta", "small", wrap=True)
-        content.append(margins(self.premade_credit, bottom=6))
+        content.append(margins(label("PRE-MADE SAVES", "h2"), top=22, bottom=6))
         self.premade_box = box(True, 0)
         content.append(self.premade_box)
 
@@ -132,7 +130,6 @@ class SaveManagerWindow(Gtk.Window):
 
         _clear(self.premade_box)
         premades = save_manager.premades(self.effort.id)
-        self.premade_credit.set_visible(bool(premades))
         if not premades:
             self.premade_box.append(label("No pre-made saves ship with this port.", "meta", wrap=True))
         for premade in premades:
@@ -225,7 +222,7 @@ class SaveManagerWindow(Gtk.Window):
     def _add_premade(self, premade: save_manager.PremadeSave) -> None:
         try:
             slot = save_manager.import_source(self.settings, self.effort.id, premade.path, premade.name,
-                                              "Pre-made save by AmericasLauncher.")
+                                              "Pre-made save.")
             self.status.set_text(f"Added “{slot.name}” to your saves. Press Restore on it to use it.")
             self._reload()
         except Exception as ex:  # noqa: BLE001

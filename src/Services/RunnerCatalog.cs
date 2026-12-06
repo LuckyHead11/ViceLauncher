@@ -117,7 +117,16 @@ public static class RunnerCatalog
                 if (string.IsNullOrWhiteSpace(entry.Recipe.Branch)) entry.Recipe.Branch = entry.Branch;
 
                 var existing = Entries.FindIndex(e => Id(e).Equals(entry.Id, StringComparison.OrdinalIgnoreCase));
-                if (existing >= 0) Entries[existing] = entry;
+                if (existing >= 0)
+                {
+                    // The save folder is a property of this build's recipe: a remote list that does
+                    // not name one must not put the port back on the default guess.
+                    var previous = Entries[existing];
+                    if (string.IsNullOrWhiteSpace(entry.Recipe.Saves)
+                        && !string.IsNullOrWhiteSpace(previous.Recipe.Saves))
+                        entry.Recipe.Saves = previous.Recipe.Saves;
+                    Entries[existing] = entry;
+                }
                 else Entries.Add(entry);
             }
         }
