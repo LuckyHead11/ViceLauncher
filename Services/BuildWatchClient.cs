@@ -159,9 +159,13 @@ public static class BuildWatchClient
         if (url.Length == 0) return "";
         if (!url.Contains("://")) url = "https://" + url.TrimStart('/');
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return "";
+
+        var host = uri.Host.ToLowerInvariant();
+        if (host is not ("github.com" or "www.github.com" or "git.gtahub.st" or "gitlab.com" or "codeberg.org"))
+            return "";      // a forum thread or a profile page is not a repository
+
         var parts = uri.AbsolutePath.Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length < 2) return "";
-        var host = uri.Host.ToLowerInvariant();
         var name = parts[0] + "/" + parts[1];
         return host is "github.com" or "www.github.com" ? name : host + "/" + name;
     }

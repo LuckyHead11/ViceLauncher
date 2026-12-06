@@ -54,8 +54,14 @@ def _tidy(line: str) -> str:
     return _SWEARING.sub(swap, line or "")
 
 
+FORGES = ("github.com", "www.github.com", "git.gtahub.st", "gitlab.com", "codeberg.org")
+
+
 def repo_of(url: str) -> str:
-    """owner/name on GitHub, host/owner/name anywhere else (JAXE is on git.gtahub.st)."""
+    """owner/name on GitHub; host/owner/name on another known forge (JAXE is on git.gtahub.st).
+
+    A link that is not a repository (a forum thread, a status page) is not turned into one.
+    """
     from urllib.parse import urlparse
     text = (url or "").strip()
     if not text:
@@ -63,12 +69,14 @@ def repo_of(url: str) -> str:
     if "://" not in text:
         text = "https://" + text.lstrip("/")
     parsed = urlparse(text)
+    host = (parsed.hostname or "").lower()
+    if host not in FORGES:
+        return ""
     parts = [p for p in parsed.path.strip("/").split("/") if p]
-    if not parsed.hostname or len(parts) < 2:
+    if len(parts) < 2:
         return ""
     name = f"{parts[0]}/{parts[1]}"
-    return name if parsed.hostname.lower() in ("github.com", "www.github.com") \
-        else f"{parsed.hostname.lower()}/{name}"
+    return name if host in ("github.com", "www.github.com") else f"{host}/{name}"
 
 
 def id_for_repo(repo: str) -> Optional[str]:
@@ -78,7 +86,14 @@ def id_for_repo(repo: str) -> Optional[str]:
         return None
     if _by_repo is None:
         _by_repo = _build_repo_map()
-    return _by_repo.get(repo.strip().lower())
+    key = repo.strip().lower()
+    if key in _by_repo:
+        return _by_repo[key]
+    # host/owner/name from a known forge matches the recipe's bare owner/name.
+    parts = key.split("/")
+    if len(parts) == 3 and parts[0] in FORGES:
+        return _by_repo.get(f"{parts[1]}/{parts[2]}")
+    return None
 
 
 def _build_repo_map() -> Dict[str, str]:
@@ -139,19 +154,20 @@ def parse(text: str) -> List[Effort]:
     for project in data.get("projects") or []:
         if not isinstance(project, dict):
             continue
-        name = _text(project.get("name"))
-        if not name:
-            continue
-        # A build with no repository is kept: the merge looks for a recipe that installs it from
-        # somewhere else (Whiplash is hosted by the board itself).
-        repo = repo_of(_text(project.get("url")))
-        vendors = [v.lower() for v in _strings(project.get("vendor"))]
-        score = float(project.get("score") or 0)
-        metrics = project.get("metrics") or {}
-        if not isinstance(metrics, dict):
-            metrics = {}
+        try:
+            name = _text(project.get("name"))
+            if not name:
+                continue
+            # A build with no repository is kept: the merge looks for a recipe that installs it from
+            # somewhere else (Whiplash is hosted by the board itself).
+            repo = repo_of(_text(project.get("url")))
+            vendors = [v.lower() for v in _strings(project.get("vendor"))]
+            score = _number(project.get("score"))
+            metrics = project.get("metrics") or {}
+            if not isinstance(metrics, dict):
+                metrics = {}
 
-        effort = Effort(
+            effort = Effort(
             id=slug(name),
             name=name,
             repo=repo,
@@ -168,9 +184,11 @@ def parse(text: str) -> List[Effort]:
             verified=bool(project.get("verified")),
             manual_score=score if score > 0 else None,
             percent=score,
-            loads=1, boots=1, menu=1, world=1, playable=1,
-        )
-        ports.append(effort)
+                loads=1, boots=1, menu=1, world=1, playable=1,
+            )
+            ports.append(effort)
+        except Exception:  # noqa: BLE001 - one entry the site changed shape of must not hide the rest
+            continue
 
     ports.sort(key=lambda e: -e.percent)
     return ports

@@ -97,12 +97,13 @@ public partial class RunnerWindow : Window
         GpuBox.Text = existing is null ? "" : string.Join(", ", existing.Gpu);
         AssetBox.Text = existing?.Recipe.Source.Asset is { Length: > 0 } asset ? asset : "*.zip";
 
-        SourceBox.SelectedIndex = existing?.Recipe.Source.Type switch
-        {
-            "release" => 1,
-            "setup-cmd" => 2,
-            _ => 0
-        };
+        SourceBox.SelectedIndex = existing?.Recipe.Prep.Type == "setup-cmd"
+            ? 2
+            : existing?.Recipe.Source.Type switch
+            {
+                "release" => 1,
+                _ => 0
+            };
 
         DestBox.SelectedIndex = existing is not null
             && string.Equals(existing.Recipe.Source.Dest, "game", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
@@ -212,12 +213,9 @@ public partial class RunnerWindow : Window
             NotesBox.Text = entry.Notes;
             GpuBox.Text = string.Join(", ", entry.Gpu);
             AssetBox.Text = entry.Recipe.Source.Asset;
-            SourceBox.SelectedIndex = entry.Recipe.Source.Type switch
-            {
-                "release" => 1,
-                "setup-cmd" => 2,
-                _ => 0
-            };
+            SourceBox.SelectedIndex = entry.Recipe.Prep.Type == "setup-cmd"
+                ? 2
+                : entry.Recipe.Source.Type == "release" ? 1 : 0;
             DestBox.SelectedIndex = string.Equals(entry.Recipe.Source.Dest, "game",
                 StringComparison.OrdinalIgnoreCase) ? 1 : 0;
             StatusText.Text = "Imported. Check the fields, then save.";

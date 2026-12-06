@@ -130,6 +130,7 @@ class ToolsWindow(Gtk.Window):
 
         content.append(margins(field_label("EXTRA ARGUMENTS"), top=10))
         self.args_entry = Gtk.Entry()
+        self.args_entry.add_css_class("mono")
         self.args_entry.set_text(self.prefs.args or "")
         content.append(self.args_entry)
 
@@ -254,6 +255,7 @@ class ToolsWindow(Gtk.Window):
                                            "opening minutes compiling shaders."))
         exe, args, _label = prefs.shader_command(self.settings, self.effort.id, self.recipe)
         self.shader_exe = Gtk.Entry()
+        self.shader_exe.add_css_class("mono")
         self.shader_exe.set_text(exe)
         self.shader_exe.set_placeholder_text("program to run, relative to the port folder")
         content.append(self.shader_exe)

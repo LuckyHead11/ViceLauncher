@@ -335,6 +335,13 @@ public static class SelfTest
             try { Directory.Delete(SaveManager.Root(new Settings(), "test"), true); } catch { }
         }
 
+        // Playtime is shown in hours and minutes, never as a bare seconds count.
+        Check("playtime reads as hours and minutes",
+            PortState.FormatPlaytime(45) == "\u2013" && PortState.FormatPlaytime(600) == "10 min"
+            && PortState.FormatPlaytime(3 * 3600 + 24 * 60) == "3.4 h"
+            && PortState.FormatPlaytime(12 * 3600) == "12 h",
+            PortState.FormatPlaytime(3 * 3600 + 24 * 60));
+
         // The port keeps its own settings in victory-settings.txt (its F1 menu). Passing a value here
         // overrides that file on every launch, which is what made a changed setting look unsaved.
         var vn = RecipeStore.Load("victory-nvidia");

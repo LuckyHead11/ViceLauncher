@@ -25,7 +25,7 @@ PLAYING_SECONDS = 60    # a minute while a port runs
 
 _lock = threading.Lock()
 _settings = None
-_playing: Optional[Tuple[str, Optional[str], Optional[str]]] = None
+_playing: Optional[Tuple[str, Optional[str], Optional[str], int]] = None
 _sent = 0.0
 _thread: Optional[threading.Thread] = None
 

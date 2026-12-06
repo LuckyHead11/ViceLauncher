@@ -806,7 +806,7 @@ class MainWindow(Gtk.ApplicationWindow):
             title.set_hexpand(True)
             line.append(title)
             when = parse_utc(note.published)
-            line.append(label(ago(when) if when else "", "meta", "tiny"))
+            line.append(label(when.strftime("%d %b %Y") if when else "", "meta", "tiny"))
             head.set_child(line)
 
             body = box(True, 4)
@@ -1671,6 +1671,12 @@ class MainWindow(Gtk.ApplicationWindow):
         # Right beside Launch: the port's named saves, including the pre-made ones it ships with.
         row.append(margins(button("Save manager", "ghost", self._open_save_manager,
                                   tooltip="Keep, import, restore and share this port's saves"), left=8))
+        pinned = (self.settings.favorite_port or "").lower() == self.effort.id.lower()
+        row.append(margins(button("\u2605 Pinned" if pinned else "\u2606 Pin to Play", "ghost",
+                                  self._toggle_favorite,
+                                  tooltip="Pin this port to the Play screen"), left=8))
+        row.append(margins(button("Desktop shortcut", "ghost", self._make_shortcut,
+                                  tooltip="Put a shortcut on the Desktop that starts this port"), left=8))
 
         # Right beside Launch: only for an installed port whose warm-up command is known.
         prepared = bool(self.state is not None and self.state.shaders_prepared_at)
@@ -1760,13 +1766,13 @@ class MainWindow(Gtk.ApplicationWindow):
         bar.widget.set_size_request(120, -1)
         bar.widget.set_halign(Gtk.Align.START)
         margins(bar.widget, top=6, bottom=4)
-        fit = self._band_cell("FIT FOR THIS PC", str(e.fit) if has_build else "-",
+        fit = self._band_cell("FIT FOR THIS PC", str(e.fit) if has_build else "\u2013",
                               score.fit_label(e.fit) if has_build else "no playable build", has_build, True)
         progress = self._band_cell("PROGRESS", f"{fmt1(e.percent)}%", "to a finished port", True, False,
                                    bar.widget)
-        speed = self._band_cell("SPEED", f"{fmt0(e.fps)} fps" if has_build else "-",
+        speed = self._band_cell("SPEED", f"{fmt0(e.fps)} fps" if has_build else "\u2013",
                                 "on the test rig" if has_build else "no playable build", has_build, False)
-        graphics = self._band_cell("GRAPHICS", f"{fmt0(e.render * 100)}%" if has_build and e.render > 0 else "-",
+        graphics = self._band_cell("GRAPHICS", f"{fmt0(e.render * 100)}%" if has_build and e.render > 0 else "\u2013",
                                    score.render_label(e.render) if has_build else "no playable build", has_build,
                                    False)
         if self.deck_layout:
@@ -2209,6 +2215,21 @@ class MainWindow(Gtk.ApplicationWindow):
         state = self.state or port_store.load_state(self.settings, self.effort.id)
         ReviewDialog(self.get_application(), self.settings, self.effort.id, self.effort.name,
                      state.installed_ref, lambda _ok: self.build_detail()).present()
+
+    def _toggle_favorite(self) -> None:
+        if self.effort is None:
+            return
+        self.settings.favorite_port = (None if self.settings.favorite_port == self.effort.id
+                                       else self.effort.id)
+        port_store.save_settings(self.settings)
+        self.build_detail()
+        self._refresh_play()
+
+    def _make_shortcut(self) -> None:
+        from ..services import desktop_shortcut
+        ok, message = desktop_shortcut.create(self.settings, self.effort.id,
+                                              "Play " + self.effort.name)
+        self.set_status(("Saved to " if ok else "") + message)
 
     def _open_save_manager(self) -> None:
         if self.effort is None or self.recipe is None:
@@ -2717,6 +2738,8 @@ class MainWindow(Gtk.ApplicationWindow):
             runner = launcher.Runner(plan.argv, work, plan.env, stdin)
             cancel.throw_if_cancelled()
             runner.start()
+            nonlocal session_started
+            session_started = time.monotonic()
             self.current_runner, self.current_plan = runner, plan
             cancel.on_cancel(lambda: runner.stop(after=lambda: proton.kill_wineserver(plan)))
             output: collections.deque = collections.deque(maxlen=4000)
@@ -2754,9 +2777,6 @@ class MainWindow(Gtk.ApplicationWindow):
             state.playtime_seconds += int(max(0.0, attempt.elapsed))
             board.report_playtime(self.settings, effort.id, effort.name, "/".join(effort.gpu or []),
                                   state.playtime_seconds)
-            state.playtime_seconds += int(max(0.0, attempt.elapsed))
-            board.report_playtime(self.settings, effort.id, effort.name,
-                                  "/".join(effort.gpu or []), state.playtime_seconds)
             if attempt.exit_code == 0:
                 self._set_launch_status("Closed")
             else:
@@ -2780,7 +2800,7 @@ class MainWindow(Gtk.ApplicationWindow):
             if isinstance(ex, OperationCancelled):
                 self.append_log("Stopped.")
                 state.phase = "Stopped"
-                state.playtime_seconds += int(max(0.0, time.monotonic() - launched_at))
+                state.playtime_seconds += int(max(0.0, time.monotonic() - (session_started or launched_at)))
                 board.report_playtime(self.settings, effort.id, effort.name, "/".join(effort.gpu or []),
                                       state.playtime_seconds)
                 if self.console is not None:
@@ -2801,6 +2821,7 @@ class MainWindow(Gtk.ApplicationWindow):
             self._launch_finished(effort, state, None)
 
         launched_at = time.monotonic()
+        session_started: Optional[float] = None
         background(work_fn, done, failed)
 
     def _watch_process(self, runner: launcher.Runner, output, effort: Effort, plan: proton.LaunchPlan) -> None:
@@ -2853,6 +2874,7 @@ class MainWindow(Gtk.ApplicationWindow):
             self._update_actions()
             self._update_runtime_badge()
             self._refresh_log_box()
+            self._refresh_play()
 
         if attempt is not None and star.due(attempt.elapsed, self.settings.star_asked):
             self._ask_for_star()

@@ -160,7 +160,7 @@ window.vl entry {{
 }}
 window.vl entry.mono, window.vl entry.mono text {{ font-family: {MONO}; font-size: 11.5px; }}
 window.vl entry:focus-within {{ border-color: {p['accent']}; }}
-window.vl entry:disabled {{ opacity: 0.65; }}
+window.vl entry:disabled {{ background: {p['panel']}; color: {p['muted']}; opacity: 1; }}
 window.vl textview.log, window.vl textview.log text {{
   background-color: {p['panel2']}; color: {p['muted']}; font-family: {MONO}; font-size: 11px;
 }}
@@ -206,7 +206,8 @@ window.vl stackswitcher.tabs button {{
   padding: 6px 11px; font-size: 12.5px; font-weight: 500; box-shadow: none; min-height: 0; min-width: 0;
 }}
 window.vl stackswitcher.tabs button:hover {{ background: {p['panel2']}; }}
-window.vl stackswitcher.tabs button:checked {{ background: {p['panel2']}; color: {p['text']}; font-weight: 600; }}
+window.vl stackswitcher.tabs button:checked {{ background: {p['panel2']}; color: {p['text']}; font-weight: 600;
+  box-shadow: inset 0 -2px 0 {p['accent']}; }}
 window.vl stackswitcher.tabs underline {{ background-image: linear-gradient(90deg, {prog}); }}
 
 /* play screen */
@@ -234,6 +235,7 @@ window.vl .band {{ border-top: 1px solid {p['line']}; border-bottom: 1px solid {
 window.vl .band-cell {{ border-left: 1px solid {p['line']}; padding: 0 18px; }}
 window.vl .band-cell.first {{ border-left: none; padding-left: 0; }}
 window.vl .card {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 4px; padding: 12px 14px; }}
+window.vl .card.savecard {{ border-radius: 8px; }}
 window.vl .warn-card {{ background: {p['panel']}; border: 1px solid {p['warn']}; border-radius: 4px; padding: 11px 14px; }}
 window.vl .warn-tri {{ color: {p['warn']}; font-size: 15px; }}
 window.vl .statusbar {{ border-top: 1px solid {p['line']}; min-height: 32px; padding: 0 18px; }}

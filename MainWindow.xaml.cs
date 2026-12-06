@@ -1474,6 +1474,16 @@ public partial class MainWindow : Window
     }
 
     /// <summary>The page the GitHub button opens: the recipe's homepage, else its repository.</summary>
+    /// <summary>A repository as a web address: github owner/name, or host/owner/name on another forge.</summary>
+    private static string RepoWeb(string repo)
+    {
+        repo = (repo ?? "").Trim();
+        if (repo.Length == 0) return "";
+        if (repo.Contains("://")) return repo;
+        var parts = repo.Split('/');
+        return parts.Length >= 3 && parts[0].Contains('.') ? "https://" + repo : "https://github.com/" + repo;
+    }
+
     private static string? RepoUrl(PortRow? row)
     {
         if (row is null) return null;
@@ -1489,6 +1499,7 @@ public partial class MainWindow : Window
         if (string.IsNullOrWhiteSpace(url)) url = row.Effort.Repo;
         if (string.IsNullOrWhiteSpace(url)) return null;
         url = url.Trim();
+        url = RepoWeb(url);
         return url.Contains("://", StringComparison.Ordinal) ? url : "https://github.com/" + url;
     }
 
@@ -2065,6 +2076,7 @@ public partial class MainWindow : Window
 
         var outer = new StackPanel();
         outer.Children.Add(row);
+        row.Margin = new Thickness(0, 0, 0, 4);
 
         // Playtime for this port, right under its launch buttons: what it has cost so far.
         var played = PortStore.LoadState(_settings, _effort!.Id);
@@ -2445,7 +2457,7 @@ public partial class MainWindow : Window
             Content = "Open release",
             Margin = new Thickness(0, 0, 8, 0)
         };
-        open.Click += (_, _) => OpenPath(_row?.UpdateUrl ?? "https://github.com/" + _effort?.Repo);
+        open.Click += (_, _) => OpenPath(_row?.UpdateUrl ?? RepoWeb(_effort?.Repo ?? ""));
         buttons.Children.Add(open);
 
         var go = new Button
@@ -3809,7 +3821,10 @@ public partial class MainWindow : Window
                 _row?.Update(state, effort);
                 UpdateActions();
                 RefreshLogBox();
+                BuildDetail();
             }
+            if (string.Equals(_playRow?.Effort.Id, effort.Id, StringComparison.OrdinalIgnoreCase))
+                RefreshPlay();
 
             MaybeAskForStar(DateTime.UtcNow - startedAt);
             MaybeAskForReview(effort, state, DateTime.UtcNow - startedAt);
@@ -3988,7 +4003,7 @@ public partial class MainWindow : Window
                 body,
                 failure.Explanation + " " + failure.Advice,
                 offerIssue: false,
-                externalUrl: string.IsNullOrWhiteSpace(effort.Repo) ? null : "https://github.com/" + effort.Repo,
+                externalUrl: string.IsNullOrWhiteSpace(effort.Repo) ? null : RepoWeb(effort.Repo),
                 header: failure.Kind == FailureKind.Port
                     ? "This is the port, not the launcher"
                     : "A dependency is missing, not a launcher bug",
@@ -4195,7 +4210,7 @@ public partial class MainWindow : Window
                 body,
                 failure.Explanation + " " + failure.Advice,
                 offerIssue: false,
-                externalUrl: string.IsNullOrWhiteSpace(effort.Repo) ? null : "https://github.com/" + effort.Repo,
+                externalUrl: string.IsNullOrWhiteSpace(effort.Repo) ? null : RepoWeb(effort.Repo),
                 header: failure.Kind == FailureKind.Port
                     ? "This is the project, not the launcher"
                     : "This is the machine or the network, not the launcher",

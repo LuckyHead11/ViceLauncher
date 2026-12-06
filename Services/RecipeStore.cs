@@ -74,7 +74,16 @@ public static class RecipeStore
     {
         if (string.IsNullOrWhiteSpace(repo)) return null;
         if (_byRepo is null) _byRepo = BuildRepoMap();
-        return _byRepo.TryGetValue(repo.Trim().ToLowerInvariant(), out var id) ? id : null;
+
+        var key = repo.Trim().ToLowerInvariant();
+        if (_byRepo.TryGetValue(key, out var id)) return id;
+
+        // host/owner/name from a known forge matches the recipe's bare owner/name.
+        var parts = key.Split('/');
+        if (parts.Length == 3 && parts[0] is "github.com" or "www.github.com" or "git.gtahub.st"
+            or "gitlab.com" or "codeberg.org")
+            return _byRepo.TryGetValue(parts[1] + "/" + parts[2], out var bare) ? bare : null;
+        return null;
     }
 
     private static System.Collections.Generic.Dictionary<string, string> BuildRepoMap()
@@ -141,7 +150,9 @@ public static class RecipeStore
         {
             f.IsChecked = string.Equals(f.Default, "1", StringComparison.Ordinal) ||
                           string.Equals(f.Default, "true", StringComparison.OrdinalIgnoreCase);
-            f.Value = f.Kind == FlagKind.Switch ? null : f.Default;
+            f.Value = f.Kind == FlagKind.Switch
+                ? null
+                : string.IsNullOrWhiteSpace(f.Value) ? f.Default : f.Value;
             // An environment option that documents a starting value is applied from the first run;
             // anything else starts off, waiting for the user to set it.
             if (f.Kind == FlagKind.Env && !string.IsNullOrWhiteSpace(f.Default)) f.IsChecked = true;

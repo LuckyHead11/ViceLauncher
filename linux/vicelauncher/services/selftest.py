@@ -1414,6 +1414,17 @@ def run() -> int:
             shutil.rmtree(temp, ignore_errors=True)
             shutil.rmtree(library, ignore_errors=True)
 
+    def v22_playtime():
+        from ..model import fmt_playtime
+
+        check("playtime reads as hours and minutes",
+              fmt_playtime(45) == "\u2013" and fmt_playtime(600) == "10 min"
+              and fmt_playtime(3 * 3600 + 24 * 60) == "3.4 h"
+              and fmt_playtime(12 * 3600) == "12 h",
+              fmt_playtime(3 * 3600 + 24 * 60))
+
+    guard("2.2 playtime", v22_playtime)
+
     guard("2.2 save manager", v22_save_manager)
 
     shutil.rmtree(root, ignore_errors=True)

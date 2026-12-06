@@ -13,10 +13,10 @@ from gi.repository import Gtk
 
 from ..model import Recipe, RunnerEntry, SourceSpec
 from ..services import runners
-from .widgets import (box, button, divider, field_label, fit_to_screen, inform, label, margins,
-                      style_window)
+from .widgets import (box, button, confirm, divider, field_label, fit_to_screen, inform, label,
+                      margins, style_window)
 
-SOURCES = ("git", "release", "setup-cmd")
+SOURCES = ("git", "release", "manual")
 DESTINATIONS = ("app", "game")
 
 
@@ -87,8 +87,11 @@ class RunnerWindow(Gtk.Window):
         content.append(_section("How it starts"))
         self.exe_entry = self._field(content, "EXECUTABLE, FROM THE PORT FOLDER", "",
                                      r"app\target\release\victory.exe")
+        self.exe_entry.add_css_class("mono")
         self.args_entry = self._field(content, "ARGUMENTS", "", 'play "{gameExe}"')
+        self.args_entry.add_css_class("mono")
         self.work_entry = self._field(content, "WORKING FOLDER", "", "app")
+        self.work_entry.add_css_class("mono")
         self.notes_entry = self._field(content, "NOTES", "", "anything worth remembering")
 
         self.status = margins(label("", "meta", "small", wrap=True), top=8)
@@ -202,6 +205,17 @@ class RunnerWindow(Gtk.Window):
         if not runners.is_user_entry(pid):
             self.status.set_text("That runner was not added here, so there is nothing to remove.")
             return
-        runners.remove_user_entry(pid)
-        self.on_saved()
-        self.close()
+
+        def gone(ok: bool) -> None:
+            if not ok:
+                return
+            try:
+                runners.remove_user_entry(pid)
+            except Exception as ex:  # noqa: BLE001
+                inform(self, "Could not remove the runner", str(ex))
+                return
+            self.on_saved()
+            self.close()
+
+        confirm(self, f"Remove “{self.entry.name}” from the list?",
+                "Its install folder stays on disk.", "Remove", gone)

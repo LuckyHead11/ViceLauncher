@@ -170,7 +170,6 @@ class PortState(JsonModel):
     runs: int = 0                          # times this port was started from the launcher
     playtime_seconds: int = 0              # total time this port has run from the launcher
     last_run_utc: Optional[str] = None     # ISO-8601 UTC, set when the launcher starts it
-    playtime_seconds: int = 0              # total time the port has run, from the launcher
     review_asked: bool = False             # the "you have run this three times" question was asked
     _extra: dict = field(default_factory=dict, repr=False)
 
@@ -532,18 +531,6 @@ def fmt1(x: float) -> str:
     v = math.floor(abs(x) * 10 + 0.5) / 10 * (1 if x >= 0 else -1)
     text = f"{v:.1f}"
     return text[:-2] if text.endswith(".0") else text
-
-
-def playtime_text(seconds: int) -> str:
-    """e.g. "3.4 h", "48 min", or an en dash before the first run."""
-    seconds = int(seconds or 0)
-    if seconds < 60:
-        return "\u2013"
-    minutes = seconds // 60
-    if minutes < 60:
-        return f"{minutes} min"
-    hours = seconds / 3600.0
-    return f"{hours:.1f} h" if hours < 10 else f"{hours:.0f} h"
 
 
 def fmt_playtime(seconds: int) -> str:

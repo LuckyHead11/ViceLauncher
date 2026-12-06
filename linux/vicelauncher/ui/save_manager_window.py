@@ -43,10 +43,10 @@ class SaveManagerWindow(Gtk.Window):
                           "meta", "small", wrap=True))
 
         actions = margins(box(False, 8), top=6)
-        actions.append(button("Save current", "secondary", self._capture,
+        actions.append(button("Save current", "primary", self._capture,
                               tooltip="Keep the port's save folder as a named save"))
-        actions.append(button("Import zip…", "ghost", self._import_zip))
-        actions.append(button("Import folder…", "ghost", self._import_folder))
+        actions.append(button("Import zip…", "secondary", self._import_zip))
+        actions.append(button("Import folder…", "secondary", self._import_folder))
         actions.append(button("Open my saves folder", "ghost", self._open_folder))
         head.append(actions)
 
@@ -71,7 +71,7 @@ class SaveManagerWindow(Gtk.Window):
 
         footer = margins(box(False, 8), 0, 24, 14, 24)
         footer.set_halign(Gtk.Align.END)
-        footer.append(button("Close", "secondary", self.close))
+        footer.append(button("Close", "ghost", self.close))
         outer.append(footer)
 
         self._reload()
@@ -96,7 +96,7 @@ class SaveManagerWindow(Gtk.Window):
             self.premade_box.append(self._premade_row(premade))
 
     def _slot_row(self, slot: save_manager.SaveSlot) -> Gtk.Widget:
-        card = margins(box(False, 8, "card"), bottom=8)
+        card = margins(box(False, 8, "card", "savecard"), bottom=8)
         text = box(True, 2)
         text.set_hexpand(True)
         text.append(label(slot.name, "semibold", ellipsize=True))
@@ -113,7 +113,7 @@ class SaveManagerWindow(Gtk.Window):
         return card
 
     def _premade_row(self, premade: save_manager.PremadeSave) -> Gtk.Widget:
-        card = margins(box(False, 8, "card"), bottom=8)
+        card = margins(box(False, 8, "card", "savecard"), bottom=8)
         text = box(True, 2)
         text.set_hexpand(True)
         text.append(label(premade.name, "semibold", ellipsize=True))
