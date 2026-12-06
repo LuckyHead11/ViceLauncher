@@ -9,7 +9,7 @@ from gi.repository import Gtk
 
 from .. import VERSION
 from ..services import app_updater
-from .widgets import PrimaryButton, box, button, copy_text, label, margins, open_uri, scrolled, style_window, text_view
+from .widgets import PrimaryButton, background, box, button, copy_text, label, margins, open_uri, scrolled, style_window, text_view
 
 
 class AppUpdateWindow(Gtk.Window):
@@ -37,9 +37,16 @@ class AppUpdateWindow(Gtk.Window):
 
         hint = app_updater.update_hint()
         self.hint = hint
-        root.append(margins(label("This Linux build updates from its source folder:" if app_updater.is_git_checkout()
-                                  else "Releases ship no Linux package yet:", "meta", wrap=True), top=12))
-        root.append(margins(label(hint, "mono", wrap=True, selectable=True), top=4))
+        kind = app_updater.install_kind()
+        lead = {
+            "appimage": "This AppImage updates itself:" if app_updater.can_self_update()
+                        else "This AppImage sits in a folder you cannot write to:",
+            "source": "This build updates from its source folder:",
+            "package": "This copy came from a system package:",
+            "archive": "This build updates from a new archive:",
+        }[kind]
+        root.append(margins(label(lead, "meta", wrap=True), top=12))
+        root.append(margins(label(hint, "mono" if kind == "source" else "meta", wrap=True, selectable=True), top=4))
 
         self.status = margins(label(release.asset_name or "", "meta"), top=8)
         root.append(self.status)
@@ -48,12 +55,32 @@ class AppUpdateWindow(Gtk.Window):
         row.set_halign(Gtk.Align.END)
         margins(row, top=12)
         row.append(button("Later", "ghost", self.close))
-        if app_updater.is_git_checkout():
+        if kind == "source":
             row.append(button("Copy command", "secondary", self._copy))
-        self.open = PrimaryButton("Open release page", self._open)
-        row.append(self.open.widget)
+        if app_updater.can_self_update():
+            self.install = PrimaryButton("Install update", self._install)
+            row.append(self.install.widget)
+        else:
+            self.open = PrimaryButton("Open release page", self._open)
+            row.append(self.open.widget)
         root.append(row)
         self.set_child(root)
+
+    def _install(self) -> None:
+        self.install.button.set_sensitive(False)
+        self.status.set_text("Downloading the new AppImage and checking its SHA-256…")
+        background(lambda: app_updater.install_appimage(self.release), self._installed)
+
+    def _installed(self, result) -> None:
+        ok, message = result if isinstance(result, tuple) and len(result) == 2 else (False, "update failed")
+        if ok:
+            self.updated = True
+            self.install.set_label("Installed · restart to use it")
+            self.status.set_text("Installed and checked against its SHA-256. It takes effect next time you open "
+                                 "ViceLauncher.")
+        else:
+            self.install.button.set_sensitive(True)
+            self.status.set_text("Could not update: " + message)
 
     def _copy(self) -> None:
         self.status.set_text("Command copied. Run it, then restart ViceLauncher." if copy_text(self, self.hint)

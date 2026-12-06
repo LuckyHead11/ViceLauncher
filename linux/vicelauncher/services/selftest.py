@@ -261,6 +261,25 @@ def run() -> int:
         check("GIMZZY runs larp.exe through Proton on Linux",
               gimzzy.run.exe.endswith("larp.exe") and gimzzy.run.args.startswith("run"),
               f"{gimzzy.run.exe} {gimzzy.run.args}")
+        from . import app_updater
+        was = os.environ.pop("APPIMAGE", None)
+        try:
+            check("a plain checkout is not mistaken for an AppImage",
+                  app_updater.install_kind() == "source" and not app_updater.can_self_update(),
+                  app_updater.install_kind())
+            check("a checkout is told the git command",
+                  "git pull" in app_updater.update_hint(), app_updater.update_hint())
+            appimage = os.path.join(tempfile.mkdtemp(), "ViceLauncher.AppImage")
+            open(appimage, "wb").close()
+            os.environ["APPIMAGE"] = appimage
+            check("a writable AppImage can update itself",
+                  app_updater.install_kind() == "appimage" and app_updater.can_self_update())
+            check("and it is told to press Install, not to download by hand",
+                  "Press Install update" in app_updater.update_hint(), app_updater.update_hint())
+        finally:
+            os.environ.pop("APPIMAGE", None)
+            if was is not None:
+                os.environ["APPIMAGE"] = was
 
     guard("recipes", recipes)
 

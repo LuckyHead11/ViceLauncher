@@ -1,9 +1,8 @@
-"""AppUpdater: checks this repository's releases.
+"""AppUpdater: checks this repository's releases and updates this copy where it can.
 
-The Windows build downloads and runs an installer. Releases ship no Linux package, so on Linux
-an update is a *notification*: the dialog shows the notes and opens the release page. When the
-launcher runs from a git checkout, the dialog also shows the exact command that updates it; it
-never rewrites the checkout by itself.
+An AppImage can replace its own file in place, after checking the SHA-256 the release publishes.
+A .deb/.rpm copy belongs to the package manager and a git checkout to git, so for those an update
+is a notification with the exact command that updates it; nothing is rewritten behind their back.
 """
 
 from __future__ import annotations
@@ -81,12 +80,32 @@ def is_git_checkout() -> bool:
     return os.path.isdir(os.path.join(REPO_ROOT, ".git"))
 
 
-def update_hint() -> str:
+def install_kind() -> str:
+    """How this copy was installed: "appimage", "package" (/opt/…), "source" (a git checkout),
+    or "archive" (an unpacked tarball or zip)."""
     if os.environ.get("APPIMAGE"):
-        return "Download the new Linux AppImage from GitHub Releases and replace this file."
+        return "appimage"
     if is_git_checkout():
+        return "source"
+    if os.path.abspath(REPO_ROOT).replace("\\", "/").startswith(("/opt/", "/usr/")):
+        return "package"
+    return "archive"
+
+
+def update_hint() -> str:
+    kind = install_kind()
+    if kind == "appimage":
+        return ("Press Install update: it downloads the new AppImage, checks its SHA-256 and replaces "
+                "this file." if can_self_update()
+                else "This AppImage is in a folder you cannot write to. Move it somewhere you can, or "
+                     "download the new one from the release page.")
+    if kind == "source":
         return f"cd {REPO_ROOT} && git pull --ff-only"
-    return "Download the new Linux release archive from GitHub Releases and replace this folder."
+    if kind == "package":
+        return ("Download the new .deb or .rpm from the release page, then install it with your package "
+                "manager (sudo apt install ./ViceLauncher-<version>-linux-x86_64.deb, or sudo dnf install "
+                "./ViceLauncher-<version>-linux-x86_64.rpm).")
+    return "Download the new Linux archive from the release page and replace this folder."
 
 
 def can_self_update() -> bool:

@@ -121,6 +121,9 @@ git, Rust, MinGW and the Visual C++ runtime are installed only when a port needs
 - **A package for every distribution**: AppImage, `.deb`, `.rpm`, tarball and zip, all built from the
   same tree. No root is needed to install a port: only the launcher's dependencies come from the
   package.
+- **Updates that install themselves**: an AppImage copy downloads the new release, checks the SHA-256
+  GitHub publishes, and replaces its own file; a git checkout or a distribution package gets the one
+  command that updates it instead, never a rewrite behind its back.
 - **Everything the Windows app has**: per-port recipes and flags, the save manager, playtime, the
   runner picker, the same four-section Settings, and the board.
 - **Built for a controller**: the d-pad and left stick move the focus, A is Enter, B is Escape and the

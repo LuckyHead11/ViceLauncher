@@ -9,7 +9,7 @@ from gi.repository import Gtk
 
 from .. import REPO_ROOT, VERSION
 from ..model import GameFolderScan, Rig, Settings, ago, parse_utc
-from ..services import debug_log, paths, port_store, proton, steam_deck
+from ..services import app_updater, debug_log, paths, port_store, proton, steam_deck
 from .widgets import (PrimaryButton, background, box, button, check, fit_to_screen, label, margins, open_uri, pick_folder, scrolled, segmented, style_window)
 
 INTERVALS = (("Never", 0), ("15 min", 15), ("30 min", 30), ("1 h", 60), ("3 h", 180), ("6 h", 360))
@@ -194,10 +194,23 @@ class SettingsWindow(Gtk.Window):
                          flag("check_on_start")))
         upd.append(margins(check("Update installed ports automatically", settings.auto_update_ports,
                                  flag("auto_update_ports")), top=8))
-        upd.append(margins(check("Tell me about ViceLauncher updates automatically", settings.auto_update_app,
-                                 flag("auto_update_app")), top=8))
-        upd.append(note("On Linux the launcher never replaces itself: a newer release shows its notes and the "
-                        "update command."))
+        self_install = app_updater.can_self_update()
+        kind = app_updater.install_kind()
+        upd.append(margins(check("Install ViceLauncher updates automatically" if self_install
+                                 else "Tell me about ViceLauncher updates automatically",
+                                 settings.auto_update_app, flag("auto_update_app")), top=8))
+        if self_install:
+            note_text = ("An automatic app update downloads the new AppImage, checks its SHA-256 and "
+                         "replaces this file; it takes effect the next time you open the launcher.")
+        elif kind == "source":
+            note_text = "This build updates from its source folder: a newer release shows its notes and the git command."
+        elif kind == "package":
+            note_text = ("This copy came from a system package: a newer release shows its notes, the download "
+                         "and the package-manager command that updates it.")
+        else:
+            note_text = ("This copy came from an archive: a newer release shows its notes and the download that "
+                         "replaces this folder.")
+        upd.append(note(note_text))
         crow = box(False, 10)
         self.check_button = button("Check now", "secondary", self._check_now)
         crow.append(self.check_button)
