@@ -1326,6 +1326,21 @@ def run() -> int:
 
     guard("2.2 recipe platforms", v22_recipe_platform)
 
+    def v22_buildwatch():
+        from . import buildwatch, recipe_store
+
+        fixture = ('{"projects":[{"name":"CNF","score":92,"vendor":"nvidia","status":"Playable",'
+                   '"url":"https://fluxer.gg/4DO7J7CJ","metrics":{"fps":"16"}},'
+                   '{"name":"Other","score":50,"vendor":"amd","url":"https://github.com/x/y","metrics":{}}]}')
+        ports = buildwatch.parse(fixture)
+        check("a Build Watch build with no repository is kept", len(ports) == 2
+              and any(p.name == "CNF" and not p.repo for p in ports), str([(p.name, p.repo) for p in ports]))
+        check("and the CNF recipe is found by the name Build Watch uses",
+              recipe_store.ids_for_buildwatch("CNF") == ["cnf"],
+              str(recipe_store.ids_for_buildwatch("CNF")))
+
+    guard("2.2 build watch", v22_buildwatch)
+
     shutil.rmtree(root, ignore_errors=True)
     shutil.rmtree(tmp, ignore_errors=True)
 

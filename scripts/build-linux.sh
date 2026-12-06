@@ -58,7 +58,7 @@ trap 'rm -rf "$STAGE"' EXIT
 copy_payload() {
     local dest="$1"
     mkdir -p "$dest/linux" "$dest/Recipes"
-    cp -a "$HERE/vicelauncher" "$HERE/install-linux.sh" "$HERE/uninstall-linux.sh" "$HERE/logo.png" "$HERE/LICENSE" "$HERE/README.md" "$dest/"
+    cp -a "$HERE/vicelauncher" "$HERE/install-linux.sh" "$HERE/uninstall-linux.sh" "$HERE/logo.png" "$HERE/github.svg" "$HERE/LICENSE" "$HERE/README.md" "$dest/"
     # The runner catalogue and the known-build list come from the repository root.
     cp -a "$HERE/runners.json" "$HERE/game-builds.json" "$dest/"
     cp -a "$HERE/Recipes/"*.json "$dest/Recipes/"

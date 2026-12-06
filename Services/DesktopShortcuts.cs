@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using ViceLauncher.Model;
 
@@ -31,7 +32,10 @@ public static class DesktopShortcuts
 
         var path = Path.Combine(desktop, label + ".lnk");
         var target = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "ViceLauncher.exe");
-        var icon = !string.IsNullOrWhiteSpace(state.Exe) && File.Exists(state.Exe) ? state.Exe : target;
+        // The launcher's own mark, not the port's executable: a .cmd wrapper has no icon, and a
+        // port's icon (Darner's dragonfly) is not what a ViceLauncher shortcut should look like.
+        var launcherIcon = Path.Combine(AppContext.BaseDirectory, "app.ico");
+        var icon = File.Exists(launcherIcon) ? launcherIcon : target;
         try
         {
             var shellType = Type.GetTypeFromProgID("WScript.Shell");
@@ -49,6 +53,57 @@ public static class DesktopShortcuts
         catch (Exception ex)
         {
             return new Result(false, "Could not make the shortcut: " + ex.Message, null);
+        }
+    }
+
+    /// <summary>
+    /// Shortcuts made before the icon fix kept the port's own mark (Darner's dragonfly). Rewrite only
+    /// shortcuts that point at this launcher with --run; nothing else in these folders is changed.
+    /// </summary>
+    public static void RepairExisting()
+    {
+        try
+        {
+            var launcher = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "ViceLauncher.exe");
+            var icon = Path.Combine(AppContext.BaseDirectory, "app.ico");
+            if (!File.Exists(icon)) return;
+            var shellType = Type.GetTypeFromProgID("WScript.Shell");
+            if (shellType is null) return;
+            dynamic shell = Activator.CreateInstance(shellType)!;
+
+            var folders = new List<string>
+            {
+                Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                    "Microsoft", "Internet Explorer", "Quick Launch", "User Pinned", "TaskBar")
+            };
+            foreach (var folder in folders)
+            {
+                if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder)) continue;
+                foreach (var path in Directory.EnumerateFiles(folder, "*.lnk"))
+                {
+                    try
+                    {
+                        dynamic link = shell.CreateShortcut(path);
+                        string target = link.TargetPath;
+                        string args = link.Arguments ?? "";
+                        if (!string.Equals(target, launcher, StringComparison.OrdinalIgnoreCase) ||
+                            !args.TrimStart().StartsWith("--run ", StringComparison.Ordinal)) continue;
+                        string current = link.IconLocation ?? "";
+                        if (current.StartsWith(icon, StringComparison.OrdinalIgnoreCase)) continue;
+                        link.IconLocation = icon + ",0";
+                        link.Save();
+                    }
+                    catch
+                    {
+                        // one unreadable shortcut must not stop the others
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // cosmetic repair only
         }
     }
 }

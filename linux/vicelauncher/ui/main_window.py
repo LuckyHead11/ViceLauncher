@@ -16,7 +16,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 from gi.repository import GLib, Gtk
 
-from .. import VERSION
+from .. import VERSION, resource
 from ..model import (Effort, FlagOption, GameFolderScan, PortState, Recipe, Rig, ago, fmt0, fmt1, parse_utc, utc_iso,
                      utc_now)
 from ..services import (app_updater, board, buildwatch, daily_trend, debug_log, diagnostics, error_reporter,
@@ -357,9 +357,8 @@ class MainWindow(Gtk.ApplicationWindow):
         actions.set_halign(Gtk.Align.START)
         self.play_button = PrimaryButton("Play", self._play_primary, big=True)
         actions.append(self.play_button.widget)
-        self.play_shortcut = button("Desktop shortcut", "ghost", self._play_shortcut,
-                                    "Put a shortcut on the Desktop that starts this port")
-        actions.append(margins(self.play_shortcut, left=10))
+        self.play_repo = self._repo_button()
+        actions.append(margins(self.play_repo, left=10))
         left.append(margins(actions, top=20))
         left.append(margins(self.play_hint, top=12))
         hero.append(left)
@@ -432,6 +431,40 @@ class MainWindow(Gtk.ApplicationWindow):
         self.recent_tiles = box(False, 10)
         inner.append(margins(self.recent_tiles, top=8))
         return page
+
+    def _repo_button(self) -> Gtk.Button:
+        """A GitHub mark and label, opening the port's own repository."""
+        b = Gtk.Button()
+        b.add_css_class("secondary")
+        content = box(False, 7)
+        icon = resource("github.svg")
+        if os.path.isfile(icon):
+            image = Gtk.Image.new_from_file(icon)
+            image.set_pixel_size(16)
+            content.append(image)
+        content.append(label("GitHub", "semibold", "small"))
+        b.set_child(content)
+        b.set_tooltip_text("Open this port's repository on GitHub")
+        b.connect("clicked", lambda _b: self._play_repo())
+        return b
+
+    def _repo_url(self, row) -> str:
+        if row is None:
+            return ""
+        url = ""
+        try:
+            url = recipe_store.load(row.effort.id).homepage
+        except Exception:  # noqa: BLE001 - a broken recipe keeps the effort's own link
+            pass
+        url = (url or row.effort.repo or "").strip()
+        if not url:
+            return ""
+        return url if "://" in url else "https://github.com/" + url
+
+    def _play_repo(self) -> None:
+        url = self._repo_url(getattr(self, "_play_row", None))
+        if url:
+            open_uri(self, url)
 
     @staticmethod
     def _hero_stat(host: Gtk.Box, caption: str) -> Gtk.Label:
@@ -593,6 +626,7 @@ class MainWindow(Gtk.ApplicationWindow):
             self.stat_last.set_text("\u2014")
             self.stat_runs.set_text("\u2014")
             self._play_row = None
+            self.play_repo.set_visible(False)
             self._build_quick_play()
             self._build_recent_tiles(None)
             self._load_release_notes()
@@ -627,6 +661,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.stat_board.set_text(f"{e.board_verdict:0.1f} / 5" if e.board_verdict > 0 else "\u2014")
         self.stat_last.set_text("never" if not state.last_run_utc else ago(parse_utc(state.last_run_utc)))
         self.stat_runs.set_text(str(state.runs))
+        self.play_repo.set_visible(bool(self._repo_url(primary)))
 
         self._build_quick_play()
         self._build_recent_tiles(e.id)
@@ -644,6 +679,8 @@ class MainWindow(Gtk.ApplicationWindow):
 
         used = set()
         tiles = []
+        usable = [r for r in self.rows
+                  if recipe_store.has_recipe(r.effort.id) or (r.effort.repo or "").strip()]
 
         def take(kicker: str, row) -> None:
             if row is None or row.effort.id in used:
@@ -651,16 +688,16 @@ class MainWindow(Gtk.ApplicationWindow):
             used.add(row.effort.id)
             tiles.append((kicker, row))
 
-        take("BEST FOR YOUR PC", next((r for r in sorted(self.rows, key=lambda r: r.effort.fit, reverse=True)
+        take("BEST FOR YOUR PC", next((r for r in sorted(usable, key=lambda r: r.effort.fit, reverse=True)
                                        if r.effort.id not in used and r.installed
                                        and r is not getattr(self, "_play_row", None)), None)
-             or next((r for r in sorted(self.rows, key=lambda r: r.effort.fit, reverse=True)
+             or next((r for r in sorted(usable, key=lambda r: r.effort.fit, reverse=True)
                       if r.effort.id not in used and r is not getattr(self, "_play_row", None)), None))
         pinned = self._play_row_by(self.settings.favorite_port)
-        take("PINNED", pinned if pinned is not getattr(self, "_play_row", None) else None)
+        take("PINNED", pinned if pinned in usable and pinned is not getattr(self, "_play_row", None) else None)
         take("TRENDING NOW", next((self._play_row_by(pid) for pid in getattr(self, "_trending_ids", [])
-                                   if self._play_row_by(pid) is not None), None))
-        for row in sorted(self.rows, key=lambda r: (r.installed, r.effort.fit), reverse=True):
+                                   if self._play_row_by(pid) in usable), None))
+        for row in sorted(usable, key=lambda r: (r.installed, r.effort.fit), reverse=True):
             if len(tiles) >= 4:
                 break
             if row is getattr(self, "_play_row", None):
@@ -714,7 +751,7 @@ class MainWindow(Gtk.ApplicationWindow):
             if pid == primary_id:
                 continue
             row = self._play_row_by(pid)
-            if row is not None:
+            if row is not None and (recipe_store.has_recipe(pid) or (row.effort.repo or "").strip()):
                 rows.append(row)
             if len(rows) == 3:
                 break
@@ -793,14 +830,6 @@ class MainWindow(Gtk.ApplicationWindow):
             self.stack.set_visible_child_name("ports")
             return
         self._play_port(row)
-
-    def _play_shortcut(self) -> None:
-        row = getattr(self, "_play_row", None)
-        if row is None:
-            return
-        from ..services import desktop_shortcut
-        ok, message = desktop_shortcut.create(self.settings, row.effort.id)
-        self.set_status(("Saved to " if ok else "") + message)
 
     def _play_port(self, row) -> None:
         if self.port_list.get_selected_row() is not row.row:
@@ -1022,7 +1051,7 @@ class MainWindow(Gtk.ApplicationWindow):
             # No repository: one build, several recipes hosted here (Whiplash has an AMD and an
             # NVIDIA one). Each becomes its own row, carrying the same numbers.
             variants = recipe_store.ids_for_buildwatch(effort.name)
-            if not variants and (effort.repo or "").strip():
+            if not variants:
                 consider(effort)
             for variant in variants:
                 suffix = variant.rsplit("-", 1)[-1].lower()
@@ -1638,10 +1667,11 @@ class MainWindow(Gtk.ApplicationWindow):
         self.uninstall_button = margins(button("Uninstall", "ghost", self._uninstall_clicked), left=8)
         self.uninstall_button.set_visible(port_store.port_exists(self.settings, self.effort.id))
         row.append(self.uninstall_button)
-        row.append(margins(button("Repository", "ghost",
-                                  lambda: open_uri(self, (self.recipe.homepage if self.recipe is not None
-                                                     and self.recipe.homepage else
-                                                     "https://github.com/" + (self.effort.repo or "")))), left=4))
+        repo_url = ((self.recipe.homepage if self.recipe is not None else "") or self.effort.repo or "").strip()
+        if repo_url:
+            if "://" not in repo_url:
+                repo_url = "https://github.com/" + repo_url
+            row.append(margins(button("Repository", "ghost", lambda u=repo_url: open_uri(self, u)), left=4))
         # Only when sharing is on: a review is a public post, and it is one per port per day.
         if self.settings.share_data is True and port_store.port_exists(self.settings, self.effort.id):
             row.append(margins(button("How did it run?", "ghost", self._open_review,
@@ -2967,6 +2997,13 @@ class MainWindow(Gtk.ApplicationWindow):
         if (self.effort is not None and not port_store.port_exists(self.settings, self.effort.id)
                 and (self.recipe is None or (self.recipe.source.type or "") == "manual"
                      or not recipe_store.has_recipe(self.effort.id))):
+            has_repo = bool((self.effort.repo or "").strip() or (self.recipe.homepage if self.recipe else ""))
+            if not has_repo:
+                self.primary.set_label("Not supported yet")
+                self.primary.set_sensitive(False)
+                self.primary.set_tooltip_text(
+                    "Build Watch lists this build, but it has no public repository or install recipe yet.")
+                return
             self.primary.set_label("Open repository")
             self.primary.set_sensitive(True)
             self.primary.set_tooltip_text(

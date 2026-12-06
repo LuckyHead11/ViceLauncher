@@ -133,6 +133,7 @@ public partial class MainWindow : Window
 
         Loaded += async (_, _) =>
         {
+            DesktopShortcuts.RepairExisting();
             await Task.Run(() => { _rig = SystemInfo.Detect(_settings.GpuAdapter); });
             DebugLog.Write("system", _rig.GpuName + " · " + _rig.VramGb + " GB VRAM · " + _rig.Cpu
                                       + " · " + _rig.RamGb + " GB RAM · " + _rig.Os);
@@ -252,8 +253,7 @@ public partial class MainWindow : Window
                     // No repository: one build, several recipes hosted here (Whiplash has an AMD
                     // and an NVIDIA one). Each becomes its own row, carrying the same numbers.
                     var variants = RecipeStore.IdsForBuildWatch(effort.Name);
-                    if (variants.Count == 0 && !string.IsNullOrWhiteSpace(effort.Repo))
-                        Consider(effort);
+                    if (variants.Count == 0) Consider(effort);
 
                     foreach (var variant in variants)
                     {
@@ -939,6 +939,7 @@ public partial class MainWindow : Window
             PlayHint.Text = "";
             SetButtonText(PlayNowButton, "Play");
             PlayNowButton.IsEnabled = false;
+            PlayRepoButton.Visibility = Visibility.Collapsed;
             PlayStatFit.Text = PlayStatBoard.Text = PlayStatLast.Text = PlayStatRuns.Text = "\u2014";
             BuildQuickPlay();
             BuildRecentTiles();
@@ -972,6 +973,7 @@ public partial class MainWindow : Window
         PlayStatBoard.Text = e.BoardVerdict > 0 ? $"{e.BoardVerdict:0.0} / 5" : "\u2014";
         PlayStatLast.Text = state.LastRunUtc is null ? "never" : Ago(state.LastRunUtc.Value);
         PlayStatRuns.Text = state.Runs.ToString();
+        PlayRepoButton.Visibility = RepoUrl(_playRow) is null ? Visibility.Collapsed : Visibility.Visible;
 
         BuildQuickPlay();
         BuildRecentTiles();
@@ -1143,6 +1145,8 @@ public partial class MainWindow : Window
 
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var tiles = new List<(string Kicker, PortRow Row)>();
+        var usable = _rows.Where(r => RecipeStore.HasRecipe(r.Effort.Id)
+                                      || !string.IsNullOrWhiteSpace(r.Effort.Repo)).ToList();
 
         void Take(string kicker, PortRow? row)
         {
@@ -1150,18 +1154,19 @@ public partial class MainWindow : Window
             tiles.Add((kicker, row));
         }
 
-        Take("BEST FOR YOUR PC", _rows.Where(r => !used.Contains(r.Effort.Id) && !ReferenceEquals(r, _playRow))
+        Take("BEST FOR YOUR PC", usable.Where(r => !used.Contains(r.Effort.Id) && !ReferenceEquals(r, _playRow))
                                       .Where(r => r.IsInstalled)
                                       .OrderByDescending(r => r.Effort.Fit)
                                       .FirstOrDefault()
-                                  ?? _rows.Where(r => !used.Contains(r.Effort.Id) && !ReferenceEquals(r, _playRow))
+                                  ?? usable.Where(r => !used.Contains(r.Effort.Id) && !ReferenceEquals(r, _playRow))
                                       .OrderByDescending(r => r.Effort.Fit)
                                       .FirstOrDefault());
         var fav = string.IsNullOrWhiteSpace(_settings.FavoritePort) ? null : RowById(_settings.FavoritePort!);
         Take("PINNED", ReferenceEquals(fav, _playRow) ? null : fav);
-        Take("TRENDING NOW", _trends.Select(t => RowById(t.Id)).FirstOrDefault(r => r is not null));
+        Take("TRENDING NOW", _trends.Select(t => RowById(t.Id))
+                                    .FirstOrDefault(r => r is not null && usable.Contains(r)));
 
-        foreach (var row in _rows.Where(r => !used.Contains(r.Effort.Id) && !ReferenceEquals(r, _playRow))
+        foreach (var row in usable.Where(r => !used.Contains(r.Effort.Id) && !ReferenceEquals(r, _playRow))
                                  .OrderByDescending(r => r.IsInstalled)
                                  .ThenByDescending(r => r.Effort.Fit))
         {
@@ -1243,7 +1248,8 @@ public partial class MainWindow : Window
 
         var rows = (_settings.RecentPorts ?? new List<string>())
             .Select(RowById)
-            .Where(r => r is not null && !ReferenceEquals(r, _playRow))
+            .Where(r => r is not null && !ReferenceEquals(r, _playRow)
+                        && (RecipeStore.HasRecipe(r.Effort.Id) || !string.IsNullOrWhiteSpace(r.Effort.Repo)))
             .Take(3)
             .ToList();
 
@@ -1435,11 +1441,29 @@ public partial class MainWindow : Window
         PlayPort(_playRow);
     }
 
-    private void PlayShortcut_Click(object sender, RoutedEventArgs e)
+    private void PlayRepo_Click(object sender, RoutedEventArgs e)
     {
-        if (_playRow is null) return;
-        var result = DesktopShortcuts.Create(_settings, _playRow.Effort.Id);
-        StatusText.Text = result.Message;
+        var url = RepoUrl(_playRow);
+        if (url is not null) OpenPath(url);
+    }
+
+    /// <summary>The page the GitHub button opens: the recipe's homepage, else its repository.</summary>
+    private static string? RepoUrl(PortRow? row)
+    {
+        if (row is null) return null;
+        var url = "";
+        try
+        {
+            if (RecipeStore.HasRecipe(row.Effort.Id)) url = RecipeStore.Load(row.Effort.Id).Homepage;
+        }
+        catch
+        {
+            // a broken recipe still has the effort's own link
+        }
+        if (string.IsNullOrWhiteSpace(url)) url = row.Effort.Repo;
+        if (string.IsNullOrWhiteSpace(url)) return null;
+        url = url.Trim();
+        return url.Contains("://", StringComparison.Ordinal) ? url : "https://github.com/" + url;
     }
 
     /// <summary>Load the port, then run the same install-or-launch path the card uses.</summary>
@@ -1944,16 +1968,22 @@ public partial class MainWindow : Window
             row.Children.Add(rate);
         }
 
-        var repo = new Button
+        var repoUrl = _recipe?.Homepage;
+        if (string.IsNullOrWhiteSpace(repoUrl) && !string.IsNullOrWhiteSpace(_effort?.Repo))
+            repoUrl = _effort!.Repo!.Contains("://", StringComparison.Ordinal)
+                ? _effort.Repo
+                : "https://github.com/" + _effort.Repo;
+        if (!string.IsNullOrWhiteSpace(repoUrl))
         {
-            Style = (Style)FindResource("Ghost"),
-            Content = "Repository",
-            Margin = new Thickness(4, 0, 0, 0)
-        };
-        repo.Click += (_, _) => OpenPath(string.IsNullOrWhiteSpace(_recipe?.Homepage)
-            ? "https://github.com/" + (_effort?.Repo ?? "")
-            : _recipe!.Homepage);
-        row.Children.Add(repo);
+            var repo = new Button
+            {
+                Style = (Style)FindResource("Ghost"),
+                Content = "Repository",
+                Margin = new Thickness(4, 0, 0, 0)
+            };
+            repo.Click += (_, _) => OpenPath(repoUrl);
+            row.Children.Add(repo);
+        }
 
         var tools = new Button
         {
@@ -4247,6 +4277,16 @@ public partial class MainWindow : Window
                 || string.Equals(_recipe.Source.Type, "manual", StringComparison.OrdinalIgnoreCase)
                 || !RecipeStore.HasRecipe(_effort.Id)))
         {
+            var hasRepo = !string.IsNullOrWhiteSpace(_effort.Repo) ||
+                          !string.IsNullOrWhiteSpace(_recipe?.Homepage);
+            if (!hasRepo)
+            {
+                _primary.Content = "Not supported yet";
+                _primary.IsEnabled = false;
+                _primary.ToolTip = "Build Watch lists this build, but it has no public repository or install recipe yet.";
+                return;
+            }
+
             _primary.Content = "Open repository";
             _primary.IsEnabled = true;
             _primary.ToolTip = "This port has no automatic install: build it with the project's own steps.";
