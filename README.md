@@ -139,6 +139,8 @@ Everything below is in both the Windows and the Linux client unless it says othe
 - **The right folder by default**: the per-title folder under `%LOCALAPPDATA%`, the `data` folder
   beside a portable port, or the matching location inside the port's Proton prefix on Linux.
 - **Change folder** on every port, and **Use recipe folder** to put it back.
+- **Saves from other ports**: every save the other ports keep appears under its own name, and one
+  button copies it into the port on screen.
 - **Pre-made saves** shipped by a port appear in the same list (CNF brings eleven).
 - **Playtime**: per port, on its card and on the Play screen, and on the board if you share.
 

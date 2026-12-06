@@ -183,6 +183,65 @@ public partial class SaveManagerWindow : Window
             PremadeList.Children.Add(Muted("No pre-made saves ship with this port."));
         else
             foreach (var premade in premades) PremadeList.Children.Add(PremadeRow(premade));
+
+        // Saves kept by every other port, with the name they were saved under.
+        var others = SaveManager.OtherSlots(_settings, _effort.Id);
+        OtherHead.Visibility = others.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        OtherHead.Text = others.Count == 1 ? "SAVES IN OTHER PORTS · 1" : $"SAVES IN OTHER PORTS · {others.Count}";
+        OtherList.Children.Clear();
+        foreach (var other in others) OtherList.Children.Add(OtherSlotRow(other));
+    }
+
+    /// <summary>One save from another port: its own name, where it came from, and one button to copy it.</summary>
+    private UIElement OtherSlotRow(OtherSlot other)
+    {
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var text = new StackPanel();
+        text.Children.Add(new TextBlock
+        {
+            Text = other.Slot.Name,
+            FontSize = 12.5,
+            FontWeight = FontWeights.SemiBold,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        });
+        text.Children.Add(new TextBlock
+        {
+            Text = other.PortName + " · " + other.Slot.Detail,
+            Style = (Style)FindResource("Meta"),
+            Margin = new Thickness(0, 3, 0, 0),
+            TextWrapping = TextWrapping.Wrap
+        });
+        grid.Children.Add(text);
+
+        var add = RowButton("Add to my saves", "Secondary", () => AddOther(other));
+        add.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(add, 1);
+        grid.Children.Add(add);
+
+        return new Border
+        {
+            Background = (Brush)FindResource("PanelBrush"),
+            BorderBrush = (Brush)FindResource("LineBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(12, 10, 10, 10),
+            Margin = new Thickness(0, 0, 0, 8),
+            Child = grid
+        };
+    }
+
+    private void AddOther(OtherSlot other)
+    {
+        try
+        {
+            var slot = SaveManager.AddFromOther(_settings, _effort.Id, other);
+            SetStatus($"Added “{slot.Name}” from {other.PortName}. Press Restore on it to use it.");
+            Reload();
+        }
+        catch (Exception ex) { SetStatus("Could not add the save: " + ex.Message); }
     }
 
     private UIElement SlotRow(SaveSlot slot)

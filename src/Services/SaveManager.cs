@@ -36,6 +36,9 @@ public sealed class PremadeSave
     [JsonIgnore] public string Detail => "Made " + Made.LocalDateTime.ToString("d MMM yyyy") + " · " + SaveManager.SizeText(Bytes);
 }
 
+/// <summary>A save another port keeps, offered for import into the port on screen.</summary>
+public sealed record OtherSlot(string PortId, string PortName, SaveSlot Slot);
+
 /// <summary>
 /// The save library: every named save a port has, plus the pre-made ones that ship with the port.
 /// A slot is a zip of the port's save folder, so restoring is the same operation as importing.
@@ -169,6 +172,56 @@ public static class SaveManager
     }
 
     public static string PremadeDir(string id) => Path.Combine(AppContext.BaseDirectory, "Saves", id);
+
+    /// <summary>Saves the other ports keep, newest first, so one can be copied into the open port.</summary>
+    public static List<OtherSlot> OtherSlots(Settings s, string targetId)
+    {
+        var root = Path.Combine(PathService.LocalRoot, "saves");
+        if (!Directory.Exists(root)) return new List<OtherSlot>();
+
+        var list = new List<OtherSlot>();
+        foreach (var dir in Directory.GetDirectories(root))
+        {
+            var id = Path.GetFileName(dir);
+            if (string.Equals(id, targetId, StringComparison.OrdinalIgnoreCase)) continue;
+            foreach (var slot in Slots(s, id))
+                list.Add(new OtherSlot(id, PortName(id), slot));
+        }
+        return list.OrderByDescending(entry => entry.Slot.Created).ToList();
+    }
+
+    /// <summary>The port's name as the launcher shows it, for a save that came from there.</summary>
+    public static string PortName(string id)
+    {
+        var name = RunnerCatalog.Find(id)?.Name;
+        if (!string.IsNullOrWhiteSpace(name)) return name;
+        try
+        {
+            if (RecipeStore.HasRecipe(id))
+            {
+                name = RecipeStore.Load(id).BuildWatch;
+                if (!string.IsNullOrWhiteSpace(name)) return name;
+            }
+        }
+        catch { }
+        var words = id.Split(new[] { '-', '_' }, StringSplitOptions.RemoveEmptyEntries);
+        return string.Join(" ", words.Select(w => w.Length == 0 ? w : char.ToUpperInvariant(w[0]) + w[1..]));
+    }
+
+    /// <summary>Copies another port's save into this port's library, keeping its name and note.</summary>
+    public static SaveSlot AddFromOther(Settings s, string targetId, OtherSlot other)
+    {
+        var source = Path.Combine(Root(s, other.PortId), other.Slot.Archive);
+        if (!File.Exists(source))
+            throw new InvalidOperationException("That save's archive is missing from the other port.");
+
+        var slot = New(s, targetId, other.Slot.Name, other.Slot.Note);
+        var target = Path.Combine(Root(s, targetId), slot.Archive);
+        File.Copy(source, target);
+        slot.Bytes = new FileInfo(target).Length;
+        Add(s, targetId, slot);
+        return slot;
+    }
 
     /// <summary>Saves that work with every port; the port's own folder adds to these.</summary>
     public static string CommonPremadeDir => Path.Combine(AppContext.BaseDirectory, "Saves", "common");

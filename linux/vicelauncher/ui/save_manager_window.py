@@ -71,6 +71,12 @@ class SaveManagerWindow(Gtk.Window):
         self.premade_box = box(True, 0)
         content.append(self.premade_box)
 
+        self.other_head = label("SAVES IN OTHER PORTS", "h2")
+        self.other_head.set_visible(False)
+        content.append(margins(self.other_head, top=22, bottom=6))
+        self.other_box = box(True, 0)
+        content.append(self.other_box)
+
         footer = margins(box(False, 8), 0, 24, 14, 24)
         footer.set_halign(Gtk.Align.END)
         footer.append(button("Close", "ghost", self.close))
@@ -135,6 +141,15 @@ class SaveManagerWindow(Gtk.Window):
         for premade in premades:
             self.premade_box.append(self._premade_row(premade))
 
+        # Saves the other ports keep, under the name they were saved with.
+        _clear(self.other_box)
+        others = save_manager.other_slots(self.settings, self.effort.id)
+        self.other_head.set_visible(bool(others))
+        if others:
+            self.other_head.set_text("SAVES IN OTHER PORTS \u00b7 " + str(len(others)))
+        for other in others:
+            self.other_box.append(self._other_row(other))
+
     def _slot_row(self, slot: save_manager.SaveSlot) -> Gtk.Widget:
         card = margins(box(False, 8, "card", "savecard"), bottom=8)
         text = box(True, 2)
@@ -160,6 +175,17 @@ class SaveManagerWindow(Gtk.Window):
         text.append(label(premade.detail, "meta", "small"))
         card.append(text)
         card.append(button("Add to my saves", "secondary", lambda: self._add_premade(premade)))
+        return card
+
+    def _other_row(self, other: save_manager.OtherSlot) -> Gtk.Widget:
+        card = margins(box(False, 8, "card", "savecard"), bottom=8)
+        text = box(True, 2)
+        text.set_hexpand(True)
+        text.append(label(other.slot.name if other.slot else "", "semibold", ellipsize=True))
+        detail = other.port_name + (" \u00b7 " + other.slot.detail if other.slot else "")
+        text.append(label(detail, "meta", "small", wrap=True))
+        card.append(text)
+        card.append(button("Add to my saves", "secondary", lambda: self._add_other(other)))
         return card
 
     # ------------------------------------------------------------------------------- actions
@@ -218,6 +244,15 @@ class SaveManagerWindow(Gtk.Window):
             self._reload()
         except Exception as ex:  # noqa: BLE001
             self.status.set_text("Could not import: " + str(ex))
+
+    def _add_other(self, other: save_manager.OtherSlot) -> None:
+        try:
+            slot = save_manager.add_from_other(self.settings, self.effort.id, other)
+            self.status.set_text(f"Added “{slot.name}” from {other.port_name}. "
+                                 "Press Restore on it to use it.")
+            self._reload()
+        except OSError as ex:
+            self.status.set_text("Could not add the save: " + str(ex))
 
     def _add_premade(self, premade: save_manager.PremadeSave) -> None:
         try:

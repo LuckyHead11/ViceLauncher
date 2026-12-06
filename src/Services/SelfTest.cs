@@ -347,11 +347,28 @@ public static class SelfTest
                 bundled.Count >= 11 && bundled.Any(p => p.Name == "100% Story")
                 && bundled.Any(p => p.Name == "Modded Starter - Maxed Everything"),
                 string.Join(", ", bundled.Take(3).Select(p => p.Name)));
+
+            // A save another port keeps can be copied here, and it arrives under its own name.
+            var other = SaveManager.Import(saveSettings, "test-other", premadeZip, "Other port save",
+                "kept as named");
+            var offered = SaveManager.OtherSlots(saveSettings, "test");
+            var picked = offered.FirstOrDefault(e => e.PortId == "test-other" && e.Slot.Id == other.Id);
+            Check("another port's saves are offered with their names",
+                picked is not null && picked.Slot.Name == "Other port save",
+                string.Join(", ", offered.Take(3).Select(e => e.PortName + "/" + e.Slot.Name)));
+            if (picked is not null)
+            {
+                var copy = SaveManager.AddFromOther(saveSettings, "test", picked);
+                Check("copying one keeps its name and note",
+                    copy.Name == "Other port save" && copy.Note == "kept as named"
+                    && SaveManager.Slots(saveSettings, "test").Any(s => s.Id == copy.Id));
+            }
         }
         finally
         {
             try { Directory.Delete(saveTemp, true); } catch { }
             try { Directory.Delete(SaveManager.Root(new Settings(), "test"), true); } catch { }
+            try { Directory.Delete(SaveManager.Root(new Settings(), "test-other"), true); } catch { }
         }
 
         // Playtime is shown in hours and minutes, never as a bare seconds count.

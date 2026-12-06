@@ -1534,9 +1534,24 @@ def run() -> int:
                   len(bundled) >= 11 and any(s.name == "100% Story" for s in bundled)
                   and any(s.name == "Modded Starter - Maxed Everything" for s in bundled),
                   str([s.name for s in bundled[:3]]))
+
+            other = save_manager.import_source(settings, "test-other", premade, "Other port save",
+                                               "kept as named")
+            offered = save_manager.other_slots(settings, "test")
+            entry = next((e for e in offered
+                          if e.port_id == "test-other" and e.slot and e.slot.id == other.id), None)
+            check("another port's saves are offered with their names",
+                  entry is not None and entry.slot.name == "Other port save",
+                  str([(e.port_name, e.slot.name if e.slot else "") for e in offered[:3]]))
+            if entry is not None:
+                copied = save_manager.add_from_other(settings, "test", entry)
+                check("copying one keeps its name and note",
+                      copied.name == "Other port save" and copied.note == "kept as named"
+                      and any(s.id == copied.id for s in save_manager.slots(settings, "test")))
         finally:
             shutil.rmtree(temp, ignore_errors=True)
             shutil.rmtree(library, ignore_errors=True)
+            shutil.rmtree(save_manager.root(Settings(), "test-other"), ignore_errors=True)
 
     def v22_playtime():
         from ..model import fmt_playtime

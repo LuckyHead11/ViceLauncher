@@ -16,7 +16,7 @@ from dataclasses import asdict, dataclass
 from typing import Callable, List, Optional
 
 from ..model import Recipe, Settings
-from . import paths, saves
+from . import paths, recipe_store, runners, saves
 
 
 @dataclass
@@ -209,6 +209,63 @@ def premades(pid: str) -> List[PremadeSave]:
             out.append(PremadeSave(name=os.path.splitext(name)[0], path=path,
                                    bytes=os.path.getsize(path), made=_newest_entry(path)))
     return sorted(out, key=lambda save: save.name.lower())
+
+
+@dataclass
+class OtherSlot:
+    """A save another port keeps, offered for import into the port on screen."""
+    port_id: str = ""
+    port_name: str = ""
+    slot: Optional[SaveSlot] = None
+
+
+def port_name(pid: str) -> str:
+    """The port's name as the launcher shows it, for a save that came from there."""
+    try:
+        entry = runners.find(pid)
+        if entry is not None and (entry.name or "").strip():
+            return entry.name
+    except Exception:  # noqa: BLE001 - a missing runner list leaves the id
+        pass
+    try:
+        recipe = recipe_store.load(pid)
+        if (recipe.buildwatch or "").strip():
+            return recipe.buildwatch
+    except Exception:  # noqa: BLE001 - no recipe for this id
+        pass
+    words = [word for word in pid.replace("_", "-").split("-") if word]
+    return " ".join(word[:1].upper() + word[1:] for word in words) or pid
+
+
+def other_slots(settings: Settings, pid: str) -> List[OtherSlot]:
+    """Every save the other port libraries keep, newest first."""
+    root_folder = os.path.join(paths.local_root(), "saves")
+    if not os.path.isdir(root_folder):
+        return []
+    out: List[OtherSlot] = []
+    for name in os.listdir(root_folder):
+        folder = os.path.join(root_folder, name)
+        if not os.path.isdir(folder) or name.lower() == pid.lower():
+            continue
+        for slot in slots(settings, name):
+            out.append(OtherSlot(name, port_name(name), slot))
+    return sorted(out, key=lambda entry: entry.slot.created_at if entry.slot else _dt.datetime.min,
+                  reverse=True)
+
+
+def add_from_other(settings: Settings, pid: str, other: OtherSlot) -> SaveSlot:
+    """Copies another port's save into this port's library, keeping its name and note."""
+    if other.slot is None:
+        raise FileNotFoundError("That save is gone.")
+    source = os.path.join(root(settings, other.port_id), other.slot.archive)
+    if not os.path.isfile(source):
+        raise FileNotFoundError("That save's archive is missing from the other port.")
+    slot = _new(settings, pid, other.slot.name, other.slot.note)
+    target = os.path.join(root(settings, pid), slot.archive)
+    shutil.copyfile(source, target)
+    slot.bytes = os.path.getsize(target)
+    _add(settings, pid, slot)
+    return slot
 
 
 # ----------------------------------------------------------------------------- helpers
