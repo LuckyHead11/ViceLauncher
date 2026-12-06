@@ -259,6 +259,8 @@ class MainWindow(Gtk.ApplicationWindow):
         self.port_list = Gtk.ListBox()
         self.port_list.add_css_class("ports")
         self.port_list.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        # A single click only selects. Starting the download on a click made every row a Play button.
+        self.port_list.set_activate_on_single_click(False)
         self.port_list.set_sort_func(lambda a, b: self.row_of[a].order - self.row_of[b].order
                                      if a in self.row_of and b in self.row_of else 0)
         self.port_list.connect("row-selected", self._row_selected)

@@ -236,6 +236,19 @@ window.vl .band-cell {{ border-left: 1px solid {p['line']}; padding: 0 18px; }}
 window.vl .band-cell.first {{ border-left: none; padding-left: 0; }}
 window.vl .card {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 4px; padding: 12px 14px; }}
 window.vl .card.savecard {{ border-radius: 8px; }}
+/* Settings: the same four-section window as the Windows build. */
+window.vl .settings-card {{
+  background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 10px; padding: 16px;
+}}
+window.vl .cardtitle {{ font-size: 12px; font-weight: 600; }}
+window.vl .settings-h1 {{ font-size: 20px; font-weight: 600; }}
+window.vl .navrail {{ border-right: 1px solid {p['line']}; padding: 18px 12px; }}
+window.vl .navrail button {{
+  background: transparent; border: none; border-radius: 6px; padding: 7px 10px;
+  color: {p['muted']}; font-weight: 500;
+}}
+window.vl .navrail button:hover {{ background: {p['panel']}; color: {p['text']}; }}
+window.vl .navrail button:checked {{ background: {p['panel2']}; color: {p['text']}; }}
 window.vl .goldrank {{ font-size: 24px; font-weight: 600; }}
 window.vl.deck .goldrank {{ font-size: 30px; }}
 window.vl .warn-card {{ background: {p['panel']}; border: 1px solid {p['warn']}; border-radius: 4px; padding: 11px 14px; }}

@@ -24,7 +24,7 @@ class SettingsWindow(Gtk.Window):
         self.set_transient_for(parent)
         self.set_application(parent.get_application())
         self.set_modal(True)
-        fit_to_screen(self, 600, 780)
+        fit_to_screen(self, 940, 760)
         self.settings = settings
         self.rig = rig
         self.scan = scan
@@ -41,19 +41,62 @@ class SettingsWindow(Gtk.Window):
 
         outer = box(True)
         self.set_child(outer)
-        content = margins(box(True, 0), 20, 26, 20, 26)
-        sw = scrolled(content)
-        sw.set_vexpand(True)
-        outer.append(sw)
 
-        def section(title: str):
-            content.append(margins(label(title, "h2"), top=4, bottom=10))
+        body = box(False, 0)
+        body.set_vexpand(True)
+        outer.append(body)
 
-        def gap():
-            content.append(margins(divider(), top=18, bottom=18))
+        # The same four sections, in the same order as the Windows settings window.
+        rail = box(True, 0, "navrail")
+        rail.set_size_request(182, -1)
+        body.append(rail)
+        rail.append(margins(label("SETTINGS", "h2"), left=10, top=4, bottom=10))
 
-        def note(text: str):
-            content.append(margins(label(text, "meta", "small", wrap=True), left=24, top=2, bottom=10))
+        self.stack = Gtk.Stack()
+        self.stack.set_hexpand(True)
+        self.stack.set_vexpand(True)
+        body.append(self.stack)
+
+        nav_group = None
+        for key, title in (("general", "General"), ("updates", "Updates"),
+                           ("runtime", "Runtime"), ("advanced", "Advanced")):
+            nav = Gtk.ToggleButton(label=title)
+            nav.add_css_class("nav")
+            nav.set_halign(Gtk.Align.FILL)
+            nav.set_hexpand(True)
+            child = nav.get_child()
+            if isinstance(child, Gtk.Label):
+                child.set_xalign(0)
+            if nav_group is None:
+                nav_group = nav
+                nav.set_active(True)
+            else:
+                nav.set_group(nav_group)
+            nav.connect("toggled", lambda b, k=key: b.get_active() and self.stack.set_visible_child_name(k))
+            rail.append(nav)
+
+        def page(key: str, title: str, blurb: str) -> Gtk.Box:
+            content_box = box(True, 0)
+            content_box.set_margin_top(20)
+            content_box.set_margin_bottom(24)
+            content_box.set_margin_start(26)
+            content_box.set_margin_end(26)
+            content_box.append(label(title, "settings-h1"))
+            content_box.append(margins(label(blurb, "meta", "small", wrap=True), top=4, bottom=16))
+            holder = box(True, 0)
+            content_box.append(holder)
+            sw = scrolled(content_box)
+            sw.set_vexpand(True)
+            self.stack.add_named(sw, key)
+            return holder
+
+        def card(title: str) -> Gtk.Box:
+            panel = box(True, 0, "settings-card")
+            panel.append(margins(label(title, "cardtitle"), bottom=10))
+            return panel
+
+        def note(text: str) -> Gtk.Widget:
+            return margins(label(text, "meta", "small", wrap=True), left=24, top=2, bottom=10)
 
         def save():
             if self._ready:
@@ -61,35 +104,138 @@ class SettingsWindow(Gtk.Window):
                 if self.changed is not None:
                     self.changed()
 
-        # appearance
-        section("APPEARANCE")
-        choices = ("Dark", "Light", "System")
+        def flag(attr):
+            def cb(on):
+                setattr(self.settings, attr, on)
+                save()
+            return cb
+
+        # ------------------------------------------------------------------------------ general
+        general = page("general", "General", "The folders, the look, and what happens when you press Play.")
+
+        folders = card("Folders")
+        folders.append(label("GAME FOLDER", "field"))
+        grow = box(False, 8)
+        self.game_text = label("", "mono", wrap=True)
+        self.game_text.set_hexpand(True)
+        grow.append(self.game_text)
+        grow.append(button("Change", "secondary", self._change_game))
+        folders.append(grow)
+        self.scan_text = margins(label("", "meta", "small", wrap=True), top=4, bottom=12)
+        folders.append(self.scan_text)
+        folders.append(label("PORTS FOLDER", "field"))
+        prow2 = box(False, 8)
+        self.ports_text = label("", "mono", wrap=True)
+        self.ports_text.set_hexpand(True)
+        prow2.append(self.ports_text)
+        prow2.append(button("Change", "secondary", self._change_ports))
+        prow2.append(button("Open", "ghost", self._open_ports))
+        folders.append(prow2)
+        folders.append(margins(label("Ports install here. It sits on the game's filesystem, and your game files are only "
+                                     "ever read.", "meta", "small", wrap=True), top=4, bottom=12))
+        folders.append(label("OUTPUT FOLDER", "field"))
+        orow = box(False, 8)
+        self.output_text = label(settings.output_folder or paths.output_root(settings), "mono", wrap=True)
+        self.output_text.set_hexpand(True)
+        orow.append(self.output_text)
+        orow.append(button("Change", "secondary", self._change_output))
+        orow.append(button("Default", "ghost", self._default_output))
+        orow.append(button("Open", "ghost", lambda: open_uri(self, paths.output_root(self.settings))))
+        folders.append(orow)
+        folders.append(margins(label("Run reports, save exports, shared saves and diagnostics go here.",
+                                     "meta", "small", wrap=True), top=4))
+        general.append(margins(folders, bottom=14))
+
+        look = card("Look")
         current = {"light": 1, "system": 2}.get(settings.theme.lower(), 0)
-        content.append(segmented(choices, current, self._theme))
-        gap()
+        look.append(segmented(("Dark", "Light", "System"), current, self._theme))
+        look.append(margins(label("Dark is the default. System follows the desktop's light or dark setting.",
+                                  "meta", "small", wrap=True), top=10))
+        general.append(margins(look, bottom=14))
 
-        # where it opens
-        section("OPENS ON")
-        content.append(segmented(("Play", "Ports"), 0 if (settings.start_tab or "play") != "ports" else 1,
-                                 self._start_tab))
-        note("Play opens with the last port or a recommendation. Ports opens on the list.")
-        gap()
+        opening = card("Opens on")
+        opening.append(segmented(("Play", "Ports"), 0 if (settings.start_tab or "play") != "ports" else 1,
+                               self._start_tab))
+        opening.append(margins(label("Play opens with the last port or a recommendation. Ports opens on the list.",
+                                   "meta", "small", wrap=True), top=10))
+        general.append(margins(opening, bottom=14))
 
-        # proton
-        section("PROTON & COMPATIBILITY")
-        content.append(label("Windows ports run through Proton in their own prefix (compatdata) inside the port folder.",
-                             "meta", wrap=True))
+        when = card("When a port starts")
+        when.append(check("Minimise the launcher when a port starts", settings.minimise_on_launch,
+                          flag("minimise_on_launch")))
+        when.append(margins(check("Show the console window while a port runs", settings.show_console,
+                                  flag("show_console")), top=8))
+        when.append(margins(check("Notify me when a new port looks strong on this PC", settings.notify_new_ports,
+                                  flag("notify_new_ports")),
+                            top=8, bottom=4))
+        when.append(note("Only for ports that fit your graphics card and run at a usable frame rate."))
+        when.append(check("One save folder for every port", settings.shared_saves,
+                          flag("shared_saves")))
+        when.append(note("Off keeps each port's saves in its own folder. On, every port reads and writes the same "
+                         "saves under the output folder."))
+        general.append(margins(when, bottom=14))
+
+        privacy = card("Privacy")
+        privacy.append(check("Share anonymous counts and reviews with the Vice Board", settings.share_data is True,
+                             self._share_changed))
+        privacy.append(note("CPU, RAM and GPU, the port, and how it ran. No name, no account, no address — the "
+                            "board's privacy page lists every field."))
+        general.append(privacy)
+
+        # ------------------------------------------------------------------------------ updates
+        updates = page("updates", "Updates", "When the launcher looks for newer builds, and whether it installs them.")
+
+        upd = card("Updates")
+        upd.append(label("CHECK FOR UPDATES", "field"))
+        active = next((i for i, (_l, m) in enumerate(INTERVALS) if m == settings.check_interval_minutes), 3)
+        upd.append(margins(segmented([l for l, _m in INTERVALS], active, self._interval), top=4, bottom=12))
+        upd.append(check("Check when the launcher starts", settings.check_on_start,
+                         flag("check_on_start")))
+        upd.append(margins(check("Update installed ports automatically", settings.auto_update_ports,
+                                 flag("auto_update_ports")), top=8))
+        upd.append(margins(check("Tell me about ViceLauncher updates automatically", settings.auto_update_app,
+                                 flag("auto_update_app")), top=8))
+        upd.append(note("On Linux the launcher never replaces itself: a newer release shows its notes and the "
+                        "update command."))
+        crow = box(False, 10)
+        self.check_button = button("Check now", "secondary", self._check_now)
+        crow.append(self.check_button)
+        self.last_check = label("", "meta")
+        crow.append(self.last_check)
+        upd.append(margins(crow, top=4))
+        updates.append(upd)
+
+        # ------------------------------------------------------------------------------ runtime
+        runtime = page("runtime", "Runtime", "This PC, the tools an install needs, and how Windows ports run.")
+
+        pc = card("This PC")
+        pc.append(label(rig.summary, wrap=True))
+        pc.append(margins(label(rig.os, "meta"), top=2))
+        pc.append(margins(label("The fit score on each port comes from this hardware, the port's GPU target and "
+                                "its measured frame rate.", "meta", "small", wrap=True), top=6, bottom=10))
+        pc.append(button("Check again", "secondary", self._fill_deps))
+        runtime.append(margins(pc, bottom=14))
+
+        deps = card("Dependencies")
+        self.deps_box = box(True, 2)
+        deps.append(self.deps_box)
+        deps.append(margins(button("Check again", "secondary", self._fill_deps), top=10))
+        runtime.append(margins(deps, bottom=14))
+
+        prot = card("Proton & compatibility")
+        prot.append(label("Windows ports run through Proton in their own prefix (compatdata) inside the port folder.",
+                          "meta", "small", wrap=True))
         prow = box(False, 8)
-        margins(prow, top=10)
+        prow.set_margin_top(10)
         self.proton_model = Gtk.StringList()
         self.proton_drop = Gtk.DropDown(model=self.proton_model)
         self.proton_drop.set_hexpand(True)
         self.proton_drop.connect("notify::selected", self._proton_selected)
         prow.append(self.proton_drop)
         prow.append(button("Rescan", "secondary", self._rescan))
-        content.append(prow)
+        prot.append(prow)
         self.proton_info = margins(label("Looking for Proton…", "meta", "small", wrap=True), top=6, bottom=10)
-        content.append(self.proton_info)
+        prot.append(self.proton_info)
         self._proton_paths: List[str] = []
 
         def toggle(attr):
@@ -98,17 +244,18 @@ class SettingsWindow(Gtk.Window):
                 save()
                 self._update_proton_info()
             return cb
-        content.append(check("Run Proton inside the Steam Linux Runtime container", settings.proton_use_slr,
-                             toggle("proton_use_slr")))
-        note("Recommended. Matches how Steam runs Proton; turn off only if the container fails to start.")
-        content.append(check("Enable NVAPI (DLSS) on NVIDIA cards", settings.proton_enable_nvapi,
-                             toggle("proton_enable_nvapi")))
-        note("Sets PROTON_ENABLE_NVAPI=1 so ports can use DLSS and other NVIDIA features.")
-        content.append(check("Show the port's output in the console", settings.proton_capture_output,
-                             toggle("proton_capture_output")))
-        note("Prepares the prefix the way Steam does, then runs the port with `proton runinprefix` so its output "
-             "reaches the console and logs. Turn off to launch exactly like Steam (output is then hidden).")
-        content.append(margins(label("EXTRA PROTON ENVIRONMENT", "field"), top=4))
+        prot.append(check("Run Proton inside the Steam Linux Runtime container", settings.proton_use_slr,
+                          toggle("proton_use_slr")))
+        prot.append(note("Recommended. Matches how Steam runs Proton; turn off only if the container fails to start."))
+        prot.append(check("Enable NVAPI (DLSS) on NVIDIA cards", settings.proton_enable_nvapi,
+                          toggle("proton_enable_nvapi")))
+        prot.append(note("Sets PROTON_ENABLE_NVAPI=1 so ports can use DLSS and other NVIDIA features."))
+        prot.append(check("Show the port's output in the console", settings.proton_capture_output,
+                          toggle("proton_capture_output")))
+        prot.append(note("Prepares the prefix the way Steam does, then runs the port with `proton runinprefix` so its "
+                         "output reaches the console and logs. Turn off to launch exactly like Steam (output is then "
+                         "hidden)."))
+        prot.append(margins(label("EXTRA PROTON ENVIRONMENT", "field"), top=4))
         self.env_entry = Gtk.Entry()
         self.env_entry.set_placeholder_text("DXVK_HUD=fps PROTON_LOG=1")
         self.env_entry.set_text(settings.proton_extra_env or "")
@@ -117,85 +264,58 @@ class SettingsWindow(Gtk.Window):
             self.settings.proton_extra_env = e.get_text()
             save()
         self.env_entry.connect("changed", env_changed)
-        content.append(self.env_entry)
-        note("KEY=VALUE pairs, separated by spaces; quote values with spaces. Applied to every Proton launch.")
-        gap()
+        prot.append(self.env_entry)
+        prot.append(note("KEY=VALUE pairs, separated by spaces; quote values with spaces. Applied to every Proton "
+                         "launch."))
+        runtime.append(margins(prot, bottom=14))
 
-        # folders
-        section("FOLDERS")
-        content.append(label("GAME FOLDER", "field"))
-        grow = box(False, 8)
-        self.game_text = label("", "mono", wrap=True)
-        self.game_text.set_hexpand(True)
-        grow.append(self.game_text)
-        grow.append(button("Change", "secondary", self._change_game))
-        content.append(grow)
-        self.scan_text = margins(label("", "meta", "small", wrap=True), top=4, bottom=12)
-        content.append(self.scan_text)
-        content.append(label("PORTS FOLDER", "field"))
-        prow2 = box(False, 8)
-        self.ports_text = label("", "mono", wrap=True)
-        self.ports_text.set_hexpand(True)
-        prow2.append(self.ports_text)
-        prow2.append(button("Change", "secondary", self._change_ports))
-        prow2.append(button("Open", "ghost", self._open_ports))
-        content.append(prow2)
-        content.append(margins(label("Ports install here. It sits on the game's filesystem, and your game files are only "
-                                     "ever read.", "meta", "small", wrap=True), top=4))
+        deck = card("Steam Deck")
+        deck.append(label(steam_deck.describe(), "semibold", wrap=True))
+        deck.append(margins(label(
+            "Put ViceLauncher, or an installed port, in Steam as a non-Steam game. The entry starts the "
+            "launcher headless, which prepares the same Proton prefix and flags as the Play button, so "
+            "Gaming Mode, Steam Input and the overlay work. Leave Steam's Force compatibility switch off "
+            "for these entries: the launcher runs Proton itself.", "meta", "small", wrap=True), top=2, bottom=10))
+        deck_buttons = box(False, 8)
+        deck_buttons.append(button("Add launcher and installed ports", "secondary", self._deck_add))
+        deck_buttons.append(button("Remove from Steam", "ghost", self._deck_remove))
+        deck_buttons.append(button("Open Gaming Mode", "ghost", self._deck_open))
+        deck.append(deck_buttons)
+        self.deck_status = margins(label("", "meta", "small", wrap=True), top=8, bottom=10)
+        deck.append(self.deck_status)
+        deck.append(margins(label(steam_deck.restart_hint(), "meta", "small", wrap=True), bottom=10))
+        deck.append(label("LAYOUT", "field"))
+        layout = 0 if settings.deck_layout is None else (1 if settings.deck_layout else 2)
+        deck.append(margins(segmented(("Automatic", "Deck", "Desktop"), layout, self._deck_layout),
+                            top=4, bottom=4))
+        deck.append(note("Deck opens maximised with larger text and buttons and one column. Automatic turns it on for "
+                         "a Steam Deck and leaves desktop Linux as it is."))
+        runtime.append(deck)
 
-        content.append(margins(label("OUTPUT FOLDER", "field"), top=14))
-        orow = box(False, 8)
-        self.output_text = label(settings.output_folder or paths.output_root(settings), "mono", wrap=True)
-        self.output_text.set_hexpand(True)
-        orow.append(self.output_text)
-        orow.append(button("Change", "secondary", self._change_output))
-        orow.append(button("Default", "ghost", self._default_output))
-        orow.append(button("Open", "ghost", lambda: open_uri(self, paths.output_root(self.settings))))
-        content.append(orow)
-        content.append(margins(label("Run reports, save exports, shared saves and diagnostics go here.",
-                                     "meta", "small", wrap=True), top=4))
-        gap()
+        # ----------------------------------------------------------------------------- advanced
+        advanced = page("advanced", "Advanced", "The switches most people never touch.")
 
-        # updates
-        section("UPDATES")
-        content.append(label("CHECK FOR UPDATES", "field"))
-        active = next((i for i, (_l, m) in enumerate(INTERVALS) if m == settings.check_interval_minutes), 3)
-        content.append(margins(segmented([l for l, _m in INTERVALS], active, self._interval), top=4, bottom=12))
+        sources = card("Port sources")
+        sources.append(check("Build Watch (read first)", settings.source_buildwatch,
+                             lambda on: self._source("source_buildwatch", on)))
+        sources.append(check("PortWatch, for ports Build Watch does not carry", settings.source_portwatch,
+                             lambda on: self._source("source_portwatch", on)))
+        sources.append(check("Also list the top 15 ports from vi.hails.app", settings.hails_sources,
+                             lambda on: self._source("hails_sources", on)))
+        sources.append(note("buildwatch.online: the source the launcher reads first, and whose numbers win. The hails "
+                            "ports are the only rows marked as not tested."))
+        advanced.append(margins(sources, bottom=14))
 
-        def flag(attr):
-            def cb(on):
-                setattr(self.settings, attr, on)
-                save()
-            return cb
-        content.append(check("Check when the launcher starts", settings.check_on_start, flag("check_on_start")))
-        content.append(margins(check("Share anonymous counts and reviews with the board",
-                                     settings.share_data is True, self._share_changed), top=8))
-        note("CPU, RAM and GPU, the port, and how it ran. No name, no account, no address — the board's "
-             "privacy page lists every field.")
-        content.append(margins(check("Update installed ports automatically", settings.auto_update_ports,
-                                     flag("auto_update_ports")), top=8))
-        content.append(margins(check("Tell me about ViceLauncher updates automatically", settings.auto_update_app,
-                                     flag("auto_update_app")), top=8))
-        note("On Linux the launcher never replaces itself: a newer release shows its notes and the update command.")
-        crow = box(False, 10)
-        self.check_button = button("Check now", "secondary", self._check_now)
-        crow.append(self.check_button)
-        self.last_check = label("", "meta")
-        crow.append(self.last_check)
-        content.append(crow)
-        gap()
-
-        # launch
-        section("LAUNCH")
-        content.append(check("Minimise the launcher when a port starts", settings.minimise_on_launch,
-                             flag("minimise_on_launch")))
-        content.append(margins(check("Show the console window while a port runs", settings.show_console,
-                                     flag("show_console")), top=8))
-        content.append(margins(check("One save folder for every port", settings.shared_saves,
-                                     flag("shared_saves")), top=8))
-        note("Off keeps each port's saves in its own folder. On, every port reads and writes the same saves "
-             "under the output folder.")
-        content.append(margins(label("LOG LEVEL FOR RUST PORTS", "field"), top=12))
+        logs = card("Debug logs")
+        lrow = box(False, 8)
+        self.logs_text = label(debug_log.folder(), "mono", wrap=True)
+        self.logs_text.set_hexpand(True)
+        lrow.append(self.logs_text)
+        lrow.append(button("Open", "ghost", lambda: open_uri(self, debug_log.folder())))
+        logs.append(lrow)
+        logs.append(margins(label("One file per launch with app, system, port and error output. The last five are kept.",
+                                  "meta", "small", wrap=True), top=4, bottom=12))
+        logs.append(label("LOG LEVEL FOR RUST PORTS", "field"))
         self.log_drop = Gtk.DropDown.new_from_strings(["Normal", "Debug", "Trace"])
         levels = {"normal": 0, "debug": 1, "trace": 2}
         self.log_drop.set_selected(levels.get((settings.log_level or "normal").lower(), 0))
@@ -204,93 +324,12 @@ class SettingsWindow(Gtk.Window):
             self.settings.log_level = ("normal", "debug", "trace")[drop.get_selected()]
             save()
         self.log_drop.connect("notify::selected", log_changed)
-        content.append(self.log_drop)
-        gap()
+        logs.append(margins(self.log_drop, top=4))
+        advanced.append(margins(logs, bottom=14))
 
-        # notifications
-        section("NOTIFICATIONS")
-        content.append(check("Desktop notification when a new port looks strong on this PC", settings.notify_new_ports,
-                             flag("notify_new_ports")))
-        note("Only for ports that fit your graphics card and run at a usable frame rate.")
-        gap()
-
-        # port sources
-        section("PORT SOURCES")
-
-        def source(attr):
-            def cb(on):
-                setattr(self.settings, attr, bool(on))
-                save()
-                if self.sources_changed is not None:
-                    self.sources_changed()
-            return cb
-
-        content.append(check("Build Watch (read first)", settings.source_buildwatch,
-                             source("source_buildwatch")))
-        note("buildwatch.online: the source the launcher reads first, and whose numbers win.")
-        content.append(check("PortWatch, for ports Build Watch does not carry", settings.source_portwatch,
-                             source("source_portwatch")))
-        content.append(check("Also list the top 15 ports from vi.hails.app", settings.hails_sources,
-                             source("hails_sources")))
-        note("Read from that site's own plain-text ladder when the launcher starts. Ports PortWatch "
-             "already carries are not repeated, and the ones added this way are marked as not tested "
-             "to work.")
-        gap()
-
-        # logs
-        section("DEBUG LOGS")
-        lrow = box(False, 8)
-        self.logs_text = label(debug_log.folder(), "mono", wrap=True)
-        self.logs_text.set_hexpand(True)
-        lrow.append(self.logs_text)
-        lrow.append(button("Open", "ghost", lambda: open_uri(self, debug_log.folder())))
-        content.append(lrow)
-        content.append(margins(label("One file per launch with app, system, port and error output. The last five are "
-                                     "kept.", "meta", "small", wrap=True), top=4))
-        gap()
-
-        # steam deck
-        section("STEAM DECK")
-        content.append(label(steam_deck.describe(), "semibold", wrap=True))
-        content.append(margins(label(
-            "Put ViceLauncher, or an installed port, in Steam as a non-Steam game. The entry starts the "
-            "launcher headless, which prepares the same Proton prefix and flags as the Play button, so "
-            "Gaming Mode, Steam Input and the overlay work. Leave Steam's Force compatibility switch off "
-            "for these entries: the launcher runs Proton itself.", "meta", "small", wrap=True), top=2, bottom=10))
-
-        deck_buttons = box(False, 8)
-        deck_buttons.append(button("Add launcher and installed ports", "secondary", self._deck_add))
-        deck_buttons.append(button("Remove from Steam", "ghost", self._deck_remove))
-        deck_buttons.append(button("Open Gaming Mode", "ghost", self._deck_open))
-        content.append(deck_buttons)
-
-        self.deck_status = margins(label("", "meta", "small", wrap=True), top=8, bottom=10)
-        content.append(self.deck_status)
-        content.append(margins(label(steam_deck.restart_hint(), "meta", "small", wrap=True), bottom=10))
-
-        content.append(label("LAYOUT", "field"))
-        layout = 0 if settings.deck_layout is None else (1 if settings.deck_layout else 2)
-        content.append(margins(segmented(("Automatic", "Deck", "Desktop"), layout, self._deck_layout),
-                               top=4, bottom=4))
-        note("Deck opens maximised with larger text and buttons and one column. Automatic turns it on for a "
-             "Steam Deck and leaves desktop Linux as it is.")
-        gap()
-
-        # this pc
-        section("THIS PC")
-        content.append(label(rig.summary, wrap=True))
-        content.append(margins(label(rig.os, "meta"), top=2))
-        content.append(margins(label("The fit score on each port comes from this hardware, the port's GPU target and "
-                                     "its measured frame rate.", "meta", "small", wrap=True), top=6))
-        content.append(margins(button("Check again", "secondary", self._fill_deps), top=10))
-
-        gap()
-        section("DEPENDENCIES")
-        self.deps_box = box(True, 2)
-        content.append(self.deps_box)
-        content.append(margins(button("Check again", "secondary", self._fill_deps), top=8))
-        content.append(margins(label(f"ViceLauncher {VERSION} (Linux) · {REPO_ROOT}", "meta", "small", wrap=True),
-                               top=10))
+        about = card("About")
+        about.append(label(f"ViceLauncher {VERSION} (Linux) · {REPO_ROOT}", "meta", "small", wrap=True))
+        advanced.append(about)
 
         foot = box(False, 0, "footer")
         foot.set_halign(Gtk.Align.FILL)
@@ -500,6 +539,12 @@ class SettingsWindow(Gtk.Window):
         port_store.save_settings(self.settings)
         if self.theme_changed is not None:
             self.theme_changed(name)
+
+    def _source(self, attr: str, on: bool) -> None:
+        setattr(self.settings, attr, bool(on))
+        port_store.save_settings(self.settings)
+        if self.sources_changed is not None:
+            self.sources_changed()
 
     def _interval(self, index: int) -> None:
         if not self._ready:
