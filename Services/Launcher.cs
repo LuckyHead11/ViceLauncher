@@ -182,9 +182,16 @@ public sealed class Runner
         var env = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var f in flags)
         {
-            if (f.Kind != FlagKind.Env || !f.IsChecked) continue;
-            if (string.IsNullOrWhiteSpace(f.Value)) continue;
-            env[f.Key] = f.Value!;
+            if (f.Kind != FlagKind.Env) continue;
+            if (f.IsChecked)
+            {
+                if (!string.IsNullOrWhiteSpace(f.Value)) env[f.Key] = f.Value!;
+            }
+            else if (!string.IsNullOrWhiteSpace(f.OffValue))
+            {
+                // An environment switch that is on by default has to send its off value.
+                env[f.Key] = f.OffValue!;
+            }
         }
         return env;
     }

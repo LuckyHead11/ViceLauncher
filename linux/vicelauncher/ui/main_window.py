@@ -1483,7 +1483,11 @@ class MainWindow(Gtk.ApplicationWindow):
         self.options = port_store.load_options(self.settings, self.effort.id)
         for f in self.flags:
             on = self.options[f.key] == "1" if f.key in self.options else f.default == "1"
-            value = self.options.get(f.key + ":value", f.default)
+            value = self.options.get(f.key + ":value")
+            if value is None:
+                value = f.default
+                if not (value or "").strip() and (f.value or "").strip():
+                    value = f.value
             f.is_checked = on
             f.value = None if f.kind == "Switch" else value
         # An install from an older build may predate the scanner: fill the gap once.
@@ -1971,6 +1975,12 @@ class MainWindow(Gtk.ApplicationWindow):
                         wrap=True))
         self.detail.append(rt)
 
+        self.flag_search = Gtk.SearchEntry()
+        self.flag_search.set_placeholder_text("Search options")
+        self.flag_search.set_hexpand(True)
+        self.flag_search.connect("search-changed", lambda _e: self._fill_flags())
+        self.detail.append(margins(self.flag_search, top=2, bottom=2))
+
         self.options_host = margins(box(True, 0), top=4)
         self.detail.append(self.options_host)
         self._fill_flags()
@@ -1980,7 +1990,14 @@ class MainWindow(Gtk.ApplicationWindow):
         if not self.flags:
             self.options_host.append(label("No documented flags found for this build.", "muted"))
             return
-        for f in self.flags:
+        needle = (self.flag_search.get_text() if getattr(self, "flag_search", None) is not None else "").strip().lower()
+        matches = [f for f in self.flags
+                   if not needle or needle in (f.label or "").lower() or needle in (f.key or "").lower()
+                   or needle in (f.desc or "").lower()]
+        if not matches:
+            self.options_host.append(label(f"No option matches “{needle}”.", "muted", wrap=True))
+            return
+        for f in matches:
             self.options_host.append(self._flag_row(f, self.effort))
 
     def _flag_row(self, flag: FlagOption, effort: Effort) -> Gtk.Widget:

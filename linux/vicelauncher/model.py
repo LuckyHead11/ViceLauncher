@@ -200,6 +200,7 @@ class FlagOption(JsonModel):
     default: Optional[str] = None
     is_checked: bool = False
     value: Optional[str] = None
+    off_value: Optional[str] = None
     section: str = "Options"
     _extra: dict = field(default_factory=dict, repr=False)
 

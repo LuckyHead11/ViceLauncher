@@ -261,6 +261,14 @@ public static class SelfTest
             Check("recipe parses: " + name, ok, why);
         }
 
+        // A switch that is on by default needs its off value, or unchecking it changes nothing.
+        var cnf = RecipeStore.Load("cnf");
+        var stuck = cnf.Flags
+            .Where(f => f.Kind == FlagKind.Env && f.Default == "1" && string.IsNullOrWhiteSpace(f.OffValue))
+            .Select(f => f.Key).ToList();
+        Check("every default-on CNF switch can be turned off", cnf.Flags.Count > 50 && stuck.Count == 0,
+            string.Join(",", stuck));
+
         // The port keeps its own settings in victory-settings.txt (its F1 menu). Passing a value here
         // overrides that file on every launch, which is what made a changed setting look unsaved.
         var vn = RecipeStore.Load("victory-nvidia");

@@ -1640,7 +1640,9 @@ public partial class MainWindow : Window
                 : string.Equals(flag.Default, "1", StringComparison.Ordinal);
             var value = _options.TryGetValue(flag.Key + ":value", out var storedValue)
                 ? storedValue
-                : flag.Default;
+                : !string.IsNullOrWhiteSpace(flag.Value) && string.IsNullOrWhiteSpace(flag.Default)
+                    ? flag.Value
+                    : flag.Default;
 
             flag.IsChecked = on;
             flag.Value = flag.Kind == FlagKind.Switch ? null : value;
@@ -2781,19 +2783,71 @@ public partial class MainWindow : Window
         _copyLog = copyLog;
         DockPanel.SetDock(copyLog, Dock.Right);
         header.Children.Add(copyLog);
+
+        var searchHost = new Grid
+        {
+            Width = 210,
+            Margin = new Thickness(0, 0, 8, 0),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var optionSearch = new TextBox
+        {
+            Height = 26,
+            Padding = new Thickness(8, 3, 8, 3),
+            FontSize = 12,
+            ToolTip = "Filter options by name, key or description"
+        };
+        var optionHint = new TextBlock
+        {
+            Text = "Search options",
+            IsHitTestVisible = false,
+            Foreground = (Brush)FindResource("MutedBrush"),
+            FontSize = 12,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(11, 0, 0, 0)
+        };
+        optionSearch.TextChanged += (_, _) =>
+        {
+            optionHint.Visibility = string.IsNullOrEmpty(optionSearch.Text)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+            FillOptionRows(optionSearch.Text);
+        };
+        searchHost.Children.Add(optionSearch);
+        searchHost.Children.Add(optionHint);
+        DockPanel.SetDock(searchHost, Dock.Right);
+        header.Children.Add(searchHost);
         DetailPanel.Children.Add(header);
 
         _optionsHost = new StackPanel { Margin = new Thickness(0, 4, 0, 0), MaxWidth = 900, HorizontalAlignment = HorizontalAlignment.Left };
         DetailPanel.Children.Add(_optionsHost);
+        FillOptionRows("");
+    }
 
+    private void FillOptionRows(string query)
+    {
+        if (_optionsHost is null || _effort is null) return;
+        _optionsHost.Children.Clear();
         if (_flags.Count == 0)
         {
             _optionsHost.Children.Add(Muted("No documented flags found for this build."));
             return;
         }
 
-        foreach (var flag in _flags)
-            _optionsHost.Children.Add(FlagRow(flag, _effort!));
+        var needle = query.Trim();
+        var matches = _flags.Where(f => needle.Length == 0
+                                        || f.Label.Contains(needle, StringComparison.OrdinalIgnoreCase)
+                                        || f.Key.Contains(needle, StringComparison.OrdinalIgnoreCase)
+                                        || f.Desc.Contains(needle, StringComparison.OrdinalIgnoreCase))
+                            .ToList();
+        if (matches.Count == 0)
+        {
+            _optionsHost.Children.Add(Muted("No option matches \u201c" + needle + "\u201d."));
+            return;
+        }
+
+        foreach (var flag in matches)
+            _optionsHost.Children.Add(FlagRow(flag, _effort));
     }
 
     private UIElement FlagRow(FlagOption flag, Effort effort)

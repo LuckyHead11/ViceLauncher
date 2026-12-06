@@ -659,9 +659,15 @@ def run() -> int:
         def fake_capture(argv, workdir=None, timeout=15, env=None):
             return "release: 1.98.1" if str(argv[0]).endswith("rustc") else ""
 
+        # A real cargo install puts rustc beside it; a distribution package that does not is refused.
+        toolchain_dir = tempfile.mkdtemp(prefix="vl-rust-")
+        for name in ("cargo", "rustc"):
+            open(os.path.join(toolchain_dir, name), "w").close()
+        cargo = os.path.join(toolchain_dir, "cargo")
+
         try:
             # a cargo with a real rustc beside it, no rustup, and no Windows standard library
-            toolchain.find_cargo = lambda: toolchain.which("cargo") or "/usr/bin/cargo"
+            toolchain.find_cargo = lambda: cargo
             toolchain.find_rustup = lambda: None
             toolchain.find_mingw_gcc = lambda: "/usr/bin/x86_64-w64-mingw32-gcc"
             toolchain.windows_std_present = lambda cargo, workdir="": False
@@ -727,6 +733,7 @@ def run() -> int:
             check("rustup comes from its official host, over TLS",
                   toolchain.RUSTUP_DIST == "https://static.rust-lang.org/rustup/dist", toolchain.RUSTUP_DIST)
         finally:
+            shutil.rmtree(toolchain_dir, ignore_errors=True)
             (toolchain.find_cargo, toolchain.find_rustup, toolchain.find_mingw_gcc,
              toolchain.windows_std_present, toolchain.active_toolchain, toolchain.run_capture,
              toolchain.run, toolchain.install_rustup) = saved
@@ -1343,6 +1350,12 @@ def run() -> int:
                                  '"url":"","metrics":{}}]}')
         check("a build with a vendor list is read", len(multi) == 1
               and multi[0].gpu == ["AMD", "NVIDIA"], str(multi[0].gpu if multi else None))
+
+        # A switch that is on by default needs its off value, or unchecking it changes nothing.
+        cnf = recipe_store.load("cnf")
+        stuck = [f.key for f in cnf.flags
+                 if f.kind == "Env" and f.default == "1" and not (f.off_value or "").strip()]
+        check("every default-on CNF switch can be turned off", len(cnf.flags) > 50 and not stuck, str(stuck))
 
     guard("2.2 build watch", v22_buildwatch)
 

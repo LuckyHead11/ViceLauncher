@@ -97,9 +97,14 @@ def build_argv(recipe: Recipe, flags: Iterable[FlagOption], game_dir: str, game_
 def build_env(flags: Iterable[FlagOption]) -> Dict[str, str]:
     env: Dict[str, str] = {}
     for f in flags:
-        if f.kind != "Env" or not f.is_checked or not (f.value or "").strip():
+        if f.kind != "Env":
             continue
-        env[f.key] = f.value
+        if f.is_checked:
+            if (f.value or "").strip():
+                env[f.key] = f.value
+        elif (f.off_value or "").strip():
+            # An environment switch that is on by default has to send its off value.
+            env[f.key] = f.off_value
     return env
 
 

@@ -18,6 +18,10 @@ public sealed class FlagOption
     public string? Default { get; set; }
     public bool IsChecked { get; set; }
     public string? Value { get; set; }
+
+    /// <summary>For an environment switch that is on by default: the value to send when unchecked.</summary>
+    public string? OffValue { get; set; }
+
     public string Section { get; set; } = "Options";
 }
 
