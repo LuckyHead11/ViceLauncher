@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { excerpt, labelsFor, parseVerdict, systemTags } from './triage.mjs';
+import { excerpt, fromTemplate, labelsFor, parseVerdict, systemTags } from './triage.mjs';
 
 const ports = [
   { id: 'victory-xmem', name: 'VIctory-xmem' },
@@ -38,6 +38,109 @@ test('parseVerdict survives an answer that is not JSON', () => {
   assert.equal(verdict.category, null);
   assert.equal(verdict.port, null);
   assert.equal(verdict.needsInfo, false);
+});
+
+test('fromTemplate sorts the launcher install report without a model', () => {
+  const body = [
+    '**What happened**',
+    'Install failed for **VIctory xmem** (`lobomfz/VIctory-xmem`).',
+    '',
+    '**Error**',
+    '```',
+    'setup.sh exited with 1. See the log.',
+    '```',
+    '',
+    '**App**',
+    '- ViceLauncher 2.1.4 (Linux)',
+    '- Arch Linux · Radeon RX 6800/6800 XT (16 GB) · AMD Ryzen 5 7500F',
+    '',
+    '**Log (last lines)**',
+    '```',
+    'setup.sh',
+    'install first: rustup',
+    '```',
+  ].join('\r\n');
+  assert.deepEqual(fromTemplate(body, ports), {
+    category: 'install',
+    port: 'victory-xmem',
+    needsInfo: false,
+    why: 'launcher report',
+  });
+});
+
+test('fromTemplate falls back to the port name when the report has no repo', () => {
+  const body = '**What happened**\r\nInstall failed for **GIMZZY** (``).\r\n\r\n**Log (last lines)**\r\n```\r\nboom\r\n```';
+  assert.deepEqual(fromTemplate(body, ports), {
+    category: 'install',
+    port: null,
+    needsInfo: false,
+    why: 'launcher report',
+  });
+});
+
+test('fromTemplate still finds the log when the launcher cut it off mid-stream', () => {
+  const body = '**What happened**\nInstall failed for **VIctory xmem** (`lobomfz/VIctory-xmem`).\n\n**Log (last lines)**\n```\nConfigurando libfl2:amd64 (2\n…(truncated)';
+  assert.equal(fromTemplate(body, ports).needsInfo, false);
+});
+
+test('fromTemplate marks a report whose log is empty as needing info', () => {
+  const body = '**What happened**\nInstall failed for **DexNom** (``).\n\n**Log (last lines)**\n```\n```';
+  assert.equal(fromTemplate(body, ports).needsInfo, true);
+});
+
+test('fromTemplate sorts a filled-in install form', () => {
+  const body = '### Port\n\nVictory-Xmem\n\n### What the launcher said\n\nsetup.sh\n\n### Install log\n\n```text\nboom\n```';
+  assert.deepEqual(fromTemplate(body, ports), {
+    category: 'install',
+    port: 'victory-xmem',
+    needsInfo: false,
+    why: 'filled-in issue form',
+  });
+});
+
+test('fromTemplate sorts a filled-in port crash form', () => {
+  const body = "### Port\n\nVIctory xmem\n\n### Exit code shown by the launcher\n\n5 (0x00000005)\n\n### The port's log\n\n```text\nsignal\n```";
+  assert.deepEqual(fromTemplate(body, ports), {
+    category: 'port',
+    port: 'victory-xmem',
+    needsInfo: false,
+    why: 'filled-in issue form',
+  });
+});
+
+test('fromTemplate sorts a filled-in launcher bug form', () => {
+  const body = '### ViceLauncher version\n\n2.1.4\n\n### What happened\n\nThe window will not open.\n\n### Diagnostics\n\nlog line';
+  assert.deepEqual(fromTemplate(body, ports), {
+    category: 'bug',
+    port: null,
+    needsInfo: false,
+    why: 'filled-in issue form',
+  });
+});
+
+test('fromTemplate sorts a launch failure as a port crash', () => {
+  const body = '**What happened**\r\nLaunch failed for **VIctory-NVIDIA** (`trustno1-coder/VIctory-NVIDIA`).\r\n\r\n**Log (last lines)**\r\n```\r\nExit code -1073741819\r\n```';
+  assert.deepEqual(fromTemplate(body, ports), {
+    category: 'port',
+    port: null,
+    needsInfo: false,
+    why: 'launcher report',
+  });
+});
+
+test('fromTemplate takes the suggestion marker in the title', () => {
+  assert.deepEqual(fromTemplate('https://github.com/eikkapine/jaxe/tree/main', ports, '[Suggestion] eikkapine Jaxe'), {
+    category: 'enhancement',
+    port: null,
+    needsInfo: false,
+    why: 'suggestion marker in the title',
+  });
+});
+
+test('fromTemplate leaves free text to the model', () => {
+  assert.equal(fromTemplate('plssss add it to the launcher for linux', ports), null);
+  assert.equal(fromTemplate('', ports), null);
+  assert.equal(fromTemplate(null, ports), null);
 });
 
 test('labelsFor puts one label per axis on the issue', () => {

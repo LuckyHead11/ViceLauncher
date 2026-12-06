@@ -1,9 +1,13 @@
 // Reads an issue and sorts it on four axes: one category (bug, install, port, enhancement,
-// question), the operating system, the graphics card, and the port it names. The port labels
-// come from board/ports.json, the file the viceboard already reads, so a new port needs no
-// change here.
+// question), the operating system, the graphics card, and the port it names. A report the
+// launcher generated, or a properly filled-in issue form, is sorted from its own fields with no
+// model call at all; anything else goes to deepseek-v4.1-flash.
 //
-// Needs a model key in AI_KEY (an OpenCode Console key, oc_sk_…). Without it this does nothing.
+// The port labels come from board/ports.json, the file the viceboard already reads, so a new
+// port needs no change here.
+//
+// Needs a model key in AI_KEY (an OpenCode Console key, oc_sk_…). Without one, templated issues
+// are still sorted; free text is left alone.
 
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -81,6 +85,84 @@ const api = async (path, init = {}) => {
 
 const norm = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
+// A port named anywhere in a field, including "VIctory xmem" and "lobomfz/VIctory-xmem".
+export function portOf(value, ports) {
+  const want = norm(value);
+  if (!want) return null;
+  return (
+    ports
+      .map((p) => ({ id: p.id, key: norm(p.id) }))
+      .filter((p) => p.key && want.includes(p.key))
+      .sort((a, b) => b.key.length - a.key.length)[0]?.id ?? null
+  );
+}
+
+// One "### Heading" section of a filled-in issue form, up to the next heading.
+const section = (text, name) => {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const found = new RegExp(`^###[ \\t]*${escaped}[ \\t]*\\r?$([\\s\\S]*?)(?=^###|(?![\\s\\S]))`, 'mi').exec(text);
+  return found ? found[1].trim() : null;
+};
+
+// The two report forms the launcher and its issue templates fill in. A complete one has nothing
+// to infer, so it is sorted here and the model is never called.
+const FORMS = [
+  { category: 'install', log: 'Install log', port: 'Port' },
+  { category: 'port', log: "The port's log", port: 'Port' },
+  { category: 'bug', log: 'Diagnostics' },
+];
+
+// The log after an opening fence, whether the launcher closed it or was cut off mid-log with
+// its own "…(truncated)" marker. Null means there is nothing to act on.
+const logOf = (text, at) => {
+  if (at < 0) return null;
+  const fence = text.indexOf('```', at);
+  if (fence < 0) return null;
+  const rest = text.slice(fence + 3);
+  const newline = rest.indexOf('\n');
+  if (newline < 0) return null;
+  const body = rest.slice(newline + 1);
+  const end = body.indexOf('```');
+  return (end < 0 ? body : body.slice(0, end)).trim() || null;
+};
+
+export function fromTemplate(body, ports, title = '') {
+  const text = String(body ?? '');
+
+  // The launcher's suggestion button puts a marker in the title.
+  if (/^\[(suggestion|feature)\]/i.test(title)) {
+    return { category: 'enhancement', port: null, needsInfo: false, why: 'suggestion marker in the title' };
+  }
+
+  // A filled-in form first: when someone pastes a whole launcher report into its log field, the
+  // pasted report must not be read as if it were the issue itself.
+  for (const form of FORMS) {
+    const log = section(text, form.log);
+    if (log === null) continue;
+    return {
+      category: form.category,
+      port: form.port ? portOf(section(text, form.port) ?? '', ports) : null,
+      needsInfo: !log,
+      why: 'filled-in issue form',
+    };
+  }
+
+  // The launcher's own report: "Install failed for **Name** (`owner/repo`)", or "Launch failed"
+  // when the port itself fell over.
+  const report = /\b(install|launch) failed for \*\*(.+?)\*\*\s*\(`([^`]*)`\)/i.exec(text);
+  if (report) {
+    const log = logOf(text, text.search(/\*\*Log \(last lines\)\*\*/i));
+    return {
+      category: report[1].toLowerCase() === 'install' ? 'install' : 'port',
+      port: portOf(report[3], ports) ?? portOf(report[2], ports),
+      needsInfo: !log,
+      why: 'launcher report',
+    };
+  }
+
+  return null;
+}
+
 // Issues carry the error at the end of a long log, so keep both ends.
 export function excerpt(body, size = 4000) {
   const text = String(body ?? '');
@@ -96,7 +178,7 @@ export function parseVerdict(reply, ports) {
     return { category: null, port: null, needsInfo: false, why: 'the model did not answer with JSON' };
   }
   const category = CATEGORIES.includes(verdict?.category) ? verdict.category : null;
-  const port = ports.find((p) => norm(p.id) === norm(verdict?.port))?.id ?? null;
+  const port = portOf(verdict?.port, ports);
   return {
     category,
     port,
@@ -134,6 +216,7 @@ async function ensureLabels(ports) {
 }
 
 async function ask(issue, ports) {
+  if (!process.env.AI_KEY) throw new Error('needs the model, but OPENCODE_API_KEY is not set');
   const list = ports.map((p) => `- id: ${p.id} | name: ${p.name} | ${p.gpu}${p.repo ? ` | ${p.repo}` : ''}`);
   const res = await fetch(MODEL_URL, {
     method: 'POST',
@@ -163,10 +246,8 @@ async function ask(issue, ports) {
 
 async function triage(number, ports) {
   const issue = await api(`/issues/${number}`);
-  const verdict = {
-    ...parseVerdict(await ask(issue, ports), ports),
-    ...systemTags(`${issue.title}\n${issue.body ?? ''}`),
-  };
+  const base = fromTemplate(issue.body, ports, issue.title) ?? parseVerdict(await ask(issue, ports), ports);
+  const verdict = { ...base, ...systemTags(`${issue.title}\n${issue.body ?? ''}`) };
   const next = labelsFor(verdict);
   const had = issue.labels.map((l) => l.name).filter(isManaged);
   for (const name of had.filter((n) => !next.includes(n))) {
@@ -189,8 +270,7 @@ async function targets() {
 
 async function main() {
   if (!process.env.AI_KEY) {
-    console.log('No OPENCODE_API_KEY secret set, so nothing was labelled. See .github/workflows/triage.yml.');
-    return;
+    console.log('No OPENCODE_API_KEY secret: only templated issues can be sorted. See .github/workflows/triage.yml.');
   }
   const ports = JSON.parse(await readFile(new URL('../board/ports.json', import.meta.url), 'utf8'));
   await ensureLabels(ports);
