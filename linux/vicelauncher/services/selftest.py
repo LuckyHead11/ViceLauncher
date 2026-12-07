@@ -935,6 +935,66 @@ def run() -> int:
 
     guard("mingw install", mingw_install)
 
+    def pkgconfig_install():
+        from . import toolchain as tc
+        saved = (tc.which, tc.run_capture, tc.pkexec_argv, tc.immutable_image, tc.run, tc._family)
+        try:
+            tc._family = lambda: "debian"
+            tc.immutable_image = lambda: False
+            tc.pkexec_argv = lambda command: ["pkexec", *command.split()]
+            asked = []
+            present = {"path": None}
+
+            def which(name, *a, **k):
+                return present["path"] if name in ("pkg-config", "pkgconf") else None
+
+            def capture(argv, *a, **k):
+                return "" if present["path"] and argv[0] == present["path"] else None
+
+            tc.which, tc.run_capture = which, capture
+            tc.run = lambda *a, **k: asked.append(a[0]) or 0
+
+            # present and working: no prompt, no install
+            present["path"] = "/usr/bin/pkg-config"
+            tc.ensure_pkgconfig(["libdrm", "wayland-client"], lambda _line: None)
+            check("pkg-config that works needs no install", not asked, asked)
+
+            # missing: installed in the same prompt as the development packages
+            present["path"] = None
+            asked.clear()
+
+            def install(argv, *a, **k):
+                asked.append(argv)
+                present["path"] = "/usr/bin/pkg-config"
+                return 0
+
+            tc.run = install
+            tc.ensure_pkgconfig(["libdrm", "xshmfence"], lambda _line: None)
+            command = " ".join(asked[0]) if asked else ""
+            check("a missing pkg-config is installed with the development packages",
+                  len(asked) == 1 and "pkg-config" in command and "libdrm-dev" in command
+                  and "libxshmfence-dev" in command, command)
+
+            # still missing afterwards: the message names pkg-config, not a successful install
+            present["path"] = None
+            asked.clear()
+            tc.run = lambda *a, **k: asked.append(a[0]) or 0
+            message = ""
+            try:
+                tc.ensure_pkgconfig(["libdrm"], lambda _line: None)
+            except RuntimeError as ex:
+                message = str(ex)
+            check("a pkg-config that cannot be installed is named as the problem",
+                  "pkg-config" in message and "Could not install the packages" not in message, message)
+
+            check("xcb-xfixes installs the package that carries it",
+                  tc.PKG_PACKAGES["xcb-xfixes"]["debian"] == "libxcb-xfixes0-dev",
+                  tc.PKG_PACKAGES["xcb-xfixes"]["debian"])
+        finally:
+            (tc.which, tc.run_capture, tc.pkexec_argv, tc.immutable_image, tc.run, tc._family) = saved
+
+    guard("pkg-config install", pkgconfig_install)
+
     def git_install():
         from . import toolchain as tc
         saved = (tc.find_git, tc.run_capture, tc.pkexec_argv, tc.immutable_image,
