@@ -89,8 +89,8 @@ class Reader(threading.Thread):
         return bool(self._paths or self._event_paths)
 
     def start(self) -> None:  # noqa: D401 - threading.Thread
-        if self.available():
-            super().start()
+        # Always run: a pad plugged in after the launcher starts is picked up by the loop.
+        super().start()
 
     def stop(self) -> None:
         self._halt.set()
@@ -104,6 +104,8 @@ class Reader(threading.Thread):
             return
         while not self._halt.is_set():
             if self._fd is None and not self._open():
+                if not self._paths:
+                    self._paths = sorted(glob.glob("/dev/input/js*"))
                 self._halt.wait(2.0)
                 continue
             try:
@@ -148,6 +150,8 @@ class Reader(threading.Thread):
         """Steam Input and the Deck expose the pad as evdev nodes, often with no joystick node."""
         while not self._halt.is_set():
             if not self._event_fds and not self._open_events():
+                self._event_paths = [path for path in sorted(glob.glob("/dev/input/event*"))
+                                     if is_gamepad(path)]
                 self._halt.wait(2.0)
                 continue
             try:
