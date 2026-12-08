@@ -65,12 +65,51 @@ def _activate(window: Gtk.Window) -> bool:
         return False
 
 
+def _scroller(widget: Optional[Gtk.Widget]) -> Optional[Gtk.ScrolledWindow]:
+    while widget is not None:
+        if isinstance(widget, Gtk.ScrolledWindow):
+            return widget
+        widget = widget.get_parent()
+    return None
+
+
+def _first_scroller(widget: Optional[Gtk.Widget]) -> Optional[Gtk.ScrolledWindow]:
+    if widget is None:
+        return None
+    if isinstance(widget, Gtk.ScrolledWindow):
+        return widget
+    child = widget.get_first_child()
+    while child is not None:
+        found = _first_scroller(child)
+        if found is not None:
+            return found
+        child = child.get_next_sibling()
+    return None
+
+
+def _scroll(window: Gtk.Window, direction: str) -> bool:
+    target = _scroller(window.get_focus()) or _first_scroller(window.get_child())
+    if target is None:
+        return False
+    adjustment = target.get_vadjustment()
+    if adjustment is None:
+        return False
+    span = 96
+    value = adjustment.get_value() + (-span if direction == "scroll-up" else span)
+    top = adjustment.get_lower()
+    bottom = max(top, adjustment.get_upper() - adjustment.get_page_size())
+    adjustment.set_value(max(top, min(bottom, value)))
+    return True
+
+
 def navigate(window: Gtk.Window, action: str) -> bool:
     """One controller action on the active window; True when it was used."""
     if window is None:
         return False
     if action in DIRECTIONS:
         return _move(window, action)
+    if action in ("scroll-up", "scroll-down"):
+        return _scroll(window, action)
     if action in ("a", "x"):
         return _activate(window)
     if action == "y":

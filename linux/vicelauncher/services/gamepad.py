@@ -193,6 +193,20 @@ class Reader(threading.Thread):
             direction = "right" if value > 0 else "left"
         elif code == 0x11:
             direction = "down" if value > 0 else "up"
+        elif code == 4:  # ABS_RY: the right stick scrolls the page
+            if abs(value) < AXIS_RELEASE:
+                if self._last_direction in ("scroll-up", "scroll-down"):
+                    self._last_direction = ""
+            elif abs(value) >= AXIS_PRESS:
+                self._start_direction("scroll-down" if value > 0 else "scroll-up")
+            return
+        elif code in (2, 5):  # ABS_Z / ABS_RZ: the triggers scroll
+            action = "scroll-down" if code == 5 else "scroll-up"
+            if value > 128:
+                self._start_direction(action)
+            elif value < 64 and self._last_direction == action:
+                self._last_direction = ""
+            return
         else:
             return
         if abs(value) < AXIS_RELEASE:

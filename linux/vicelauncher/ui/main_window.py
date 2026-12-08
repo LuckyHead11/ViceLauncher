@@ -412,7 +412,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 ("A", "Select", "pad-badge-a"), ("B", "Back", "pad-badge-b"),
                 ("X", "Press", "pad-badge-x"), ("Y", "Next", "pad-badge-y"),
                 ("LB RB", "Tabs", ""), ("START", "Settings", ""),
-                ("STICK D-PAD", "Move", "")):
+                ("STICK D-PAD", "Move", ""), ("RT R-STICK", "Scroll", "")):
             item = box(False, 6, "padhint")
             badge = label(glyph, "padbadge")
             if css_class:
