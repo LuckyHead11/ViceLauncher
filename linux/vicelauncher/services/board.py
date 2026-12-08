@@ -128,6 +128,52 @@ def report_playtime(settings, port_id: str, name: Optional[str], gpu: Optional[s
         debug_log.write("board", f"playtime failed: {ex}")
 
 
+def share_session(settings, report) -> Tuple[bool, str]:
+    """One session report, with the same fields the Windows launcher sends."""
+    if getattr(settings, "share_data", None) is not True:
+        return False, "Sharing is off in Settings, so the board has nothing from this install."
+    body = {
+        "install": install_id(settings),
+        "id": report.id,
+        "port": report.port_id,
+        "name": report.port_name,
+        "build": report.build,
+        "gpu": report.gpu,
+        "machine": report.machine,
+        "os": "linux",
+        "started": int(report.started),
+        "seconds": round(report.seconds, 1),
+        "measured": round(report.measured_seconds, 1),
+        "whole": report.whole_session,
+        "avg": report.avg_fps,
+        "median": report.median_fps,
+        "low5": report.low5_fps,
+        "low1": report.low1_fps,
+        "frames": report.frames,
+        "peak_working_set": report.peak_working_set,
+        "peak_ram": report.peak_ram_percent,
+        "peak_vram": report.peak_vram_gb,
+        "avg_cpu": report.avg_cpu_percent,
+        "bands": report.bands,
+        "samples": report.samples,
+        "notes": report.build_notes,
+        "version": VERSION,
+    }
+    try:
+        status, answer = _post(base_url(settings) + "/api/session", body)
+    except RuntimeError as ex:
+        debug_log.write("board", f"session failed: {ex}")
+        return False, "The board could not be reached, so nothing was sent."
+    if 200 <= status < 300:
+        return True, "Shared. It is on the Vice Board's Sessions page."
+    if status == 413:
+        return False, "The report was too large for the board."
+    if status == 422:
+        return False, answer.get("error") or "The board has not seen this install yet. Play a port once, then share."
+    debug_log.write("board", f"session answered {status}: {answer}")
+    return False, f"The board refused the session ({status})."
+
+
 def review(settings, port: str, verdict: int, reached: Optional[str], fps: Optional[int],
            resolution: Optional[str], issues, build: Optional[str]) -> Tuple[bool, str]:
     """One review. The answer is meant for the window that asked, so it says what happened."""

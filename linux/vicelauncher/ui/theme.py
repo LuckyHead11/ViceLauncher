@@ -235,6 +235,14 @@ window.vl .band {{ border-top: 1px solid {p['line']}; border-bottom: 1px solid {
 window.vl .band-cell {{ border-left: 1px solid {p['line']}; padding: 0 18px; }}
 window.vl .band-cell.first {{ border-left: none; padding-left: 0; }}
 window.vl .card {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 4px; padding: 12px 14px; }}
+window.vl button.sessioncard {{
+  background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 8px;
+  padding: 10px 12px; text-align: left;
+}}
+window.vl button.sessioncard:hover {{ border-color: {p['accent']}; }}
+window.vl .sessionfps {{ font-family: {MONO}; font-size: 13px; font-weight: 600; color: {p['text']}; }}
+window.vl .sessionv {{ font-family: {MONO}; font-size: 18px; font-weight: 600; color: {p['text']}; }}
+window.vl .sessiontitle {{ font-size: 22px; font-weight: 600; color: {p['text']}; }}
 window.vl .card.savecard {{ border-radius: 8px; }}
 /* Settings: the same four-section window as the Windows build. */
 window.vl .settings-card {{

@@ -687,6 +687,35 @@ def run() -> int:
 
     guard("install failures", install_failures)
 
+    def session_reports_check():
+        from . import session_reports as sr
+        reading = sr.parse_line("victory_gpu::host: 75 fps, 13.3 ms/frame", 10)
+        check("a renderer line becomes a session reading",
+              reading is not None and abs(reading.fps - 75) < 0.01, str(reading))
+        victory = sr.parse_line("frame times: 687 frames, median 33.3 ms, p95 40.0, p99 50.0", 10)
+        check("a frame-time line becomes a reading",
+              victory is not None and abs(victory.fps - 30.03) < 0.05
+              and abs(victory.low1 - 20.0) < 0.05, str(victory))
+        stats = sr.compute([sr.Reading(0, 5), sr.Reading(60, 5), sr.Reading(121, 20),
+                            sr.Reading(131, 40), sr.Reading(141, 60)], 151)
+        check("the first two minutes are left out on Linux too",
+              abs(stats.measured - 31) < 0.1 and stats.avg > 39, f"{stats.measured} s, {stats.avg:.1f} fps")
+        short = sr.compute([sr.Reading(2, 10), sr.Reading(12, 20), sr.Reading(22, 30)], 32)
+        check("a short Linux session keeps every reading",
+              short.whole and abs(short.avg - 20) < 0.1, f"{short.whole}, {short.avg:.1f} fps")
+        frozen = sr.compute([sr.Reading(121, 0), sr.Reading(122, 60), sr.Reading(123, 60)], 124)
+        check("a frozen second counts against a Linux average", frozen.avg < 59, f"{frozen.avg:.1f} fps")
+
+        report = sr.SessionReport(id="selftest-session", port_id="selftest", port_name="Test port",
+                                  build="x", gpu="AMD", machine="machine", started=time.time(),
+                                  seconds=30, avg_fps=20)
+        sr.save(report)
+        check("a Linux session is stored with the launcher",
+              any(item.id == "selftest-session" for item in sr.list_reports("selftest")))
+        sr.delete(report)
+
+    guard("session reports", session_reports_check)
+
     def release_channels():
         from . import install_engine
         saved = install_engine.http.request

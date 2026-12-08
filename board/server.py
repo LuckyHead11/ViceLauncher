@@ -498,6 +498,9 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
         "SELECT count(*) FROM install WHERE last_seen >= ? AND playing_port IS NOT NULL",
         (playing_since,),
     ).fetchone()[0]
+    # Every sharing launcher's cumulative playtime, across all its ports: the total the front
+    # page shows, and what the number of people in a port adds to each minute.
+    played = conn.execute("SELECT coalesce(sum(playtime), 0) FROM install_port").fetchone()[0]
 
     # Windows and Linux, counted apart: the board says which one it is looking at.
     os_online = {row["os"]: row["n"] for row in conn.execute(
@@ -693,6 +696,7 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
         "online": online,
         "installs": installs,
         "playing": playing,
+        "played": int(played or 0),
         "custom": {"players": custom_playing, "ports": len(custom_ports)},
         "systems": systems,
         "reviews": reviews_summary(conn, now),

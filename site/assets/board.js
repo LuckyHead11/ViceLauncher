@@ -139,6 +139,7 @@ function drawStatus(data) {
   const playingNow = Number(data.playing ?? 0);
   const onlineNow = Number(data.online ?? 0);
   const hours = (data.ports || []).reduce((sum, port) => sum + (Number(port.hours) || 0), 0);
+  const playedHours = Number(data.played ?? 0) / 3600 || hours;
   const setStat = (id, value) => {
     const host = document.getElementById(id);
     if (host) host.textContent = value;
@@ -147,7 +148,20 @@ function drawStatus(data) {
   setStat("stat-playing-sub", onlineNow
     ? `players inside a port right now · ${onlineNow.toLocaleString()} launchers open`
     : "players inside a port right now");
-  setStat("stat-hours", hours >= 100 ? Math.round(hours).toLocaleString() : hours.toFixed(1));
+  setStat("stat-hours", playedHours >= 100 ? Math.round(playedHours).toLocaleString() : playedHours.toFixed(1));
+  const rate = document.getElementById("stat-hours-rate");
+  if (rate) {
+    if (playingNow > 0) {
+      rate.textContent = "+" + (playingNow >= 60
+        ? (playingNow / 60).toFixed(1) + " h per minute"
+        : playingNow + " min per minute");
+      rate.title = "Each person inside a port adds one minute of playtime every minute.";
+      rate.hidden = false;
+    } else {
+      rate.textContent = "";
+      rate.hidden = true;
+    }
+  }
   setStat("stat-installs", Number(data.installs ?? 0).toLocaleString());
   document.getElementById("st-updated").textContent = "updated " + when(data.generated_at);
   const custom = data.custom?.players ?? 0;

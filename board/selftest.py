@@ -74,6 +74,7 @@ def main() -> int:
     check("but it still lists every port the launcher ships",
           len(empty["ports"]) == len(server.SHIPPED) and all(p["playing"] == 0 for p in empty["ports"]),
           "%d of %d" % (len(empty["ports"]), len(server.SHIPPED)))
+    check("and the total playtime the front page counts", empty.get("played") == 0, str(empty.get("played")))
 
     beat(conn, now)
     got = server.board(conn, now)

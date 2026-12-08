@@ -24,7 +24,7 @@ from ..services import (app_updater, board, buildwatch, daily_trend, debug_log, 
                         repo_check, failure_classifier, flag_scanner, stars, fs_util, gamecheck, hails,
                         hardlinker, history,
                         install_engine, launcher, paths, port_store, prefs, proton, recipe_store, reports, runners,
-                        save_manager, saves, score, shaders, star, steam_deck, system_info, toolchain,
+                        save_manager, saves, score, session_reports, shaders, star, steam_deck, system_info, toolchain,
                         tracker_client, update_checker)
 from ..services.cancel import CancelToken, OperationCancelled
 from ..services.install_engine import InstallEngine, InstallProgress
@@ -36,6 +36,7 @@ from .console_window import ConsoleWindow
 from .error_report_window import ErrorReportWindow
 from .port_row import AVAILABLE, CHECKING, CURRENT, GoldRank, PortRow
 from .runner_window import RunnerWindow
+from .session_window import SessionWindow, duration_text, session_when
 from .settings_window import SettingsWindow
 from .tools_window import ToolsWindow
 from .widgets import (Bar, PrimaryButton, background, box, button, check, confirm, copy_text, divider, field_label,
@@ -100,6 +101,8 @@ class MainWindow(Gtk.ApplicationWindow):
         self.launch_owner: Optional[Effort] = None
         self.current_runner: Optional[launcher.Runner] = None
         self.current_plan: Optional[proton.LaunchPlan] = None
+        self._session: Optional[session_reports.SessionRecorder] = None
+        self._session_window = None
         self.ports_checking = False
         self.ports_checked = self.ports_outdated = self.ports_unknown = 0
         self.app_checked = False
@@ -293,6 +296,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.stack.set_transition_duration(140)
         self.stack.add_titled(self._build_play_page(), "play", "Play")
         self.stack.add_titled(self.paned, "ports", "Ports")
+        self.stack.add_titled(self._build_sessions_page(), "sessions", "Sessions")
         self.stack.add_titled(self._build_settings_page(), "settings", "Settings")
 
         switcher = Gtk.StackSwitcher(stack=self.stack)
@@ -324,12 +328,14 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _tab_changed(self, stack, _p) -> None:
         name = stack.get_visible_child_name() or "play"
-        if name not in ("play", "ports", "settings"):
+        if name not in ("play", "ports", "sessions", "settings"):
             return
         self.settings.last_tab = name
         port_store.save_settings(self.settings)
         if name == "play":
             self._refresh_play()
+        elif name == "sessions":
+            self.refresh_sessions()
 
     def _build_play_page(self) -> Gtk.Widget:
         page = box(True, 0, "playpage")
@@ -858,6 +864,120 @@ class MainWindow(Gtk.ApplicationWindow):
         port_store.save_settings(self.settings)
         self.build_detail()
         self._refresh_play()
+
+    # ---------------------------------------------------------------------------------- sessions
+
+    def _build_sessions_page(self) -> Gtk.Widget:
+        page = box(True, 0, "sessionspage")
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.set_vexpand(True)
+        page.append(scroll)
+        inner = margins(box(True, 0), 26, 30, 30, 26)
+        scroll.set_child(inner)
+
+        head = box(False, 10)
+        title = label("SESSION REPORTS", "h2")
+        title.set_hexpand(True)
+        head.append(title)
+        self._session_ports: List[Optional[str]] = [None]
+        self._session_filter_busy = False
+        self.session_filter = Gtk.DropDown.new_from_strings(["All ports"])
+        self.session_filter.connect("notify::selected", lambda *_: self._session_filter_changed())
+        head.append(self.session_filter)
+        inner.append(head)
+        self.session_hint = label("Reading the sessions…", "meta")
+        inner.append(margins(self.session_hint, top=4))
+        self.session_list = box(True, 10)
+        inner.append(margins(self.session_list, top=12))
+
+        empty = label("No sessions yet. Play a port once and its report lands here — the frame rate, the time in "
+                      "each band, memory and what the build said.", "meta", wrap=True)
+        self._session_empty = empty
+        inner.append(margins(empty, top=8, bottom=12))
+        return page
+
+    def _session_filter_changed(self) -> None:
+        if self._session_filter_busy:
+            return
+        self.refresh_sessions()
+
+    def refresh_sessions(self) -> None:
+        if not hasattr(self, "session_list"):
+            return
+        reports = session_reports.list_reports()
+        ports = sorted({(r.port_id, r.port_name) for r in reports}, key=lambda pair: pair[1].lower())
+        selected = None
+        try:
+            index = self.session_filter.get_selected()
+            if 0 <= index < len(self._session_ports):
+                selected = self._session_ports[index]
+        except Exception:  # noqa: BLE001
+            selected = None
+
+        if [port for port, _name in ports] != self._session_ports[1:]:
+            self._session_filter_busy = True
+            try:
+                names = ["All ports"] + [name for _port, name in ports]
+                self.session_filter.set_model(Gtk.StringList.new(names))
+                self._session_ports = [None] + [port for port, _name in ports]
+                keep = self._session_ports.index(selected) if selected in self._session_ports else 0
+                self.session_filter.set_selected(keep)
+            finally:
+                self._session_filter_busy = False
+
+        shown = [r for r in reports if selected is None or r.port_id == selected]
+        _clear(self.session_list)
+        self.session_hint.set_text(
+            f"{len(reports)} kept · the last 20 per port. Click one for the full report." if reports
+            else "Nothing kept yet.")
+        self._session_empty.set_visible(not shown)
+        for report in shown:
+            self.session_list.append(self._session_card(report))
+
+    def _session_card(self, report: session_reports.SessionReport) -> Gtk.Widget:
+        button_ = Gtk.Button()
+        button_.add_css_class("sessioncard")
+        button_.set_hexpand(True)
+        content = box(True, 2)
+        top = box(False, 8)
+        name = label(report.port_name, "cardtitle")
+        name.set_hexpand(True)
+        name.set_halign(Gtk.Align.START)
+        top.append(name)
+        top.append(label(session_when(report.started), "meta"))
+        content.append(top)
+        content.append(label(f"{report.build} · played {duration_text(report.seconds)}", "meta"))
+        row = box(False, 14)
+        row.append(label(f"{report.avg_fps:.1f} fps" if report.has_frames else "no frame data", "sessionfps"))
+        if report.has_frames:
+            row.append(label(f"1% low {report.low1_fps:.1f}", "meta"))
+        if report.peak_working_set:
+            row.append(label(f"{report.peak_working_set / (1 << 30):.1f} GB", "meta"))
+        content.append(margins(row, top=4))
+        button_.set_child(content)
+        button_.connect("clicked", lambda *_: self._open_session(report))
+        return button_
+
+    def _open_session(self, report: session_reports.SessionReport) -> None:
+        self._session_window = SessionWindow(self.get_application(), self.settings, report)
+
+    def _finish_session(self, code: int) -> None:
+        recorder = getattr(self, "_session", None)
+        self._session = None
+        if recorder is None:
+            return
+        try:
+            report = recorder.finish(code)
+        except Exception as ex:  # noqa: BLE001 - a report must never end the launch
+            debug_log.write("sessions", f"finish failed: {ex}")
+            return
+        if report is None:
+            return
+        if self.stack.get_visible_child_name() == "sessions":
+            self.refresh_sessions()
+        if report.has_frames:
+            self.set_status(f"Session kept: {report.avg_fps:.1f} fps · {duration_text(report.seconds)}")
 
     def _build_settings_page(self) -> Gtk.Widget:
         host = box(True, 0)
@@ -2818,6 +2938,8 @@ class MainWindow(Gtk.ApplicationWindow):
             nonlocal session_started
             session_started = time.monotonic()
             self.current_runner, self.current_plan = runner, plan
+            if self._session is not None:
+                self._session.attach(runner.proc.pid if runner.proc else None)
             cancel.on_cancel(lambda: runner.stop(after=lambda: proton.kill_wineserver(plan)))
             output: collections.deque = collections.deque(maxlen=4000)
             started = time.monotonic()
@@ -2826,6 +2948,8 @@ class MainWindow(Gtk.ApplicationWindow):
 
             def on_line(line: str):
                 output.append(line)
+                if self._session is not None:
+                    self._session.line(line)
                 self.enqueue(line, True)
             code = runner.wait(on_line)
             if cancel.cancelled:
@@ -2872,6 +2996,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 self.console.mark_finished(attempt.exit_code)
             self._backup_after_play(effort, recipe)
             self._launch_finished(effort, state, attempt)
+            self._finish_session(attempt.exit_code)
 
         def failed(ex: BaseException):
             self._flush_queue()
@@ -2898,8 +3023,16 @@ class MainWindow(Gtk.ApplicationWindow):
                 else:
                     self._offer_issue("Launch failed", effort, str(ex))
             self._launch_finished(effort, state, None)
+            self._finish_session(-1)
 
         launched_at = time.monotonic()
+        if getattr(self.settings, "session_reports", True):
+            try:
+                self._session = session_reports.SessionRecorder(
+                    self.settings, effort, state.installed_ref or state.phase, self.rig)
+            except Exception as ex:  # noqa: BLE001 - a report must never block a launch
+                debug_log.write("sessions", f"recorder: {ex}")
+                self._session = None
         if self.settings.auto_save_backups and self.settings.auto_save_before:
             try:
                 item = save_manager.backup(self.settings, effort.id, recipe, "before play",

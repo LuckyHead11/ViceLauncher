@@ -108,6 +108,7 @@ class Settings(JsonModel):
     auto_save_before: bool = True          # before each play
     auto_save_after: bool = False          # after each session
     auto_save_keep: int = 5                # automatic backups kept per port
+    session_reports: bool = True           # keep a frame-rate report for each play
     notify_new_ports: bool = True
     seen_hardlink_notice: bool = False
     known_ports: list = field(default_factory=list)

@@ -105,8 +105,8 @@ ViceLauncher turns that into: pick a build, press Install, press Play.
 ## Features
 
 Everything below is in both the Windows and the Linux client unless it says otherwise. Session
-recording is the one exception: the recorder and its tab are in the Windows client for now, while
-the save manager and automatic backups are in both.
+recording, its tab and its reports are in both clients; screenshots during a session are Windows-only
+for now.
 
 ### Ports and recipes
 
@@ -174,26 +174,31 @@ Every play leaves a report, kept on this PC, so a build's numbers are evidence r
   (`<15`, `15–20`, `20–25`, `25–30`, `30–40`, `40–60`, `60+`), peak process memory, peak RAM and
   VRAM, average CPU, the build/version and the machine.
 - **Where the numbers come from**: the frame-time lines the port prints itself — `73.0 fps, 13.7
-  ms/frame` for LARP builds, `frame times: … median … p95 … p99` for the VIctory family. The 5% and
-  1% lows use the build's own p95/p99 when it reports them, otherwise the sample distribution.
+  ms/frame` for LARP builds, `frame times: … median … p95 … p99` for the VIctory family. On Windows,
+  a port that starts through its own script sends that output to a log, so the launcher also reads
+  the counter in the game window's title (`75 fps, 13.3 ms/frame`). The 5% and 1% lows use the
+  build's own p95/p99 when it reports them, otherwise the sample distribution.
 - **The first two minutes are left out** of every figure, so shader compilation and loading do not
-  count against a build.
+  count against a build. A session shorter than that keeps every reading and says so.
 - **Build notes** are kept too: the DLSS/FSR/XeSS, resolution, frame-cap and settings lines the port
   prints, so a report says how the build was configured.
-- **The last 20 sessions per port** stay, under `%LOCALAPPDATA%\ViceLauncher\sessions`.
+- **The last 20 sessions per port** stay with the launcher: `%LOCALAPPDATA%\ViceLauncher\sessions` on
+  Windows, `~/.local/share/ViceLauncher/sessions` on Linux.
 - **The Sessions tab** (after Ports) shows each report as a **card** with the
   port, build, date, duration, average, 1% low, peak memory and a **graph of that session**. Click a
   card for the full report: nine stat cards, the FPS chart, the band bars with seconds and
   percentages, the build's notes, the machine, screenshots and the Share button.
-- **Screenshots**: up to **five in any rolling hour** while a port runs, one about every 12 minutes,
-  960 px wide, stored with the report. They stay on this PC.
-- **Settings → Sessions** turns the reports, the system sampling and the screenshots on or off.
+- **Screenshots** (Windows): up to **five in any rolling hour** while a port runs, one about every
+  12 minutes, 960 px wide, stored with the report. They stay on this PC.
+- **Settings → Sessions** (Windows) turns the reports, the system sampling and the screenshots on or
+  off. The Linux client records sessions by default (`session_reports` in its settings).
 - **Sharing is a button, never automatic**: Share asks first whether to attach one screenshot (the
   first; the rest stay here), then sends the report to the board. A report carries its stats, bands,
-  build notes, machine and the launcher's version, and appears on the board's Sessions page.
+  build notes, machine and the launcher's version, and appears on the board's Sessions page. Linux
+  reports travel the same way and are labelled Linux.
 - **The board's Sessions page** shows what people chose to share: a port-by-port table with runs,
-  average frames, 1% lows, peak and mean memory and VRAM, and each report in full with its chart,
-  bands, notes and screenshot.
+  played time, the Windows/Linux split, average frames, 1% lows, peak and mean memory and VRAM, and
+  each report in full with its chart, bands, notes and screenshot.
 
 ### Steam Deck layout
 
