@@ -154,6 +154,10 @@ public sealed class Recipe
     /// <summary>Where the port keeps its saves, relative to the port folder. Empty means game\Saves.</summary>
     public string Saves { get; set; } = "";
 
+    /// <summary>Where the Linux package keeps its saves, when that is not the Windows path.
+    /// The Linux front end uses this instead of Saves.</summary>
+    public string SavesLinux { get; set; } = "";
+
     /// <summary>Presets shipped with the recipe, beyond the user's own.</summary>
     public List<LaunchPreset> Presets { get; set; } = new();
 

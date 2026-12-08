@@ -30,6 +30,7 @@
     "type": "none"
   },
   "saves": "app/data/7952987A/saves",
+  "savesLinux": "~/.local/share/larp/data/7952987A/saves",
   "files": [
     {
       "path": "game-dir.txt",

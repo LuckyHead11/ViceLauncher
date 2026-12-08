@@ -322,6 +322,7 @@ class Recipe(JsonModel):
     notes: str = ""
     shader_prep: ShaderPrepSpec = field(default_factory=ShaderPrepSpec)
     saves: str = ""
+    saves_linux: str = ""   # a native Linux package may keep saves outside the port folder
     presets: list = field(default_factory=list)
     links: list = field(default_factory=list)   # [{label, url}] pages for files the port needs
     notice: RecipeNotice = field(default_factory=RecipeNotice)  # a caution with the page that fixes it

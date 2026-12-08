@@ -82,6 +82,8 @@ def _for_linux(recipe: Recipe) -> Recipe:
         recipe.source = recipe.source_linux
     if recipe.run_linux is not None:
         recipe.run = recipe.run_linux
+    if (recipe.saves_linux or "").strip():
+        recipe.saves = recipe.saves_linux
     return recipe
 
 
