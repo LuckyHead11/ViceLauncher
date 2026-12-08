@@ -90,13 +90,29 @@ public static class RunnerCatalog
         }
     }
 
+    /// <summary>A list, or one entry written without the list around it (older and hand-made files).</summary>
+    internal static List<RunnerEntry> ParseList(string text)
+    {
+        try
+        {
+            var list = JsonSerializer.Deserialize<List<RunnerEntry>>(text, Json);
+            if (list is not null) return list;
+        }
+        catch (JsonException)
+        {
+            // not a list: try the single-entry form below
+        }
+        var one = JsonSerializer.Deserialize<RunnerEntry>(text, Json);
+        return one is null ? new List<RunnerEntry>() : new List<RunnerEntry> { one };
+    }
+
     private static void Merge(string path, bool keepSaveFolder = false)
     {
         try
         {
             if (!File.Exists(path)) return;
-            var list = JsonSerializer.Deserialize<List<RunnerEntry>>(File.ReadAllText(path), Json);
-            if (list is null) return;
+            var list = ParseList(File.ReadAllText(path));
+            if (list.Count == 0) return;
 
             foreach (var entry in list)
             {
@@ -226,8 +242,7 @@ public static class RunnerCatalog
         try
         {
             if (!File.Exists(IndexFile)) return new List<RunnerEntry>();
-            return JsonSerializer.Deserialize<List<RunnerEntry>>(File.ReadAllText(IndexFile), Json)
-                   ?? new List<RunnerEntry>();
+            return ParseList(File.ReadAllText(IndexFile));
         }
         catch
         {

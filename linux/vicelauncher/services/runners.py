@@ -28,6 +28,9 @@ def _read(path: str) -> List[RunnerEntry]:
             data = json.load(f)
     except (OSError, ValueError):
         return []
+    # Older builds, and a hand-written file, can hold one entry without the list around it.
+    if isinstance(data, dict):
+        data = [data]
     if not isinstance(data, list):
         return []
     out: List[RunnerEntry] = []

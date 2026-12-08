@@ -72,6 +72,19 @@ def immutable_image() -> bool:
     return os_release().get("ID", "").strip().lower() in IMMUTABLE_IDS
 
 
+def immutable_install_hint(packages) -> str:
+    """The layering command this immutable image actually takes, as one line to run."""
+    info = os_release()
+    joined = " ".join(packages)
+    ident = " ".join((info.get("ID", ""), info.get("ID_LIKE", ""), info.get("VARIANT_ID", ""))).lower()
+    if "steamos" in ident:
+        return (f"sudo steamos-readonly disable && sudo pacman -S --noconfirm {joined} "
+                "&& sudo steamos-readonly enable")
+    if "fedora" in ident or "bazzite" in ident or "bluefin" in ident:
+        return f"sudo rpm-ostree install {joined}"
+    return "the image's own layering command for " + joined
+
+
 def install_command(tool: str) -> str:
     fam = _family()
     if tool == "mingw":
@@ -917,8 +930,9 @@ def ensure_setup_tools(tools, log: Callable[[str], None],
         raise RuntimeError("Missing tools: " + ", ".join(missing) + ". Install them, then press Retry install.")
     if immutable_image():
         raise RuntimeError(
-            "This system is an immutable image: install " + " ".join(packages)
-            + " with the image's own layering command and reboot, then press Retry install.")
+            "This system is an immutable image, so the packages have to be layered into it and the "
+            "machine restarted. Run: " + immutable_install_hint(packages)
+            + " then reboot, and press Retry install.")
 
     argv = pkexec_argv(prefix + " " + " ".join(packages))
     if argv is None:
@@ -987,8 +1001,9 @@ def ensure_pkgconfig(modules, log: Callable[[str], None],
                            + ". Install their development packages, then press Retry install.")
     if immutable_image():
         raise RuntimeError(
-            "This system is an immutable image: install " + " ".join(packages)
-            + " with the image's own layering command and reboot, then press Retry install.")
+            "This system is an immutable image, so the packages have to be layered into it and the "
+            "machine restarted. Run: " + immutable_install_hint(packages)
+            + " then reboot, and press Retry install.")
 
     argv = pkexec_argv(prefix + " " + " ".join(packages))
     if argv is None:

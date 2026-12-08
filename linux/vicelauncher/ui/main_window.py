@@ -3014,7 +3014,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 self.console.close_without_prompt()
             self.console = ConsoleWindow(self.get_application(), effort.name, self.rig.vram_gb, self.rig.ram_gb,
                                          self.stop_current_process)
-            self.console.present()
+            self.console.set_visible(True)
         self._update_actions()
         self._set_launch_status("Starting…")
         settings, protons, stdin = self.settings, self.protons, recipe.run.stdin

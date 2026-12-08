@@ -32,6 +32,9 @@ public partial class ConsoleWindow : Window
     public ConsoleWindow(string portName, double vramTotalGb, double ramTotalGb, Action stop)
     {
         InitializeComponent();
+        // The console is a spectator: it must not take the keyboard focus from the game, which is
+        // what made a pad's input land in the console instead of the title.
+        ShowActivated = false;
         SourceInitialized += (_, _) => WindowChrome.Apply(this);
 
         _stop = stop;

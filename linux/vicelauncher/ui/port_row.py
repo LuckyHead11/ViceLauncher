@@ -10,7 +10,10 @@ import datetime as _dt
 import math
 from typing import Optional
 
-import cairo
+try:
+    import cairo
+except ImportError:  # the AppImage may not carry pycairo; the accents fall back to a solid colour
+    cairo = None
 from gi.repository import GLib, Graphene, Gtk, PangoCairo
 
 from ..model import READY_PHASES, Effort, PortState, fmt0, fmt1
@@ -66,11 +69,14 @@ class GoldRank(Gtk.Widget):
         if width <= 0 or height <= 0:
             return
         cr = snapshot.append_cairo(Graphene.Rect().init(0, 0, width, height))
-        grad = cairo.LinearGradient(0, 0, width, 0)
-        for offset, colour in self._stops:
-            red, green, blue = _rgb(colour)
-            grad.add_color_stop_rgb(offset, red, green, blue)
-        cr.set_source(grad)
+        if cairo is None:
+            cr.set_source_rgba(0.62, 0.48, 1.0, 1.0)
+        else:
+            grad = cairo.LinearGradient(0, 0, width, 0)
+            for offset, colour in self._stops:
+                red, green, blue = _rgb(colour)
+                grad.add_color_stop_rgb(offset, red, green, blue)
+            cr.set_source(grad)
         PangoCairo.show_layout(cr, layout)
 
 
@@ -112,13 +118,16 @@ class GoldRing(Gtk.Widget):
         centre_x, centre_y = width / 2, height / 2
         # A wide, faint stroke first: its glow, then the outline itself over it.
         for line, alpha in ((5.0, 0.22), (1.5, 1.0)):
-            grad = cairo.LinearGradient(centre_x - dx, centre_y - dy, centre_x + dx, centre_y + dy)
-            for offset, colour in self._STOPS:
-                red, green, blue = _rgb(colour)
-                grad.add_color_stop_rgba(offset, red, green, blue, alpha)
+            if cairo is None:
+                cr.set_source_rgba(0.913, 0.663, 0.235, alpha)
+            else:
+                grad = cairo.LinearGradient(centre_x - dx, centre_y - dy, centre_x + dx, centre_y + dy)
+                for offset, colour in self._STOPS:
+                    red, green, blue = _rgb(colour)
+                    grad.add_color_stop_rgba(offset, red, green, blue, alpha)
+                cr.set_source(grad)
             _rounded_path(cr, width, height, line / 2, 4.0)
             cr.set_line_width(line)
-            cr.set_source(grad)
             cr.stroke()
 
 

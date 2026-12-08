@@ -23,6 +23,8 @@ class ConsoleWindow(Gtk.Window):
         super().__init__(application=app, title=f"{port_name} · console")
         style_window(self)
         fit_to_screen(self, 1180, 640)
+        # A spectator window: it must not take the focus from the game when it appears.
+        self.set_focus_on_map(False)
         self._stop = stop
         self._ram_total = ram_total_gb
         self._started = time.monotonic()

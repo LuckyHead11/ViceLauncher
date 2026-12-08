@@ -309,6 +309,12 @@ public static class SelfTest
                 && saves.Contains("7952987A", StringComparison.OrdinalIgnoreCase), saves);
         }
 
+        // A user's index file can hold one entry on its own, without the list around it.
+        var lone = RunnerCatalog.ParseList(
+            "{\"id\":\"solo\",\"repo\":\"a/b\",\"recipe\":{\"source\":{\"type\":\"release\"}}}");
+        Check("a lone runner object is read",
+            lone.Count == 1 && lone[0].Recipe.Source.Type == "release", lone.Count + " entry");
+
         // The gold outline belongs to the furthest-along port that can actually be installed.
         var lead = Score.FurthestAlong(new List<Effort>
         {

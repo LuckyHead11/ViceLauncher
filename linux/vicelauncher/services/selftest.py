@@ -1308,6 +1308,19 @@ def run() -> int:
         check("a runner carries its recipe", recipe is not None and recipe.repo == "TaynanGT/Vice-Tay")
         check("runner ids that escape the folder are refused", not runners.SAFE_ID.match("../evil"))
 
+        # An index file with one entry on its own, as older and hand-made files can be.
+        solo = tempfile.TemporaryDirectory()
+        try:
+            path = os.path.join(solo.name, "index.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"id": "solo", "name": "Solo", "repo": "a/b",
+                           "recipe": {"source": {"type": "release", "asset": "*.zip"}}}, f)
+            read = runners._read(path)
+            check("a lone runner object is read",
+                  len(read) == 1 and read[0].recipe.source.type == "release", str(len(read)))
+        finally:
+            solo.cleanup()
+
     guard("1.1 runners", v11_runners)
 
     def v11_prefs():
