@@ -246,6 +246,10 @@ public partial class MainWindow : Window
                 buildWatch = await BuildWatchClient.LoadAsync(force);
                 foreach (var effort in buildWatch.Ports)
                 {
+                    // A build the tracker still lists under its old name (CNF) is the same port as
+                    // its new name (larpcity); keeping both would offer an install-less duplicate.
+                    if (RecipeStore.IsBuildWatchAlias(effort.Name)) continue;
+
                     // A runner already carries this build with its own recipe, platform and badge;
                     // listing the Build Watch copy as well would lose all of that.
                     if (RunnerCatalog.Has(effort.Id)) continue;
@@ -255,7 +259,7 @@ public partial class MainWindow : Window
                     {
                         effort.Id = recipeId;
                         // The tracker names a build after its author when the project has no title of
-                        // its own; the recipe knows the port's name (CNF, not gamingwithhomie).
+                        // its own; the recipe knows the port's name (Larpcity, not gamingwithhomie).
                         var display = RecipeStore.TryLoad(recipeId)?.BuildWatch;
                         if (!string.IsNullOrWhiteSpace(display)) effort.Name = display;
                         Consider(effort);
@@ -1224,7 +1228,7 @@ public partial class MainWindow : Window
                     TextWrapping = TextWrapping.Wrap,
                     Margin = new Thickness(0, 2, 0, 2)
                 });
-            SessionDetail.Children.Add(Section("WHAT THE BUILD REPORTED", notes, ""));
+            SessionDetail.Children.Add(Section("WHAT THE RUN REPORTED", notes, ""));
         }
 
         if (report.Shots.Count > 0)
@@ -3607,6 +3611,12 @@ public partial class MainWindow : Window
     {
         if (_effort is null || _recipe is null) return;
 
+        if (LinuxOnlyHere(_effort))
+        {
+            StatusText.Text = "This build is native to Linux; install and run it with ViceLauncher on Linux.";
+            return;
+        }
+
         if (_running)
         {
             StopCurrentProcess();
@@ -3632,6 +3642,11 @@ public partial class MainWindow : Window
         var recipe = _recipe;
         var row = _row;
         if (effort is null || recipe is null) return;
+        if (LinuxOnlyHere(effort))
+        {
+            StatusText.Text = "This build is native to Linux; install and run it with ViceLauncher on Linux.";
+            return;
+        }
         if (string.IsNullOrWhiteSpace(_settings.GameFolder) || !Directory.Exists(_settings.GameFolder))
         {
             StatusText.Text = "Set your GTA VI folder in Settings first.";
@@ -4193,6 +4208,11 @@ public partial class MainWindow : Window
         var recipe = _recipe;
         var state = _state;
         if (effort is null || recipe is null) return;
+        if (LinuxOnlyHere(effort))
+        {
+            StatusText.Text = "This build is native to Linux; install and run it with ViceLauncher on Linux.";
+            return;
+        }
 
         // The recipe is the source of truth: an install made by an older build keeps a stale path.
         var exe = InstallEngine.ResolvePath(_settings, effort.Id, recipe.Run.Exe);
@@ -5027,6 +5047,11 @@ public partial class MainWindow : Window
             _bar.IsIndeterminate = false;
         }
     }
+    /// <summary>A native Linux build listed on Windows: it cannot be installed, run or updated here.</summary>
+    private static bool LinuxOnlyHere(Effort effort) =>
+        OperatingSystem.IsWindows()
+        && string.Equals(effort.Platform, "linux", StringComparison.OrdinalIgnoreCase);
+
     private void UpdateActions()
     {
         if (_primary is null) return;
@@ -5050,6 +5075,16 @@ public partial class MainWindow : Window
         {
             _primary.Content = "Installing…";
             _primary.IsEnabled = false;
+            return;
+        }
+
+        // A native Linux build cannot be installed or run here at all, even when a partial folder
+        // from an earlier version exists: say so instead of offering Launch, Retry or Update.
+        if (_effort is not null && LinuxOnlyHere(_effort))
+        {
+            _primary.Content = "Linux only";
+            _primary.IsEnabled = false;
+            _primary.ToolTip = "This is a native Linux build; install it on a Linux machine.";
             return;
         }
 
@@ -5090,23 +5125,6 @@ public partial class MainWindow : Window
             _primary.Content = "Open repository";
             _primary.IsEnabled = true;
             _primary.ToolTip = "This port has no automatic install: build it with the project's own steps.";
-            return;
-        }
-
-        if (_effort is not null && _effort.RepoGone && !PortStore.PortExists(_settings, _effort.Id))
-        {
-            _primary.Content = "NUKED";
-            _primary.IsEnabled = false;
-            _primary.ToolTip = "The repository is gone. Change the repository link in Tools, or wait for an update.";
-            return;
-        }
-
-        if (_effort is not null && string.Equals(_effort.Platform, "linux", StringComparison.OrdinalIgnoreCase)
-            && OperatingSystem.IsWindows() && !PortStore.PortExists(_settings, _effort.Id))
-        {
-            _primary.Content = "Linux only";
-            _primary.IsEnabled = false;
-            _primary.ToolTip = "This is a native Linux build; install it on a Linux machine.";
             return;
         }
 

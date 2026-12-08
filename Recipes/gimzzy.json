@@ -1,13 +1,13 @@
 {
   "id": "gimzzy",
-  "buildwatch": "GIMZZY",
+  "buildwatch": "GIMZZY (3.0 update)",
   "repo": "",
   "homepage": "https://fluxer.gg/9S6hrAVn",
   "branch": "main",
   "source": {
     "type": "url",
-    "url": "https://vice.kirbybirdies.com/downloads/gimzzy/Gimzzy-Larp_3.zip",
-    "sha256": "6d066be8e5495a17373954b53473526a7e60f2c556f7cd1814bde3970946c25a",
+    "url": "https://vice.kirbybirdies.com/downloads/gimzzy/GimzzyLarpV3.zip",
+    "sha256": "557515531dfead1b4f31aa9c9c2bbf890ce010276a8481dc8a60815eca576978",
     "dest": "app"
   },
   "prep": {

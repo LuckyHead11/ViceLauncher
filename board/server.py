@@ -118,15 +118,20 @@ def catalogue() -> list[dict]:
     shipped_repos: set[str] = set()
     for port in SHIPPED:
         item = dict(port)
-        # A tracker project named like our port is that port's own row; the repository is the
-        # second match, for a tracker that names a project after its owner (CNF, #108).
-        row = by_slug.get(item["id"]) or by_repo.get((port.get("repo") or "").lower())
+        # A tracker project named like our port is that port's own row; otherwise the recipe's
+        # Build Watch name, then the repository, for a tracker that renames or names a project
+        # after its owner (Larpcity, #108). The matched name is not part of the public row.
+        watch = (item.pop("buildwatch", "") or "").lower()
+        row = (by_slug.get(watch) or by_slug.get(item["id"])
+               or by_repo.get((port.get("repo") or "").lower()))
         if row:
             item["name"] = row["name"] or item["name"]
             item["gpu"] = row["gpu"] or item.get("gpu", "")
             if row["score"] is not None:
                 item["score"] = row["score"]
             item["verified"] = row["verified"]
+            if row["repo"]:
+                shipped_repos.add(row["repo"].lower())
         out.append(item)
         seen_ids.add(item["id"])
         if (port.get("repo") or "").strip():

@@ -232,29 +232,29 @@ def main() -> int:
     check("text is capped", len(server.text("x" * 500, 120, "x")) == 120)
     check("the day is UTC", server.day_of(0) == "1970-01-01", server.day_of(0))
 
-    # --- the catalogue's tracker matching (CNF names its repository after its owner) ---
+    # --- the catalogue's tracker matching (the project was renamed to larpcity, #108) ---
     def catalogue_rules():
-        cnf = {"id": "cnf", "name": "CNF", "gpu": "NVIDIA", "repo": "", "score": 92, "verified": True}
-        owner = {"id": "gamingwithhomie", "name": "gamingwithhomie", "gpu": "NVIDIA",
-                 "repo": "gamingwithhomie/larp", "score": 90, "verified": True}
+        larpcity = {"id": "larpcity", "name": "larpcity", "gpu": "NVIDIA",
+                    "repo": "gamingwithhomie/larp", "score": 93, "verified": True}
         new = {"id": "newport", "name": "NewPort", "gpu": "AMD", "repo": "x/newport",
                "score": 50, "verified": False}
         saved = (server.SHIPPED, server.buildwatch)
-        server.SHIPPED = [{"id": "cnf", "name": "CNF", "gpu": "NVIDIA",
-                           "repo": "gamingwithhomie/larp", "score": 0, "verified": False,
-                           "source": "buildwatch"}]
+        server.SHIPPED = [{"id": "cnf", "name": "Larpcity", "buildwatch": "larpcity",
+                           "gpu": "NVIDIA", "repo": "larpcity/larp", "score": 0,
+                           "verified": False, "source": "buildwatch"}]
         server.buildwatch = lambda: {
-            "projects": [cnf, owner, new],
-            "by_repo": {owner["repo"]: owner, new["repo"]: new},
-            "by_slug": {cnf["id"]: cnf, owner["id"]: owner, new["id"]: new},
+            "projects": [larpcity, new],
+            "by_repo": {larpcity["repo"]: larpcity, new["repo"]: new},
+            "by_slug": {larpcity["id"]: larpcity, new["id"]: new},
         }
         try:
             rows = {row["id"]: row for row in server.catalogue()}
-            check("a tracker project named like our port updates that port",
-                  rows.get("cnf", {}).get("score") == 92 and rows["cnf"]["name"] == "CNF",
+            check("a renamed tracker project still updates the port it belongs to",
+                  rows.get("cnf", {}).get("score") == 93 and rows["cnf"]["name"] == "larpcity",
                   str(rows.get("cnf")))
-            check("the repository the port already ships is not listed twice",
-                  "gamingwithhomie" not in rows, str(sorted(rows)))
+            check("the renamed project is not listed twice",
+                  "larpcity" not in rows and "buildwatch" not in rows["cnf"],
+                  str(sorted(rows)))
             check("a tracker project we do not ship still appears",
                   rows.get("newport", {}).get("score") == 50, str(rows.get("newport")))
         finally:

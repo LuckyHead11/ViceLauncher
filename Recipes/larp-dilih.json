@@ -1,0 +1,51 @@
+{
+  "id": "larp-dilih",
+  "buildwatch": "larp-dilih",
+  "repo": "RicerBoy/DropItLikeItsHot",
+  "homepage": "https://github.com/RicerBoy/DropItLikeItsHot/releases",
+  "branch": "main",
+  "source": {
+    "type": "release",
+    "asset": "Larp-dilih-*.zip",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "none"
+  },
+  "run": {
+    "exe": "app\\run-vicelauncher.cmd",
+    "args": "",
+    "workingDir": "app"
+  },
+  "files": [
+    {
+      "path": "game-dir.txt",
+      "text": "{game}\r\n"
+    },
+    {
+      "path": "run-vicelauncher.cmd",
+      "text": "@echo off\r\nsetlocal\r\nset \"ROOT=%~dp0\"\r\nif \"%DILIH_SERIES_S%\"==\"1\" (\r\n  powershell -NoProfile -ExecutionPolicy Bypass -File \"%ROOT%bin\\launch.ps1\" -SeriesS\r\n) else (\r\n  powershell -NoProfile -ExecutionPolicy Bypass -File \"%ROOT%bin\\launch.ps1\"\r\n)\r\nexit /b %ERRORLEVEL%\r\n"
+    }
+  ],
+  "saves": "app/data/7952987A/saves",
+  "flags": [
+    {
+      "key": "DILIH_SERIES_S",
+      "label": "Series S profile (8-12 GB cards)",
+      "desc": "Starts the game as an Xbox Series S instead of a Series X. The Series S profile uses less memory; it is the safer one on an 8 or 12 GB card.",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "offValue": "0",
+      "section": "Profile"
+    }
+  ],
+  "links": [
+    {
+      "label": "larp-dilih releases and notes",
+      "url": "https://github.com/RicerBoy/DropItLikeItsHot/releases"
+    }
+  ],
+  "notes": "larp-dilih by RicerBoy: CNF's larp with DropItLikeItsHot's changes for GTA VI on Xbox Series files, including medium ray-traced sun shadows, black-texture and shadow fixes, and AMD/Intel fallbacks. It starts through the package's own scripts: the game sees an Xbox Series X, or a Series S with the switch below. The frame-rate cap and the streamed-texture budget are in options.ini in the port folder and are read on every start; F9 shows the performance panel and F10 the settings menu. Saves and settings live in the port's data folder (auto-backed up by the launcher), shader caches in cache, and logs in logs\\play.log. Needs Windows 10/11 x64, a DirectX 12 card with ray tracing and mesh shaders (RTX 20 series or newer, RX 6000 or newer, Intel Arc), 16 GB of RAM (32 GB recommended) and a current driver. DLSS needs an NVIDIA RTX card; other cards use FSR.",
+  "vram": 12
+}

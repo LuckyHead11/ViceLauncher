@@ -163,7 +163,7 @@ the save manager and automatic backups are in both.
 - **Use recipe folder** puts a changed folder back to what the port's recipe names.
 - **Saves from other ports**: every save the other ports keep appears under its own name, and one
   button copies it into the port on screen.
-- **Pre-made saves** shipped by a port appear in the same list (CNF brings eleven).
+- **Pre-made saves** shipped by a port appear in the same list (Larpcity brings eleven).
 - **Playtime**: per port, on its card and on the Play screen, and on the board if you share.
 
 ### Session reports
@@ -221,7 +221,7 @@ Every play leaves a report, kept on this PC, so a build's numbers are evidence r
   runner picker, the same settings sections and the board. Session recording is Windows-only for now.
 - **Every Linux package**: AppImage, `.deb`, `.rpm`, tarball and zip, built from the same tree.
 - **Proton when needed, native when possible**: Windows builds run in a Proton prefix inside the
-  port's folder; CNF and VIctory-xmem use their native Linux builds.
+  port's folder; Larpcity and VIctory-xmem use their native Linux builds.
 - **No root to install a port**: only the launcher's own dependencies come from the package.
 
 ## Every supported runner
@@ -232,9 +232,11 @@ build runs through Proton on Linux; "—" means Windows only.
 
 | Port | GPU | Board | Linux | What it is |
 | --- | --- | --- | --- | --- |
-| CNF | NVIDIA | 92 | Native | The visual-parity leader: ray tracing, barely a dropped frame, 16 fps and 92% graphics. |
-| CNF-AMD | AMD | 92 | — | CNF's build with the AMD fixes: FSR frame generation, Anti-Lag 2 and the shader-compiler crash fixes. Windows only. |
-| GIMZZY | NVIDIA | 92 | Proton | CNF fork with its own shader work and DLSS/FSR; about 25 fps and 90% graphics. |
+| Larpcity | NVIDIA | 93 | Native | The visual-parity leader: ray tracing, 28 fps, 90% graphics and 1:1 keyboard and mouse. |
+| CNF-AMD | AMD | 92 | — | Larpcity's build with the AMD fixes: FSR frame generation, Anti-Lag 2 and the shader-compiler crash fixes. Windows only. |
+| OceanDrive | NVIDIA | 91 | — | SpaYco's launcher and runtime: very steady 27 fps even in Vice City, though some shaders flicker black. |
+| GIMZZY | NVIDIA | 90 | Proton | Larpcity fork with its own shader work, DLSS/FSR and keyboard icons; the 3.0 update is sharper but slower, about 21 fps. |
+| larp-dilih | NVIDIA | 90 | — | RicerBoy's Larpcity fork: medium ray-traced sun shadows, black-texture fixes and near-Larpcity 4K numbers. |
 | VIctory-xmem | AMD | 84 | Native | Linux RADV build that maps the title's memory straight to the GPU, with a save backup script. |
 | Darner | NVIDIA | 83 | Proton | VIctory's NVIDIA build as its own program: settings on F1, stats on F3, frequent releases. |
 | ReVIctory | AMD | 82 | Proton | AMD RDNA 4 fork built from source, with steady frames and per-card tuning. |

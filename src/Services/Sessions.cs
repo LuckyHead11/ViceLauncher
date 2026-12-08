@@ -47,6 +47,8 @@ public sealed class SessionReport
     public int ExitCode { get; set; }
     public List<SessionBand> Bands { get; set; } = new();
     public List<FrameSample> Samples { get; set; } = new();
+    /// <summary>"screen" when the launcher counted displayed frames, "build" when the port's own lines were used.</summary>
+    public string FrameSource { get; set; } = "";
     public List<string> BuildNotes { get; set; } = new();
     public List<string> Shots { get; set; } = new();
 

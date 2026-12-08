@@ -235,7 +235,7 @@ function renderDetail(session) {
   }
 
   if (Array.isArray(session.notes) && session.notes.length) {
-    host.append(el("h3", "detail-h", "What the build reported"));
+    host.append(el("h3", "detail-h", "What the run reported"));
     const notes = el("ul", "session-notes");
     for (const note of session.notes) notes.append(el("li", "", note));
     host.append(notes);

@@ -39,6 +39,32 @@ public static class RecipeStore
 
     private static System.Collections.Generic.Dictionary<string, string>? _byRepo;
     private static System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string>>? _byBuildWatch;
+    private static System.Collections.Generic.HashSet<string>? _buildWatchAliases;
+
+    /// <summary>An old Build Watch name for a build that is listed under its new name now.</summary>
+    public static bool IsBuildWatchAlias(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return false;
+        if (_buildWatchAliases is null)
+        {
+            var aliases = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var live = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var id in ShippedIds())
+            {
+                try
+                {
+                    var recipe = Load(id);
+                    if (!string.IsNullOrWhiteSpace(recipe.BuildWatch)) live.Add(recipe.BuildWatch.Trim());
+                    foreach (var alias in recipe.BuildWatchAlias)
+                        if (!string.IsNullOrWhiteSpace(alias)) aliases.Add(alias.Trim());
+                }
+                catch { }
+            }
+            aliases.ExceptWith(live);
+            _buildWatchAliases = aliases;
+        }
+        return _buildWatchAliases.Contains(name.Trim());
+    }
 
     /// <summary>Recipes that install one of Build Watch's builds, matched by the name it uses.</summary>
     public static System.Collections.Generic.List<string> IdsForBuildWatch(string name)

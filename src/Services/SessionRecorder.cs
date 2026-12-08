@@ -21,6 +21,8 @@ public sealed class SessionRecorder : IDisposable
     private readonly SessionReport _report;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly List<FrameSample> _samples = new();
+    private readonly List<FrameSample> _screenSamples = new();
+    private readonly object _sampleLock = new();
     private readonly HashSet<string> _notes = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<double> _shotTimes = new();
 
@@ -28,6 +30,7 @@ public sealed class SessionRecorder : IDisposable
     private DispatcherTimer? _shotTimer;
     private SystemMonitor? _monitor;
     private Process? _process;
+    private ScreenFrames? _screen;
     private double _cpuTotal;
     private int _cpuSamples;
     private long _peakWorkingSet;
@@ -77,6 +80,20 @@ public sealed class SessionRecorder : IDisposable
         }
 
         _process = process;
+        // Read the frames the display shows, not only what the port prints: the screen counter is
+        // the report's figure whenever it produced samples, and the printed lines are the fallback.
+        if (_screen is null)
+        {
+            _screen = new ScreenFrames(process.Id,
+                () =>
+                {
+                    try { return _process is { HasExited: false } p ? p.MainWindowHandle : IntPtr.Zero; }
+                    catch { return IntPtr.Zero; }
+                },
+                () => _clock.Elapsed.TotalSeconds,
+                sample => { lock (_sampleLock) _screenSamples.Add(sample); });
+            _screen.Start();
+        }
         if (_settings.SessionSystem && _monitor is null)
         {
             _monitor = new SystemMonitor(0);
@@ -176,6 +193,8 @@ public sealed class SessionRecorder : IDisposable
     public SessionReport Finish(int exitCode)
     {
         _clock.Stop();
+        _screen?.Dispose();
+        _screen = null;
         _systemTimer?.Stop();
         _shotTimer?.Stop();
         _systemTimer = null;
@@ -203,7 +222,21 @@ public sealed class SessionRecorder : IDisposable
         }
         if (_cpuSamples > 0) _report.AvgCpuPercent = Math.Round(_cpuTotal / _cpuSamples, 1);
 
-        var stats = SessionStats.Compute(_samples, _report.Seconds);
+        // What the screen showed is the report's figure; the port's own lines stand in when the
+        // duplication could not see the window (not created yet, a switched desktop, protected).
+        List<FrameSample> samples;
+        lock (_sampleLock) samples = new List<FrameSample>(_screenSamples);
+        if (samples.Count >= 2)
+        {
+            _report.FrameSource = "screen";
+        }
+        else
+        {
+            samples = _samples;
+            _report.FrameSource = samples.Count > 0 ? "build" : "";
+        }
+
+        var stats = SessionStats.Compute(samples, _report.Seconds);
         _report.MeasuredSeconds = stats.MeasuredSeconds;
         _report.AvgFps = Math.Round(stats.AvgFps, 1);
         _report.MedianFps = Math.Round(stats.MedianFps, 1);
@@ -213,8 +246,8 @@ public sealed class SessionRecorder : IDisposable
         _report.Bands = stats.Bands;
 
         // Keep the graph readable and the file small: at most 600 readings, spread evenly.
-        var step = Math.Max(1, _samples.Count / 600);
-        _report.Samples = _samples.Where((_, i) => i % step == 0).ToList();
+        var step = Math.Max(1, samples.Count / 600);
+        _report.Samples = samples.Where((_, i) => i % step == 0).ToList();
 
         // A launch that failed in three seconds is not a session; keep the library meaningful.
         if (_report.Seconds >= 20 || _report.Samples.Count > 0)
@@ -224,6 +257,8 @@ public sealed class SessionRecorder : IDisposable
 
     public void Dispose()
     {
+        _screen?.Dispose();
+        _screen = null;
         _systemTimer?.Stop();
         _shotTimer?.Stop();
         _monitor?.Dispose();

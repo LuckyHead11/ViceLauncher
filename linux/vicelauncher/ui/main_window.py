@@ -1049,13 +1049,17 @@ class MainWindow(Gtk.ApplicationWindow):
 
         build_watch_ports = build_watch[0] if build_watch else []
         for effort in build_watch_ports:
+            # A build the tracker still lists under its old name (CNF) is the same port as its new
+            # name (larpcity); keeping both would offer an install-less duplicate.
+            if recipe_store.is_buildwatch_alias(effort.name):
+                continue
             # A runner already carries this build with its own recipe, platform and badge.
             if runners.has(effort.id):
                 continue
             recipe_id = buildwatch.id_for_repo(effort.repo)
             if recipe_id:
                 # The tracker names a build after its author when the project has no title of its
-                # own; the recipe knows the port's name (CNF, not gamingwithhomie).
+                # own; the recipe knows the port's name (Larpcity, not gamingwithhomie).
                 display = (recipe_store.load(recipe_id).buildwatch or "").strip()
                 consider(replace(effort, id=recipe_id, name=display or effort.name))
                 continue

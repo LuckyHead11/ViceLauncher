@@ -1,0 +1,59 @@
+{
+  "id": "oceandrive",
+  "buildwatch": "OceanDrive",
+  "repo": "https://oceanport.site/SpaYco/OceanDrive",
+  "homepage": "https://oceanport.site/SpaYco/OceanDrive",
+  "branch": "main",
+  "source": {
+    "type": "url",
+    "url": "https://oceanport.site/SpaYco/OceanDrive/releases/download/v0.9.18/OceanDrive-0.9.18-by-SpaYco-windows-x64.zip",
+    "sha256": "62a81005b28e16100aa466071756994b92487a74dd0aa180fcf27a4035491ec2",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "none"
+  },
+  "run": {
+    "exe": "app\\OceanDrive.exe",
+    "args": "--game \"{game}\" --play",
+    "workingDir": "app"
+  },
+  "saves": "%LOCALAPPDATA%/victory/data/7952987A/saves",
+  "flags": [
+    {
+      "key": "KEY_PROMPTS",
+      "label": "Keyboard icons in prompts",
+      "desc": "On: the game's prompts show the keyboard keys you bound. Off sends KEY_PROMPTS=0, which keeps the original controller icons.",
+      "kind": "Env",
+      "default": "",
+      "value": "0",
+      "section": "Input"
+    },
+    {
+      "key": "TITLE_BINDINGS",
+      "label": "Older input relay",
+      "desc": "Set to 0 to compare with the older input relay instead of binding the game's own actions.",
+      "kind": "Env",
+      "default": "",
+      "value": "0",
+      "section": "Input"
+    },
+    {
+      "key": "NATIVE_SEND_SCATTER",
+      "label": "Individual uploads",
+      "desc": "Set to 0 to send each D3D12 upload on its own instead of batching eligible dispatches, for comparison.",
+      "kind": "Env",
+      "default": "",
+      "value": "0",
+      "section": "Graphics"
+    }
+  ],
+  "links": [
+    {
+      "label": "OceanDrive releases and notes",
+      "url": "https://oceanport.site/SpaYco/OceanDrive/releases"
+    }
+  ],
+  "notes": "Ocean Drive by SpaYco: the Windows launcher and compatibility runtime. It asks for your own game folder once; the launcher starts it with F1 opening its settings, where resolution, DLSS, frame generation, display mode and the frame cap live. Settings are in %LOCALAPPDATA%\\OceanDrive, shaders and pipelines in %LOCALAPPDATA%\\victory\\cache, saves in %LOCALAPPDATA%\\victory\\data. The first start translates the title's shaders behind a loading screen (2 to 5 minutes) and later starts compile only new pipelines. Needs Windows 10 or 11 x64, a DirectX 12 card, 32 GB of RAM and 12 GB of video memory for the Series X profile at 1440p; the Series S profile suits smaller cards. DLSS and frame generation need an NVIDIA RTX card and the bundled streamline folder.",
+  "vram": 12
+}

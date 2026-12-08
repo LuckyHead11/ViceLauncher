@@ -1,15 +1,18 @@
 {
   "id": "cnf",
-  "buildwatch": "CNF",
-  "repo": "gamingwithhomie/larp",
-  "homepage": "https://github.com/gamingwithhomie/larp",
+  "buildwatch": "larpcity",
+  "buildwatchAlias": [
+    "CNF"
+  ],
+  "repo": "larpcity/larp",
+  "homepage": "https://github.com/larpcity/larp",
   "branch": "main",
   "linuxBadge": true,
   "linuxFit": 97,
   "notice": {
     "title": "This port is known to crash easily",
     "text": "Fixes do exist — the crash codes and what to do about them are on the project's page:",
-    "url": "https://github.com/gamingwithhomie/larp/blob/main/docs/troubleshooting-and-crashes.md",
+    "url": "https://github.com/larpcity/larp/blob/main/docs/troubleshooting-and-crashes.md",
     "link": "Troubleshooting and crash codes"
   },
   "source": {
@@ -647,15 +650,15 @@
   "links": [
     {
       "label": "Troubleshooting and crash codes",
-      "url": "https://github.com/gamingwithhomie/larp/blob/main/docs/troubleshooting-and-crashes.md"
+      "url": "https://github.com/larpcity/larp/blob/main/docs/troubleshooting-and-crashes.md"
     },
     {
       "label": "NVIDIA shader heap fix (run as admin once)",
-      "url": "https://github.com/gamingwithhomie/larp/blob/main/docs/setup-and-quickstart.md#2-step-by-step-first-launch"
+      "url": "https://github.com/larpcity/larp/blob/main/docs/setup-and-quickstart.md#2-step-by-step-first-launch"
     },
     {
       "label": "Linux setup (Proton, umu-launcher)",
-      "url": "https://github.com/gamingwithhomie/larp/blob/main/docs/setup-and-quickstart.md"
+      "url": "https://github.com/larpcity/larp/blob/main/docs/setup-and-quickstart.md"
     }
   ],
   "notes": "Build Watch #1 visual parity build (92): about 16 FPS with ray tracing and 4K DLSS Quality, very steady, on a 16 GB RTX card. Windows installs the author's Windows NVIDIA FULL package and runs the Series S profile unless the Series X option is ticked. One-time NVIDIA setup: run bin\\larp.exe nv-profile --mb 2048 as administrator (1024 on 8-10 GB cards). First start compiles shaders for a long time. Linux installs the Linux/Proton package and runs its own linux/run.sh, which prepares the Proton prefix on first launch; it needs umu-launcher, winetricks and a Steam Proton installation."

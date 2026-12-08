@@ -2,9 +2,10 @@
   {
     "id": "gimzzy",
     "name": "GIMZZY",
+    "buildwatch": "GIMZZY (3.0 update)",
     "gpu": "NVIDIA",
     "repo": "",
-    "score": 93,
+    "score": 90,
     "verified": true,
     "source": "buildwatch"
   },
@@ -19,10 +20,29 @@
   },
   {
     "id": "cnf",
-    "name": "CNF",
+    "name": "Larpcity",
+    "buildwatch": "larpcity",
     "gpu": "NVIDIA",
-    "repo": "gamingwithhomie/larp",
-    "score": 92,
+    "repo": "larpcity/larp",
+    "score": 93,
+    "verified": true,
+    "source": "buildwatch"
+  },
+  {
+    "id": "oceandrive",
+    "name": "OceanDrive",
+    "gpu": "NVIDIA",
+    "repo": "oceanport.site/SpaYco/OceanDrive",
+    "score": 91,
+    "verified": true,
+    "source": "buildwatch"
+  },
+  {
+    "id": "larp-dilih",
+    "name": "larp-dilih",
+    "gpu": "NVIDIA",
+    "repo": "RicerBoy/DropItLikeItsHot",
+    "score": 90,
     "verified": true,
     "source": "buildwatch"
   },

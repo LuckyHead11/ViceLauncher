@@ -1536,9 +1536,11 @@ def run() -> int:
         ports = buildwatch.parse(fixture)
         check("a Build Watch build with no repository is kept", len(ports) == 2
               and any(p.name == "CNF" and not p.repo for p in ports), str([(p.name, p.repo) for p in ports]))
-        check("and the CNF recipe is found by the name Build Watch uses",
-              recipe_store.ids_for_buildwatch("CNF") == ["cnf"],
-              str(recipe_store.ids_for_buildwatch("CNF")))
+        check("and the Larpcity recipe is found by the name Build Watch uses",
+              recipe_store.ids_for_buildwatch("larpcity") == ["cnf"],
+              str(recipe_store.ids_for_buildwatch("larpcity")))
+        check("the name the tracker used before the rename is not listed twice",
+              recipe_store.is_buildwatch_alias("CNF"), "CNF")
 
         multi = buildwatch.parse('{"projects":[{"name":"Hybrid","score":70,"vendor":["nvidia","amd"],'
                                  '"url":"","metrics":{}}]}')

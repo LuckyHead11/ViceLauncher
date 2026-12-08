@@ -32,6 +32,28 @@ def ids_for_buildwatch(name: str) -> list:
     return found
 
 
+def is_buildwatch_alias(name: str) -> bool:
+    """An old Build Watch name for a build the list now carries under its new name."""
+    key = (name or "").strip().lower()
+    if not key or not os.path.isdir(recipes_dir()):
+        return False
+    live, aliases = set(), set()
+    for path in sorted(os.listdir(recipes_dir())):
+        if not path.endswith(".json") or path.startswith("_"):
+            continue
+        try:
+            with open(os.path.join(recipes_dir(), path), encoding="utf-8-sig") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if (data.get("buildwatch") or "").strip():
+            live.add(data["buildwatch"].strip().lower())
+        for alias in data.get("buildwatchAlias") or []:
+            if isinstance(alias, str) and alias.strip():
+                aliases.add(alias.strip().lower())
+    return key in aliases - live
+
+
 def has_recipe(pid: str) -> bool:
     """True only when this build ships a recipe of its own, not the generic fallback."""
     from . import runners
