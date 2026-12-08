@@ -231,6 +231,7 @@ class SourceSpec(JsonModel):
     type: str = "git"
     asset: str = "*"
     dest: str = "app"
+    tag: str = ""          # for type "release": a tag glob for its own channel, e.g. *-linux
     url: str = ""          # for type "url": a file the launcher hosts itself
     sha256: str = ""       # for type "url": the file's hash, checked before anything uses it
     _extra: dict = field(default_factory=dict, repr=False)

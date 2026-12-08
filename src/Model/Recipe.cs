@@ -53,6 +53,10 @@ public sealed class SourceSpec
     public string Asset { get; set; } = "*";
     public string Dest { get; set; } = "app";
 
+    /// <summary>For type "release": a glob for the release tag, when the build ships on its own
+    /// channel (e.g. *-linux). Empty means the repository's latest stable release.</summary>
+    public string Tag { get; set; } = "";
+
     /// <summary>For type "url": the file to download, e.g. a build the launcher hosts itself.</summary>
     public string Url { get; set; } = "";
 

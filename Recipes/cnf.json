@@ -17,12 +17,13 @@
   },
   "source": {
     "type": "release",
-    "asset": "larp-*-windows-nvidia-FULL.zip",
+    "asset": "larp-*-windows-FULL.zip",
     "dest": "app"
   },
   "sourceLinux": {
     "type": "release",
-    "asset": "larp-*-linux-proton-FULL.zip",
+    "tag": "*-linux",
+    "asset": "larp-*-FULL.zip",
     "dest": "app"
   },
   "prep": {

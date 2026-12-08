@@ -687,6 +687,42 @@ def run() -> int:
 
     guard("install failures", install_failures)
 
+    def release_channels():
+        from . import install_engine
+        saved = install_engine.http.request
+        try:
+            def fake(url, headers=None, timeout=0):
+                if "/releases?" in url:
+                    data = [
+                        {"tag_name": "v1.2.5", "draft": False,
+                         "assets": [{"name": "larp-v1.2.5-windows-FULL.zip",
+                                     "browser_download_url": "u1", "size": 1}]},
+                        {"tag_name": "v1.2.4-linux", "draft": False,
+                         "assets": [{"name": "larp-v1.2.4-linux-linux-FULL.zip",
+                                     "browser_download_url": "u2", "size": 2}]},
+                    ]
+                    return 200, {}, json.dumps(data).encode()
+                return 200, {}, json.dumps({
+                    "tag_name": "v1.2.5",
+                    "assets": [{"name": "larp-v1.2.5-windows-FULL.zip",
+                                "browser_download_url": "u1", "size": 1}]}).encode()
+
+            install_engine.http.request = fake
+            got = install_engine.resolve_release("x/y", "larp-*-FULL.zip", "*-linux")
+            check("a release on its own channel is taken from that channel's tag",
+                  got.name == "larp-v1.2.4-linux-linux-FULL.zip", got.name)
+            message = ""
+            try:
+                install_engine.resolve_release("x/y", "gone-*.zip")
+            except RuntimeError as ex:
+                message = str(ex)
+            check("a recipe whose asset is gone says so instead of taking another zip",
+                  "no asset matching" in message, message)
+        finally:
+            install_engine.http.request = saved
+
+    guard("release channels", release_channels)
+
     def setup_check_text():
         from . import setup_check
         title, body = setup_check.describe([(True, "A", "ok"), (False, "B", "bad")])

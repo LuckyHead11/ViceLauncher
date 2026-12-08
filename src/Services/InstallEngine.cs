@@ -209,7 +209,7 @@ public sealed class InstallEngine
 
     private async Task<string?> InstallReleaseAsync(IProgress<InstallProgress> progress, Action<string> log, CancellationToken ct)
     {
-        var asset = await ResolveReleaseAsync(_recipe.Repo, _recipe.Source.Asset, ct);
+        var asset = await ResolveReleaseAsync(_recipe.Repo, _recipe.Source.Asset, _recipe.Source.Tag, ct);
         log($"Release asset: {asset.Name} ({Megabytes(asset.Size)})");
 
         var archive = PathService.ArchiveDir(_settings, _effort.Id);
@@ -588,23 +588,58 @@ public sealed class InstallEngine
 
     private sealed record ReleaseAsset(string Name, string Url, long Size, string Tag, string? Digest);
 
-    private static async Task<ReleaseAsset> ResolveReleaseAsync(string repo, string glob, CancellationToken ct)
+    private static async Task<ReleaseAsset> ResolveReleaseAsync(string repo, string glob, string tagGlob,
+                                                                CancellationToken ct)
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(25) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("ViceLauncher/1.5");
         http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
 
-        using var response = await http.GetAsync($"https://api.github.com/repos/{repo}/releases/latest", ct);
+        // A build that ships on its own channel (an AMD or Linux package) lives on a prerelease
+        // tag, which /releases/latest never returns: walk the release list and take the newest
+        // tag that matches.
+        var wanted = (tagGlob ?? "").Trim();
+        var url = wanted.Length == 0
+            ? $"https://api.github.com/repos/{repo}/releases/latest"
+            : $"https://api.github.com/repos/{repo}/releases?per_page=50";
+        using var response = await http.GetAsync(url, ct);
         if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
             throw new InvalidOperationException("This project or its latest release is gone — repositories like these get taken down. Nothing was installed.");
         response.EnsureSuccessStatusCode();
 
         var json = await response.Content.ReadAsStringAsync(ct);
         using var doc = JsonDocument.Parse(json);
-        if (!doc.RootElement.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array)
+        JsonElement release;
+        if (wanted.Length == 0)
+        {
+            release = doc.RootElement;
+        }
+        else
+        {
+            if (doc.RootElement.ValueKind != JsonValueKind.Array)
+                throw new InvalidOperationException("GitHub did not return a release list for " + repo + ".");
+            var tags = new List<string>();
+            var found = false;
+            release = default;
+            foreach (var item in doc.RootElement.EnumerateArray())
+            {
+                if (item.TryGetProperty("draft", out var draft) && draft.ValueKind == JsonValueKind.True) continue;
+                var name = item.TryGetProperty("tag_name", out var tagName) ? tagName.GetString() ?? "" : "";
+                if (name.Length == 0) continue;
+                tags.Add(name);
+                if (found || !Hardlinker.GlobMatch(name, wanted)) continue;
+                release = item;
+                found = true;
+            }
+            if (!found)
+                throw new InvalidOperationException($"No release of {repo} matches \"{wanted}\". The newest are: "
+                                                    + string.Join(", ", tags.Take(8)) + ".");
+        }
+
+        if (!release.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array)
             throw new InvalidOperationException("This release has no downloadable files.");
 
-        var tag = doc.RootElement.TryGetProperty("tag_name", out var tn) ? tn.GetString() ?? "" : "";
+        var tag = release.TryGetProperty("tag_name", out var tn) ? tn.GetString() ?? "" : "";
 
         var candidates = assets.EnumerateArray()
             .Select(a => new ReleaseAsset(
@@ -618,9 +653,12 @@ public sealed class InstallEngine
 
         if (candidates.Count == 0) throw new InvalidOperationException("This release has no downloadable files.");
 
-        var match = candidates.FirstOrDefault(a => Hardlinker.GlobMatch(a.Name, glob))
-                    ?? candidates.FirstOrDefault(a => a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
-                    ?? candidates[0];
+        // Never fall back to "some zip": a release that changed its asset names must say so
+        // instead of quietly installing another build (CNF's Linux package, #114).
+        var match = candidates.FirstOrDefault(a => Hardlinker.GlobMatch(a.Name, glob));
+        if (match is null)
+            throw new InvalidOperationException($"Release {tag} of {repo} has no asset matching \"{glob}\". It has: "
+                                                + string.Join(", ", candidates.Select(a => a.Name)) + ".");
         return match;
     }
 

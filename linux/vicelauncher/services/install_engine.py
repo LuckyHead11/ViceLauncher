@@ -122,28 +122,59 @@ def _make_executable_if_native(path: str) -> None:
         pass
 
 
-def resolve_release(repo: str, pattern: str) -> ReleaseAsset:
-    status, _h, raw = http.request(f"https://api.github.com/repos/{repo}/releases/latest",
-                                   {"Accept": "application/vnd.github+json"}, timeout=25)
+def resolve_release(repo: str, pattern: str, tag_glob: str = "") -> ReleaseAsset:
+    """The release asset a recipe names.
+
+    ``tag_glob`` selects a channel that ships on its own prerelease tag (e.g. ``*-linux``),
+    which GitHub's "latest" endpoint never returns; empty means the latest stable release.
+    """
+    wanted = (tag_glob or "").strip()
+    url = (f"https://api.github.com/repos/{repo}/releases?per_page=50" if wanted
+           else f"https://api.github.com/repos/{repo}/releases/latest")
+    status, _h, raw = http.request(url, {"Accept": "application/vnd.github+json"}, timeout=25)
     if status == 404:
         raise RuntimeError("This project or its latest release is gone — repositories like these get taken down. "
                            "Nothing was installed.")
     if status >= 400:
-        raise RuntimeError(f"GitHub answered {status} for {repo}'s latest release.")
+        raise RuntimeError(f"GitHub answered {status} for {repo}'s releases.")
     root = json.loads(raw.decode("utf-8", errors="replace"))
-    assets = root.get("assets")
+
+    if not wanted:
+        release = root
+    else:
+        if not isinstance(root, list):
+            raise RuntimeError(f"GitHub did not return a release list for {repo}.")
+        tags = []
+        release = None
+        for item in root:
+            if not isinstance(item, dict) or item.get("draft"):
+                continue
+            name = item.get("tag_name") or ""
+            if not name:
+                continue
+            tags.append(name)
+            if release is None and hardlinker.glob_match(name, wanted):
+                release = item
+        if release is None:
+            raise RuntimeError(f'No release of {repo} matches "{wanted}". The newest are: ' + ", ".join(tags[:8]) + ".")
+
+    assets = release.get("assets")
     if not isinstance(assets, list):
         raise RuntimeError("This release has no downloadable files.")
-    tag = root.get("tag_name") or ""
+    tag = release.get("tag_name") or ""
     candidates = [ReleaseAsset(a.get("name") or "", a.get("browser_download_url") or "", int(a.get("size") or 0), tag,
                                a.get("digest") or "")
                   for a in assets if isinstance(a, dict)]
     candidates = [c for c in candidates if c.name and c.url]
     if not candidates:
         raise RuntimeError("This release has no downloadable files.")
-    return (next((c for c in candidates if hardlinker.glob_match(c.name, pattern)), None)
-            or next((c for c in candidates if c.name.lower().endswith(".zip")), None)
-            or candidates[0])
+    # Never fall back to "some zip": a release that changed its asset names must say so instead
+    # of quietly installing another build (CNF's Linux package, #114).
+    match = next((c for c in candidates if hardlinker.glob_match(c.name, pattern)), None)
+    if match is None:
+        raise RuntimeError(f'Release {tag} of {repo} has no asset matching "{pattern}". It has: '
+                           + ", ".join(c.name for c in candidates) + ".")
+    return match
 
 
 def is_stale_toolchain(lines) -> bool:
@@ -318,7 +349,7 @@ class InstallEngine:
         return "board:" + name
 
     def _install_release(self, progress, log, cancel) -> Optional[str]:
-        asset = resolve_release(self.recipe.repo, self.recipe.source.asset)
+        asset = resolve_release(self.recipe.repo, self.recipe.source.asset, self.recipe.source.tag)
         log(f"Release asset: {asset.name} ({megabytes(asset.size)})")
         archive = paths.archive_dir(self.settings, self.effort.id)
         os.makedirs(archive, exist_ok=True)
