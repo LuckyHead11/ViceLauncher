@@ -444,6 +444,21 @@ public static class SelfTest
                 && !AppProxy.IsValid("ftp://127.0.0.1:21")
                 && !AppProxy.IsValid("http://"));
 
+            // The address the handler is handed, and the login split out of it.
+            AppProxy.Apply(new Settings
+            {
+                ProxyEnabled = true,
+                ProxyUrl = "http://user:p%40ss@127.0.0.1:8080"
+            });
+            var proxied = AppProxy.Instance.GetProxy(new Uri("https://example.com"));
+            var login = AppProxy.Instance.Credentials as System.Net.NetworkCredential;
+            Check("the chosen proxy is what HttpClient uses",
+                proxied == new Uri("http://127.0.0.1:8080"), proxied.ToString());
+            Check("a proxy login is kept out of the address",
+                login is { UserName: "user", Password: "p@ss" },
+                login is null ? "no login" : login.UserName);
+            AppProxy.Apply(new Settings());
+
             var stats = SessionStats.Compute(new List<FrameSample>
             {
                 new(0, 5, null, null, 0), new(60, 5, null, null, 0),       // warm-up, left out

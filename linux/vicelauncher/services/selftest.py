@@ -1315,6 +1315,16 @@ def run() -> int:
         check("a proxy that is not HTTP or HTTPS is refused",
               not proxy.is_valid("socks5://127.0.0.1:1080") and not proxy.is_valid("ftp://127.0.0.1:21"))
 
+        # The environment is what urllib and every install tool read, so check it is set and undone.
+        proxy.apply(Settings(proxy_enabled=True, proxy_url="http://127.0.0.1:8080"))
+        check("the proxy reaches urllib and the install tools",
+              os.environ.get("HTTPS_PROXY") == "http://127.0.0.1:8080",
+              os.environ.get("HTTPS_PROXY") or "unset")
+        proxy.apply(Settings(proxy_enabled=False))
+        check("turning the proxy off puts the launch environment back",
+              os.environ.get("HTTPS_PROXY") == proxy._original.get("HTTPS_PROXY"),
+              os.environ.get("HTTPS_PROXY") or "unset")
+
         # An index file with one entry on its own, as older and hand-made files can be.
         solo = tempfile.TemporaryDirectory()
         try:
