@@ -206,10 +206,18 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _pad_action(self, action: str) -> bool:
         """A controller action goes to the active window, so dialogs are navigated too."""
+        # While a port runs, the pad belongs to the game: Steam Input sends it there, and this
+        # reader must not move the launcher behind the game window.
+        runner = getattr(self, "current_runner", None)
+        if getattr(self, "running", False) or (runner is not None and runner.proc is not None
+                                                and runner.proc.poll() is None):
+            return False
         if getattr(self, "pad_bar", None) is not None:
             self.pad_bar.set_visible(True)
         app = self.get_application()
-        window = (app.get_active_window() if app is not None else self) or self
+        window = app.get_active_window() if app is not None else None
+        if window is None:
+            return False
         if window is not self:
             padnav.navigate(window, action)
             return False
