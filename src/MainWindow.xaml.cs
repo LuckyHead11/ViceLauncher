@@ -1666,6 +1666,22 @@ public partial class MainWindow : Window
 
     private void ShareSession(SessionReport report, Button button, TextBlock status)
     {
+        // Port reports are anonymous only. With sharing off there is no install for the board to
+        // count, and nothing should leave the PC under a setting the player turned away from.
+        if (!BoardClient.CanShare(_settings))
+        {
+            var answer = MessageBox.Show(this,
+                "Port reports are anonymous only. Turn on anonymous sharing and send this one?\n\n" +
+                "It sends a random install id, this machine's GPU, CPU and RAM, the launcher version " +
+                "and the session's numbers. No account, name, file path, save or game folder is sent.",
+                "Anonymous sharing is off", MessageBoxButton.YesNo, MessageBoxImage.Information);
+            if (answer != MessageBoxResult.Yes) return;
+            _settings.ShareData = true;
+            PortStore.SaveSettings(_settings);
+            BoardClient.InstallId(_settings);
+            BoardClient.Start(_settings);
+        }
+
         var window = new ShareSessionWindow(_settings, report) { Owner = this };
         window.ShowDialog();
         if (!window.Shared) return;

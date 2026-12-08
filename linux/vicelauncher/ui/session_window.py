@@ -6,9 +6,10 @@ import datetime as _dt
 
 from gi.repository import Gtk
 
-from ..services import board, session_reports
+from ..services import board, port_store, session_reports
 from .chart import ChartSurface
-from .widgets import background, box, button, label, margins, scrolled, style_window, fit_to_screen
+from .widgets import (background, box, button, confirm, label, margins, scrolled, style_window,
+                      fit_to_screen)
 
 
 def duration_text(seconds: float) -> str:
@@ -121,6 +122,28 @@ class SessionWindow(Gtk.Window):
         self.present()
 
     def _share_clicked(self, _button) -> None:
+        # A port report is anonymous only. With sharing off there is no install for the board to
+        # count, and nothing leaves the PC under a setting the player turned away from.
+        if getattr(self._settings, "share_data", None) is not True:
+            confirm(
+                self, "Port reports are anonymous only",
+                "Turn on anonymous sharing and send this one? It sends a random install id, this "
+                "machine's hardware, the launcher version and the session's numbers. No account, "
+                "name, file path or save.",
+                "Turn on and share", self._turn_on_and_share)
+            return
+        self._send_session()
+
+    def _turn_on_and_share(self, ok: bool) -> None:
+        if not ok:
+            return
+        self._settings.share_data = True
+        board.install_id(self._settings)
+        port_store.save_settings(self._settings)
+        board.start(self._settings)
+        self._send_session()
+
+    def _send_session(self) -> None:
         self._share.set_sensitive(False)
         self._status.set_text("Sharing…")
 

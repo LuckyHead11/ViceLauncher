@@ -239,6 +239,9 @@ public static partial class BoardClient
         }
     }
 
+    /// <summary>A port report is anonymous only: the anonymous share switch has to be on.</summary>
+    public static bool CanShare(Settings s) => s.ShareData == true;
+
     /// <summary>One screenshot chosen for a share, and how far into the session it was taken.</summary>
     public readonly record struct SessionShot(string Path, double At);
 
@@ -246,6 +249,13 @@ public static partial class BoardClient
     public static async Task<ReviewAnswer> ShareSessionAsync(Settings s, SessionReport report,
         IReadOnlyList<SessionShot> shots)
     {
+        // The one rule with no exception: a port report exists only anonymously. No setting and no
+        // screenshot travels while sharing is off.
+        if (!CanShare(s))
+            return new ReviewAnswer(false,
+                "Port reports are anonymous only. Turn on anonymous sharing in Settings, then share again.",
+                null);
+
         var chosen = new List<object>();
         foreach (var shot in shots.Take(SessionShots.UploadMax))
         {
@@ -286,6 +296,9 @@ public static partial class BoardClient
 
         try
         {
+            // A launcher that just turned sharing on has not checked in yet; the board needs that
+            // row before it accepts a report from it.
+            await SendAsync(s, null, null, null, 0, CancellationToken.None);
             using var content = new StringContent(JsonSerializer.Serialize(body, Json),
                 System.Text.Encoding.UTF8, "application/json");
             using var res = await Http.PostAsync(BaseUrl(s) + "/api/session", content);

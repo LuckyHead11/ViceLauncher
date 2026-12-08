@@ -430,6 +430,10 @@ public static class SelfTest
                 && Math.Abs(SessionShots.IntervalSeconds(9999) - 7200) < 0.001,
                 SessionShots.IntervalSeconds(0.01).ToString("0"));
             Check("a share carries at most five screenshots", SessionShots.UploadMax == 5);
+            Check("a port report cannot be shared with anonymous sharing off",
+                !BoardClient.CanShare(new Settings { ShareData = false })
+                && !BoardClient.CanShare(new Settings())
+                && BoardClient.CanShare(new Settings { ShareData = true }));
 
             var stats = SessionStats.Compute(new List<FrameSample>
             {

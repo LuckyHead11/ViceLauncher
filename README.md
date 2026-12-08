@@ -185,9 +185,10 @@ Every play leaves a report, kept on this PC, so a build's numbers are evidence r
 - **Screenshots** (Windows): while a port runs the launcher takes one at the interval you set in
   Settings → Sessions - 12 minutes by default, anything from 15 seconds to two hours - at 960 pixels
   wide. They stay with the report, and up to 60 are kept in one session.
-- **Sharing is a button, never automatic**: the share window lists the launcher version, GPU, CPU,
-  RAM and playtime that go with the report, then shows the session's screenshots so you can tick up
-  to five. Only those frames are sent; the rest stay on this PC.
+- **Sharing is a button, never automatic, and anonymous only.** With anonymous sharing off, Share
+  offers to turn it on first; there is no other way to send a port report. The share window lists the
+  launcher version, GPU, CPU, RAM and playtime that go with the report, then shows the session's
+  screenshots so you can tick up to five. Only those frames are sent; the rest stay on this PC.
 - **The last 20 sessions per port** stay with the launcher: `%LOCALAPPDATA%\ViceLauncher\sessions` on
   Windows, `~/.local/share/ViceLauncher/sessions` on Linux.
 - **The Sessions tab** (after Ports) shows each report as a **card** with the

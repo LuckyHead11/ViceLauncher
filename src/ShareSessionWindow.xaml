@@ -63,7 +63,7 @@
           <UniformGrid x:Name="Facts" Columns="3"/>
         </Border>
         <TextBlock Style="{StaticResource Meta}" FontSize="11" Margin="0,8,0,0" MaxWidth="640"
-                   Text="Anonymous: an install id, this session's numbers and the details above. No account, name, file path, save or game folder is sent."/>
+                   Text="Anonymous only: port reports are sent under a random install id. No account, name, file path, save or game folder is sent, and anonymous sharing has to be on."/>
 
         <Grid Margin="0,22,0,0">
           <TextBlock Text="Screenshots" Style="{StaticResource H2}" Margin="0"/>
