@@ -5,6 +5,9 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using ViceLauncher.Services;
 
 namespace ViceLauncher;
@@ -22,6 +25,27 @@ public partial class App : Application
         var source = new Uri(dark ? "Theme/Dark.xaml" : "Theme/Light.xaml", UriKind.Relative);
         var dict = (ResourceDictionary)LoadComponent(source);
         Resources.MergedDictionaries[0] = dict;
+    }
+
+    /// <summary>How far the cursor must travel before a mouse move counts as the player using it.</summary>
+    private const double MouseMoveHint = 4;
+
+    private static Point? _lastPointer;
+
+    private static bool PointerMoved()
+    {
+        try
+        {
+            var point = Mouse.GetPosition(null);
+            var last = _lastPointer;
+            _lastPointer = point;
+            return last is { } before
+                   && Math.Abs(point.X - before.X) + Math.Abs(point.Y - before.Y) >= MouseMoveHint;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     /// <summary>Windows' own light/dark setting, for the System appearance choice.</summary>
@@ -72,6 +96,52 @@ public partial class App : Application
         base.OnStartup(e);
 
         PathService.InitPortable(AppContext.BaseDirectory);
+
+        // Every window gets the controller focus ring, dialogs included.
+        EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent,
+            new RoutedEventHandler((sender, _) => Controls.FocusRing.Install((Window)sender)));
+
+        // A and B work in dialogs the same way as in the main window: enter the focused control,
+        // or leave. The main window handles its own keys.
+        EventManager.RegisterClassHandler(typeof(Window), Keyboard.PreviewKeyDownEvent,
+            new KeyEventHandler((sender, args) =>
+            {
+                if (sender is not Window window || window is MainWindow || args.Handled) return;
+                var key = args.Key == Key.System ? args.SystemKey : args.Key;
+                if (key == Key.Escape)
+                {
+                    args.Handled = true;
+                    window.Close();
+                }
+                else if (key is Key.Up or Key.Down or Key.Left or Key.Right)
+                {
+                    if (Controls.PadFocus.Move(window, key)) args.Handled = true;
+                }
+                else if ((key is Key.Enter or Key.Return) && Keyboard.FocusedElement is ButtonBase button
+                         && button.IsEnabled)
+                {
+                    Controls.PadInput.Press(button);
+                    args.Handled = true;
+                }
+                else if ((key is Key.Enter or Key.Return) && Keyboard.FocusedElement is ComboBox combo
+                         && combo.IsEnabled)
+                {
+                    combo.IsDropDownOpen = true;
+                    args.Handled = true;
+                }
+            }));
+
+        // The keyboard and mouse take the input back: the pad hints and its ring step aside until
+        // the pad moves again. Keys the pad feeds are marked, so they do not count as typing.
+        InputManager.Current.PreProcessInput += (_, args) =>
+        {
+            if (GamePad.Injecting) return;
+            var input = args.StagingItem.Input;
+            if (input is KeyEventArgs or MouseButtonEventArgs or MouseWheelEventArgs)
+                GamePad.MarkUserInput();
+            else if (input is MouseEventArgs && PointerMoved())
+                GamePad.MarkUserInput();
+        };
 
         DispatcherUnhandledException += (_, args) =>
         {
@@ -168,6 +238,7 @@ public partial class App : Application
         var window = new MainWindow();
         MainWindow = window;
         window.Show();
+        GamePad.Start();
     }
 
     /// <summary>Deletes everything the app created except the game. Used by the uninstaller.</summary>
@@ -190,6 +261,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        GamePad.Stop();
         DebugLog.Stop();
         base.OnExit(e);
     }

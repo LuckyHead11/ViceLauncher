@@ -200,6 +200,22 @@ Every play leaves a report, kept on this PC, so a build's numbers are evidence r
   played time, the Windows/Linux split, average frames, 1% lows, peak and mean memory and VRAM, and
   each report in full with its chart, bands, notes and screenshot.
 
+### Controller
+
+- **A whole launcher on the pad**: the d-pad and left stick move the focus by position, A selects,
+  B goes back (and closes dialogs), X presses or toggles, Y moves to the next control, **LB/RB switch
+  tabs**, **Start opens Settings**, and the **right stick or the triggers scroll** the page under the
+  focus. Held directions repeat after a short first delay, so a stick feels like a console menu.
+- **The same on Windows and Linux**: Windows reads XInput (Xbox pads, a DualSense in XInput mode, the
+  Deck's controller through Steam); Linux reads the joystick API and falls back to evdev, which is
+  what SteamOS and a Deck in Gaming Mode expose. Steam Input's keyboard mapping also drives the
+  launcher, so either route works without setup.
+- **A hint bar appears while a pad answers**, and the control that has the focus wears an accent
+  ring; a real key or the mouse hides both until the pad moves again. Dialogs, the save manager, the
+  save window, the sessions tab and the settings page are navigated the same way.
+- **Text fields still need letters**: focus them with the pad and type with a keyboard, or on a Deck
+  open the Steam on-screen keyboard (Steam + X). The launcher does not draw a keyboard of its own.
+
 ### Steam Deck layout
 
 - **Detection**: a Deck is recognised on first start, without a setting to find.

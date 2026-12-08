@@ -14,14 +14,14 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from typing import Callable, Dict, List, Optional, Tuple
 
-from gi.repository import GLib, Gtk
+from gi.repository import Gdk, GLib, Gtk
 
 from .. import VERSION, resource
 from ..model import (Effort, FlagOption, GameFolderScan, PortState, Recipe, Rig, ago, fmt0, fmt1,
                     fmt_playtime, parse_utc, utc_iso,
                      utc_now)
 from ..services import (app_updater, board, buildwatch, daily_trend, debug_log, diagnostics, error_reporter,
-                        repo_check, failure_classifier, flag_scanner, stars, fs_util, gamecheck, hails,
+                        gamepad, repo_check, failure_classifier, flag_scanner, stars, fs_util, gamecheck, hails,
                         hardlinker, history,
                         install_engine, launcher, paths, port_store, prefs, proton, recipe_store, reports, runners,
                         save_manager, saves, score, session_reports, shaders, star, steam_deck, system_info, toolchain,
@@ -31,6 +31,7 @@ from ..services.install_engine import InstallEngine, InstallProgress
 from ..services.notifier import Notifier
 from ..services.port_store import RUNTIME_KEY
 from . import theme
+from . import padnav
 from .app_update_window import AppUpdateWindow
 from .console_window import ConsoleWindow
 from .error_report_window import ErrorReportWindow
@@ -148,6 +149,92 @@ class MainWindow(Gtk.ApplicationWindow):
         GLib.timeout_add(700, self._maybe_check_setup)
         self.connect("close-request", self._on_close)
         GLib.idle_add(self._loaded)
+        self._pad = gamepad.Reader(self._pad_event)
+        self._pad.start()
+        self.pad_bar.set_visible(self._pad.available())
+
+        # A real key or a moving mouse hands the UI back to them; a pad action brings the hints back.
+        keys = Gtk.EventControllerKey()
+        keys.connect("key-pressed", self._pad_key)
+        self.add_controller(keys)
+        motion = Gtk.EventControllerMotion()
+        motion.connect("motion", self._pad_bar_idle)
+        self.add_controller(motion)
+        click = Gtk.GestureClick()
+        click.connect("pressed", self._pad_bar_idle)
+        self.add_controller(click)
+
+    # ---------------------------------------------------------------------------------- gamepad
+
+    def _pad_event(self, action: str) -> bool:
+        GLib.idle_add(self._pad_action, action)
+        return False
+
+    def _pad_bar_idle(self, *_args) -> bool:
+        """The keyboard or mouse took over: the pad hints step aside until the pad moves again."""
+        if getattr(self, "pad_bar", None) is not None:
+            self.pad_bar.set_visible(False)
+        return False
+
+    def _pad_key(self, _controller, keyval, _keycode, _state) -> bool:
+        """Arrow keys and Enter from a keyboard or Steam Input navigate like the pad does."""
+        self._pad_bar_idle()
+        focus = self.get_focus()
+        if isinstance(focus, (Gtk.Editable, Gtk.Range, Gtk.DropDown, Gtk.ComboBox, Gtk.SpinButton)):
+            return False
+        app = self.get_application()
+        window = (app.get_active_window() if app is not None else self) or self
+        if keyval in (Gdk.KEY_Page_Up, Gdk.KEY_Page_Down):
+            self._cycle_tab(-1 if keyval == Gdk.KEY_Page_Up else 1)
+            return True
+        if keyval in (Gdk.KEY_Up, Gdk.KEY_Down, Gdk.KEY_Left, Gdk.KEY_Right):
+            action = {Gdk.KEY_Up: "up", Gdk.KEY_Down: "down",
+                      Gdk.KEY_Left: "left", Gdk.KEY_Right: "right"}[keyval]
+            padnav.navigate(window, action)
+            return True
+        if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_space):
+            return padnav.navigate(window, "a")
+        if keyval == Gdk.KEY_Escape:
+            if window is self:
+                if self.stack.get_visible_child_name() != "play":
+                    self.stack.set_visible_child_name("play")
+                    return True
+                return False
+            padnav.navigate(window, "b")
+            return True
+        return False
+
+    def _pad_action(self, action: str) -> bool:
+        """A controller action goes to the active window, so dialogs are navigated too."""
+        if getattr(self, "pad_bar", None) is not None:
+            self.pad_bar.set_visible(True)
+        app = self.get_application()
+        window = (app.get_active_window() if app is not None else self) or self
+        if window is not self:
+            padnav.navigate(window, action)
+            return False
+
+        if action in ("lb", "rb"):
+            self._cycle_tab(-1 if action == "lb" else 1)
+            return False
+        if action == "start":
+            self.stack.set_visible_child_name("settings")
+            return False
+        if action == "b":
+            return False
+        if window.get_focus() is None:
+            page = self.stack.get_visible_child()
+            if page is not None:
+                page.child_focus(Gtk.DirectionType.TAB_FORWARD)
+        padnav.navigate(window, action)
+        return False
+
+    def _cycle_tab(self, step: int) -> None:
+        names = ["play", "ports", "sessions", "settings"]
+        current = self.stack.get_visible_child_name()
+        index = names.index(current) if current in names else 0
+        self.stack.set_visible_child_name(names[(index + step) % len(names)])
+
     # ================================================================================== chrome
 
     def _build_chrome(self) -> None:
@@ -309,6 +396,24 @@ class MainWindow(Gtk.ApplicationWindow):
         start = self.settings.start_tab if self.settings.start_tab in ("play", "ports") else "play"
         self.stack.set_visible_child_name(start)
         root.append(self.stack)
+
+        # Controller hints: shown only when a joystick answers, so the letters mean something.
+        self.pad_bar = box(False, 0, "padbar")
+        self.pad_bar.set_halign(Gtk.Align.CENTER)
+        for glyph, text, css_class in (
+                ("A", "Select", "pad-badge-a"), ("B", "Back", "pad-badge-b"),
+                ("X", "Press", "pad-badge-x"), ("Y", "Next", "pad-badge-y"),
+                ("LB RB", "Tabs", ""), ("START", "Settings", ""),
+                ("STICK D-PAD", "Move", "")):
+            item = box(False, 6, "padhint")
+            badge = label(glyph, "padbadge")
+            if css_class:
+                badge.add_css_class(css_class)
+            item.append(badge)
+            item.append(label(text, "meta"))
+            self.pad_bar.append(item)
+        self.pad_bar.set_visible(False)
+        root.append(self.pad_bar)
 
         status = box(False, 0, "statusbar")
         self.status_text = label("", "meta", ellipsize=True)
@@ -1572,7 +1677,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._select(port)
 
     def _row_activated(self, _lb, row) -> None:
-        """Enter on a row does what the big button does."""
+        """Enter on a row (or a mapped gamepad button) does what the big button does."""
         port = self.row_of.get(row)
         if port is None:
             return
@@ -3583,6 +3688,8 @@ class MainWindow(Gtk.ApplicationWindow):
     # ================================================================================== closing
 
     def _on_close(self, *_):
+        if getattr(self, "_pad", None) is not None:
+            self._pad.stop()
         debug_log.write("app", f"closing · busy={self.busy} running={self.running} "
                                f"port={self.effort.id if self.effort else 'none'}")
         if self.console is not None:
