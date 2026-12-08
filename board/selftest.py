@@ -298,16 +298,32 @@ def main() -> int:
         check("and listed with its statistics",
               listing["total"] == 1 and listing["ports"][0]["runs"] == 1
               and listing["ports"][0]["peak_mem"] == 12_000_000_000, str(listing["ports"][:1]))
+        check("the report remembers its system and playtime",
+              listing["played"] == 1800
+              and listing["systems"] == {"windows": 1, "linux": 0}
+              and listing["ports"][0]["played"] == 1800
+              and listing["ports"][0]["systems"] == {"windows": 1, "linux": 0},
+              str(listing))
         detail = server.session_detail(conn, answer["sid"])
         check("the detail carries bands and samples",
               len(detail["bands"]) == 1 and len(detail["samples"]) == 1
-              and detail["has_shot"] is False)
+              and detail["has_shot"] is False
+              and detail["os"] == "windows" and detail["whole"] is False, str(detail))
 
         body["avg"] = 30.0
         server.share_session(conn, body, now)
         check("re-sharing updates the same session",
               server.list_sessions(conn)["total"] == 1
               and server.session_detail(conn, answer["sid"])["avg"] == 30.0)
+
+        linux = dict(body, id="20261206-210000", os="linux", whole=True, avg=0)
+        server.share_session(conn, linux, now)
+        mixed = server.list_sessions(conn)
+        check("a Linux report and a Windows one share the board",
+              mixed["total"] == 2 and mixed["systems"] == {"windows": 1, "linux": 1}
+              and mixed["ports"][0]["runs"] == 2
+              and mixed["ports"][0]["systems"] == {"windows": 1, "linux": 1},
+              str(mixed["ports"][:1]))
 
         check("an unknown install is refused",
               raises(lambda: server.share_session(conn, {**body, "install": "nope-nope"}, now), 422) == "")

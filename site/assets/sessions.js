@@ -5,10 +5,14 @@ const BAND_COLORS = {
   "<15": "#D2554A", "15-20": "#E08A3C", "20-25": "#F6C67C",
   "25-30": "#B44BE4", "30-40": "#7B5CFF", "40-60": "#5B8DEF", "60+": "#4F9E6A",
 };
+const SYSTEM_LABEL = { windows: "Windows", linux: "Linux" };
 
 const STATE = {
   sessions: [],
   ports: [],
+  total: 0,
+  played: 0,
+  systems: { windows: 0, linux: 0 },
   filter: new URLSearchParams(location.search).get("port") || "",
   detail: null,
 };
@@ -44,6 +48,24 @@ function when(epoch) {
     { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 }
 
+function system(session) {
+  return session.os === "linux" ? "linux" : "windows";
+}
+
+function systemChip(os, runs) {
+  const chip = el("span", "chip os " + system({ os }));
+  chip.append(el("span", "dot"), document.createTextNode(SYSTEM_LABEL[system({ os })]));
+  if (runs !== undefined) chip.append(el("b", "", String(runs)));
+  return chip;
+}
+
+function systemsLine(systems) {
+  const parts = [];
+  if (systems && systems.windows) parts.push("Windows " + systems.windows);
+  if (systems && systems.linux) parts.push("Linux " + systems.linux);
+  return parts.join(" · ");
+}
+
 async function get(path) {
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), 12000);
@@ -75,15 +97,47 @@ function fillFilter() {
     if (STATE.filter) url.searchParams.set("port", STATE.filter);
     else url.searchParams.delete("port");
     history.replaceState(null, "", url);
+    renderSummary();
     renderPorts();
     renderList();
   };
 }
 
+function shownPorts() {
+  return STATE.ports.filter((p) => !STATE.filter || p.port === STATE.filter);
+}
+
+function shownSessions() {
+  return STATE.sessions.filter((s) => !STATE.filter || s.port === STATE.filter);
+}
+
+function renderSummary() {
+  const ports = shownPorts();
+  const sessions = shownSessions();
+  const reports = STATE.filter ? sessions.length : STATE.total;
+  const played = STATE.filter
+    ? ports.reduce((sum, p) => sum + (p.played || 0), 0)
+    : STATE.played;
+  const systems = STATE.filter
+    ? ports.reduce((all, p) => ({
+        windows: all.windows + ((p.systems && p.systems.windows) || 0),
+        linux: all.linux + ((p.systems && p.systems.linux) || 0),
+      }), { windows: 0, linux: 0 })
+    : STATE.systems;
+
+  document.getElementById("sum-reports").textContent = reports.toLocaleString();
+  document.getElementById("sum-ports").textContent =
+    ports.length + (ports.length === 1 ? " port" : " ports") + (STATE.filter ? "" : " with shared reports");
+  document.getElementById("sum-played").textContent = played ? duration(played) : "—";
+  document.getElementById("sum-systems").textContent = systemsLine(systems) || "—";
+  const last = sessions.reduce((newest, s) => Math.max(newest, s.started || 0), 0);
+  document.getElementById("sum-last").textContent = last ? when(last) : "—";
+}
+
 function renderPorts() {
   const host = document.getElementById("port-table");
   host.replaceChildren();
-  const rows = STATE.ports.filter((p) => !STATE.filter || p.port === STATE.filter);
+  const rows = shownPorts();
   document.getElementById("port-note").textContent = rows.length
     ? rows.reduce((sum, p) => sum + p.runs, 0) + " shared reports"
     : "nothing shared yet";
@@ -95,7 +149,7 @@ function renderPorts() {
 
   const table = el("table", "session-table");
   const head = el("tr");
-  for (const label of ["Port", "Runs", "Avg fps", "1% low", "Peak memory", "Mean memory", "Peak VRAM", "Last session"]) {
+  for (const label of ["Port", "Runs", "Played", "Avg fps", "1% low", "Peak memory", "Peak VRAM", "Last session"]) {
     head.append(el("th", label === "Port" ? "" : "num", label));
   }
   table.append(el("thead"));
@@ -109,17 +163,22 @@ function renderPorts() {
     link.onclick = () => {
       STATE.filter = row.port;
       document.getElementById("port-filter").value = row.port;
+      renderSummary();
       renderPorts();
       renderList();
     };
     name.append(link, el("span", "note", " · " + row.gpu));
+    const systems = el("div", "systems");
+    if (row.systems && row.systems.windows) systems.append(systemChip("windows", row.systems.windows));
+    if (row.systems && row.systems.linux) systems.append(systemChip("linux", row.systems.linux));
+    if (systems.childNodes.length) name.append(systems);
     line.append(
       name,
       el("td", "num", String(row.runs)),
+      el("td", "num", row.played ? duration(row.played) : "—"),
       el("td", "num strong", row.avg ? num(row.avg) : "—"),
       el("td", "num", row.low1 ? num(row.low1) : "—"),
       el("td", "num", bytes(row.peak_mem)),
-      el("td", "num", bytes(row.mean_mem)),
       el("td", "num", row.peak_vram ? num(row.peak_vram) + " GB" : "—"),
       el("td", "num", when(row.last_started)),
     );
@@ -132,10 +191,8 @@ function renderPorts() {
 function renderList() {
   const host = document.getElementById("session-list");
   host.replaceChildren();
-  const rows = STATE.sessions.filter((s) => !STATE.filter || s.port === STATE.filter);
-  document.getElementById("list-note").textContent = rows.length
-    ? rows.length + " shown"
-    : "";
+  const rows = shownSessions();
+  document.getElementById("list-note").textContent = rows.length ? rows.length + " shown" : "";
 
   if (!rows.length) {
     host.append(el("p", "note", "Nothing here yet. The launcher keeps the last 20 sessions per port; press Share on one to put it on the board."));
@@ -146,15 +203,17 @@ function renderList() {
     const card = el("button", "session-card");
     card.type = "button";
     const top = el("div", "top");
-    top.append(el("b", "", session.name), el("span", "note", when(session.started)));
+    const title = el("span", "title");
+    title.append(el("b", "", session.name), systemChip(session.os));
+    top.append(title, el("span", "note", when(session.started)));
     card.append(top);
-    card.append(el("div", "note", (session.build || "build unknown") + " · " + duration(session.seconds)));
+    card.append(el("div", "note", (session.build || "build unknown") + " · played " + duration(session.seconds)));
     const stats = el("div", "card-stats");
     stats.append(el("span", "strong", session.avg ? num(session.avg) + " fps" : "no frame data"));
     if (session.low1) stats.append(el("span", "note", "1% low " + num(session.low1)));
     if (session.peak_working_set) stats.append(el("span", "note", bytes(session.peak_working_set)));
     card.append(stats);
-    if (session.machine) card.append(el("div", "note", session.machine));
+    if (session.machine) card.append(el("div", "note clip", session.machine));
     card.onclick = () => openSession(session.sid);
     host.append(card);
   }
@@ -181,9 +240,14 @@ function renderDetail(session) {
   document.getElementById("detail-title").textContent =
     session.name + " · " + (session.build || "build unknown");
 
-  host.append(el("p", "note",
-    when(session.started) + " · " + duration(session.seconds) + " · " +
-    duration(session.measured) + " measured after the first two minutes"));
+  const meta = el("p", "note detail-meta");
+  meta.append(systemChip(session.os));
+  meta.append(document.createTextNode(
+    " " + when(session.started) + " · played " + duration(session.seconds) +
+    (session.whole
+      ? " · the whole session (shorter than two minutes)"
+      : " · " + duration(session.measured) + " measured after the first two minutes")));
+  host.append(meta);
 
   const stats = el("div", "session-stats");
   const cell = (label, value) => {
@@ -196,6 +260,7 @@ function renderDetail(session) {
   cell("5% low", session.low5 ? num(session.low5) + " fps" : "—");
   cell("1% low", session.low1 ? num(session.low1) + " fps" : "—");
   cell("Frames", session.frames ? session.frames.toLocaleString() : "—");
+  cell("Played", duration(session.seconds));
   cell("Peak memory", bytes(session.peak_working_set));
   cell("Peak RAM", session.peak_ram ? num(session.peak_ram) + "%" : "—");
   cell("Peak VRAM", session.peak_vram ? num(session.peak_vram) + " GB" : "—");
@@ -318,9 +383,15 @@ document.getElementById("detail-close").onclick = () => {
     const data = await get("/api/sessions?limit=200");
     STATE.sessions = data.sessions || [];
     STATE.ports = data.ports || [];
+    STATE.total = data.total || 0;
+    STATE.played = data.played || 0;
+    STATE.systems = data.systems || { windows: 0, linux: 0 };
     fillFilter();
+    renderSummary();
     renderPorts();
     renderList();
+    const wanted = new URLSearchParams(location.search).get("session");
+    if (wanted) openSession(wanted);
   } catch (error) {
     document.getElementById("port-table").replaceChildren(
       el("p", "note", "The board could not be read: " + error.message));

@@ -254,9 +254,11 @@ CREATE TABLE IF NOT EXISTS session (
   build            TEXT NOT NULL DEFAULT '',
   gpu              TEXT NOT NULL DEFAULT '',
   machine          TEXT NOT NULL DEFAULT '',
+  os               TEXT NOT NULL DEFAULT 'windows',
   started          INTEGER NOT NULL,
   seconds          REAL NOT NULL,
   measured         REAL NOT NULL,
+  whole            INTEGER NOT NULL DEFAULT 0,
   avg              REAL NOT NULL DEFAULT 0,
   median           REAL NOT NULL DEFAULT 0,
   low5             REAL NOT NULL DEFAULT 0,
@@ -333,6 +335,13 @@ def init_db(path: str) -> None:
         install_port_columns = {row[1] for row in conn.execute("PRAGMA table_info(install_port)")}
         if "playtime" not in install_port_columns:
             conn.execute("ALTER TABLE install_port ADD COLUMN playtime INTEGER NOT NULL DEFAULT 0")
+        # Which system reported a session, and whether the whole session was measured (it was
+        # shorter than the two-minute warm-up). Older rows are Windows reports, by definition.
+        session_columns = {row[1] for row in conn.execute("PRAGMA table_info(session)")}
+        for name, kind in (("os", "TEXT NOT NULL DEFAULT 'windows'"),
+                           ("whole", "INTEGER NOT NULL DEFAULT 0")):
+            if name not in session_columns:
+                conn.execute(f"ALTER TABLE session ADD COLUMN {name} {kind}")
         # A launcher that reviewed before the heartbeat carried hardware still has its machine on
         # the board: fill the install's empty fields from its newest review.
         conn.execute(
@@ -1292,6 +1301,11 @@ def share_session(conn: sqlite3.Connection, body: dict, now: int) -> dict:
     client_id = text(body.get("id"), 40, "id")
     sid = _session_key(install, port, client_id)
 
+    os_name = text(body.get("os"), 12, "os").lower() or "windows"
+    if os_name not in OSES:
+        raise Bad(400, "os must be windows or linux")
+    whole = 1 if body.get("whole") else 0
+
     shot, shot_type = None, ""
     raw_shot = body.get("screenshot")
     if isinstance(raw_shot, str) and raw_shot:
@@ -1315,9 +1329,11 @@ def share_session(conn: sqlite3.Connection, body: dict, now: int) -> dict:
         text(body.get("build"), 80, "build"),
         text(body.get("gpu"), 20, "gpu"),
         text(body.get("machine"), 160, "machine"),
+        os_name,
         _session_int(body, "started", 0, now + 86400),
         _session_number(body, "seconds", 0, 7 * 86400),
         _session_number(body, "measured", 0, 7 * 86400),
+        whole,
         _session_number(body, "avg", 0, 2000),
         _session_number(body, "median", 0, 2000),
         _session_number(body, "low5", 0, 2000),
@@ -1334,12 +1350,13 @@ def share_session(conn: sqlite3.Connection, body: dict, now: int) -> dict:
         shot, shot_type, now,
     )
     conn.execute(
-        "INSERT INTO session (sid, install_id, session_id, port, name, build, gpu, machine, started,"
-        " seconds, measured, avg, median, low5, low1, frames, peak_working_set, peak_ram, peak_vram,"
+        "INSERT INTO session (sid, install_id, session_id, port, name, build, gpu, machine, os, started,"
+        " seconds, measured, whole, avg, median, low5, low1, frames, peak_working_set, peak_ram, peak_vram,"
         " avg_cpu, bands, samples, notes, app_version, screenshot, shot_type, created_at)"
-        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
         " ON CONFLICT(sid) DO UPDATE SET build=excluded.build, gpu=excluded.gpu, machine=excluded.machine,"
-        " started=excluded.started, seconds=excluded.seconds, measured=excluded.measured, avg=excluded.avg,"
+        " os=excluded.os, started=excluded.started, seconds=excluded.seconds, measured=excluded.measured,"
+        " whole=excluded.whole, avg=excluded.avg,"
         " median=excluded.median, low5=excluded.low5, low1=excluded.low1, frames=excluded.frames,"
         " peak_working_set=excluded.peak_working_set, peak_ram=excluded.peak_ram, peak_vram=excluded.peak_vram,"
         " avg_cpu=excluded.avg_cpu, bands=excluded.bands, samples=excluded.samples, notes=excluded.notes,"
@@ -1369,9 +1386,11 @@ def _session_row(row: sqlite3.Row) -> dict:
         "build": row["build"],
         "gpu": row["gpu"],
         "machine": row["machine"],
+        "os": row["os"],
         "started": row["started"],
         "seconds": row["seconds"],
         "measured": row["measured"],
+        "whole": bool(row["whole"]),
         "avg": row["avg"],
         "median": row["median"],
         "low5": row["low5"],
@@ -1397,7 +1416,9 @@ def list_sessions(conn: sqlite3.Connection, port: str | None = None, limit: int 
 
     ports = []
     for row in conn.execute(
-        "SELECT port, name, gpu, count(*) AS runs, avg(avg) AS avg_fps, avg(low1) AS low1,"
+        "SELECT port, name, gpu, count(*) AS runs, sum(seconds) AS played,"
+        " sum(CASE WHEN os = 'linux' THEN 1 ELSE 0 END) AS linux_runs,"
+        " avg(avg) AS avg_fps, avg(low1) AS low1,"
         " max(peak_working_set) AS peak_mem, avg(peak_working_set) AS mean_mem,"
         " max(peak_ram) AS peak_ram, max(peak_vram) AS peak_vram, max(started) AS last_started"
         " FROM session GROUP BY port ORDER BY last_started DESC"
@@ -1407,6 +1428,8 @@ def list_sessions(conn: sqlite3.Connection, port: str | None = None, limit: int 
             "name": row["name"],
             "gpu": row["gpu"],
             "runs": row["runs"],
+            "played": round(row["played"] or 0, 1),
+            "systems": {"windows": row["runs"] - row["linux_runs"], "linux": row["linux_runs"]},
             "avg": round(row["avg_fps"] or 0, 1),
             "low1": round(row["low1"] or 0, 1),
             "peak_mem": int(row["peak_mem"] or 0),
@@ -1415,9 +1438,13 @@ def list_sessions(conn: sqlite3.Connection, port: str | None = None, limit: int 
             "peak_vram": round(row["peak_vram"] or 0, 1),
             "last_started": row["last_started"],
         })
-    total = conn.execute("SELECT count(*) FROM session " + where,
-                         (port,) if port else ()).fetchone()[0]
-    return {"sessions": sessions, "ports": ports, "total": total}
+    total, played, linux_runs = conn.execute(
+        "SELECT count(*), coalesce(sum(seconds), 0),"
+        " coalesce(sum(CASE WHEN os = 'linux' THEN 1 ELSE 0 END), 0) FROM session " + where,
+        (port,) if port else ()).fetchone()
+    return {"sessions": sessions, "ports": ports, "total": total,
+            "played": round(played or 0, 1),
+            "systems": {"windows": total - linux_runs, "linux": linux_runs}}
 
 
 def session_detail(conn: sqlite3.Connection, sid: str) -> dict:
