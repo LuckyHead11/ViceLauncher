@@ -22,7 +22,6 @@ public sealed class SessionRecorder : IDisposable
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly List<FrameSample> _samples = new();
     private readonly HashSet<string> _notes = new(StringComparer.OrdinalIgnoreCase);
-    private readonly List<double> _shotTimes = new();
 
     private DispatcherTimer? _systemTimer;
     private DispatcherTimer? _shotTimer;
@@ -33,11 +32,12 @@ public sealed class SessionRecorder : IDisposable
     private int _cpuSamples;
     private long _peakWorkingSet;
     private double _shotInterval = 12 * 60;
-    private double _lastShotAt = -1;
+    private double _lastShotAt;
 
     public SessionRecorder(Settings settings, Effort effort, string build, Rig rig)
     {
         _settings = settings;
+        _shotInterval = SessionShots.IntervalSeconds(settings.SessionShotMinutes);
         _report = new SessionReport
         {
             Id = DateTimeOffset.Now.ToString("yyyyMMdd-HHmmss"),
@@ -97,7 +97,9 @@ public sealed class SessionRecorder : IDisposable
         }
         if (_settings.SessionScreenshots && _shotTimer is null)
         {
-            _shotTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
+            // Once a second so the interval the player typed is the interval they get, not the next
+            // ten-second beat after it.
+            _shotTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             _shotTimer.Tick += (_, _) => MaybeShot();
             _shotTimer.Start();
         }
@@ -151,12 +153,11 @@ public sealed class SessionRecorder : IDisposable
     {
         var at = _clock.Elapsed.TotalSeconds;
         if (at < _shotInterval || at - _lastShotAt < _shotInterval) return;
-        // Five in any rolling hour, never more.
-        if (_shotTimes.Count(t => at - t < 3600) >= 5) return;
+        if (_report.Shots.Count >= SessionShots.SessionMax) return;
         if (Capture() is { } name)
         {
             _report.Shots.Add(name);
-            _shotTimes.Add(at);
+            _report.ShotSeconds.Add(Math.Round(at, 1));
             _lastShotAt = at;
         }
     }

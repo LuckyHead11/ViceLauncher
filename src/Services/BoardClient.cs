@@ -239,18 +239,19 @@ public static partial class BoardClient
         }
     }
 
-    /// <summary>Sends one session report to the board, with at most one screenshot.</summary>
-    public static async Task<ReviewAnswer> ShareSessionAsync(Settings s, SessionReport report, string? shotPath)
+    /// <summary>One screenshot chosen for a share, and how far into the session it was taken.</summary>
+    public readonly record struct SessionShot(string Path, double At);
+
+    /// <summary>Sends one session report to the board with up to five chosen screenshots.</summary>
+    public static async Task<ReviewAnswer> ShareSessionAsync(Settings s, SessionReport report,
+        IReadOnlyList<SessionShot> shots)
     {
-        string? shot = null;
-        if (!string.IsNullOrWhiteSpace(shotPath) && System.IO.File.Exists(shotPath))
+        var chosen = new List<object>();
+        foreach (var shot in shots.Take(SessionShots.UploadMax))
         {
-            try
-            {
-                var bytes = await System.IO.File.ReadAllBytesAsync(shotPath);
-                if (bytes.Length is > 0 and <= 3 * 1024 * 1024) shot = Convert.ToBase64String(bytes);
-            }
-            catch { }
+            var image = await Task.Run(() => EncodeShot(shot.Path));
+            if (image is not null)
+                chosen.Add(new { at = Math.Round(Math.Max(0, shot.At), 1), image });
         }
 
         var body = new
@@ -280,7 +281,7 @@ public static partial class BoardClient
             samples = report.Samples.Select(x => new { t = Math.Round(x.At, 1), fps = Math.Round(x.Fps, 1) }),
             notes = report.BuildNotes,
             version = Version,
-            screenshot = shot
+            screenshots = chosen
         };
 
         try
@@ -290,15 +291,45 @@ public static partial class BoardClient
             using var res = await Http.PostAsync(BaseUrl(s) + "/api/session", content);
             var text = await res.Content.ReadAsStringAsync();
             if (res.IsSuccessStatusCode)
-                return new ReviewAnswer(true, "Shared. It is on the Vice Board's Sessions page.", null);
+                return new ReviewAnswer(true, chosen.Count == 0
+                    ? "Shared. It is on the Vice Board's Sessions page."
+                    : $"Shared with {chosen.Count} screenshot{(chosen.Count == 1 ? "" : "s")}. " +
+                      "It is on the Vice Board's Sessions page.", null);
             if ((int)res.StatusCode == 413)
-                return new ReviewAnswer(false, "The screenshot was too large for the board; share again without it.", null);
+                return new ReviewAnswer(false, "A screenshot was too large for the board. Try sharing fewer.", null);
             return new ReviewAnswer(false, ServerSays(text) ?? $"The board refused the report ({(int)res.StatusCode}).", null);
         }
         catch (Exception ex)
         {
             DebugLog.Write("board", "session share failed: " + ex.Message);
             return new ReviewAnswer(false, "The board could not be reached, so nothing was sent.", null);
+        }
+    }
+
+    /// <summary>A screenshot as a compact JPEG: 1280 px wide is sharp on the board and quick to send.</summary>
+    private static string? EncodeShot(string path)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(path) || !System.IO.File.Exists(path)) return null;
+            using var source = new System.Drawing.Bitmap(path);
+            var scale = Math.Min(1.0, 1280.0 / Math.Max(1, source.Width));
+            using var target = scale < 1
+                ? new System.Drawing.Bitmap(source, (int)(source.Width * scale), (int)(source.Height * scale))
+                : new System.Drawing.Bitmap(source);
+            using var buffer = new System.IO.MemoryStream();
+            var jpeg = System.Drawing.Imaging.ImageCodecInfo.GetImageEncoders()
+                .First(codec => codec.FormatID == System.Drawing.Imaging.ImageFormat.Jpeg.Guid);
+            using var options = new System.Drawing.Imaging.EncoderParameters(1);
+            options.Param[0] = new System.Drawing.Imaging.EncoderParameter(
+                System.Drawing.Imaging.Encoder.Quality, 88L);
+            target.Save(buffer, jpeg, options);
+            if (buffer.Length > 3 * 1024 * 1024) return null;
+            return Convert.ToBase64String(buffer.ToArray());
+        }
+        catch
+        {
+            return null;
         }
     }
 

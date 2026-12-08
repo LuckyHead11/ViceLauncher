@@ -1,0 +1,86 @@
+<Window x:Class="ViceLauncher.ShareSessionWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Share this session" Width="780" SizeToContent="Height" MaxHeight="760"
+        WindowStyle="SingleBorderWindow" ShowInTaskbar="False" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource WindowBrush}"
+        Foreground="{DynamicResource TextBrush}"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13"
+        Icon="app.ico" UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Ideal">
+
+  <Window.Resources>
+    <Style x:Key="ShotCard" TargetType="Button">
+      <Setter Property="Padding" Value="4"/>
+      <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
+      <Setter Property="BorderThickness" Value="2"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Chrome" Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="10" Padding="{TemplateBinding Padding}">
+              <ContentPresenter/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+
+  <DockPanel>
+    <StackPanel DockPanel.Dock="Bottom" Margin="28,0,28,20">
+      <TextBlock x:Name="Message" Margin="0,10,0,0" TextWrapping="Wrap" FontSize="12.5"
+                 Foreground="{DynamicResource MutedBrush}"/>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+        <Button x:Name="CancelButton" Style="{StaticResource Ghost}" Content="Cancel"
+                Click="Cancel_Click"/>
+        <Button x:Name="SendButton" Style="{StaticResource Primary}" Content="Share report"
+                MinWidth="168" Margin="8,0,0,0" Click="Send_Click"/>
+      </StackPanel>
+    </StackPanel>
+
+    <ScrollViewer MaxHeight="640" VerticalScrollBarVisibility="Auto">
+      <StackPanel Margin="28,22,28,0">
+
+        <TextBlock Text="Share this session" FontSize="21" FontWeight="SemiBold"/>
+        <TextBlock x:Name="PortLine" Style="{StaticResource Meta}" Margin="0,6,0,0"/>
+        <TextBlock x:Name="MetaLine" Style="{StaticResource Meta}" Margin="0,2,0,0"/>
+
+        <TextBlock Text="What goes with it" Style="{StaticResource H2}" Margin="0,22,0,8"/>
+        <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
+                BorderThickness="1" CornerRadius="10" Padding="14,12">
+          <UniformGrid x:Name="Facts" Columns="3"/>
+        </Border>
+        <TextBlock Style="{StaticResource Meta}" FontSize="11" Margin="0,8,0,0" MaxWidth="640"
+                   Text="Anonymous: an install id, this session's numbers and the details above. No account, name, file path, save or game folder is sent."/>
+
+        <Grid Margin="0,22,0,0">
+          <TextBlock Text="Screenshots" Style="{StaticResource H2}" Margin="0"/>
+          <TextBlock x:Name="CountText" Style="{StaticResource Meta}" HorizontalAlignment="Right"
+                     VerticalAlignment="Center"/>
+        </Grid>
+        <TextBlock x:Name="ShotHint" Style="{StaticResource Meta}" FontSize="11.5" Margin="0,0,0,8"
+                   Text="Tick up to five. Only the ticked frames are sent; every screenshot stays on this PC."/>
+
+        <Border x:Name="EmptyShots" Background="{DynamicResource PanelBrush}"
+                BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="10"
+                Padding="14,12" Visibility="Collapsed">
+          <TextBlock Style="{StaticResource Meta}" TextWrapping="Wrap"
+                     Text="This session has no screenshots. The launcher takes them while a port runs; choose how often in Settings, Sessions."/>
+        </Border>
+        <WrapPanel x:Name="ShotGrid"/>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</Window>

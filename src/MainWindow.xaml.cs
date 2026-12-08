@@ -1551,7 +1551,7 @@ public partial class MainWindow : Window
             Margin = new Thickness(0, 8, 0, 0),
             TextWrapping = TextWrapping.Wrap
         };
-        share.Click += async (_, _) => await ShareSession(report, share, status);
+        share.Click += (_, _) => ShareSession(report, share, status);
 
         var stats = new UniformGrid { Columns = 3, Margin = new Thickness(0, 16, 0, 0) };
         void Cell(string label, string value) => stats.Children.Add(StatCell(label, value));
@@ -1617,9 +1617,9 @@ public partial class MainWindow : Window
         if (report.Shots.Count > 0)
         {
             var shots = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
-            foreach (var shot in report.Shots)
+            for (var i = 0; i < report.Shots.Count; i++)
             {
-                var path = SessionStore.ShotPath(_settings, report.PortId, shot);
+                var path = SessionStore.ShotPath(_settings, report.PortId, report.Shots[i]);
                 if (!File.Exists(path)) continue;
                 try
                 {
@@ -1627,13 +1627,22 @@ public partial class MainWindow : Window
                     {
                         Source = new System.Windows.Media.Imaging.BitmapImage(new Uri(path)),
                         Width = 230,
-                        Margin = new Thickness(0, 0, 8, 8),
                         Cursor = System.Windows.Input.Cursors.Hand
                     };
                     image.MouseLeftButtonUp += (_, _) =>
                     {
                         try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); } catch { }
                     };
+                    var content = new StackPanel();
+                    content.Children.Add(image);
+                    if (i < report.ShotSeconds.Count)
+                        content.Children.Add(new TextBlock
+                        {
+                            Text = $"{SessionFormat.Clock(report.ShotSeconds[i])} into the session",
+                            Style = (Style)FindResource("Meta"),
+                            FontSize = 10,
+                            Margin = new Thickness(2, 5, 0, 1)
+                        });
                     shots.Children.Add(new Border
                     {
                         Background = (Brush)FindResource("PanelBrush"),
@@ -1642,46 +1651,26 @@ public partial class MainWindow : Window
                         CornerRadius = new CornerRadius(8),
                         Padding = new Thickness(4),
                         Margin = new Thickness(0, 0, 8, 8),
-                        Child = image
+                        Child = content
                     });
                 }
                 catch { }
             }
             if (shots.Children.Count > 0)
                 SessionDetail.Children.Add(Section("SCREENSHOTS", shots,
-                    $"{report.Shots.Count} kept · up to five an hour while the port ran"));
+                    $"{report.Shots.Count} kept · one every {SessionShots.Words(_settings.SessionShotMinutes)}"));
         }
 
         SessionDetail.Children.Add(status);
     }
 
-    private async Task ShareSession(SessionReport report, Button button, TextBlock status)
+    private void ShareSession(SessionReport report, Button button, TextBlock status)
     {
-        string? shot = null;
-        if (report.Shots.Count > 0)
-        {
-            var answer = MessageBox.Show(this,
-                "Include one screenshot with the report?\n\nOnly the first is uploaded; the rest stay on this PC.",
-                "Share this session", MessageBoxButton.YesNo, MessageBoxImage.Question);
-            if (answer == MessageBoxResult.Yes)
-                shot = SessionStore.ShotPath(_settings, report.PortId, report.Shots[0]);
-        }
-
-        button.IsEnabled = false;
-        status.Text = "Sharing…";
-        try
-        {
-            var result = await BoardClient.ShareSessionAsync(_settings, report, shot);
-            status.Text = result.Message;
-        }
-        catch (Exception ex)
-        {
-            status.Text = "Could not share: " + ex.Message;
-        }
-        finally
-        {
-            button.IsEnabled = true;
-        }
+        var window = new ShareSessionWindow(_settings, report) { Owner = this };
+        window.ShowDialog();
+        if (!window.Shared) return;
+        status.Text = window.ResultMessage;
+        button.Content = "Shared";
     }
 
     private UIElement Section(string title, UIElement content, string? sub)

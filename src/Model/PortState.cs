@@ -43,8 +43,11 @@ public sealed class Settings
     /// <summary>Keep a report of every play session: frame times, bands, memory and what the build said.</summary>
     public bool SessionReports { get; set; } = true;
 
-    /// <summary>Take up to five screenshots an hour while a port runs, one for a shared report.</summary>
+    /// <summary>Take screenshots while a port runs, for the session report.</summary>
     public bool SessionScreenshots { get; set; } = true;
+
+    /// <summary>How often one is taken, in minutes. Fractions work: 0.5 is every 30 seconds.</summary>
+    public double SessionShotMinutes { get; set; } = 12;
 
     /// <summary>Sample CPU, RAM and VRAM during a session and keep their peaks in the report.</summary>
     public bool SessionSystem { get; set; } = true;

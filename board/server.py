@@ -150,8 +150,8 @@ def catalogue() -> list[dict]:
     return out
 
 MAX_BODY = 512 * 1024
-# A shared session can carry one screenshot, so its route uses its own, larger limit.
-SESSION_BODY = 5 * 1024 * 1024
+# A shared session can carry up to five screenshots, so its route uses its own, larger limit.
+SESSION_BODY = 24 * 1024 * 1024
 
 # The things these ports actually do: they run, but badly. Taken from the ports' own
 # issue trackers rather than invented.
@@ -279,6 +279,17 @@ CREATE TABLE IF NOT EXISTS session (
 );
 CREATE INDEX IF NOT EXISTS session_port ON session(port, started DESC);
 CREATE INDEX IF NOT EXISTS session_started ON session(started DESC);
+
+-- The screenshots a player chose to send with a session. At most five, each with how far into
+-- the session it was taken. Older rows keep their one screenshot in session.screenshot.
+CREATE TABLE IF NOT EXISTS session_shot (
+  sid   TEXT NOT NULL,
+  idx   INTEGER NOT NULL,
+  at    REAL NOT NULL DEFAULT 0,
+  kind  TEXT NOT NULL DEFAULT '',
+  still BLOB NOT NULL,
+  PRIMARY KEY (sid, idx)
+);
 """
 
 
@@ -1290,6 +1301,25 @@ def _session_json(body: dict, name: str, limit: int) -> str:
     return json.dumps(trimmed, separators=(",", ":"))[:200000]
 
 
+def _decode_session_shot(raw) -> tuple[bytes, str]:
+    """One base64 PNG or JPEG, under 3 MB decoded. Both are checked by their own magic bytes."""
+    if not isinstance(raw, str) or not raw:
+        raise Bad(400, "screenshot must be base64")
+    if len(raw) > 4 * 1024 * 1024:
+        raise Bad(413, "screenshot too large")
+    try:
+        still = base64.b64decode(raw, validate=True)
+    except (binascii.Error, ValueError):
+        raise Bad(400, "screenshot must be base64") from None
+    if len(still) > 3 * 1024 * 1024:
+        raise Bad(413, "screenshot too large")
+    if still.startswith(b"\x89PNG\r\n\x1a\n"):
+        return still, "image/png"
+    if still.startswith(b"\xff\xd8\xff"):
+        return still, "image/jpeg"
+    raise Bad(400, "screenshot must be PNG or JPEG")
+
+
 def share_session(conn: sqlite3.Connection, body: dict, now: int) -> dict:
     """Stores one session report, replacing the same session when it is shared again."""
     install = ident(body.get("install"), "install", minimum=6)
@@ -1313,20 +1343,23 @@ def share_session(conn: sqlite3.Connection, body: dict, now: int) -> dict:
     shot, shot_type = None, ""
     raw_shot = body.get("screenshot")
     if isinstance(raw_shot, str) and raw_shot:
-        if len(raw_shot) > 4 * 1024 * 1024:
-            raise Bad(413, "screenshot too large")
-        try:
-            shot = base64.b64decode(raw_shot, validate=True)
-        except (binascii.Error, ValueError):
-            raise Bad(400, "screenshot must be base64") from None
-        if len(shot) > 3 * 1024 * 1024:
-            raise Bad(413, "screenshot too large")
-        if shot.startswith(b"\x89PNG\r\n\x1a\n"):
-            shot_type = "image/png"
-        elif shot.startswith(b"\xff\xd8\xff"):
-            shot_type = "image/jpeg"
-        else:
-            raise Bad(400, "screenshot must be PNG or JPEG")
+        shot, shot_type = _decode_session_shot(raw_shot)
+
+    # The gallery: the frames this player ticked in the share window. At most five; when the key
+    # is present it replaces what the session carried before, so unticking everything clears it.
+    gallery = body.get("screenshots")
+    shots = None
+    if isinstance(gallery, list):
+        if len(gallery) > 5:
+            raise Bad(400, "at most five screenshots")
+        shots = []
+        for item in gallery:
+            if not isinstance(item, dict):
+                raise Bad(400, "each screenshot must be an object with an image")
+            shots.append((_session_number(item, "at", 0, 7 * 86400),
+                          _decode_session_shot(item.get("image"))))
+    elif shot is not None:
+        shots = [(0.0, (shot, shot_type))]
 
     values = (
         sid, install, client_id, port, name,
@@ -1378,6 +1411,18 @@ def share_session(conn: sqlite3.Connection, body: dict, now: int) -> dict:
         (install, install, SESSION_KEEP_PER_INSTALL),
     )
     conn.execute("DELETE FROM session WHERE started < ?", (now - SESSION_DAYS * 86400,))
+    if shots is not None:
+        conn.execute("DELETE FROM session_shot WHERE sid = ?", (sid,))
+        for index, (at, (still, kind)) in enumerate(shots):
+            conn.execute("INSERT INTO session_shot (sid, idx, at, kind, still) VALUES (?,?,?,?,?)",
+                         (sid, index, at, kind, still))
+        # Keep the old single-screenshot column in step, so an older board page and a cleared
+        # gallery agree. The first frame is stored twice; it is one small JPEG.
+        first_still, first_kind = shots[0][1] if shots else (None, "")
+        conn.execute("UPDATE session SET screenshot = ?, shot_type = ? WHERE sid = ?",
+                     (first_still, first_kind, sid))
+    # A screenshot must not outlive the session it belongs to.
+    conn.execute("DELETE FROM session_shot WHERE sid NOT IN (SELECT sid FROM session)")
     conn.commit()
     return {"sid": sid, "url": "/api/session/" + sid}
 
@@ -1405,7 +1450,9 @@ def _session_row(row: sqlite3.Row) -> dict:
         "peak_vram": row["peak_vram"],
         "avg_cpu": row["avg_cpu"],
         "version": row["app_version"],
-        "has_shot": row["screenshot"] is not None,
+        "has_shot": bool(row["screenshot"]) or ("shot_count" in row.keys() and row["shot_count"] > 0),
+        "shot_count": int(row["shot_count"]) if "shot_count" in row.keys()
+                      else (1 if row["screenshot"] else 0),
     }
 
 
@@ -1414,7 +1461,8 @@ def list_sessions(conn: sqlite3.Connection, port: str | None = None, limit: int 
     where = "WHERE port = ?" if port else ""
     args = (port, limit) if port else (limit,)
     rows = conn.execute(
-        "SELECT * FROM session " + where + " ORDER BY started DESC LIMIT ?", args
+        "SELECT *, (SELECT count(*) FROM session_shot ss WHERE ss.sid = session.sid) AS shot_count"
+        " FROM session " + where + " ORDER BY started DESC LIMIT ?", args
     ).fetchall()
     sessions = [_session_row(row) for row in rows]
 
@@ -1453,23 +1501,47 @@ def list_sessions(conn: sqlite3.Connection, port: str | None = None, limit: int 
 
 def session_detail(conn: sqlite3.Connection, sid: str) -> dict:
     sid = text(sid, 20, "session")
-    row = conn.execute("SELECT * FROM session WHERE sid = ?", (sid,)).fetchone()
+    row = conn.execute(
+        "SELECT *, (SELECT count(*) FROM session_shot ss WHERE ss.sid = session.sid) AS shot_count"
+        " FROM session WHERE sid = ?", (sid,)).fetchone()
     if row is None:
         raise Bad(404, "no such session")
     body = _session_row(row)
     body["bands"] = json.loads(row["bands"] or "[]")
     body["samples"] = json.loads(row["samples"] or "[]")
     body["notes"] = json.loads(row["notes"] or "[]")
-    body["shot_url"] = "/api/session/" + sid + "/shot" if row["screenshot"] else None
+    shots = [
+        {"url": f"/api/session/{sid}/shot/{item['idx']}", "at": item["at"]}
+        for item in conn.execute(
+            "SELECT idx, at FROM session_shot WHERE sid = ? ORDER BY idx", (sid,))
+    ]
+    if not shots and row["screenshot"] is not None:
+        # A report shared before the gallery existed still has its one screenshot.
+        shots = [{"url": f"/api/session/{sid}/shot", "at": None}]
+    body["shots"] = shots
+    body["shot_url"] = shots[0]["url"] if shots else None
     return body
 
 
 def session_shot(conn: sqlite3.Connection, sid: str) -> tuple[bytes, str]:
     sid = text(sid, 20, "session")
+    row = conn.execute(
+        "SELECT still, kind FROM session_shot WHERE sid = ? ORDER BY idx LIMIT 1", (sid,)).fetchone()
+    if row is not None:
+        return bytes(row["still"]), row["kind"] or "image/png"
     row = conn.execute("SELECT screenshot, shot_type FROM session WHERE sid = ?", (sid,)).fetchone()
     if row is None or row["screenshot"] is None:
         raise Bad(404, "no screenshot for that session")
     return bytes(row["screenshot"]), row["shot_type"] or "image/png"
+
+
+def session_shot_at(conn: sqlite3.Connection, sid: str, index: int) -> tuple[bytes, str]:
+    sid = text(sid, 20, "session")
+    row = conn.execute(
+        "SELECT still, kind FROM session_shot WHERE sid = ? AND idx = ?", (sid, index)).fetchone()
+    if row is None:
+        raise Bad(404, "no screenshot at that position")
+    return bytes(row["still"]), row["kind"] or "image/png"
 
 
 # ---------------------------------------------------------------- http
@@ -1592,6 +1664,14 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(200, list_sessions(conn, port, limit))
                 if url.path.startswith("/api/session/"):
                     rest = url.path[len("/api/session/"):]
+                    parts = rest.split("/")
+                    if len(parts) == 3 and parts[1] == "shot":
+                        try:
+                            index = int(parts[2])
+                        except ValueError:
+                            raise Bad(404, "no such screenshot") from None
+                        data, kind = session_shot_at(conn, parts[0], index)
+                        return self.send_bytes(200, data, kind)
                     if rest.endswith("/shot"):
                         data, kind = session_shot(conn, rest[:-len("/shot")])
                         return self.send_bytes(200, data, kind)

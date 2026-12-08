@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -70,6 +71,10 @@ public partial class SettingsWindow : Window
         SessionCheck.IsChecked = settings.SessionReports;
         SessionSystemCheck.IsChecked = settings.SessionSystem;
         SessionScreenshotsCheck.IsChecked = settings.SessionScreenshots;
+        SessionShotMinutesBox.Text = SessionShots.IntervalMinutes(settings.SessionShotMinutes)
+            .ToString("0.##", CultureInfo.InvariantCulture);
+        SessionShotMinutesBox.IsEnabled = settings.SessionScreenshots;
+        UpdateShotHint();
         AutoBackupCheck.IsChecked = settings.AutoSaveBackups;
         AutoBeforeCheck.IsChecked = settings.AutoSaveBefore;
         AutoAfterCheck.IsChecked = settings.AutoSaveAfter;
@@ -463,7 +468,41 @@ public partial class SettingsWindow : Window
         _settings.SessionReports = SessionCheck.IsChecked == true;
         _settings.SessionSystem = SessionSystemCheck.IsChecked == true;
         _settings.SessionScreenshots = SessionScreenshotsCheck.IsChecked == true;
+        SessionShotMinutesBox.IsEnabled = _settings.SessionScreenshots;
         PortStore.SaveSettings(_settings);
+    }
+
+    private void SessionShotText_Changed(object sender, TextChangedEventArgs e)
+    {
+        UpdateShotHint();
+        if (!_ready || !TryShotMinutes(out var minutes)) return;
+        _settings.SessionShotMinutes = SessionShots.IntervalMinutes(minutes);
+        PortStore.SaveSettings(_settings);
+    }
+
+    private void SessionShotText_LostFocus(object sender, RoutedEventArgs e)
+    {
+        var minutes = TryShotMinutes(out var typed)
+            ? SessionShots.IntervalMinutes(typed)
+            : SessionShots.IntervalMinutes(_settings.SessionShotMinutes);
+        SessionShotMinutesBox.Text = minutes.ToString("0.##", CultureInfo.InvariantCulture);
+        UpdateShotHint();
+    }
+
+    private bool TryShotMinutes(out double minutes) =>
+        double.TryParse((SessionShotMinutesBox.Text ?? "").Trim().Replace(',', '.'),
+            NumberStyles.Float, CultureInfo.InvariantCulture, out minutes) && minutes > 0;
+
+    private void UpdateShotHint()
+    {
+        if (!TryShotMinutes(out var typed))
+        {
+            SessionShotHint.Text = "1 to 120 minutes";
+            return;
+        }
+        var minutes = SessionShots.IntervalMinutes(typed);
+        var perHour = Math.Min(SessionShots.SessionMax, Math.Max(1, (int)Math.Round(60 / minutes)));
+        SessionShotHint.Text = $"{SessionShots.Words(minutes)} · about {perHour} in an hour";
     }
 
     private void SaveBackupSetting_Changed(object sender, RoutedEventArgs e)

@@ -53,6 +53,8 @@ public sealed class SessionReport
     public bool WholeSession { get; set; }
     public List<string> BuildNotes { get; set; } = new();
     public List<string> Shots { get; set; } = new();
+    /// <summary>How far into the session each shot was taken, in seconds. Older reports have none.</summary>
+    public List<double> ShotSeconds { get; set; } = new();
 
     [JsonIgnore] public string StartedText => Started.LocalDateTime.ToString("d MMM yyyy, HH:mm");
     [JsonIgnore] public string DurationText => SessionFormat.Duration(Seconds);
@@ -78,6 +80,44 @@ public static class SessionFormat
         return span.TotalHours >= 1
             ? $"{(int)span.TotalHours} h {span.Minutes:00} min"
             : span.TotalMinutes >= 1 ? $"{span.Minutes} min {span.Seconds:00} s" : $"{span.Seconds} s";
+    }
+
+    /// <summary>A clock position inside a session, for a screenshot caption: 12:34 or 1:02:03.</summary>
+    public static string Clock(double seconds)
+    {
+        var span = TimeSpan.FromSeconds(Math.Max(0, seconds));
+        return span.TotalHours >= 1
+            ? $"{(int)span.TotalHours}:{span.Minutes:00}:{span.Seconds:00}"
+            : $"{span.Minutes}:{span.Seconds:00}";
+    }
+}
+
+/// <summary>How often a session keeps a screenshot, and how many can go with one share.</summary>
+public static class SessionShots
+{
+    /// <summary>The board stores at most this many with one session.</summary>
+    public const int UploadMax = 5;
+
+    /// <summary>A very short interval must not fill the disk in a long session.</summary>
+    public const int SessionMax = 60;
+
+    public const double MinMinutes = 0.25;
+    public const double MaxMinutes = 120;
+
+    /// <summary>A usable interval: 15 seconds to two hours, rounded to a hundredth of a minute.</summary>
+    public static double IntervalMinutes(double minutes) =>
+        double.IsFinite(minutes) && minutes > 0
+            ? Math.Clamp(Math.Round(minutes, 2), MinMinutes, MaxMinutes)
+            : 12;
+
+    public static double IntervalSeconds(double minutes) => IntervalMinutes(minutes) * 60;
+
+    /// <summary>The interval in words, for a hint or a caption.</summary>
+    public static string Words(double minutes)
+    {
+        minutes = IntervalMinutes(minutes);
+        if (minutes < 1) return $"{Math.Round(minutes * 60):0} seconds";
+        return minutes == 1 ? "1 minute" : $"{minutes:0.##} minutes";
     }
 }
 

@@ -182,6 +182,12 @@ Every play leaves a report, kept on this PC, so a build's numbers are evidence r
   count against a build. A session shorter than that keeps every reading and says so.
 - **Build notes** are kept too: the DLSS/FSR/XeSS, resolution, frame-cap and settings lines the port
   prints, so a report says how the build was configured.
+- **Screenshots** (Windows): while a port runs the launcher takes one at the interval you set in
+  Settings → Sessions - 12 minutes by default, anything from 15 seconds to two hours - at 960 pixels
+  wide. They stay with the report, and up to 60 are kept in one session.
+- **Sharing is a button, never automatic**: the share window lists the launcher version, GPU, CPU,
+  RAM and playtime that go with the report, then shows the session's screenshots so you can tick up
+  to five. Only those frames are sent; the rest stay on this PC.
 - **The last 20 sessions per port** stay with the launcher: `%LOCALAPPDATA%\ViceLauncher\sessions` on
   Windows, `~/.local/share/ViceLauncher/sessions` on Linux.
 - **The Sessions tab** (after Ports) shows each report as a **card** with the
@@ -239,7 +245,8 @@ Every play leaves a report, kept on this PC, so a build's numbers are evidence r
 ### Windows and Linux
 
 - **The same features on both**: recipes, flags, save manager, automatic save backups, playtime,
-  runner picker, the same settings sections and the board. Session recording is Windows-only for now.
+  runner picker, the same settings sections and the board. Session recording and its reports are in
+  both clients; screenshots during a session are Windows-only for now.
 - **Every Linux package**: AppImage, `.deb`, `.rpm`, tarball and zip, built from the same tree.
 - **Proton when needed, native when possible**: Windows builds run in a Proton prefix inside the
   port's folder; Larpcity and VIctory-xmem use their native Linux builds.

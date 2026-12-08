@@ -212,6 +212,8 @@ function renderList() {
     stats.append(el("span", "strong", session.avg ? num(session.avg) + " fps" : "no frame data"));
     if (session.low1) stats.append(el("span", "note", "1% low " + num(session.low1)));
     if (session.peak_working_set) stats.append(el("span", "note", bytes(session.peak_working_set)));
+    if (session.shot_count) stats.append(el("span", "note",
+      session.shot_count + (session.shot_count === 1 ? " screenshot" : " screenshots")));
     card.append(stats);
     if (session.machine) card.append(el("div", "note clip", session.machine));
     card.onclick = () => openSession(session.sid);
@@ -306,12 +308,30 @@ function renderDetail(session) {
     host.append(notes);
   }
 
-  if (session.shot_url) {
-    const shot = el("img", "session-shot");
-    shot.src = API + session.shot_url;
-    shot.alt = "Screenshot from " + session.name;
-    shot.loading = "lazy";
-    host.append(shot);
+  const shots = Array.isArray(session.shots) && session.shots.length
+    ? session.shots
+    : (session.shot_url ? [{ url: session.shot_url, at: null }] : []);
+  if (shots.length) {
+    host.append(el("h3", "detail-h", shots.length === 1 ? "Screenshot" : "Screenshots · " + shots.length));
+    const grid = el("div", "shot-grid");
+    for (const shot of shots) {
+      const link = el("a");
+      link.href = API + shot.url;
+      link.target = "_blank";
+      link.rel = "noopener";
+      const image = el("img");
+      image.src = API + shot.url;
+      image.alt = "Screenshot from " + session.name +
+        (shot.at != null ? " at " + duration(shot.at) : "");
+      image.loading = "lazy";
+      link.append(image);
+      const figure = el("figure", "shot-figure");
+      figure.append(link, el("figcaption", "", shot.at != null
+        ? "at " + duration(shot.at) + " into the session"
+        : "from the report"));
+      grid.append(figure);
+    }
+    host.append(grid);
   }
 }
 

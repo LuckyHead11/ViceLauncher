@@ -569,6 +569,11 @@ footer .grad { margin-left: auto; width: 120px; height: 2px; background: var(--g
 .session-notes li { margin: 3px 0; }
 .session-chart { width: 100%; height: 170px; display: block; margin: 6px 0 2px; }
 .session-shot { max-width: 100%; border: 1px solid var(--line); border-radius: 10px; margin-top: 14px; display: block; }
+.shot-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-top: 6px; }
+.shot-figure { margin: 0; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.shot-figure a { display: block; }
+.shot-figure img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; }
+.shot-figure figcaption { padding: 7px 10px; color: var(--muted); font: 11px var(--mono); }
 
 /* Session totals, system chips and the tighter card/detail layout. */
 .session-summary {

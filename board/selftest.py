@@ -339,6 +339,28 @@ def main() -> int:
         check("a shared screenshot is served back",
               detail["has_shot"] and kind == "image/png" and data.startswith(b"\x89PNG"))
 
+        gallery = dict(body, screenshots=[
+            {"at": 90, "image": png}, {"at": 600, "image": png}, {"at": 1200, "image": png}])
+        server.share_session(conn, gallery, now)
+        detail = server.session_detail(conn, answer["sid"])
+        check("a gallery of screenshots is stored with its times",
+              len(detail["shots"]) == 3 and detail["has_shot"] and detail["shots"][1]["at"] == 600,
+              str(detail["shots"]))
+        data, kind = server.session_shot_at(conn, answer["sid"], 2)
+        check("a gallery frame is served by its position",
+              kind == "image/png" and data.startswith(b"\x89PNG"))
+        check("more than five frames are refused",
+              raises(lambda: server.share_session(
+                  conn, {**body, "screenshots": [{"at": 0, "image": png}] * 6}, now), 400) == "")
+        check("a frame that is not an image is refused",
+              raises(lambda: server.share_session(
+                  conn, {**body, "screenshots": [{"at": 0, "image": "aGVsbG8="}]}, now), 400) == "")
+
+        server.share_session(conn, dict(body, screenshots=[]), now)
+        cleared = server.session_detail(conn, answer["sid"])
+        check("an empty gallery clears the old frames",
+              cleared["shots"] == [] and cleared["has_shot"] is False, str(cleared["shots"]))
+
     sessions()
 
     print()

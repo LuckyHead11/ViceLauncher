@@ -422,6 +422,15 @@ public static class SelfTest
                 && Math.Abs(titleSample.At - 42) < 0.01,
                 titled?.ToString() ?? "none");
 
+            // Screenshots: the interval the player sets is clamped to something usable, and the
+            // board takes at most five from one share.
+            Check("the screenshot interval stays between 15 seconds and two hours",
+                Math.Abs(SessionShots.IntervalSeconds(0.01) - 15) < 0.001
+                && Math.Abs(SessionShots.IntervalSeconds(5) - 300) < 0.001
+                && Math.Abs(SessionShots.IntervalSeconds(9999) - 7200) < 0.001,
+                SessionShots.IntervalSeconds(0.01).ToString("0"));
+            Check("a share carries at most five screenshots", SessionShots.UploadMax == 5);
+
             var stats = SessionStats.Compute(new List<FrameSample>
             {
                 new(0, 5, null, null, 0), new(60, 5, null, null, 0),       // warm-up, left out
