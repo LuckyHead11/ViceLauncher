@@ -1003,10 +1003,16 @@ public partial class MainWindow : Window
         var shown = _sessions.Where(s => _sessionPort is null || s.PortId == _sessionPort).ToList();
         if (shown.Count == 0)
         {
+            SessionsHint.Text = "No sessions for this port yet. Play it once, or pick another port above.";
             SessionCards.Children.Add(EmptySessionCard("No sessions for this port yet",
                 "Play it once, or pick another port above."));
             return;
         }
+
+        var played = SessionFormat.Duration(shown.Sum(s => s.Seconds));
+        SessionsHint.Text = $"{shown.Count} {(shown.Count == 1 ? "session" : "sessions")} · {played} played"
+                            + (_sessionPort is null ? " · the last 20 per port" : "")
+                            + ". Click a card for the full report.";
         foreach (var report in shown) SessionCards.Children.Add(SessionCard(report));
     }
 
@@ -1054,7 +1060,7 @@ public partial class MainWindow : Window
         }
         top.Children.Add(name);
         stack.Children.Add(top);
-        stack.Children.Add(Meta($"{report.StartedText} · {report.DurationText}"));
+        stack.Children.Add(Meta($"{report.StartedText} · played {report.DurationText}"));
         stack.Children.Add(Meta(report.Build));
 
         if (report.Samples.Count > 1)
@@ -1164,7 +1170,7 @@ public partial class MainWindow : Window
         DockPanel.SetDock(share, Dock.Right);
         head.Children.Add(share);
         SessionDetail.Children.Add(head);
-        SessionDetail.Children.Add(Meta($"{report.StartedText} · {report.DurationText} · build {report.Build}"));
+        SessionDetail.Children.Add(Meta($"{report.StartedText} · played {report.DurationText} · build {report.Build}"));
         SessionDetail.Children.Add(Meta(report.Machine));
 
         var status = new TextBlock
@@ -1182,6 +1188,7 @@ public partial class MainWindow : Window
         Cell("5% LOW", report.HasFrames ? $"{report.Low5Fps:0.#} fps" : "—");
         Cell("1% LOW", report.HasFrames ? $"{report.Low1Fps:0.#} fps" : "—");
         Cell("FRAMES", report.Frames > 0 ? report.Frames.ToString("N0") : "—");
+        Cell("TIME PLAYED", report.DurationText);
         Cell("PEAK MEMORY", report.PeakWorkingSet > 0 ? report.PeakMemoryText : "—");
         Cell("PEAK RAM", report.PeakRamPercent > 0 ? $"{report.PeakRamPercent:0.#}%" : "—");
         Cell("PEAK VRAM", report.PeakVramGb > 0 ? $"{report.PeakVramGb:0.0} GB" : "—");
