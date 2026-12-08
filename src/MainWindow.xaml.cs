@@ -1195,11 +1195,15 @@ public partial class MainWindow : Window
         Cell("AVERAGE CPU", report.AvgCpuPercent > 0 ? $"{report.AvgCpuPercent:0.#}%" : "—");
         SessionDetail.Children.Add(stats);
 
-        if (report.SkipSeconds > 0)
+        if (report.WholeSession)
+            SessionDetail.Children.Add(Muted("This session was shorter than the two-minute warm-up, " +
+                                             "so every reading counts."));
+        else if (report.SkipSeconds > 0)
             SessionDetail.Children.Add(Muted($"The first {report.SkipSeconds / 60:0} minutes are left out of " +
                                              $"every figure above: {report.MeasuredSeconds / 60:0.#} minutes were measured."));
         if (!report.HasFrames)
-            SessionDetail.Children.Add(Muted("This build did not print frame times, so only the time, memory and notes are here."));
+            SessionDetail.Children.Add(Muted("The launcher could not read the frames and this build did not print " +
+                                             "frame times, so only the time, memory and notes are here."));
 
         if (report.Samples.Count > 1)
         {

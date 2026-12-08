@@ -47,8 +47,10 @@ public sealed class SessionReport
     public int ExitCode { get; set; }
     public List<SessionBand> Bands { get; set; } = new();
     public List<FrameSample> Samples { get; set; } = new();
-    /// <summary>"screen" when the launcher counted displayed frames, "build" when the port's own lines were used.</summary>
+    /// <summary>"build" when the port's own readings were used.</summary>
     public string FrameSource { get; set; } = "";
+    /// <summary>True when the session was shorter than the warm-up, so every reading was measured.</summary>
+    public bool WholeSession { get; set; }
     public List<string> BuildNotes { get; set; } = new();
     public List<string> Shots { get; set; } = new();
 
@@ -88,8 +90,20 @@ public static class SessionStats
         double skipSeconds = 120)
     {
         var measured = Math.Max(0, seconds - skipSeconds);
-        var kept = samples.Where(s => s.At >= skipSeconds && s.Fps > 0).OrderBy(s => s.At).ToList();
+        var kept = samples.Where(s => s.At >= skipSeconds && s.Fps >= 0 && !double.IsNaN(s.Fps))
+                          .OrderBy(s => s.At).ToList();
         var result = new SessionStatsResult { MeasuredSeconds = measured };
+        if (kept.Count == 0 && samples.Count > 0)
+        {
+            // A session shorter than the warm-up still has readings worth reporting: keep every
+            // one and say the whole session was measured (VILauncher's reports do the same).
+            kept = samples.Where(s => s.Fps >= 0 && !double.IsNaN(s.Fps)).OrderBy(s => s.At).ToList();
+            if (kept.Count > 0)
+            {
+                result.WholeSession = true;
+                result.MeasuredSeconds = Math.Max(0, seconds);
+            }
+        }
         if (kept.Count == 0) return result;
 
         // Each reading stands for the time until the next one (the last: until the run ended).
@@ -166,6 +180,8 @@ public sealed class SessionStatsResult
     public double Low1Fps { get; set; }
     public double MeasuredSeconds { get; set; }
     public int Frames { get; set; }
+    /// <summary>True when the session was shorter than the warm-up, so every reading was measured.</summary>
+    public bool WholeSession { get; set; }
     public List<SessionBand> Bands { get; set; } = new();
 }
 
@@ -199,6 +215,23 @@ public static class SessionParser
         if (larp.Success && Number(larp, "fps") is { } fps && fps > 0)
             return new FrameSample(at, fps, null, null, 0);
         return null;
+    }
+
+    private static readonly Regex Title = new(
+        @"(?<fps>\d+(?:[.,]\d+)?)\s*fps[\s,]+(?<ms>\d+(?:[.,]\d+)?)\s*ms/frame",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>The renderer's counter in the game window's title (a wrapper port sends its output
+    /// to a log, but the engine keeps `75 fps 13.3 ms/frame` in the title).</summary>
+    public static FrameSample? ParseTitle(string title, double at)
+    {
+        var match = Title.Match(Strip(title));
+        if (!match.Success) return null;
+        var text = match.Groups["fps"].Value.Replace(',', '.');
+        if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var fps)
+            || fps <= 0)
+            return null;
+        return new FrameSample(at, fps, null, null, 0);
     }
 
     /// <summary>A line that says something about how the build is set up, worth keeping in the report.</summary>

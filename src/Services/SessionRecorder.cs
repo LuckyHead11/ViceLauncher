@@ -21,16 +21,14 @@ public sealed class SessionRecorder : IDisposable
     private readonly SessionReport _report;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly List<FrameSample> _samples = new();
-    private readonly List<FrameSample> _screenSamples = new();
-    private readonly object _sampleLock = new();
     private readonly HashSet<string> _notes = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<double> _shotTimes = new();
 
     private DispatcherTimer? _systemTimer;
     private DispatcherTimer? _shotTimer;
+    private DispatcherTimer? _titleTimer;
     private SystemMonitor? _monitor;
     private Process? _process;
-    private ScreenFrames? _screen;
     private double _cpuTotal;
     private int _cpuSamples;
     private long _peakWorkingSet;
@@ -80,19 +78,15 @@ public sealed class SessionRecorder : IDisposable
         }
 
         _process = process;
-        // Read the frames the display shows, not only what the port prints: the screen counter is
-        // the report's figure whenever it produced samples, and the printed lines are the fallback.
-        if (_screen is null)
+        // The ports that start through their own script send the renderer's output to their log,
+        // not to the launcher, but every one of them keeps the frame rate in the game window's
+        // title (`75 fps 13.3 ms/frame`). Read it once a second; the printed lines, where a port
+        // sends them to us directly, still count too.
+        if (_titleTimer is null)
         {
-            _screen = new ScreenFrames(process.Id,
-                () =>
-                {
-                    try { return _process is { HasExited: false } p ? p.MainWindowHandle : IntPtr.Zero; }
-                    catch { return IntPtr.Zero; }
-                },
-                () => _clock.Elapsed.TotalSeconds,
-                sample => { lock (_sampleLock) _screenSamples.Add(sample); });
-            _screen.Start();
+            _titleTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            _titleTimer.Tick += (_, _) => SampleTitle();
+            _titleTimer.Start();
         }
         if (_settings.SessionSystem && _monitor is null)
         {
@@ -106,6 +100,22 @@ public sealed class SessionRecorder : IDisposable
             _shotTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
             _shotTimer.Tick += (_, _) => MaybeShot();
             _shotTimer.Start();
+        }
+    }
+
+    private void SampleTitle()
+    {
+        if (_process is null) return;
+        try
+        {
+            var window = GameWindow.ForegroundInTree(_process.Id);
+            if (window == IntPtr.Zero) return;
+            var sample = SessionParser.ParseTitle(GameWindow.Title(window), _clock.Elapsed.TotalSeconds);
+            if (sample is not null) _samples.Add(sample.Value);
+        }
+        catch
+        {
+            // A window that closed between the two calls is not a reason to lose the session.
         }
     }
 
@@ -193,12 +203,12 @@ public sealed class SessionRecorder : IDisposable
     public SessionReport Finish(int exitCode)
     {
         _clock.Stop();
-        _screen?.Dispose();
-        _screen = null;
         _systemTimer?.Stop();
         _shotTimer?.Stop();
+        _titleTimer?.Stop();
         _systemTimer = null;
         _shotTimer = null;
+        _titleTimer = null;
         _monitor?.Dispose();
         _monitor = null;
 
@@ -222,22 +232,14 @@ public sealed class SessionRecorder : IDisposable
         }
         if (_cpuSamples > 0) _report.AvgCpuPercent = Math.Round(_cpuTotal / _cpuSamples, 1);
 
-        // What the screen showed is the report's figure; the port's own lines stand in when the
-        // duplication could not see the window (not created yet, a switched desktop, protected).
-        List<FrameSample> samples;
-        lock (_sampleLock) samples = new List<FrameSample>(_screenSamples);
-        if (samples.Count >= 2)
-        {
-            _report.FrameSource = "screen";
-        }
-        else
-        {
-            samples = _samples;
-            _report.FrameSource = samples.Count > 0 ? "build" : "";
-        }
+        // The readings come from the port's own renderer, printed to the launcher or shown in its
+        // window title (the wrapper scripts send the renderer's output to their log instead).
+        List<FrameSample> samples = _samples;
+        _report.FrameSource = samples.Count > 0 ? "build" : "";
 
         var stats = SessionStats.Compute(samples, _report.Seconds);
         _report.MeasuredSeconds = stats.MeasuredSeconds;
+        _report.WholeSession = stats.WholeSession;
         _report.AvgFps = Math.Round(stats.AvgFps, 1);
         _report.MedianFps = Math.Round(stats.MedianFps, 1);
         _report.Low5Fps = Math.Round(stats.Low5Fps, 1);
@@ -257,8 +259,8 @@ public sealed class SessionRecorder : IDisposable
 
     public void Dispose()
     {
-        _screen?.Dispose();
-        _screen = null;
+        _titleTimer?.Stop();
+        _titleTimer = null;
         _systemTimer?.Stop();
         _shotTimer?.Stop();
         _monitor?.Dispose();

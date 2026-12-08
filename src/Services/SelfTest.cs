@@ -393,6 +393,12 @@ public static class SelfTest
             Check("a larp fps line becomes a sample",
                 larp is { } larpSample && Math.Abs(larpSample.Fps - 73) < 0.01, larp?.ToString() ?? "none");
 
+            var titled = SessionParser.ParseTitle("Americas | larp 75 fps 13.3 ms/frame", 42);
+            Check("the frame rate in the game window's title becomes a sample",
+                titled is { } titleSample && Math.Abs(titleSample.Fps - 75) < 0.01
+                && Math.Abs(titleSample.At - 42) < 0.01,
+                titled?.ToString() ?? "none");
+
             var stats = SessionStats.Compute(new List<FrameSample>
             {
                 new(0, 5, null, null, 0), new(60, 5, null, null, 0),       // warm-up, left out
@@ -404,6 +410,22 @@ public static class SelfTest
             Check("the bands add up to the measured time",
                 Math.Abs(stats.Bands.Sum(b => b.Seconds) - 30) < 1.5,
                 string.Join(", ", stats.Bands.Select(b => b.Label + ":" + b.Seconds)));
+
+            var shortSession = SessionStats.Compute(new List<FrameSample>
+            {
+                new(2, 10, null, null, 0), new(12, 20, null, null, 0), new(22, 30, null, null, 0)
+            }, 32);
+            Check("a session shorter than the warm-up keeps every reading",
+                shortSession.WholeSession && Math.Abs(shortSession.AvgFps - 20) < 0.1
+                && Math.Abs(shortSession.MeasuredSeconds - 32) < 0.1,
+                $"{shortSession.WholeSession}, {shortSession.AvgFps:0.#} fps, {shortSession.MeasuredSeconds} s");
+            var frozen = SessionStats.Compute(new List<FrameSample>
+            {
+                new(121, 0, null, null, 0), new(122, 60, null, null, 0), new(123, 60, null, null, 0)
+            }, 124);
+            Check("a frozen second counts against the average",
+                frozen.AvgFps < 59 && frozen.Bands[0].Seconds >= 0.9,
+                $"{frozen.AvgFps:0.#} fps, {string.Join(", ", frozen.Bands.Select(b => b.Label + ":" + b.Seconds))}");
 
             var reportSettings = saveSettings;
             var stored = new SessionReport
