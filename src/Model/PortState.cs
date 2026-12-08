@@ -117,6 +117,12 @@ public sealed class Settings
     /// <summary>Where the board answers. Empty means the real one; a test build points it elsewhere.</summary>
     public string? BoardUrl { get; set; }
 
+    /// <summary>Send the launcher's own traffic and its downloads through a proxy.</summary>
+    public bool ProxyEnabled { get; set; }
+
+    /// <summary>http://host:port or https://host:port, optionally user:pass@. Empty means none.</summary>
+    public string? ProxyUrl { get; set; }
+
     /// <summary>Height of the port list in pixels; 0 keeps the default. The grip between the two writes it.</summary>
     public double TableHeight { get; set; }
 

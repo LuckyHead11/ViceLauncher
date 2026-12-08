@@ -373,12 +373,19 @@ available from a terminal:
 
 Both clients start the same way:
 
+0. **The first screen says what the internet is for** — checking the trackers for ports, downloading a
+   port when you install it, and checking for launcher updates. Nothing from your game is uploaded.
 1. **Pick your game folder** — the one with `game_scarlett_master.exe` in it.
 2. **Pick a ports folder** on the same drive. Ports are hardlinked to the game, so another drive
    would mean a copy.
 3. **Pick a port** from the list, read its card, and press **Install**.
 4. **Press Play.** From then on the Play screen remembers it, the card tracks updates, and the save
    manager tracks its saves.
+
+Behind a proxy? **Settings → Advanced → Network proxy** takes an `http://host:port` or
+`https://host:port` address, with `user:pass@` if it needs a login. Port lists, downloads, launcher
+updates, board calls and the install tools (git, cargo, curl) all use it. Left off, the system proxy
+is used as before.
 
 git, Rust, MinGW, cargo and the Visual C++ runtime are installed only when a port actually needs
 them, and the client says which one it is fetching.

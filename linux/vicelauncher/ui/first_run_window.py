@@ -16,7 +16,7 @@ class FirstRunWindow(Gtk.Window):
     def __init__(self, app: Gtk.Application, settings: Settings, on_done: Optional[Callable[[bool], None]] = None):
         super().__init__(application=app, title="Set up ViceLauncher")
         style_window(self)
-        fit_to_screen(self, 620, 520)
+        fit_to_screen(self, 620, 600)
         self.settings = settings
         self._on_done = on_done
         self._finished = False
@@ -46,6 +46,12 @@ class FirstRunWindow(Gtk.Window):
         welcome.append(label("SET UP VICELAUNCHER", "h2"))
         welcome.append(label("ViceLauncher runs the public GTA VI port projects on your PC. It needs two folders.",
                              wrap=True))
+        warning = box(True, 3, "card")
+        warning.append(label("This launcher uses the internet", "semibold", "warn-text"))
+        warning.append(label("It checks the port trackers for new builds and downloads a port when you press "
+                             "Install, and it checks for its own updates. Your game folder is never uploaded; "
+                             "anonymous counts are a separate question you can answer no to.", "meta", wrap=True))
+        welcome.append(margins(warning, top=4))
         for n, title, sub in (("1", "Your GTA VI folder", "Only ever read. Nothing is written to it, ever."),
                               ("2", "A ports folder", "Where each port installs. It sits on the game's filesystem so "
                                "your game files can be linked instead of copied.")):

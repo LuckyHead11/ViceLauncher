@@ -435,6 +435,15 @@ public static class SelfTest
                 && !BoardClient.CanShare(new Settings())
                 && BoardClient.CanShare(new Settings { ShareData = true }));
 
+            Check("an HTTP or HTTPS proxy is accepted",
+                AppProxy.IsValid("http://127.0.0.1:8080")
+                && AppProxy.IsValid("https://proxy.example:8443")
+                && AppProxy.IsValid("127.0.0.1:3128"));
+            Check("a proxy that is not HTTP or HTTPS is refused",
+                !AppProxy.IsValid("socks5://127.0.0.1:1080")
+                && !AppProxy.IsValid("ftp://127.0.0.1:21")
+                && !AppProxy.IsValid("http://"));
+
             var stats = SessionStats.Compute(new List<FrameSample>
             {
                 new(0, 5, null, null, 0), new(60, 5, null, null, 0),       // warm-up, left out

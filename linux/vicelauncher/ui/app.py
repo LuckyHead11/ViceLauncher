@@ -10,7 +10,7 @@ import traceback
 from gi.repository import Gio, GLib, Gtk
 
 from .. import APP_ID, VERSION
-from ..services import board, debug_log, paths, port_store
+from ..services import board, debug_log, paths, port_store, proxy
 from . import theme
 
 
@@ -38,6 +38,7 @@ class ViceLauncherApp(Gtk.Application):
     def do_startup(self) -> None:
         Gtk.Application.do_startup(self)
         settings = port_store.load_settings()
+        proxy.apply(settings)
         theme.install(theme.resolve(settings.theme))
 
     def do_activate(self) -> None:
@@ -50,6 +51,7 @@ class ViceLauncherApp(Gtk.Application):
         self._starting = True
         self.hold()   # nothing is on screen between the notice and the main window
         settings = port_store.load_settings()
+        proxy.apply(settings)
         debug_log.start(settings, sys.argv)
         smoke = os.environ.get("VICELAUNCHER_SMOKE_SECONDS")
 

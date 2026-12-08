@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using ViceLauncher.Model;
 using ViceLauncher.Services;
 using Forms = System.Windows.Forms;
@@ -75,6 +76,11 @@ public partial class SettingsWindow : Window
             .ToString("0.##", CultureInfo.InvariantCulture);
         SessionShotMinutesBox.IsEnabled = settings.SessionScreenshots;
         UpdateShotHint();
+
+        ProxyCheck.IsChecked = settings.ProxyEnabled;
+        ProxyBox.Text = settings.ProxyUrl ?? "";
+        ProxyBox.IsEnabled = settings.ProxyEnabled;
+        ShowProxyHint();
         AutoBackupCheck.IsChecked = settings.AutoSaveBackups;
         AutoBeforeCheck.IsChecked = settings.AutoSaveBefore;
         AutoAfterCheck.IsChecked = settings.AutoSaveAfter;
@@ -487,6 +493,48 @@ public partial class SettingsWindow : Window
             : SessionShots.IntervalMinutes(_settings.SessionShotMinutes);
         SessionShotMinutesBox.Text = minutes.ToString("0.##", CultureInfo.InvariantCulture);
         UpdateShotHint();
+    }
+
+    private void Proxy_Changed(object sender, RoutedEventArgs e)
+    {
+        ProxyBox.IsEnabled = ProxyCheck.IsChecked == true;
+        if (!_ready) return;
+        _settings.ProxyEnabled = ProxyCheck.IsChecked == true;
+        ApplyProxySetting();
+    }
+
+    private void ProxyText_Changed(object sender, TextChangedEventArgs e)
+    {
+        if (_ready) ApplyProxySetting();
+    }
+
+    /// <summary>Saves and switches the running launcher at once; an invalid address is left alone.</summary>
+    private void ApplyProxySetting()
+    {
+        var text = (ProxyBox.Text ?? "").Trim();
+        _settings.ProxyEnabled = ProxyCheck.IsChecked == true;
+        if (text.Length > 0 && !AppProxy.IsValid(text))
+        {
+            PortStore.SaveSettings(_settings);
+            ProxyHint.Text = "That is not an HTTP or HTTPS address. Use http://host:port.";
+            ProxyHint.Foreground = (Brush)FindResource("WarnBrush");
+            return;
+        }
+        _settings.ProxyUrl = text;
+        AppProxy.Apply(_settings);
+        PortStore.SaveSettings(_settings);
+        ShowProxyHint();
+    }
+
+    private void ShowProxyHint()
+    {
+        ProxyHint.Foreground = (Brush)FindResource(
+            _settings.ProxyEnabled && !AppProxy.IsValid(_settings.ProxyUrl) ? "WarnBrush" : "MutedBrush");
+        ProxyHint.Text = !_settings.ProxyEnabled
+            ? "Off. The launcher uses the system proxy, if one is set."
+            : AppProxy.IsValid(_settings.ProxyUrl)
+                ? "On. The launcher and its install tools go through this proxy."
+                : "Enter the proxy address, for example http://127.0.0.1:8080.";
     }
 
     private bool TryShotMinutes(out double minutes) =>

@@ -138,6 +138,11 @@ class Settings(JsonModel):
     install_id: Optional[str] = None      # the random id this install is counted by
     board_url: Optional[str] = None       # empty means the real board; a test build points elsewhere
 
+    # A proxy for the launcher's requests and the tools an install runs. The Windows build writes
+    # the same names.
+    proxy_enabled: bool = False
+    proxy_url: str = ""
+
     # --- Linux / Proton additions (safe defaults; the Windows build ignores them)
     proton_version: str = "auto"          # "auto" or an absolute Proton directory
     proton_use_slr: bool = True           # run inside the Steam Linux Runtime container

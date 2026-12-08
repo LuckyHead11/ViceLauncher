@@ -1308,6 +1308,13 @@ def run() -> int:
         check("a runner carries its recipe", recipe is not None and recipe.repo == "TaynanGT/Vice-Tay")
         check("runner ids that escape the folder are refused", not runners.SAFE_ID.match("../evil"))
 
+        from . import proxy
+        check("an HTTP or HTTPS proxy is accepted",
+              proxy.is_valid("http://127.0.0.1:8080") and proxy.is_valid("https://proxy.example:8443")
+              and proxy.is_valid("127.0.0.1:3128"))
+        check("a proxy that is not HTTP or HTTPS is refused",
+              not proxy.is_valid("socks5://127.0.0.1:1080") and not proxy.is_valid("ftp://127.0.0.1:21"))
+
         # An index file with one entry on its own, as older and hand-made files can be.
         solo = tempfile.TemporaryDirectory()
         try:

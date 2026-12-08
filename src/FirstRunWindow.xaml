@@ -36,6 +36,16 @@
         <TextBlock Text="ViceLauncher runs the public GTA VI port projects on your PC. It needs two folders."
                    TextWrapping="Wrap" MaxWidth="580" HorizontalAlignment="Left"/>
 
+        <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource WarnBrush}"
+                BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,18,0,0">
+          <StackPanel>
+            <TextBlock Text="This launcher uses the internet" FontWeight="SemiBold"
+                       Foreground="{DynamicResource WarnBrush}"/>
+            <TextBlock Style="{StaticResource Meta}" FontSize="11.5" Margin="0,3,0,0" TextWrapping="Wrap"
+                       Text="It checks the port trackers for new builds and downloads a port when you press Install, and it checks for its own updates. Your game folder is never uploaded; anonymous counts are a separate question you can answer no to."/>
+          </StackPanel>
+        </Border>
+
         <Grid Margin="0,22,0,0">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="26"/>

@@ -159,6 +159,10 @@ public partial class App : Application
         };
 
         PathService.MigrateLocal();
+        // Before any HttpClient exists: one proxy chosen in Advanced settings, or the system's own.
+        AppProxy.Install();
+        var settings = PortStore.LoadSettings();
+        AppProxy.Apply(settings);
         RunnerCatalog.Load();
 
         // Headless commands: no window, no single-instance check, exit code to the caller.
@@ -189,7 +193,6 @@ public partial class App : Application
         }
 
         // First launch: ask for the two folders before anything else.
-        var settings = PortStore.LoadSettings();
         DebugLog.Start(settings, e.Args);
 
         if (!settings.SeenHardlinkNotice)

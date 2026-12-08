@@ -9,7 +9,7 @@ from gi.repository import Gtk
 
 from .. import REPO_ROOT, VERSION
 from ..model import GameFolderScan, Rig, Settings, ago, parse_utc
-from ..services import app_updater, debug_log, paths, port_store, proton, steam_deck
+from ..services import app_updater, debug_log, paths, port_store, proton, proxy, steam_deck
 from .widgets import (PrimaryButton, background, box, button, check, fit_to_screen, label, margins, open_uri, pick_folder, scrolled, segmented, style_window)
 
 INTERVALS = (("Never", 0), ("15 min", 15), ("30 min", 30), ("1 h", 60), ("3 h", 180), ("6 h", 360))
@@ -347,6 +347,58 @@ class SettingsWindow(Gtk.Window):
 
         # ----------------------------------------------------------------------------- advanced
         advanced = page("advanced", "Advanced", "The switches most people never touch.")
+
+        proxy_card = card("Network proxy")
+        self.proxy_entry = Gtk.Entry()
+        self.proxy_entry.set_hexpand(True)
+        self.proxy_entry.set_text(settings.proxy_url or "")
+        self.proxy_entry.set_sensitive(settings.proxy_enabled)
+        self.proxy_hint = label("", "meta", "small", wrap=True)
+
+        def show_proxy_hint() -> None:
+            text = self.proxy_entry.get_text().strip()
+            self.proxy_hint.remove_css_class("warn-text")
+            if not settings.proxy_enabled:
+                self.proxy_hint.set_text("Off. The system proxy, if there is one, is used as before.")
+            elif text and not proxy.is_valid(text):
+                self.proxy_hint.add_css_class("warn-text")
+                self.proxy_hint.set_text("That is not an HTTP or HTTPS address. Use http://host:port.")
+            elif not text:
+                self.proxy_hint.set_text("Enter the proxy address, for example http://127.0.0.1:8080.")
+            else:
+                self.proxy_hint.set_text("On. The launcher and its install tools go through this proxy.")
+
+        def proxy_changed(entry) -> None:
+            if not self._ready:
+                return
+            text = entry.get_text().strip()
+            show_proxy_hint()
+            if text and not proxy.is_valid(text):
+                return
+            settings.proxy_url = text
+            proxy.apply(settings)
+            save()
+
+        def proxy_toggled(on: bool) -> None:
+            settings.proxy_enabled = on
+            self.proxy_entry.set_sensitive(on)
+            proxy.apply(settings)
+            show_proxy_hint()
+            save()
+
+        proxy_card.append(check("Use an HTTP or HTTPS proxy", settings.proxy_enabled, proxy_toggled))
+        prow = box(False, 8)
+        prow.append(label("ADDRESS", "field"))
+        prow.append(self.proxy_entry)
+        proxy_card.append(margins(prow, top=8))
+        proxy_card.append(margins(self.proxy_hint, left=24, top=6))
+        proxy_card.append(margins(label(
+            "Port lists, downloads, updates and board calls use it, and so do git, cargo and curl "
+            "during an install. Credentials can be in the address: http://user:pass@host:port. Off, "
+            "the system proxy is used as before.", "meta", "small", wrap=True), left=24, top=6))
+        self.proxy_entry.connect("changed", proxy_changed)
+        show_proxy_hint()
+        advanced.append(margins(proxy_card, bottom=14))
 
         sources = card("Port sources")
         buildwatch = check("buildwatch.online (read first)", settings.source_buildwatch,
