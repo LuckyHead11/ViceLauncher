@@ -1745,6 +1745,11 @@ def run() -> int:
         reader._js_event(2, 1, 0)
         check("the stick maps to one direction press", actions == ["up"], str(actions))
 
+        actions.clear()
+        reader._ev_key(0x130, 1)
+        reader._ev_axis(0, 30000)
+        check("an evdev pad's A and stick map the same way", actions == ["a", "right"], str(actions))
+
         try:
             from ..ui import padnav
         except ImportError:  # Windows has no GTK; the Linux self-test covers it
