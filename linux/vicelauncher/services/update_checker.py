@@ -25,6 +25,40 @@ class UpdateStatus:
     version_detail: str
 
 
+def releases(repo: str) -> list:
+    """Every release of a port, newest first, pre-releases included and drafts skipped."""
+    repo = (repo or "").strip()
+    if not repo:
+        return []
+    return parse_releases(
+        GitHubApi.get(f"https://api.github.com/repos/{repo}/releases?per_page=40"))
+
+
+def parse_releases(text: Optional[str]) -> list:
+    """The version picker's rows: tag, name, whether it is a pre-release, when it shipped."""
+    if not text:
+        return []
+    try:
+        root = json.loads(text)
+    except ValueError:
+        return []
+    if not isinstance(root, list):
+        return []
+    out = []
+    for item in root:
+        if not isinstance(item, dict) or item.get("draft"):
+            continue
+        tag = (item.get("tag_name") or "").strip()
+        if not tag:
+            continue
+        out.append({"tag": tag, "name": item.get("name") or tag,
+                    "prerelease": bool(item.get("prerelease")),
+                    "published": item.get("published_at") or "",
+                    "assets": [a.get("name") for a in (item.get("assets") or [])
+                               if isinstance(a, dict) and a.get("name")]})
+    return out
+
+
 class GitHubApi:
     """Sends If-None-Match with the last ETag. GitHub does not count a 304 against the 60/hour
     anonymous limit, so pressing Refresh repeatedly costs almost nothing."""

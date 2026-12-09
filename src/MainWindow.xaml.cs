@@ -61,6 +61,8 @@ public partial class MainWindow : Window
     private bool _busy;
     private bool _running;
     private bool _autoMinimised;
+    private ComboBox? _versionCombo;
+    private bool _fillingVersions;
     private bool _restoring;
     private string? _installingId;
     private InstallProgress? _installProgress;
@@ -2833,6 +2835,7 @@ public partial class MainWindow : Window
         _live = null;
         _copyLog = null;
         _optionsHost = null;
+        _versionCombo = null;
 
         if (_effort is null)
         {
@@ -2868,7 +2871,7 @@ public partial class MainWindow : Window
         DetailPanel.Children.Add(BuildProgress());
         DetailPanel.Children.Add(BuildStatusBand(e));
 
-        if (_row is { NeedsUpdate: true }) DetailPanel.Children.Add(BuildUpdateBox());
+        if (_row is { NeedsUpdate: true } && PinnedTag(e.Id).Length == 0) DetailPanel.Children.Add(BuildUpdateBox());
 
         DetailPanel.Children.Add(BuildBody(e));
 
@@ -3842,6 +3845,13 @@ public partial class MainWindow : Window
             FontSize = 11.5
         });
 
+        if (_recipe is not null && VersionPickerApplies(_recipe) && _effort is not null)
+        {
+            stack.Children.Add(SideDivider());
+            stack.Children.Add(FieldLabel("VERSION"));
+            stack.Children.Add(BuildVersionPicker(_effort));
+        }
+
         stack.Children.Add(SideDivider());
 
         stack.Children.Add(FieldLabel("STATE"));
@@ -3888,6 +3898,137 @@ public partial class MainWindow : Window
         };
     }
 
+    /// <summary>A recipe that installs from a GitHub release can offer its other releases.</summary>
+    private static bool VersionPickerApplies(Recipe recipe) =>
+        string.Equals(recipe.Source.Type, "release", StringComparison.OrdinalIgnoreCase)
+        && !string.IsNullOrWhiteSpace(recipe.Repo);
+
+    private string PinnedTag(string id) =>
+        _settings.PortVersions.TryGetValue(id, out var tag) ? (tag ?? "").Trim() : "";
+
+    private void SetPinnedTag(string id, string tag)
+    {
+        tag = (tag ?? "").Trim();
+        if (tag.Length == 0) _settings.PortVersions.Remove(id);
+        else _settings.PortVersions[id] = tag;
+        PortStore.SaveSettings(_settings);
+    }
+
+    /// <summary>The release this port installs: Latest, then every release, pre-releases included.</summary>
+    private UIElement BuildVersionPicker(Effort e)
+    {
+        var stack = new StackPanel();
+
+        var combo = new ComboBox
+        {
+            FontSize = 12,
+            Padding = new Thickness(8, 3, 8, 3),
+            ToolTip = "Which release this port installs. Pre-releases are listed too."
+        };
+        combo.Items.Add(new ComboBoxItem { Content = "Latest", Tag = "" });
+        combo.SelectedIndex = 0;
+        _versionCombo = combo;
+        stack.Children.Add(combo);
+
+        var hint = new TextBlock
+        {
+            Style = (Style)FindResource("Meta"),
+            FontSize = 10.5,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 6, 0, 0)
+        };
+        stack.Children.Add(hint);
+
+        // For an installed port the primary button is Launch, so switching builds needs its own way.
+        var install = new Button
+        {
+            Style = (Style)FindResource("Ghost"),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 6, 0, 0),
+            Visibility = Visibility.Collapsed
+        };
+        install.Click += (_, _) => _ = InstallAsync();
+        stack.Children.Add(install);
+
+        void Sync()
+        {
+            var tag = (combo.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
+            hint.Text = tag.Length == 0
+                ? "The next install takes the newest stable release."
+                : $"Pinned to {tag}: the next install takes this release.";
+            var installed = _state.InstalledRef ?? "";
+            install.Content = "Install " + tag;
+            install.Visibility = tag.Length > 0
+                                 && PortStore.PortExists(_settings, e.Id)
+                                 && !string.Equals(tag, installed, StringComparison.OrdinalIgnoreCase)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+
+        combo.SelectionChanged += (_, _) =>
+        {
+            if (_fillingVersions) return;
+            var tag = (combo.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
+            SetPinnedTag(e.Id, tag);
+            Sync();
+        };
+
+        var pinned = PinnedTag(e.Id);
+        Sync();
+        _ = FillVersionChoicesAsync(combo, e.Id, pinned);
+        return stack;
+    }
+
+    private async Task FillVersionChoicesAsync(ComboBox combo, string id, string pinned)
+    {
+        var repo = _recipe?.Repo ?? "";
+        List<PortRelease> releases;
+        try
+        {
+            releases = await PortReleases.ForRepoAsync(repo);
+        }
+        catch
+        {
+            return;
+        }
+
+        // The user may have picked another port while GitHub was answering.
+        if (!string.Equals(_effort?.Id, id, StringComparison.OrdinalIgnoreCase)) return;
+        if (!ReferenceEquals(_versionCombo, combo)) return;
+
+        _fillingVersions = true;
+        try
+        {
+            // A release without a file this recipe can install is not offered.
+            var pattern = _recipe?.Source.Asset ?? "*";
+            foreach (var release in releases)
+            {
+                if (!release.Assets.Any(a => Hardlinker.GlobMatch(a, pattern))) continue;
+                var label = release.Tag
+                            + (release.PreRelease ? " · pre-release" : "")
+                            + (release.Published is { } at ? " · " + at.ToLocalTime().ToString("d MMM yyyy") : "");
+                combo.Items.Add(new ComboBoxItem { Content = label, Tag = release.Tag });
+            }
+
+            if (pinned.Length > 0)
+            {
+                var item = combo.Items.OfType<ComboBoxItem>()
+                    .FirstOrDefault(i => string.Equals(i.Tag as string, pinned, StringComparison.OrdinalIgnoreCase));
+                if (item is null)
+                {
+                    // A release GitHub no longer lists still has to show as the chosen one.
+                    item = new ComboBoxItem { Content = pinned + " · pinned", Tag = pinned };
+                    combo.Items.Add(item);
+                }
+                combo.SelectedItem = item;
+            }
+        }
+        finally
+        {
+            _fillingVersions = false;
+        }
+    }
+
     private Border SideDivider() => new()
     {
         Height = 1,
@@ -3898,6 +4039,10 @@ public partial class MainWindow : Window
     private string UpdateText()
     {
         if (_row is null) return "No update information yet.";
+
+        // A pinned port follows the release the user chose, not the newest one.
+        var pinned = _effort is null ? "" : PinnedTag(_effort.Id);
+        if (pinned.Length > 0) return $"Pinned to {pinned} · Latest follows releases";
 
         return _row.UpdateStatus switch
         {
@@ -4435,6 +4580,20 @@ public partial class MainWindow : Window
             {
                 var state = PortStore.LoadState(_settings, row.Effort.Id);
                 var recipe = RecipeStore.Load(row.Effort.Id);
+
+                // A pinned port is not behind: it installs the release the user chose.
+                var pinned = PinnedTag(row.Effort.Id);
+                if (pinned.Length > 0)
+                {
+                    await Dispatcher.InvokeAsync(() =>
+                    {
+                        row.SetUpdate(false, "", pinned, pinned + " · pinned", "Pinned to " + pinned);
+                        _portsChecked++;
+                        if (ReferenceEquals(_effort, row.Effort)) BuildDetail();
+                    });
+                    return;
+                }
+
                 if (string.IsNullOrWhiteSpace(recipe.Repo))
                 {
                     await Dispatcher.InvokeAsync(() => { row.SetUnknown(); _portsChecked++; _portsUnknown++; });

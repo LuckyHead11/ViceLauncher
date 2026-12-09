@@ -105,6 +105,10 @@ public sealed class Settings
     /// <summary>A save folder the user chose for a port, replacing the one its recipe names.</summary>
     public Dictionary<string, string> SaveOverrides { get; set; } = new();
 
+    /// <summary>A release tag the user chose for a port, replacing the recipe's newest/stable rule.
+    /// Empty means follow the recipe.</summary>
+    public Dictionary<string, string> PortVersions { get; set; } = new();
+
     /// <summary>Share anonymous counts and reviews with the public board. Null means nobody has asked yet.</summary>
     public bool? ShareData { get; set; }
 

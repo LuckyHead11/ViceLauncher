@@ -104,6 +104,16 @@ public static class SelfTest
         Check("GIMZZY's display name matches the board",
               RecipeStore.TryLoad("gimzzy")?.Display == "GIMZZY", RecipeStore.TryLoad("gimzzy")?.Display ?? "none");
 
+        // A port's version picker lists pre-releases and never a draft.
+        var portReleases = PortReleases.Parse(
+            "[{\"tag_name\":\"v2\",\"name\":\"Two\",\"prerelease\":true,\"published_at\":\"2026-12-01T10:00:00Z\"}," +
+            "{\"tag_name\":\"v1\",\"name\":\"One\",\"prerelease\":false}," +
+            "{\"tag_name\":\"draft\",\"draft\":true}]");
+        Check("a port's releases include pre-releases and skip drafts",
+              portReleases.Count == 2 && portReleases[0].Tag == "v2" && portReleases[0].PreRelease
+              && !portReleases[1].PreRelease,
+              string.Join(",", portReleases.Select(r => r.Tag)));
+
         // globs
         Check("glob: Saves/** matches a nested file", Hardlinker.GlobMatch("Saves/slot1.zip", "Saves/**"));
         Check("glob: *.log matches at the root", Hardlinker.GlobMatch("victory.log", "*.log"));

@@ -1596,6 +1596,16 @@ def run() -> int:
         check("the first line becomes the summary", note.summary == "ViceLauncher 9.9.9", note.summary)
         check("a release remembers its page", note.url.startswith("https://example.invalid/"), note.url)
 
+        from . import update_checker
+        picked = update_checker.parse_releases(json.dumps([
+            {"tag_name": "v3", "name": "Three", "prerelease": True, "published_at": "2026-12-02T10:00:00Z"},
+            {"tag_name": "v2", "name": "Two", "prerelease": False},
+            {"tag_name": "draft", "draft": True},
+        ]))
+        check("a port's version list keeps pre-releases and drops drafts",
+              [r["tag"] for r in picked] == ["v3", "v2"] and picked[0]["prerelease"] is True,
+              str(picked))
+
     guard("2.2 release notes", v22_notes)
 
     def v22_shortcut():

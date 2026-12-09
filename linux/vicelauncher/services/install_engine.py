@@ -353,7 +353,11 @@ class InstallEngine:
         return "board:" + name
 
     def _install_release(self, progress, log, cancel) -> Optional[str]:
-        asset = resolve_release(self.recipe.repo, self.recipe.source.asset, self.recipe.source.tag)
+        # A version the user picked wins over the recipe's latest/stable rule; "Latest" is the
+        # recipe again. The tag is matched exactly, so an older or pre-release build is installable.
+        pinned = str((self.settings.port_versions or {}).get(self.effort.id, "")).strip()
+        asset = resolve_release(self.recipe.repo, self.recipe.source.asset,
+                                pinned or self.recipe.source.tag)
         log(f"Release asset: {asset.name} ({megabytes(asset.size)})")
         archive = paths.archive_dir(self.settings, self.effort.id)
         os.makedirs(archive, exist_ok=True)

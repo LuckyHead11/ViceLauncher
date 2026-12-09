@@ -213,7 +213,13 @@ public sealed class InstallEngine
 
     private async Task<string?> InstallReleaseAsync(IProgress<InstallProgress> progress, Action<string> log, CancellationToken ct)
     {
-        var asset = await ResolveReleaseAsync(_recipe.Repo, _recipe.Source.Asset, _recipe.Source.Tag, ct);
+        // A version the user picked wins over the recipe's latest/stable rule; "Latest" is the
+        // recipe again. The tag is matched exactly, so an older or pre-release build is installable.
+        var pinned = _settings.PortVersions.TryGetValue(_effort.Id, out var chosen)
+            ? (chosen ?? "").Trim()
+            : "";
+        var asset = await ResolveReleaseAsync(_recipe.Repo, _recipe.Source.Asset,
+                                              pinned.Length > 0 ? pinned : _recipe.Source.Tag, ct);
         log($"Release asset: {asset.Name} ({Megabytes(asset.Size)})");
 
         var archive = PathService.ArchiveDir(_settings, _effort.Id);

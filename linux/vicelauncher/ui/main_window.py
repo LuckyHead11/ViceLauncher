@@ -104,6 +104,9 @@ class MainWindow(Gtk.ApplicationWindow):
         self.current_plan: Optional[proton.LaunchPlan] = None
         self._session: Optional[session_reports.SessionRecorder] = None
         self._auto_minimised = False
+        self._version_dropdown: Optional[Gtk.DropDown] = None
+        self._version_tags: List[str] = []
+        self._version_filling = False
         self.ports_checking = False
         self.ports_checked = self.ports_outdated = self.ports_unknown = 0
         self.app_checked = False
@@ -1941,6 +1944,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.options_host = self.runtime_badge = None
         self.prep_button = self.tools_button = None
         self.live_label = None
+        self._version_dropdown = None
 
         if self.effort is None:
             self.detail.append(label(self.list_note or "Choose a port above.", "muted", wrap=True))
@@ -1973,7 +1977,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.detail.append(self._build_actions())
         self.detail.append(self._build_progress())
         self.detail.append(self._build_band(e))
-        if self.row is not None and self.row.needs_update:
+        if self.row is not None and self.row.needs_update and not self._pinned_tag():
             self.detail.append(self._build_update_box())
         self.detail.append(self._build_body(e))
         self.detail.append(margins(divider(), top=20, bottom=20))
@@ -2371,6 +2375,10 @@ class MainWindow(Gtk.ApplicationWindow):
         card.append(margins(divider(), top=12, bottom=10))
         card.append(field_label("UPDATES"))
         card.append(label(self._update_text(), "meta", wrap=True))
+        if self._version_picker_applies():
+            card.append(margins(divider(), top=12, bottom=10))
+            card.append(field_label("VERSION"))
+            card.append(self._build_version_picker())
         card.append(margins(divider(), top=12, bottom=10))
         card.append(field_label("STATE"))
         card.append(label(self._state_text(), "meta", wrap=True))
@@ -2380,6 +2388,9 @@ class MainWindow(Gtk.ApplicationWindow):
         r = self.row
         if r is None:
             return "No update information yet."
+        pinned = self._pinned_tag()
+        if pinned:
+            return f"Pinned to {pinned} · Latest follows releases"
         if r.update_state == CHECKING:
             return "Checking this port's repository…"
         if r.update_state == CURRENT:
@@ -2387,6 +2398,117 @@ class MainWindow(Gtk.ApplicationWindow):
         if r.update_state == AVAILABLE:
             return "A newer build is available above."
         return r.version_detail or "Not checked yet."
+
+    # ---- the version picker: one release per port, pre-releases included -------------------
+
+    def _pinned_tag(self) -> str:
+        if self.effort is None:
+            return ""
+        versions = self.settings.port_versions or {}
+        return str(versions.get(self.effort.id, "") or "").strip()
+
+    def _set_pinned_tag(self, tag: str) -> None:
+        if self.effort is None:
+            return
+        versions = self.settings.port_versions
+        if not isinstance(versions, dict):
+            versions = self.settings.port_versions = {}
+        tag = (tag or "").strip()
+        if tag:
+            versions[self.effort.id] = tag
+        else:
+            versions.pop(self.effort.id, None)
+        port_store.save_settings(self.settings)
+
+    def _version_picker_applies(self) -> bool:
+        r = self.recipe
+        return (r is not None and (r.source.type or "").strip().lower() == "release"
+                and bool((r.repo or "").strip()))
+
+    def _build_version_picker(self) -> Gtk.Widget:
+        stack = box(True, 0)
+        pinned = self._pinned_tag()
+        dropdown = Gtk.DropDown.new_from_strings(["Latest"])
+        dropdown.set_tooltip_text("Which release this port installs. Pre-releases are listed too.")
+        dropdown.set_hexpand(True)
+        stack.append(dropdown)
+
+        hint = label("The next install takes the newest stable release.", "meta", "tiny", wrap=True)
+        stack.append(margins(hint, top=6))
+        install = button("Install", "ghost", self.install)
+        install.set_halign(Gtk.Align.START)
+        install.set_visible(False)
+        stack.append(margins(install, top=6))
+
+        self._version_dropdown = dropdown
+        self._version_tags = [""]
+
+        def selected_tag() -> str:
+            idx = dropdown.get_selected()
+            return self._version_tags[idx] if 0 <= idx < len(self._version_tags) else ""
+
+        def sync() -> None:
+            tag = selected_tag()
+            hint.set_text("The next install takes the newest stable release." if not tag
+                          else f"Pinned to {tag}: the next install takes this release.")
+            installed = (self.state.installed_ref or "") if self.state is not None else ""
+            install.set_label("Install " + tag if tag else "Install")
+            install.set_visible(bool(tag) and self.effort is not None
+                                and port_store.port_exists(self.settings, self.effort.id)
+                                and tag.lower() != installed.lower())
+
+        def changed(_dd, _param):
+            if self._version_filling:
+                return
+            self._set_pinned_tag(selected_tag())
+            sync()
+
+        dropdown.connect("notify::selected", changed)
+        sync()
+
+        effort_id = self.effort.id
+        repo = self.recipe.repo
+
+        def done(items) -> None:
+            # The user may have picked another port while GitHub was answering.
+            if (self.effort is None or self.effort.id != effort_id
+                    or self._version_dropdown is not dropdown):
+                return
+            self._version_filling = True
+            try:
+                model = dropdown.get_model()
+                labels = []
+                pattern = (self.recipe.source.asset or "*") if self.recipe is not None else "*"
+                for item in items:
+                    # A release without a file this recipe can install is not offered.
+                    if not any(hardlinker.glob_match(name, pattern) for name in item.get("assets") or []):
+                        continue
+                    when = ""
+                    if item.get("published"):
+                        try:
+                            when = " · " + _dt.datetime.fromisoformat(
+                                item["published"].replace("Z", "+00:00")).astimezone().strftime("%d %b %Y")
+                        except ValueError:
+                            when = ""
+                    labels.append(item["tag"] + (" · pre-release" if item.get("prerelease") else "") + when)
+                    self._version_tags.append(item["tag"])
+                if labels:
+                    model.splice(model.get_n_items(), 0, labels)
+                if pinned:
+                    match = next((i for i, t in enumerate(self._version_tags)
+                                  if t.lower() == pinned.lower()), None)
+                    if match is None:
+                        # A release GitHub no longer lists still has to show as the chosen one.
+                        self._version_tags.append(pinned)
+                        model.splice(model.get_n_items(), 0, [pinned + " · pinned"])
+                        match = len(self._version_tags) - 1
+                    dropdown.set_selected(match)
+            finally:
+                self._version_filling = False
+            sync()
+
+        background(lambda: update_checker.releases(repo), done, lambda _ex: None)
+        return stack
 
     def _state_text(self) -> str:
         line = {"NotInstalled": "Not installed", "Ready": "Ready to launch", "Running": "Running",
@@ -2926,6 +3048,11 @@ class MainWindow(Gtk.ApplicationWindow):
 
         def one(r: PortRow, st: PortState):
             recipe = recipe_store.load(r.effort.id)
+            pin = str((settings.port_versions or {}).get(r.effort.id, "") or "").strip()
+            if pin:
+                # A pinned port is not behind: it installs the release the user chose.
+                return r, update_checker.UpdateStatus(False, st.installed_ref, pin, "",
+                                                      f"{pin} · pinned", "Pinned to " + pin), False
             if not recipe.repo.strip():
                 return r, None, True
             status = update_checker.check(r.effort, recipe, st, paths.port_dir(settings, r.effort.id))
