@@ -1357,6 +1357,16 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>Draw the port detail (the VERSION picker at the top) for a preview.</summary>
+    public void PreviewPort(string path)
+    {
+        SelectTab("ports");
+        var row = _rows.FirstOrDefault(r => string.Equals(r.Effort.Id, "cnf", StringComparison.OrdinalIgnoreCase))
+                  ?? _rows.FirstOrDefault();
+        if (row is not null) PortList.SelectedItem = row;
+        RenderContent(path);
+    }
+
     private void RenderContent(string path)
     {
         if (Content is not FrameworkElement root) return;
@@ -3847,6 +3857,30 @@ public partial class MainWindow : Window
     {
         var stack = new StackPanel();
 
+        if (_effort is not null)
+        {
+            stack.Children.Add(FieldLabel("VERSION"));
+            stack.Children.Add(VersionLines(_effort));
+            if (_recipe is not null && VersionPickerApplies(_recipe))
+            {
+                stack.Children.Add(BuildVersionPicker(_effort));
+            }
+            else
+            {
+                stack.Children.Add(new TextBlock
+                {
+                    Text = _recipe is null
+                        ? "No install recipe, so there is no release list."
+                        : "This port installs a fixed package; there is no release list to choose from.",
+                    Style = (Style)FindResource("Meta"),
+                    FontSize = 10.5,
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 6, 0, 0)
+                });
+            }
+            stack.Children.Add(SideDivider());
+        }
+
         var folder = _settings.GameFolder;
         stack.Children.Add(FieldLabel("GAME FOLDER"));
         stack.Children.Add(new TextBlock
@@ -3878,13 +3912,6 @@ public partial class MainWindow : Window
             Style = (Style)FindResource("Meta"),
             FontSize = 11.5
         });
-
-        if (_recipe is not null && VersionPickerApplies(_recipe) && _effort is not null)
-        {
-            stack.Children.Add(SideDivider());
-            stack.Children.Add(FieldLabel("VERSION"));
-            stack.Children.Add(BuildVersionPicker(_effort));
-        }
 
         stack.Children.Add(SideDivider());
 
@@ -3930,6 +3957,43 @@ public partial class MainWindow : Window
             VerticalAlignment = VerticalAlignment.Top,
             Child = stack
         };
+    }
+
+    /// <summary>The version this PC has, the newest one, and the pin if one is chosen.</summary>
+    private UIElement VersionLines(Effort e)
+    {
+        var stack = new StackPanel { Margin = new Thickness(0, 0, 0, 4) };
+        var installed = _state.InstalledRef;
+        var latest = _row?.LatestRef;
+        stack.Children.Add(VersionLine("Installed",
+            string.IsNullOrWhiteSpace(installed) ? "not installed" : UpdateChecker.Short(installed)));
+        stack.Children.Add(VersionLine("Latest",
+            string.IsNullOrWhiteSpace(latest) ? "not checked yet" : UpdateChecker.Short(latest)));
+        var pinned = PinnedTag(e.Id);
+        if (pinned.Length > 0) stack.Children.Add(VersionLine("Pinned", pinned));
+        return stack;
+    }
+
+    private UIElement VersionLine(string label, string value)
+    {
+        var line = new DockPanel { Margin = new Thickness(0, 0, 0, 3) };
+        var key = new TextBlock
+        {
+            Text = label,
+            Style = (Style)FindResource("Meta"),
+            FontSize = 10.5,
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+        DockPanel.SetDock(key, Dock.Left);
+        line.Children.Add(key);
+        line.Children.Add(new TextBlock
+        {
+            Text = value,
+            Style = (Style)FindResource("Mono"),
+            FontSize = 10.5,
+            TextWrapping = TextWrapping.Wrap
+        });
+        return line;
     }
 
     /// <summary>A recipe that installs from a GitHub release can offer its other releases.</summary>
@@ -3981,15 +4045,45 @@ public partial class MainWindow : Window
             Margin = new Thickness(0, 6, 0, 0),
             Visibility = Visibility.Collapsed
         };
-        install.Click += (_, _) => _ = InstallAsync();
+        install.Click += (_, _) =>
+        {
+            var tag = (combo.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
+            var installed = _state.InstalledRef ?? "not installed";
+            var before = PinnedTag(e.Id);
+            var confirm = new ConfirmWindow("Change version",
+                $"Change {e.Name} from {UpdateChecker.Short(installed)} to {tag}?",
+                "Changing versions can break saves, settings or the install. A save backup is taken " +
+                "before the install.", "Change version")
+            {
+                Owner = this
+            };
+            confirm.ShowDialog();
+            if (!confirm.Confirmed)
+            {
+                // Cancel puts the picker back on the version it had, so a look at the list does not
+                // pin the port.
+                SetPinnedTag(e.Id, before);
+                _fillingVersions = true;
+                try
+                {
+                    combo.SelectedItem = combo.Items.OfType<ComboBoxItem>()
+                        .FirstOrDefault(i => string.Equals(i.Tag as string, before, StringComparison.OrdinalIgnoreCase))
+                        ?? combo.Items[0];
+                }
+                finally { _fillingVersions = false; }
+                Sync();
+                return;
+            }
+            _ = InstallAsync();
+        };
         stack.Children.Add(install);
 
         void Sync()
         {
             var tag = (combo.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
             hint.Text = tag.Length == 0
-                ? "The next install takes the newest stable release."
-                : $"Pinned to {tag}: the next install takes this release.";
+                ? "The next install takes the newest stable release. Changing versions can break saves or settings."
+                : $"Pinned to {tag}. Changing versions can break saves or settings; a backup is taken first.";
             var installed = _state.InstalledRef ?? "";
             install.Content = "Install " + tag;
             install.Visibility = tag.Length > 0

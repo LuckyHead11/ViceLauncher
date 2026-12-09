@@ -171,6 +171,9 @@ ViceLauncher turns that into: pick a build, press Install, press Play.
 
 ## Fixed in 2.3.2
 
+- **Every port's card leads with its version**: **Installed** and **Latest**; a port installed from
+  GitHub releases gets a **Change version** picker with pre-releases, and switching (older or newer)
+  warns that saves or settings can break before the backup is taken.
 - **Larpcity AMD installs again.** Its release renamed the package from `larp-amd-fix-*.zip` to
   `larp-amd-4.6.1.zip`; the recipe now follows `larp-amd-*.zip`, and the launcher starts the
   package's `bin\launch.ps1` directly instead of the wrapped `series-x.cmd` whose new `pause` would

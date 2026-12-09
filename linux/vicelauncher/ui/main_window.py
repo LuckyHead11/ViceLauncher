@@ -2360,6 +2360,14 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _build_side_card(self) -> Gtk.Widget:
         card = box(True, 0, "card")
+        card.append(field_label("VERSION"))
+        card.append(self._version_lines())
+        if self._version_picker_applies():
+            card.append(self._build_version_picker())
+        elif self.recipe is not None:
+            card.append(margins(label("This port installs a fixed package; there is no release list "
+                                      "to choose from.", "meta", "tiny", wrap=True), top=6))
+        card.append(margins(divider(), top=12, bottom=10))
         folder = self.settings.game_folder
         card.append(field_label("GAME FOLDER"))
         g = label(folder or "not set — open Settings and pick it", "mono", "tiny",
@@ -2377,14 +2385,23 @@ class MainWindow(Gtk.ApplicationWindow):
         card.append(margins(divider(), top=12, bottom=10))
         card.append(field_label("UPDATES"))
         card.append(label(self._update_text(), "meta", wrap=True))
-        if self._version_picker_applies():
-            card.append(margins(divider(), top=12, bottom=10))
-            card.append(field_label("VERSION"))
-            card.append(self._build_version_picker())
         card.append(margins(divider(), top=12, bottom=10))
         card.append(field_label("STATE"))
         card.append(label(self._state_text(), "meta", wrap=True))
         return card
+
+    def _version_lines(self) -> Gtk.Widget:
+        stack = box(True, 2)
+        installed = (self.state.installed_ref or "") if self.state is not None else ""
+        latest = (self.row.latest_ref or "") if self.row is not None else ""
+        stack.append(label(f"Installed: {update_checker.short(installed)}" if installed
+                           else "Installed: not installed", "meta", "tiny"))
+        stack.append(label(f"Latest: {update_checker.short(latest)}" if latest
+                           else "Latest: not checked yet", "meta", "tiny"))
+        pinned = self._pinned_tag()
+        if pinned:
+            stack.append(label(f"Pinned: {pinned}", "meta", "tiny"))
+        return stack
 
     def _update_text(self) -> str:
         r = self.row
@@ -2435,9 +2452,10 @@ class MainWindow(Gtk.ApplicationWindow):
         dropdown.set_hexpand(True)
         stack.append(dropdown)
 
-        hint = label("The next install takes the newest stable release.", "meta", "tiny", wrap=True)
+        hint = label("The next install takes the newest stable release. Changing versions can break "
+                     "saves or settings.", "meta", "tiny", wrap=True)
         stack.append(margins(hint, top=6))
-        install = button("Install", "ghost", self.install)
+        install = button("Install", "ghost")
         install.set_halign(Gtk.Align.START)
         install.set_visible(False)
         stack.append(margins(install, top=6))
@@ -2451,8 +2469,10 @@ class MainWindow(Gtk.ApplicationWindow):
 
         def sync() -> None:
             tag = selected_tag()
-            hint.set_text("The next install takes the newest stable release." if not tag
-                          else f"Pinned to {tag}: the next install takes this release.")
+            hint.set_text("The next install takes the newest stable release. Changing versions can "
+                          "break saves or settings." if not tag
+                          else f"Pinned to {tag}. Changing versions can break saves or settings; a "
+                               "backup is taken first.")
             installed = (self.state.installed_ref or "") if self.state is not None else ""
             install.set_label("Install " + tag if tag else "Install")
             install.set_visible(bool(tag) and self.effort is not None
@@ -2465,6 +2485,33 @@ class MainWindow(Gtk.ApplicationWindow):
             self._set_pinned_tag(selected_tag())
             sync()
 
+        def change() -> None:
+            tag = selected_tag()
+            if not tag or self.effort is None:
+                return
+            installed = (self.state.installed_ref or "not installed") if self.state is not None else "not installed"
+            before = self._pinned_tag()
+
+            def answer(ok: bool) -> None:
+                if ok:
+                    self.install()
+                    return
+                # Cancel puts the picker back on the version it had, so a look at the list does not
+                # pin the port.
+                self._set_pinned_tag(before)
+                self._version_filling = True
+                try:
+                    match = next((i for i, t in enumerate(self._version_tags) if t == before), 0)
+                    dropdown.set_selected(match)
+                finally:
+                    self._version_filling = False
+                sync()
+
+            confirm(self, f"Change {self.effort.name} from {update_checker.short(installed)} to {tag}?",
+                    "Changing versions can break saves, settings or the install. A save backup is "
+                    "taken before the install.", "Change version", answer)
+
+        install.connect("clicked", lambda _b: change())
         dropdown.connect("notify::selected", changed)
         sync()
 

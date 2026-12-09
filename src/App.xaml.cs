@@ -280,7 +280,28 @@ public partial class App : Application
             return;
         }
 
-        // The uninstaller asks the app to remove its own settings, logs and port workspaces.
+        // Development: draw the port detail (its VERSION picker) to a PNG.
+        var portAt = Array.FindIndex(e.Args,
+            a => string.Equals(a, "--port-preview", StringComparison.OrdinalIgnoreCase));
+        if (portAt >= 0)
+        {
+            ApplyTheme(SystemDark());
+            var outPath = portAt + 1 < e.Args.Length ? e.Args[portAt + 1] : null;
+            var preview = new MainWindow();
+            MainWindow = preview;
+            preview.Loaded += async (_, _) =>
+            {
+                await Task.Delay(12000);
+                try
+                {
+                    if (outPath is not null) preview.PreviewPort(outPath);
+                }
+                catch (Exception ex) { LogCrash(ex); }
+                Shutdown(0);
+            };
+            preview.Show();
+            return;
+        }
         if (e.Args.Any(a => string.Equals(a, "--purge", StringComparison.OrdinalIgnoreCase)))
         {
             Purge();
