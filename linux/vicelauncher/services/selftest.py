@@ -297,11 +297,16 @@ def run() -> int:
         from . import app_updater
         was = os.environ.pop("APPIMAGE", None)
         try:
-            check("a plain checkout is not mistaken for an AppImage",
-                  app_updater.install_kind() == "source" and not app_updater.can_self_update(),
-                  app_updater.install_kind())
-            check("a checkout is told the git command",
-                  "git pull" in app_updater.update_hint(), app_updater.update_hint())
+            if app_updater.is_git_checkout():
+                check("a plain checkout is not mistaken for an AppImage",
+                      app_updater.install_kind() == "source" and not app_updater.can_self_update(),
+                      app_updater.install_kind())
+                check("a checkout is told the git command",
+                      "git pull" in app_updater.update_hint(), app_updater.update_hint())
+            else:
+                # The packaged tarball runs this same selftest: it is an archive, not a checkout.
+                check("a packaged copy is not mistaken for a checkout",
+                      app_updater.install_kind() in ("archive", "appimage"), app_updater.install_kind())
             appimage = os.path.join(tempfile.mkdtemp(), "ViceLauncher.AppImage")
             open(appimage, "wb").close()
             os.environ["APPIMAGE"] = appimage
