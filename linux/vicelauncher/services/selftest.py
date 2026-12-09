@@ -1621,6 +1621,24 @@ def run() -> int:
               [r["tag"] for r in picked] == ["v3", "v2"] and picked[0]["prerelease"] is True,
               str(picked))
 
+        # The what's-new popup draws the release notes' markdown; parse it without a display.
+        from . import markdown
+        blocks = markdown.parse(
+            "# Title\n\n- **bold** item\n  continued\n- second\n\n### Sub\n\n1. one\n2. two\n\n"
+            "> quote\n\n```\ncode\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n[link](https://x) and *it*")
+        kinds = [b.kind for b in blocks]
+        check("release notes parse into headings, lists, quotes, code and tables",
+              kinds == ["h1", "bullet", "bullet", "h3", "number", "number", "quote", "code",
+                        "table", "p"], str(kinds))
+        check("a wrapped line joins the bullet above it",
+              blocks[1].text == "**bold** item continued", blocks[1].text)
+        table = next(b for b in blocks if b.kind == "table")
+        check("a table keeps its rows together", len(table.text.split("\n")) == 2,
+              table.text.replace("\n", "/"))
+        check("markdown inline becomes Pango markup",
+              markdown.inline("**b** `c` [l](u) *i*") == '<b>b</b> <tt>c</tt> <a href="u">l</a> <i>i</i>',
+              markdown.inline("**b** `c` [l](u) *i*"))
+
     guard("2.2 release notes", v22_notes)
 
     def v22_shortcut():

@@ -173,6 +173,7 @@ public partial class MainWindow : Window
             _clockTimer.Start();
             TrackerText.Text = "";
             await LoadPortsAsync(_settings.CheckOnStart, notify: true);
+            ShowPendingUpdateNotes();
 
             // Scan after the list, not before: the summary line is cosmetic and the game tree can
             // take seconds on a spinning disk.
@@ -4699,6 +4700,15 @@ public partial class MainWindow : Window
         StatusText.Text = char.ToUpperInvariant(text[0]) + text[1..];
     }
 
+    /// <summary>After an automatic update, the notes of the release this version replaced.</summary>
+    private void ShowPendingUpdateNotes()
+    {
+        var notes = PendingNotesStore.Take(AppUpdater.Current);
+        if (notes is null) return;
+        var window = new WhatsNewWindow(notes) { Owner = this };
+        window.Show();
+    }
+
     private async Task CheckAppUpdateAsync()
     {
         if (_appRelease is not null)
@@ -4739,6 +4749,9 @@ public partial class MainWindow : Window
                 {
                     AppendLog("Installing ViceLauncher " + release.Tag + " automatically…");
                     var setup = await AppUpdater.DownloadAsync(release, null, CancellationToken.None);
+                    // The new version reads this and shows what changed; it is the only popup an
+                    // automatic update gets.
+                    PendingNotesStore.Save(release);
                     AppUpdater.ApplyAndRestart(setup);
                     Application.Current.Shutdown();
                 }

@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using System.Windows;
+using ViceLauncher.Controls;
 using ViceLauncher.Services;
 
 namespace ViceLauncher;
@@ -20,7 +21,9 @@ public partial class AppUpdateWindow : Window
         TitleText.Text = "ViceLauncher " + release.Tag + " is available";
         VersionText.Text = "You have " + AppUpdater.Current.ToString(3) + " · "
                            + (release.Name.Length > 0 ? release.Name : release.Tag);
-        NotesBox.Text = string.IsNullOrWhiteSpace(release.Notes) ? "No release notes were published." : release.Notes;
+        NotesHost.Content = Markdown.View(string.IsNullOrWhiteSpace(release.Notes)
+            ? "No release notes were published."
+            : release.Notes);
         StatusText.Text = release.Size > 0
             ? $"{release.AssetName} · {release.Size / 1024.0 / 1024:0.0} MB"
             : release.AssetName;

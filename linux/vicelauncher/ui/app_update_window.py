@@ -9,7 +9,8 @@ from gi.repository import Gtk
 
 from .. import VERSION
 from ..services import app_updater
-from .widgets import PrimaryButton, background, box, button, copy_text, label, margins, open_uri, scrolled, style_window, text_view
+from . import markdown_view
+from .widgets import PrimaryButton, background, box, button, copy_text, label, margins, open_uri, scrolled, style_window
 
 
 class AppUpdateWindow(Gtk.Window):
@@ -28,9 +29,8 @@ class AppUpdateWindow(Gtk.Window):
         root.append(label(f"ViceLauncher {release.tag} is available", "h-big", wrap=True))
         root.append(margins(label(f"You have {VERSION} · {release.name or release.tag}", "meta"), top=4, bottom=14))
         root.append(margins(label("WHAT CHANGED", "h2"), bottom=8))
-        tv = text_view("notes", wrap=True)
-        tv.get_buffer().set_text(release.notes.strip() or "No release notes were published.")
-        sw = scrolled(tv)
+        document = markdown_view.view(release.notes.strip() or "No release notes were published.")
+        sw = scrolled(document)
         sw.set_vexpand(True)
         sw.add_css_class("logframe")
         root.append(sw)

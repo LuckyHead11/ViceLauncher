@@ -23,11 +23,12 @@
 
     <DockPanel Grid.Row="1" Margin="24,16,24,0">
       <TextBlock DockPanel.Dock="Top" Text="WHAT CHANGED" Style="{StaticResource H2}" Margin="0,0,0,6"/>
-      <TextBox x:Name="NotesBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
-               VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-               FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="12.5"
-               Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource TextBrush}"
-               BorderBrush="{DynamicResource LineBrush}" Padding="10"/>
+      <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
+              BorderThickness="1" CornerRadius="4" Padding="14,12">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <ContentControl x:Name="NotesHost" HorizontalContentAlignment="Left"/>
+        </ScrollViewer>
+      </Border>
     </DockPanel>
 
     <Border Grid.Row="2" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Margin="0,16,0,0">

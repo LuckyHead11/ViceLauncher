@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Windows.Documents;
+using ViceLauncher.Controls;
 using ViceLauncher.Model;
 
 namespace ViceLauncher.Services;
@@ -113,6 +115,29 @@ public static class SelfTest
               portReleases.Count == 2 && portReleases[0].Tag == "v2" && portReleases[0].PreRelease
               && !portReleases[1].PreRelease,
               string.Join(",", portReleases.Select(r => r.Tag)));
+
+        // The what's-new popup draws the release notes' markdown.
+        var notes = Markdown.Parse(
+            "# Title\n\n- **bold** item\n  continued\n- second\n\n### Sub\n\n1. one\n2. two\n\n"
+            + "> quote\n\n```\ncode\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n[link](https://x) and *it*");
+        Check("release notes parse into headings, lists, quotes, code and tables",
+              string.Join(",", notes.Select(b => b.Kind)) ==
+              "Heading1,Bullet,Bullet,Heading3,Numbered,Numbered,Quote,Code,Table,Paragraph",
+              string.Join(",", notes.Select(b => b.Kind)));
+        Check("a wrapped line joins the bullet above it",
+              notes[1].Text == "**bold** item continued", notes[1].Text);
+        Check("a table keeps its rows together",
+              notes.First(b => b.Kind == MdKind.Table).Text.Split('\n').Length == 2,
+              notes.First(b => b.Kind == MdKind.Table).Text.Replace('\n', '/'));
+
+        var inline = new Paragraph();
+        Markdown.AddInlines(inline.Inlines, "**b** `c` [l](u) *i*");
+        Check("markdown inline makes bold, code, link and italics",
+              inline.Inlines.OfType<Bold>().Count() == 1 && inline.Inlines.OfType<Italic>().Count() == 1
+              && inline.Inlines.OfType<Hyperlink>().Count() == 1
+              && inline.Inlines.OfType<Run>().Any(r => r.FontFamily.Source.Contains("Mono")
+                                                        || r.FontFamily.Source.Contains("Consolas")),
+              inline.Inlines.Count + " inline(s)");
 
         // globs
         Check("glob: Saves/** matches a nested file", Hardlinker.GlobMatch("Saves/slot1.zip", "Saves/**"));

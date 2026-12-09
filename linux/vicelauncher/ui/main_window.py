@@ -23,7 +23,7 @@ from ..model import (Effort, FlagOption, GameFolderScan, PortState, Recipe, Rig,
 from ..services import (app_updater, board, buildwatch, daily_trend, debug_log, diagnostics, error_reporter,
                         gamepad, repo_check, failure_classifier, flag_scanner, stars, fs_util, gamecheck, hails,
                         hardlinker, history,
-                        install_engine, launcher, paths, port_store, prefs, proton, recipe_store, reports, runners,
+                        install_engine, launcher, paths, pending_notes, port_store, prefs, proton, recipe_store, reports, runners,
                         save_manager, saves, score, session_reports, shaders, star, steam_deck, system_info, toolchain,
                         tracker_client, update_checker)
 from ..services.cancel import CancelToken, OperationCancelled
@@ -40,6 +40,7 @@ from .runner_window import RunnerWindow
 from .session_view import build_session_view, duration_text, fps_block, session_when
 from .settings_window import SettingsWindow
 from .tools_window import ToolsWindow
+from .whats_new_window import WhatsNewWindow
 from .widgets import (Bar, PrimaryButton, background, box, button, check, confirm, copy_text, divider, field_label,
                       fit_to_screen, inform, label, logo, margins, open_uri, scrolled, segmented, style_window,
                       text_view, ui)
@@ -3154,7 +3155,8 @@ class MainWindow(Gtk.ApplicationWindow):
                 self.app_update_button.set_visible(True)
                 if self.settings.auto_update_app:
                     if app_updater.can_self_update():
-                        background(lambda: app_updater.install_appimage(release), self._appimage_updated)
+                        background(lambda: app_updater.install_appimage(release),
+                                   lambda result: self._appimage_updated(result, release))
                     else:
                         self.notifier = self.notifier or Notifier()
                         self.notifier.notify("ViceLauncher " + release.tag, "A new release is available. "
@@ -3171,12 +3173,16 @@ class MainWindow(Gtk.ApplicationWindow):
                 on_done()
         background(app_updater.latest, done, failed)
 
-    def _appimage_updated(self, result) -> None:
+    def _appimage_updated(self, result, release: Optional[app_updater.AppRelease] = None) -> None:
         ok, message = result if isinstance(result, tuple) and len(result) == 2 else (False, "update failed")
         self.notifier = self.notifier or Notifier()
         if ok:
             self.app_outdated = False
             self.app_update_button.set_visible(False)
+            # The new version shows these notes on its first start: that is the one popup an
+            # automatic update gets.
+            if release is not None:
+                pending_notes.save(release)
             self.notifier.notify("ViceLauncher updated", message[0].upper() + message[1:])
             self.set_status("App update installed; it takes effect next time you open the launcher.")
             self._update_summary()
@@ -3187,6 +3193,13 @@ class MainWindow(Gtk.ApplicationWindow):
         if self.app_release is None:
             return
         AppUpdateWindow(self, self.app_release).present()
+
+    def show_pending_notes(self) -> None:
+        """After an automatic update, the notes of the release this version replaced."""
+        notes = pending_notes.take()
+        if notes is None:
+            return
+        WhatsNewWindow(self, notes).present()
 
     def _save_install_log(self, effort: Effort) -> None:
         try:

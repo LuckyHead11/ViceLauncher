@@ -198,6 +198,61 @@ public partial class App : Application
             return;
         }
 
+        // Development: draw the release-notes window from a file (or the sample) to check its layout.
+        var previewAt = Array.FindIndex(e.Args,
+            a => string.Equals(a, "--notes-preview", StringComparison.OrdinalIgnoreCase));
+        if (previewAt >= 0)
+        {
+            ApplyTheme(SystemDark());
+            var file = previewAt + 1 < e.Args.Length ? e.Args[previewAt + 1] : null;
+            var text = file is not null && File.Exists(file)
+                ? File.ReadAllText(file)
+                : "# ViceLauncher 2.3.0\n\n## Highlights\n\n- **Session reports**: every play keeps its frame rates.\n"
+                  + "- **A network proxy** in Settings → Advanced, on Windows and Linux.\n\n### New ports\n\n"
+                  + "- **Larpcity** is CNF under its new name and repository (`larpcity/larp`).\n"
+                  + "- **larp-dilih** (RicerBoy) joins from its release.\n\n> A quote line, for the style.\n\n"
+                  + "```\nVICELAUNCHER_SMOKE_SECONDS=5\n```\n\nA closing paragraph with a [link](https://example.com).";
+            var preview = new WhatsNewWindow(new PendingNotes("v2.3.0", "ViceLauncher 2.3.0 — sessions, saves and a proxy",
+                                                              text, "https://github.com/LuckyHead11/ViceLauncher/releases"));
+            MainWindow = preview;
+            // An optional output path renders the window to a PNG, so the layout can be checked
+            // without a desktop screenshot (the window may be behind a lock screen).
+            var outPath = previewAt + 2 < e.Args.Length ? e.Args[previewAt + 2] : null;
+            if (outPath is not null)
+            {
+                preview.Loaded += async (_, _) =>
+                {
+                    await Task.Delay(500);
+                    try
+                    {
+                        var content = (FrameworkElement)preview.Content;
+                        var scale = 1.25;
+                        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(
+                            (int)(content.ActualWidth * scale), (int)(content.ActualHeight * scale),
+                            96 * scale, 96 * scale, System.Windows.Media.PixelFormats.Pbgra32);
+                        // The PNG has no window behind it: paint the window's own background first.
+                        var background = new System.Windows.Media.DrawingVisual();
+                        using (var dc = background.RenderOpen())
+                            dc.DrawRectangle((System.Windows.Media.Brush)preview.FindResource("WindowBrush"), null,
+                                             new Rect(0, 0, content.ActualWidth, content.ActualHeight));
+                        bitmap.Render(background);
+                        bitmap.Render(content);
+                        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+                        using var stream = File.Create(outPath);
+                        encoder.Save(stream);
+                    }
+                    catch (Exception ex)
+                    {
+                        LogCrash(ex);
+                    }
+                    Shutdown(0);
+                };
+            }
+            preview.Show();
+            return;
+        }
+
         // The uninstaller asks the app to remove its own settings, logs and port workspaces.
         if (e.Args.Any(a => string.Equals(a, "--purge", StringComparison.OrdinalIgnoreCase)))
         {
