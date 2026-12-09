@@ -763,6 +763,7 @@ def run() -> int:
     def toolchain_target():
         from . import toolchain
         saved = (toolchain.find_cargo, toolchain.find_rustup, toolchain.find_mingw_gcc,
+                 toolchain.find_rust_mingw_gcc,
                  toolchain.windows_std_present, toolchain.active_toolchain, toolchain.run_capture,
                  toolchain.run, toolchain.install_rustup)
 
@@ -780,6 +781,7 @@ def run() -> int:
             toolchain.find_cargo = lambda: cargo
             toolchain.find_rustup = lambda: None
             toolchain.find_mingw_gcc = lambda: "/usr/bin/x86_64-w64-mingw32-gcc"
+            toolchain.find_rust_mingw_gcc = lambda: "/usr/bin/x86_64-w64-mingw32-gcc"
             toolchain.windows_std_present = lambda cargo, workdir="": False
             message = ""
             try:
@@ -845,6 +847,7 @@ def run() -> int:
         finally:
             shutil.rmtree(toolchain_dir, ignore_errors=True)
             (toolchain.find_cargo, toolchain.find_rustup, toolchain.find_mingw_gcc,
+             toolchain.find_rust_mingw_gcc,
              toolchain.windows_std_present, toolchain.active_toolchain, toolchain.run_capture,
              toolchain.run, toolchain.install_rustup) = saved
 
@@ -941,13 +944,14 @@ def run() -> int:
 
     def mingw_install():
         from . import toolchain as tc
-        saved = (tc.find_mingw_gcc, tc.pkexec_argv, tc.immutable_image, tc.install_command,
-                 tc.run, tc.shutil.which, tc.install_portable_mingw, dict(tc._mingw_state))
+        saved = (tc.find_mingw_gcc, tc.find_rust_mingw_gcc, tc.pkexec_argv, tc.immutable_image,
+                 tc.install_command, tc.run, tc.shutil.which, tc.install_portable_mingw,
+                 dict(tc._mingw_state))
         try:
             # the command the distro needs becomes a polkit prompt, without the sudo that would ask
             # for a password on a terminal the launcher does not have
             tc.shutil.which = (lambda name, *a, **k: "/usr/bin/pkexec" if name == "pkexec"
-                               else saved[5](name, *a, **k))
+                               else saved[6](name, *a, **k))
             check("a distro install runs through pkexec",
                   tc.pkexec_argv("sudo apt install gcc-mingw-w64-x86-64")
                   == ["pkexec", "apt", "install", "gcc-mingw-w64-x86-64"],
@@ -958,7 +962,7 @@ def run() -> int:
             # already there: no prompt, no install
             asked = []
             tc.run = lambda *a, **k: asked.append(a[0]) or 0
-            tc.find_mingw_gcc = lambda: "/usr/bin/x86_64-w64-mingw32-gcc"
+            tc.find_rust_mingw_gcc = lambda: "/usr/bin/x86_64-w64-mingw32-gcc"
             check("MinGW that is present is used as it is",
                   tc.ensure_mingw(lambda _line: None) == "/usr/bin/x86_64-w64-mingw32-gcc" and not asked)
 
@@ -967,15 +971,13 @@ def run() -> int:
             tc.immutable_image = lambda: False
             tc.install_command = lambda tool: "sudo dnf install mingw64-gcc"
             tc.pkexec_argv = lambda command: ["pkexec", "dnf", "install", "mingw64-gcc"]
-            tc.find_mingw_gcc = lambda: None
-            tc.install_portable_mingw = lambda log, cancel=None: None
+            tc.find_rust_mingw_gcc = lambda: None
             tc.run = lambda *a, **k: asked.append(a[0]) or 0
             first = ""
             try:
                 tc.ensure_mingw(lambda _line: None)
             except RuntimeError as ex:
                 first = str(ex)
-            tc.find_mingw_gcc = lambda: None
             second = ""
             try:
                 tc.ensure_mingw(lambda _line: None)
@@ -985,17 +987,24 @@ def run() -> int:
                   asked == [["pkexec", "dnf", "install", "mingw64-gcc"]] and first and first == second,
                   f"{asked} {second[:70]}")
 
-            # the home-folder toolchain is tried first: no root, and nothing written to /
+            # The home-folder LLVM toolchain is not a Rust linker: it has no libgcc.
             asked.clear()
+            portable_called = []
             tc._mingw_state.update(tried=False, error=None)
-            tc.find_mingw_gcc = lambda: None
+            tc.find_rust_mingw_gcc = lambda: None
             portable = "/home/u/.local/share/ViceLauncher/toolchain/llvm-mingw/bin/x86_64-w64-mingw32-gcc"
-            tc.install_portable_mingw = lambda log, cancel=None: portable
-            check("a missing MinGW is unpacked into the home folder before any root install",
-                  tc.ensure_mingw(lambda _line: None) == portable and not asked, asked)
+            tc.find_mingw_gcc = lambda: portable
+            tc.install_portable_mingw = lambda log, cancel=None: portable_called.append(1) or portable
+            message = ""
+            try:
+                tc.ensure_mingw(lambda _line: None)
+            except RuntimeError as ex:
+                message = str(ex)
+            check("the portable LLVM toolchain is not used to link Rust",
+                  "GCC MinGW" in message and bool(asked) and not portable_called, message[:90])
         finally:
-            (tc.find_mingw_gcc, tc.pkexec_argv, tc.immutable_image, tc.install_command,
-             tc.run, tc.shutil.which, tc.install_portable_mingw, state) = saved
+            (tc.find_mingw_gcc, tc.find_rust_mingw_gcc, tc.pkexec_argv, tc.immutable_image,
+             tc.install_command, tc.run, tc.shutil.which, tc.install_portable_mingw, state) = saved
             tc._mingw_state.update(state)
 
     guard("mingw install", mingw_install)
@@ -1307,6 +1316,15 @@ def run() -> int:
         recipe = runners.recipe("vice-tay")
         check("a runner carries its recipe", recipe is not None and recipe.repo == "TaynanGT/Vice-Tay")
         check("runner ids that escape the folder are refused", not runners.SAFE_ID.match("../evil"))
+        darner = runners.recipe("darner")
+        check("Darner follows its GitHub releases, so it can update",
+              darner is not None and darner.source.type == "release"
+              and darner.source.asset == "darner.exe",
+              f"{getattr(darner, 'source', None).type if darner else 'none'}")
+
+        from . import toolchain
+        check("a compiler without libgcc is not used for Rust",
+              not toolchain.has_gcc_runtime(sys.executable))
 
         from . import proxy
         check("an HTTP proxy is accepted",

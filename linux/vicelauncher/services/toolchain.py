@@ -128,7 +128,7 @@ def install_note(tool: str) -> str:
 def mingw_help() -> str:
     """The full instruction for a missing MinGW linker, matched to this distribution."""
     command = install_command("mingw")
-    text = f"Install it with: {command}{install_note('mingw')}."
+    text = f"Install the GCC MinGW with: {command}{install_note('mingw')}."
     if command.startswith("brew"):
         alternative = ("sudo steamos-readonly disable && sudo pacman -S mingw-w64-gcc"
                        if os_release().get("ID", "").lower() == "steamos"
@@ -282,6 +282,36 @@ def _portable_mingw() -> Optional[str]:
 def find_mingw_gcc() -> Optional[str]:
     # A toolchain in the home folder wins: it is the one the user has room for.
     return _portable_mingw() or which(MINGW_GCC)
+
+
+def _system_mingw_gcc() -> Optional[str]:
+    """The distribution's GCC, ignoring the portable copy this launcher may have put on PATH."""
+    found = shutil.which(MINGW_GCC, path=os.environ.get("PATH") or "")
+    if not found:
+        return None
+    home = os.path.realpath(mingw_home())
+    return None if os.path.realpath(found).startswith(home + os.sep) else found
+
+
+def has_gcc_runtime(gcc: str) -> bool:
+    """True when this MinGW ships libgcc and libgcc_eh.
+
+    Rust's x86_64-pc-windows-gnu target links both. The portable LLVM/MinGW does not carry them,
+    and lld fails with "unable to find library -lgcc_eh" after a long build; a GCC MinGW does.
+    """
+    for library in ("libgcc.a", "libgcc_eh.a"):
+        out = run_capture([gcc, f"-print-file-name={library}"])
+        if not out or not os.path.isabs(out) or not os.path.isfile(out):
+            return False
+    return True
+
+
+def find_rust_mingw_gcc() -> Optional[str]:
+    """A MinGW that can link Rust's Windows target, not just C code."""
+    for gcc in (_system_mingw_gcc(), _portable_mingw()):
+        if gcc is not None and has_gcc_runtime(gcc):
+            return gcc
+    return None
 
 
 def install_portable_mingw(log: Callable[[str], None],
@@ -758,6 +788,7 @@ TOOL_PACKAGES = {
     "make": {"fedora": "make", "debian": "make", "arch": "make", "suse": "make"},
     "flex": {"fedora": "flex", "debian": "flex", "arch": "flex", "suse": "flex"},
     "bison": {"fedora": "bison", "debian": "bison", "arch": "bison", "suse": "bison"},
+    "wine": {"fedora": "wine", "debian": "wine", "arch": "wine", "suse": "wine"},
 }
 
 # pkg-config module -> the development package that provides it.
@@ -1024,12 +1055,13 @@ def ensure_pkgconfig(modules, log: Callable[[str], None],
 
 
 def ensure_mingw(log: Callable[[str], None], cancel: Optional[CancelToken] = None) -> str:
-    """The cross-linker, installing it once when it is missing.
+    """A GCC MinGW that can link Rust's Windows target, installing it once when missing.
 
-    A failure is remembered for the rest of the session, so a port that needs MinGW does not
-    prompt for a password again on every retry, and the message says what to run by hand.
+    The portable LLVM/MinGW is fine for a C setup script but has no libgcc, which every Rust
+    windows-gnu build links. It is therefore not accepted here: this installs the distribution's
+    GCC cross-linker instead (or names the layering command on an immutable image).
     """
-    gcc = find_mingw_gcc()
+    gcc = find_rust_mingw_gcc()
     if gcc is not None:
         return gcc
 
@@ -1038,43 +1070,47 @@ def ensure_mingw(log: Callable[[str], None], cancel: Optional[CancelToken] = Non
 
     if immutable_image():
         _mingw_state["error"] = (
-            "This system is an immutable image, so MinGW has to be layered in and the machine "
-            "restarted: " + install_command("mingw") + ". After the restart, press Retry install.")
+            "This system is an immutable image, so a GCC MinGW has to be layered in and the machine "
+            "restarted: " + install_command("mingw") + ". After the restart, press Retry install. "
+            "The portable LLVM/MinGW this launcher can download has no libgcc, which a Rust Windows "
+            "build needs.")
         raise RuntimeError(_mingw_state["error"])
-
-    # No root, and nothing written outside the home folder: the answer for a small root partition.
-    portable = install_portable_mingw(log, cancel)
-    if portable is not None:
-        return portable
 
     argv = pkexec_argv(install_command("mingw"))
     if argv is None or _mingw_state["tried"]:
         _mingw_state["error"] = (
-            f"MinGW ({MINGW_GCC}) is missing and it cannot be installed from here. {mingw_help()}")
+            f"A GCC MinGW ({MINGW_GCC}) with libgcc is missing and it cannot be installed from here. "
+            + mingw_help())
         raise RuntimeError(_mingw_state["error"])
 
     _mingw_state["tried"] = True
-    log("MinGW is missing. Installing it once, so this Windows port can be cross-compiled…")
+    log("A GCC MinGW is needed to link a Rust Windows build. Installing it once (one password prompt)…")
     code = run(argv, os.path.expanduser("~"), None, log, cancel)
 
-    gcc = find_mingw_gcc()
+    gcc = find_rust_mingw_gcc()
     if gcc is not None:
         log("MinGW is installed.")
         return gcc
 
+    portable = _portable_mingw()
+    extra = (" The portable LLVM/MinGW in your home is present, but it has no libgcc; a GCC build "
+             "is what Rust links against. " if portable else " ")
     _mingw_state["error"] = (
-        f"MinGW could not be installed automatically (exit {code}). {mingw_help()}")
+        f"A GCC MinGW could not be installed automatically (exit {code}).{extra}" + mingw_help())
     raise RuntimeError(_mingw_state["error"])
 
 
 def require_mingw() -> str:
-    """The cross-linker, or the exact package to install for this distribution."""
-    gcc = find_mingw_gcc()
-    if gcc is None:
-        raise RuntimeError(
-            "This port is a Windows program, so it is cross-compiled with MinGW and run with Proton. The MinGW "
-            f"linker ({MINGW_GCC}) is missing. {mingw_help()}")
-    return gcc
+    """The Rust-capable cross-linker, or the exact package to install for this distribution."""
+    gcc = find_rust_mingw_gcc()
+    if gcc is not None:
+        return gcc
+    portable = _portable_mingw()
+    extra = (" The portable LLVM/MinGW in your home has no libgcc, which Rust's Windows target "
+             "needs. " if portable else " ")
+    raise RuntimeError(
+        "This port is a Windows program, so it is cross-compiled with a GCC MinGW and run with "
+        f"Proton. {extra}The GCC linker ({MINGW_GCC}) with libgcc is missing. {mingw_help()}")
 
 
 def prepare_windows_target(log: Callable[[str], None], cancel: Optional[CancelToken],

@@ -315,6 +315,12 @@ public static class SelfTest
         Check("a lone runner object is read",
             lone.Count == 1 && lone[0].Recipe.Source.Type == "release", lone.Count + " entry");
 
+        var darnerRecipe = RunnerCatalog.TryRecipe("darner");
+        Check("Darner follows its GitHub releases, so it can update",
+            darnerRecipe is not null && darnerRecipe.Source.Type == "release"
+            && darnerRecipe.Source.Asset == "darner.exe",
+            darnerRecipe?.Source.Type ?? "none");
+
         // The gold outline belongs to the furthest-along port that can actually be installed.
         var lead = Score.FurthestAlong(new List<Effort>
         {

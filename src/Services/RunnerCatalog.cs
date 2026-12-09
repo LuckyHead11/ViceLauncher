@@ -143,6 +143,22 @@ public static class RunnerCatalog
                     if (!string.IsNullOrWhiteSpace(previous.Recipe.Saves)
                         && (keepSaveFolder || string.IsNullOrWhiteSpace(entry.Recipe.Saves)))
                         entry.Recipe.Saves = previous.Recipe.Saves;
+                    if (keepSaveFolder)
+                    {
+                        // The install recipe is the one this build was tested with. A cached remote
+                        // list (often behind the release) must not put a port back on an old source:
+                        // that is how Darner kept its pinned download and never offered an update.
+                        entry.Recipe.Source = previous.Recipe.Source;
+                        entry.Recipe.Prep = previous.Recipe.Prep;
+                        entry.Recipe.Run = previous.Recipe.Run;
+                        if (previous.Recipe.Files.Count > 0) entry.Recipe.Files = previous.Recipe.Files;
+                        if (previous.Recipe.SetupTools.Count > 0)
+                            entry.Recipe.SetupTools = previous.Recipe.SetupTools;
+                        if (previous.Recipe.SetupPkgConfig.Count > 0)
+                            entry.Recipe.SetupPkgConfig = previous.Recipe.SetupPkgConfig;
+                        if (previous.Recipe.Writable.Count > 0)
+                            entry.Recipe.Writable = previous.Recipe.Writable;
+                    }
                     Entries[existing] = entry;
                 }
                 else Entries.Add(entry);

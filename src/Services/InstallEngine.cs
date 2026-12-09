@@ -57,6 +57,10 @@ public sealed class InstallEngine
                                               Action<string> log, CancellationToken ct)
     {
         var id = _effort.Id;
+        if (_effort.RepoGone)
+            throw new InvalidOperationException(
+                "This port's repository has been taken down, so it cannot be installed. " +
+                "An install already on disk still runs.");
         if (string.Equals(_effort.Platform, "linux", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException(
                 "This build is native to Linux, so it cannot be installed or run from Windows. " +

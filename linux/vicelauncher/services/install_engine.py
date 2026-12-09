@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from typing import Callable, List, Optional
 
 from ..model import Effort, PortState, Recipe, Settings, utc_iso
-from . import fs_util, hardlinker, http, paths, toolchain
+from . import fs_util, hardlinker, http, paths, proton, toolchain
 from .cancel import CancelToken
 from .launcher import run, run_capture, tool_path
 from .proton import binary_kind, to_wine_path
@@ -209,6 +209,10 @@ class InstallEngine:
         game_root = self.settings.game_folder
         if not game_root or not os.path.isdir(game_root):
             raise RuntimeError("No GTA VI folder selected.")
+        if getattr(self.effort, "repo_gone", False):
+            raise RuntimeError(
+                "This port's repository has been taken down, so it cannot be installed. An "
+                "install already on disk still runs.")
 
         paths.ensure_port_dirs(self.settings, pid)
         game_dir = paths.game_dir(self.settings, pid)
@@ -528,6 +532,23 @@ class InstallEngine:
                                    "The file was deleted.")
             log("SHA-256 matches the published digest.")
 
+    def _proton_wine_bin(self, log: Callable[[str], None]) -> str:
+        """The bin folder of the selected Proton's wine, or "" when there is none."""
+        try:
+            chosen = proton.pick_proton(self.settings)
+            if chosen is None or not chosen.wine:
+                for item in proton.discover_protons():
+                    if item.wine:
+                        chosen = item
+                        break
+            if chosen is not None and chosen.wine:
+                folder = os.path.dirname(chosen.wine)
+                log("Using Proton's Wine for this port's setup: " + folder)
+                return folder
+        except Exception:  # noqa: BLE001 - no Proton is not a reason to fail the install here
+            return ""
+        return ""
+
     def _prep(self, progress, log, cancel) -> None:
         app = paths.app_dir(self.settings, self.effort.id)
         game_dir = paths.game_dir(self.settings, self.effort.id)
@@ -552,10 +573,6 @@ class InstallEngine:
         # cross-compile environment would fight it.
         has_setup = any(os.path.isfile(os.path.join(app, name)) for name in ("setup.sh", "Setup.sh"))
         windows = (not has_setup) and toolchain.is_windows_target(app, self.recipe.run.exe)
-        if windows:
-            # The cross-linker needs root, so it cannot be installed for the user. Check it before
-            # Rust: installing a 200 MB toolchain for a build that cannot link would be wasted.
-            toolchain.require_mingw()
 
         cargo = toolchain.ensure_rust(log, cancel)
         env = {}
@@ -680,11 +697,22 @@ class InstallEngine:
         setup_sh = next((p for p in (os.path.join(app, "setup.sh"), os.path.join(app, "Setup.sh"))
                          if os.path.isfile(p)), None)
         if setup_sh is not None:
-            toolchain.ensure_setup_tools(self.recipe.setup_tools, log, cancel)
+            tools = list(self.recipe.setup_tools or [])
+            proton_bin = ""
+            if any(str(tool).lower() == "wine" for tool in tools):
+                # xmem's setup.sh calls wine to build its Windows pieces. Proton already carries a
+                # tested wine; use that before asking for a distribution package (and a reboot on
+                # an immutable image).
+                proton_bin = self._proton_wine_bin(log)
+                if proton_bin:
+                    tools = [tool for tool in tools if str(tool).lower() != "wine"]
+            toolchain.ensure_setup_tools(tools, log, cancel)
             toolchain.ensure_pkgconfig(self.recipe.setup_pkgconfig, log, cancel)
             # Rustup's cargo honours the project's rust-toolchain.toml (and installs the pinned
             # toolchain); a distribution cargo on PATH would ignore it.
             extra = [os.path.join(os.path.expanduser("~"), ".cargo", "bin")]
+            if proton_bin:
+                extra.insert(0, proton_bin)
             extra += [folder for folder in toolchain.portable_bins() if os.path.isdir(folder)]
             env["PATH"] = os.pathsep.join(extra + [env.get("PATH") or tool_path()])  # ~/.local/bin holds widl, which the desktop PATH often lacks
             tokens = shlex.split(self.recipe.prep.args or "")

@@ -2,7 +2,9 @@
 
 Three layers, later ones winning: the copy shipped beside the launcher (`runners.json`), the cached
 remote list, and the user's own additions in `~/.local/share/ViceLauncher/runners/index.json`.
-That is the same order the Windows build merges them in.
+That is the same order the Windows build merges them in. A cached entry updates a shipped one's
+numbers and notes, but the shipped install recipe (source, prep, run) wins: a cache that is behind
+the release must not put a port back on a source that no longer updates.
 """
 
 from __future__ import annotations
@@ -70,6 +72,24 @@ def all_entries() -> List[RunnerEntry]:
     merged: dict = {}
     for path in (shipped_file(), cache_file(), index_file()):
         for entry in _read(path):
+            previous = merged.get(entry.id.lower())
+            if previous is not None and path == cache_file():
+                # The cached list may be behind this release. Keep the shipped install recipe so
+                # a fix (Darner's release source, for one) survives it; the cache still updates the
+                # numbers and notes.
+                entry.recipe.source = previous.recipe.source
+                entry.recipe.prep = previous.recipe.prep
+                entry.recipe.run = previous.recipe.run
+                if previous.recipe.files:
+                    entry.recipe.files = previous.recipe.files
+                if previous.recipe.setup_tools:
+                    entry.recipe.setup_tools = previous.recipe.setup_tools
+                if previous.recipe.setup_pkgconfig:
+                    entry.recipe.setup_pkgconfig = previous.recipe.setup_pkgconfig
+                if previous.recipe.writable:
+                    entry.recipe.writable = previous.recipe.writable
+                if previous.recipe.saves:
+                    entry.recipe.saves = previous.recipe.saves
             merged[entry.id.lower()] = entry
     return list(merged.values())
 

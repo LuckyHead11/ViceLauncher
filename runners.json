@@ -132,6 +132,7 @@
         "llvm-lib",
         "x86_64-w64-mingw32-g++",
         "widl",
+        "wine",
         "rustup",
         "cargo-xwin",
         "ninja",
@@ -175,7 +176,7 @@
     "stability": 0.75,
     "percent": 78,
     "verified": true,
-    "notes": "VIctory's NVIDIA build as its own program: one darner.exe beside game_scarlett_master.exe in your dump, settings menu on F1, F3 for the stats. Visual parity is rated very good and frame drops are far fewer than the older forks. The launcher downloads the official v2026.12.02.02 exe from its GitHub releases (SHA-256 checked). Needs Windows 11, an RTX card and 32 GB of RAM; Windows 10 also wants Microsoft's newer Direct3D 12 runtime, which the program fetches itself.",
+    "notes": "VIctory's NVIDIA build as its own program: one darner.exe beside game_scarlett_master.exe in your dump, settings menu on F1, F3 for the stats. Visual parity is rated very good and frame drops are far fewer than the older forks. The launcher downloads the latest darner.exe from its GitHub releases (SHA-256 checked), so a new release shows an Update button. Needs Windows 11, an RTX card and 32 GB of RAM; Windows 10 also wants Microsoft's newer Direct3D 12 runtime, which the program fetches itself.",
     "recipe": {
       "id": "darner",
       "repo": "tyr0nsur/Darner",
@@ -183,9 +184,8 @@
       "gpuEnv": "DARNER_ADAPTER",
       "readme": "README.md",
       "source": {
-        "type": "url",
-        "url": "https://github.com/tyr0nsur/Darner/releases/download/v2026.12.02.02/darner.exe",
-        "sha256": "8997fdb3da56bde89e185d268859de2f59ba8b1c314ff3dc9c740ed719efa6d1",
+        "type": "release",
+        "asset": "darner.exe",
         "dest": "game"
       },
       "prep": {
