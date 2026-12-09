@@ -24,8 +24,23 @@ def row_of(widget: Optional[Gtk.Widget]) -> Optional[Gtk.ListBoxRow]:
     return widget
 
 
+def _dropdown_step(focus: Optional[Gtk.Widget], action: str) -> bool:
+    """Left and right change a dropdown's value, so the pad can always pick one."""
+    if not isinstance(focus, Gtk.DropDown) or action not in ("left", "right"):
+        return False
+    model = focus.get_model()
+    count = model.get_n_items() if model is not None else 0
+    if count <= 0:
+        return False
+    step = -1 if action == "left" else 1
+    focus.set_selected((focus.get_selected() + step) % count)
+    return True
+
+
 def _move(window: Gtk.Window, action: str) -> bool:
     focus = window.get_focus()
+    if _dropdown_step(focus, action):
+        return True
     row = row_of(focus)
     if row is not None and action in ("up", "down"):
         box = row.get_parent()
@@ -58,6 +73,22 @@ def _activate(window: Gtk.Window) -> bool:
         return True
     if focus is None:
         return bool(window.child_focus(Gtk.DirectionType.TAB_FORWARD))
+    if isinstance(focus, Gtk.DropDown):
+        model = focus.get_model()
+        count = model.get_n_items() if model is not None else 0
+        if count > 0:
+            focus.set_selected((focus.get_selected() + 1) % count)
+            return True
+        return False
+    if isinstance(focus, Gtk.CheckButton):
+        # A radio is chosen, never turned off; a checkbox toggles.
+        radio = getattr(Gtk, "RadioButton", None)
+        focus.set_active(True if radio is not None and isinstance(focus, radio)
+                         else not focus.get_active())
+        return True
+    if isinstance(focus, Gtk.Switch):
+        focus.set_active(not focus.get_active())
+        return True
     try:
         focus.activate()
         return True

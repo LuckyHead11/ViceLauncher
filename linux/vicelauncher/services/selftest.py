@@ -1779,7 +1779,8 @@ def run() -> int:
               gamepad.decode(event) == [(1, 0, 1)], str(gamepad.decode(event)))
 
         actions = []
-        reader = gamepad.Reader(actions.append, paths=[])
+        activity = []
+        reader = gamepad.Reader(actions.append, paths=[], on_activity=lambda: activity.append(1))
         check("no joystick means no reader thread", reader.available() is False)
 
         reader._js_event(1, 0, 1)
@@ -1787,6 +1788,18 @@ def run() -> int:
         reader._js_event(1, 0, 0)
         reader._js_event(1, 0, 1)
         check("a button press maps to an action", actions == ["a", "a"], str(actions))
+
+        actions.clear()
+        activity.clear()
+        reader._js_event(1, 11, 1)  # no mapping at all, but it is pad activity
+        check("an unmapped pad button still brings the hints back",
+              bool(activity) and not actions, f"activity={activity} actions={actions}")
+
+        actions.clear()
+        activity.clear()
+        reader._js_event(2, 4, 30000)  # right stick down
+        check("the right stick scrolls on the joystick API",
+              actions == ["scroll-down"] and bool(activity), str(actions))
 
         actions.clear()
         reader._js_event(2, 1, -30000)

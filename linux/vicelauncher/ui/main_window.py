@@ -148,9 +148,9 @@ class MainWindow(Gtk.ApplicationWindow):
         GLib.timeout_add(700, self._maybe_check_setup)
         self.connect("close-request", self._on_close)
         GLib.idle_add(self._loaded)
-        self._pad = gamepad.Reader(self._pad_event)
+        self._pad = gamepad.Reader(self._pad_event, on_activity=self._pad_activity)
         self._pad.start()
-        self.pad_bar.set_visible(self._pad.available())
+        self.pad_bar.set_visible(False)
 
         # A real key or a moving mouse hands the UI back to them; a pad action brings the hints back.
         keys = Gtk.EventControllerKey()
@@ -163,16 +163,58 @@ class MainWindow(Gtk.ApplicationWindow):
         click.connect("pressed", self._pad_bar_idle)
         self.add_controller(click)
 
+        app = self.get_application()
+        if app is not None:
+            app.connect("window-added", self._watch_pad_window)
+            for window in app.get_windows():
+                self._watch_pad_window(app, window)
+
     # ---------------------------------------------------------------------------------- gamepad
+
+    def _watch_pad_window(self, _app, window) -> None:
+        """A dialog also drops the pad ring when the keyboard or mouse takes over."""
+        if window is self or getattr(window, "_pad_idle_watch", False):
+            return
+        window._pad_idle_watch = True
+        keys = Gtk.EventControllerKey()
+        keys.connect("key-pressed", lambda *_: self._pad_bar_idle())
+        window.add_controller(keys)
+        motion = Gtk.EventControllerMotion()
+        motion.connect("motion", lambda *_: self._pad_bar_idle())
+        window.add_controller(motion)
+        click = Gtk.GestureClick()
+        click.connect("pressed", lambda *_: self._pad_bar_idle())
+        window.add_controller(click)
 
     def _pad_event(self, action: str) -> bool:
         GLib.idle_add(self._pad_action, action)
         return False
 
+    def _pad_activity(self) -> None:
+        """Any button, stick or trigger: bring the hints and the focus ring back."""
+        GLib.idle_add(self._pad_show)
+
+    def _pad_show(self) -> bool:
+        runner = getattr(self, "current_runner", None)
+        if getattr(self, "running", False) or (runner is not None and runner.proc is not None
+                                                and runner.proc.poll() is None):
+            return False
+        if getattr(self, "pad_bar", None) is not None:
+            self.pad_bar.set_visible(True)
+        app = self.get_application()
+        window = app.get_active_window() if app is not None else None
+        if window is not None:
+            window.add_css_class("pad-mode")
+        return False
+
     def _pad_bar_idle(self, *_args) -> bool:
-        """The keyboard or mouse took over: the pad hints step aside until the pad moves again."""
+        """The keyboard or mouse took over: the pad hints and ring step aside until the pad moves again."""
         if getattr(self, "pad_bar", None) is not None:
             self.pad_bar.set_visible(False)
+        app = self.get_application()
+        if app is not None:
+            for window in app.get_windows():
+                window.remove_css_class("pad-mode")
         return False
 
     def _pad_key(self, _controller, keyval, _keycode, _state) -> bool:
@@ -216,8 +258,9 @@ class MainWindow(Gtk.ApplicationWindow):
         if getattr(self, "running", False) or (runner is not None and runner.proc is not None
                                                 and runner.proc.poll() is None):
             return False
-        if getattr(self, "pad_bar", None) is not None:
-            self.pad_bar.set_visible(True)
+        if action == "back":
+            action = "b"
+        self._pad_show()
         app = self.get_application()
         window = app.get_active_window() if app is not None else None
         if window is None:

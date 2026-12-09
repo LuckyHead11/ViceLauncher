@@ -359,8 +359,9 @@ window.vl .badge {{
 }}
 
 /* Controller: a ring on the control the pad is on, and the key hints under the page. */
-window.vl button:focus, window.vl checkbutton:focus, window.vl radiobutton:focus,
-window.vl list.ports > row:focus, window.vl dropdown > button:focus {{
+window.vl.pad-mode button:focus, window.vl.pad-mode checkbutton:focus,
+window.vl.pad-mode radiobutton:focus, window.vl.pad-mode list.ports > row:focus,
+window.vl.pad-mode dropdown > button:focus {{
   outline: 2px solid {p['accent']}; outline-offset: -2px; border-radius: 8px;
 }}
 window.vl .padbar {{ border-top: 1px solid {p['line']}; padding: 6px 12px; }}

@@ -20,8 +20,10 @@ public static class PadFocus
     {
         var current = Keyboard.FocusedElement as UIElement;
         if (current is null || !current.IsVisible || current == window) return First(window);
-        // These controls own their arrow keys: a text caret, a slider, an open list.
-        if (current is TextBoxBase or Slider or ComboBox) return false;
+        // These controls own their arrow keys: a text caret, a slider, an open list. A closed
+        // ComboBox is a normal focus target; A opens it, and the arrows then choose.
+        if (current is TextBoxBase or Slider) return false;
+        if (current is ComboBox open && open.IsDropDownOpen) return false;
 
         var from = Bounds(window, current);
         if (from.IsEmpty) return First(window);

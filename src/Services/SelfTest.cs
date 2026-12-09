@@ -50,6 +50,9 @@ public static class SelfTest
         var padA = GamePad.MapForTest(0, 0x1000, 0, 0);
         Check("a controller's A is Enter", padA.Count == 1 && padA[0] == System.Windows.Input.Key.Enter,
             string.Join(",", padA));
+        var padBack = GamePad.MapForTest(0, 0x0020, 0, 0);
+        Check("a controller's View button is Back",
+            padBack.Count == 1 && padBack[0] == System.Windows.Input.Key.Escape, string.Join(",", padBack));
         var padDown = GamePad.MapForTest(0, 0x0002, 0, 0);
         Check("a controller's d-pad down is Down",
             padDown.Contains(System.Windows.Input.Key.Down), string.Join(",", padDown));

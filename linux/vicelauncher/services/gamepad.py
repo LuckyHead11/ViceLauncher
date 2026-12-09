@@ -70,9 +70,11 @@ def is_gamepad(path: str) -> bool:
 class Reader(threading.Thread):
     """A daemon thread that reads the first working joystick and emits navigation actions."""
 
-    def __init__(self, emit: Callable[[str], None], paths: Optional[List[str]] = None) -> None:
+    def __init__(self, emit: Callable[[str], None], paths: Optional[List[str]] = None,
+                 on_activity: Optional[Callable[[], None]] = None) -> None:
         super().__init__(daemon=True)
         self._emit = emit
+        self._on_activity = on_activity
         self._paths = paths if paths is not None else sorted(glob.glob("/dev/input/js*"))
         self._event_paths = ([] if paths is not None
                              else [path for path in sorted(glob.glob("/dev/input/event*"))
@@ -169,10 +171,20 @@ class Reader(threading.Thread):
             self._tick_repeat()
 
     def _ev_handle(self, kind: int, code: int, value: int) -> None:
+        if (kind == 1 and value) or (kind == 3 and abs(value) >= AXIS_RELEASE):
+            self._activity()
         if kind == 1:  # EV_KEY
             self._ev_key(code, value)
         elif kind == 3:  # EV_ABS
             self._ev_axis(code, value)
+
+    def _activity(self) -> None:
+        """Any pad movement, mapped or not, so the controller hints come back."""
+        if self._on_activity is not None:
+            try:
+                self._on_activity()
+            except Exception:  # noqa: BLE001 - a hint must not stop the reader
+                pass
 
     def _ev_key(self, code: int, value: int) -> None:
         action = EV_BUTTONS.get(code)
@@ -235,6 +247,8 @@ class Reader(threading.Thread):
                 self._fd = None
 
     def _js_event(self, kind: int, number: int, value: int) -> None:
+        if (kind == 1 and value) or (kind == 2 and abs(value) >= AXIS_RELEASE):
+            self._activity()
         if kind == 1:
             self._button(number, value)
         elif kind == 2:
@@ -263,6 +277,20 @@ class Reader(threading.Thread):
                 direction = "right" if number == 6 else "down"
             elif value <= -AXIS_PRESS:
                 direction = "left" if number == 6 else "up"
+        elif number == 4:  # the right stick's vertical axis scrolls the page
+            if abs(value) < AXIS_RELEASE:
+                if self._last_direction in ("scroll-up", "scroll-down"):
+                    self._last_direction = ""
+            elif abs(value) >= AXIS_PRESS:
+                self._start_direction("scroll-down" if value > 0 else "scroll-up")
+            return
+        elif number in (2, 5):  # the triggers scroll
+            action = "scroll-down" if number == 5 else "scroll-up"
+            if value >= AXIS_PRESS:
+                self._start_direction(action)
+            elif value < AXIS_RELEASE and self._last_direction == action:
+                self._last_direction = ""
+            return
         else:
             return
 

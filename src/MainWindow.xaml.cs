@@ -974,6 +974,8 @@ public partial class MainWindow : Window
             FocusRing.Clear(this);
             return;
         }
+        // A pad press in a dialog belongs to that dialog; this window must not take the focus back.
+        if (!IsActive) return;
         FocusDefault();
         FocusRing.Refresh(this);
     }
@@ -1042,6 +1044,12 @@ public partial class MainWindow : Window
 
         if (key == Key.Escape)
         {
+            if (Keyboard.FocusedElement is ComboBox open && open.IsDropDownOpen)
+            {
+                open.IsDropDownOpen = false;
+                e.Handled = true;
+                return;
+            }
             if (SessionsPage.Visibility == Visibility.Visible
                 && SessionDetailScroll.Visibility == Visibility.Visible)
             {
@@ -1055,6 +1063,15 @@ public partial class MainWindow : Window
 
         var onPorts = PortsPage.Visibility == Visibility.Visible;
         var focus = Keyboard.FocusedElement as UIElement;
+
+        if (Keyboard.FocusedElement is ComboBox openPicker && openPicker.IsDropDownOpen) return;
+        if (GamePad.Injecting && (key is Key.Enter or Key.Return)
+            && Keyboard.FocusedElement is ComboBox picker && picker.IsEnabled)
+        {
+            picker.IsDropDownOpen = true;
+            e.Handled = true;
+            return;
+        }
 
         if (key is Key.Up or Key.Down or Key.Left or Key.Right)
         {

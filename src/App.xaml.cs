@@ -108,6 +108,16 @@ public partial class App : Application
             {
                 if (sender is not Window window || window is MainWindow || args.Handled) return;
                 var key = args.Key == Key.System ? args.SystemKey : args.Key;
+                if (Keyboard.FocusedElement is ComboBox open && open.IsDropDownOpen)
+                {
+                    // The open list owns the arrows and Enter; Escape closes the list, not the window.
+                    if (key == Key.Escape)
+                    {
+                        open.IsDropDownOpen = false;
+                        args.Handled = true;
+                    }
+                    return;
+                }
                 if (key == Key.Escape)
                 {
                     args.Handled = true;

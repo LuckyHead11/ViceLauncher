@@ -137,6 +137,12 @@ public static class GamePad
             return;
         }
         var state = pad.Value;
+        // Any pad activity brings the pad hints and the ring back, even a button with no mapping
+        // (Guide, a stick click) or the right stick. A keyboard or mouse hides them again.
+        if (state.Buttons != 0 || Math.Abs(state.LeftX) > Release || Math.Abs(state.LeftY) > Release
+            || Math.Abs(state.RightX) > Release || Math.Abs(state.RightY) > Release
+            || state.LeftTrigger > 20 || state.RightTrigger > 20)
+            SetInUse(true);
         var directions = DirectionKeys(state);
         var buttons = ButtonKeys(state);
 
@@ -257,7 +263,8 @@ public static class GamePad
         if ((pressed & LeftShoulder) != 0) keys.Add(Key.PageUp);
         if ((pressed & RightShoulder) != 0) keys.Add(Key.PageDown);
         if ((pressed & Menu) != 0) keys.Add(Key.Apps);
-        if ((pressed & Back) != 0) keys.Add(Key.Tab);
+        // The View/Back button is a second Back, like B; it used to be an undocumented Tab.
+        if ((pressed & Back) != 0) keys.Add(Key.Escape);
         return keys;
     }
 

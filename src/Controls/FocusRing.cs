@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -24,9 +25,11 @@ public static class FocusRing
     }
 
     private static readonly Dictionary<Window, State> Attached = new();
+    private static bool _hooked;
 
     public static void Install(Window window)
     {
+        Hook();
         if (Attached.ContainsKey(window)) return;
         Attached[window] = new State();
 
@@ -46,6 +49,39 @@ public static class FocusRing
 
     /// <summary>Removes the ring, e.g. when the controller goes away.</summary>
     public static void Clear(Window window) => Hide(window);
+
+    /// <summary>
+    /// One subscription for every window: a keyboard or mouse hides the ring wherever it is, and a
+    /// pad press brings it back on the active window. Without this a dialog kept its ring after the
+    /// mouse took over, because only the main window listened for the change.
+    /// </summary>
+    private static void Hook()
+    {
+        if (_hooked) return;
+        _hooked = true;
+        GamePad.InUseChanged += inUse =>
+        {
+            var active = Application.Current?.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive);
+            foreach (var window in Attached.Keys.ToList())
+            {
+                if (inUse && ReferenceEquals(window, active))
+                    Show(window, Keyboard.FocusedElement as UIElement);
+                else
+                    Hide(window);
+            }
+        };
+        GamePad.ConnectionChanged += connected =>
+        {
+            var active = Application.Current?.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive);
+            foreach (var window in Attached.Keys.ToList())
+            {
+                if (connected && GamePad.InUse && ReferenceEquals(window, active))
+                    Show(window, Keyboard.FocusedElement as UIElement);
+                else
+                    Hide(window);
+            }
+        };
+    }
 
     private static void Show(Window window, UIElement? target)
     {
