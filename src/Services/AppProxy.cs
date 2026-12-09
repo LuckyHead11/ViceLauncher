@@ -53,7 +53,7 @@ public sealed class AppProxy : IWebProxy
         }
     }
 
-    /// <summary>True for an http:// or https:// proxy, with or without the scheme.</summary>
+    /// <summary>True for an http:// proxy (with or without the scheme). It carries HTTPS sites too.</summary>
     public static bool IsValid(string? raw) => Normalize(raw) is not null;
 
     private static (Uri Address, ICredentials? Credentials, string Text)? Normalize(string? raw)
@@ -62,7 +62,9 @@ public sealed class AppProxy : IWebProxy
         if (text.Length == 0) return null;
         if (!text.Contains("://")) text = "http://" + text;
         if (!Uri.TryCreate(text, UriKind.Absolute, out var uri)) return null;
-        if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) return null;
+        // .NET's handler takes http:// (and socks); an https:// proxy address is not supported.
+        // One http proxy carries HTTPS sites too, through CONNECT.
+        if (uri.Scheme != Uri.UriSchemeHttp) return null;
         if (string.IsNullOrWhiteSpace(uri.Host)) return null;
 
         ICredentials? credentials = null;
@@ -79,9 +81,24 @@ public sealed class AppProxy : IWebProxy
     }
 
     public Uri GetProxy(Uri destination) =>
-        _address ?? _system?.GetProxy(destination) ?? destination;
+        _address ?? (SystemProxy(destination, out var proxy) ? proxy! : destination);
 
-    public bool IsBypassed(Uri host) => _address is null && (_system?.IsBypassed(host) ?? true);
+    public bool IsBypassed(Uri host) =>
+        _address is null && (!SystemProxy(host, out _) || (_system?.IsBypassed(host) ?? true));
+
+    /// <summary>
+    /// The system proxy, when it actually has one. Windows' own object reports "not bypassed" even
+    /// with no proxy and hands back an empty address, which the handler would then reject as a bad
+    /// proxy scheme; an empty answer here means a direct request instead.
+    /// </summary>
+    private static bool SystemProxy(Uri destination, out Uri? proxy)
+    {
+        proxy = null;
+        try { proxy = _system?.GetProxy(destination); } catch { }
+        if (proxy is not { IsAbsoluteUri: true }) return false;
+        return proxy.Scheme == Uri.UriSchemeHttp
+               || proxy.Scheme is "socks4" or "socks4a" or "socks5";
+    }
 
     public ICredentials? Credentials
     {

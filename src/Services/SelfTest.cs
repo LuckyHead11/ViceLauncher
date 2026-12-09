@@ -435,12 +435,12 @@ public static class SelfTest
                 && !BoardClient.CanShare(new Settings())
                 && BoardClient.CanShare(new Settings { ShareData = true }));
 
-            Check("an HTTP or HTTPS proxy is accepted",
+            Check("an HTTP proxy is accepted",
                 AppProxy.IsValid("http://127.0.0.1:8080")
-                && AppProxy.IsValid("https://proxy.example:8443")
                 && AppProxy.IsValid("127.0.0.1:3128"));
-            Check("a proxy that is not HTTP or HTTPS is refused",
-                !AppProxy.IsValid("socks5://127.0.0.1:1080")
+            Check("a proxy that is not an HTTP proxy is refused",
+                !AppProxy.IsValid("https://proxy.example:8443")
+                && !AppProxy.IsValid("socks5://127.0.0.1:1080")
                 && !AppProxy.IsValid("ftp://127.0.0.1:21")
                 && !AppProxy.IsValid("http://"));
 
@@ -458,6 +458,10 @@ public static class SelfTest
                 login is { UserName: "user", Password: "p@ss" },
                 login is null ? "no login" : login.UserName);
             AppProxy.Apply(new Settings());
+            var direct = AppProxy.Instance.GetProxy(new Uri("https://example.com/api"));
+            Check("with no proxy chosen the request goes direct",
+                AppProxy.Instance.IsBypassed(new Uri("https://example.com/api"))
+                && direct == new Uri("https://example.com/api"), direct.ToString());
 
             var stats = SessionStats.Compute(new List<FrameSample>
             {

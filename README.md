@@ -382,10 +382,10 @@ Both clients start the same way:
 4. **Press Play.** From then on the Play screen remembers it, the card tracks updates, and the save
    manager tracks its saves.
 
-Behind a proxy? **Settings → Advanced → Network proxy** takes an `http://host:port` or
-`https://host:port` address, with `user:pass@` if it needs a login. Port lists, downloads, launcher
-updates, board calls and the install tools (git, cargo, curl) all use it. Left off, the system proxy
-is used as before.
+Behind a proxy? **Settings → Advanced → Network proxy** takes an `http://host:port` address, with
+`user:pass@` if it needs a login. One HTTP proxy carries both HTTP and HTTPS sites. Port lists,
+downloads, launcher updates, board calls and the install tools (git, cargo, curl) all use it. Left
+off, the system proxy is used as before.
 
 git, Rust, MinGW, cargo and the Visual C++ runtime are installed only when a port actually needs
 them, and the client says which one it is fetching.

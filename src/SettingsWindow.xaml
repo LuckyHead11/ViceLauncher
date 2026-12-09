@@ -388,7 +388,7 @@
             <StackPanel>
               <TextBlock Text="Network proxy" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,10"/>
               <CheckBox x:Name="ProxyCheck" Style="{StaticResource Check}"
-                        Content="Use an HTTP or HTTPS proxy" Margin="0,0,0,4"
+                        Content="Use a proxy for the launcher's HTTP and HTTPS traffic" Margin="0,0,0,4"
                         Checked="Proxy_Changed" Unchecked="Proxy_Changed"/>
               <Grid Margin="24,8,0,0">
                 <Grid.ColumnDefinitions>
@@ -407,7 +407,7 @@
                          Margin="24,7,0,0" MaxWidth="520" TextWrapping="Wrap"/>
               <TextBlock Style="{StaticResource Meta}" FontSize="11" Margin="24,5,0,0" MaxWidth="520"
                          TextWrapping="Wrap"
-                         Text="Port lists, downloads, launcher updates and board calls use it, and so do git, cargo and curl during an install. Credentials can be in the address: http://user:pass@host:port. Left off, the system proxy is used as before."/>
+                         Text="Use http://host:port. One HTTP proxy carries HTTPS sites too. Credentials can be in the address: http://user:pass@host:port. Left off, the system proxy is used as before."/>
             </StackPanel>
           </Border>
 

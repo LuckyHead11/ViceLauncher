@@ -18,7 +18,7 @@ _captured = False
 
 
 def normalize(raw: str) -> Optional[str]:
-    """http://host:port or https://host:port, with or without the scheme; None when unusable."""
+    """http://host:port, with or without the scheme; None when unusable. It carries HTTPS too."""
     text = (raw or "").strip()
     if not text:
         return None
@@ -26,7 +26,7 @@ def normalize(raw: str) -> Optional[str]:
         text = "http://" + text
     try:
         parts = urllib.parse.urlsplit(text)
-        if parts.scheme not in ("http", "https") or not parts.hostname:
+        if parts.scheme != "http" or not parts.hostname:
             return None
         parts.port  # raises ValueError on a malformed port
     except ValueError:

@@ -362,7 +362,11 @@ class SettingsWindow(Gtk.Window):
                 self.proxy_hint.set_text("Off. The system proxy, if there is one, is used as before.")
             elif text and not proxy.is_valid(text):
                 self.proxy_hint.add_css_class("warn-text")
-                self.proxy_hint.set_text("That is not an HTTP or HTTPS address. Use http://host:port.")
+                if text.lower().startswith("https://"):
+                    self.proxy_hint.set_text("A https:// proxy address is not supported. Use "
+                                             "http://host:port — that one carries HTTPS sites too.")
+                else:
+                    self.proxy_hint.set_text("That is not a proxy address. Use http://host:port.")
             elif not text:
                 self.proxy_hint.set_text("Enter the proxy address, for example http://127.0.0.1:8080.")
             else:
@@ -386,16 +390,17 @@ class SettingsWindow(Gtk.Window):
             show_proxy_hint()
             save()
 
-        proxy_card.append(check("Use an HTTP or HTTPS proxy", settings.proxy_enabled, proxy_toggled))
+        proxy_card.append(check("Use a proxy for the launcher's HTTP and HTTPS traffic",
+                                settings.proxy_enabled, proxy_toggled))
         prow = box(False, 8)
         prow.append(label("ADDRESS", "field"))
         prow.append(self.proxy_entry)
         proxy_card.append(margins(prow, top=8))
         proxy_card.append(margins(self.proxy_hint, left=24, top=6))
         proxy_card.append(margins(label(
-            "Port lists, downloads, updates and board calls use it, and so do git, cargo and curl "
-            "during an install. Credentials can be in the address: http://user:pass@host:port. Off, "
-            "the system proxy is used as before.", "meta", "small", wrap=True), left=24, top=6))
+            "Use http://host:port. One HTTP proxy carries HTTPS sites too. Credentials can be in the "
+            "address: http://user:pass@host:port. Left off, the system proxy is used as before.",
+            "meta", "small", wrap=True), left=24, top=6))
         self.proxy_entry.connect("changed", proxy_changed)
         show_proxy_hint()
         advanced.append(margins(proxy_card, bottom=14))

@@ -516,7 +516,9 @@ public partial class SettingsWindow : Window
         if (text.Length > 0 && !AppProxy.IsValid(text))
         {
             PortStore.SaveSettings(_settings);
-            ProxyHint.Text = "That is not an HTTP or HTTPS address. Use http://host:port.";
+            ProxyHint.Text = text.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+                ? "A https:// proxy address is not supported. Use http://host:port — that one carries HTTPS sites too."
+                : "That is not a proxy address. Use http://host:port.";
             ProxyHint.Foreground = (Brush)FindResource("WarnBrush");
             return;
         }
@@ -534,7 +536,9 @@ public partial class SettingsWindow : Window
             ? "Off. The launcher uses the system proxy, if one is set."
             : AppProxy.IsValid(_settings.ProxyUrl)
                 ? "On. The launcher and its install tools go through this proxy."
-                : "Enter the proxy address, for example http://127.0.0.1:8080.";
+                : (_settings.ProxyUrl ?? "").StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+                    ? "A https:// proxy address is not supported. Use http://host:port — that one carries HTTPS sites too."
+                    : "Enter the proxy address, for example http://127.0.0.1:8080.";
     }
 
     private bool TryShotMinutes(out double minutes) =>
