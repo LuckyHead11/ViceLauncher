@@ -145,9 +145,13 @@ public static class RunnerCatalog
                         entry.Recipe.Saves = previous.Recipe.Saves;
                     if (keepSaveFolder)
                     {
-                        // The install recipe is the one this build was tested with. A cached remote
-                        // list (often behind the release) must not put a port back on an old source:
-                        // that is how Darner kept its pinned download and never offered an update.
+                        // A cached list is often behind the release, so it must not rename a port
+                        // this build ships (CNF-AMD became Larpcity AMD); its numbers and notes
+                        // still come through. The install recipe is the one this build was tested
+                        // with. A cached remote list (often behind the release) must not put a port
+                        // back on an old source: that is how Darner kept its pinned download and
+                        // never offered an update.
+                        if (!string.IsNullOrWhiteSpace(previous.Name)) entry.Name = previous.Name;
                         entry.Recipe.Source = previous.Recipe.Source;
                         entry.Recipe.Prep = previous.Recipe.Prep;
                         entry.Recipe.Run = previous.Recipe.Run;

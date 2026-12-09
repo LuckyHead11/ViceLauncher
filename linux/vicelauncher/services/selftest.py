@@ -279,6 +279,21 @@ def run() -> int:
             if not path.endswith("/saves") or "7952987A" not in path:
                 bad_saves.append((runner.id, path))
         check("every port names its per-title saves folder", not bad_saves, str(bad_saves[:4]))
+
+        # The LARP ports were renamed for display only: the id and save folder are what existing
+        # installs and save backups are keyed by, so neither may move with the name.
+        for pid, display, expected in (
+                ("cnf", "Larpcity", "~/.local/share/larp/data/7952987A/saves"),
+                ("larp-dilih", "larp-dilih", "app/data/7952987A/saves")):
+            larp = recipe_store.load(pid)
+            path = (larp.saves or "").replace("\\", "/").rstrip("/")
+            check(f"{display} keeps its id and save folder",
+                  larp.id == pid and path == expected, f"{larp.id} {path}")
+        amd = _runners.find("cnf-amd")
+        check("Larpcity AMD keeps its runner id and save folder",
+              amd is not None and amd.name == "Larpcity AMD"
+              and (amd.recipe.saves or "").replace("\\", "/").rstrip("/") == "app/data/7952987A/saves",
+              (amd.name if amd else "none") + " " + (amd.recipe.saves if amd else ""))
         from . import app_updater
         was = os.environ.pop("APPIMAGE", None)
         try:

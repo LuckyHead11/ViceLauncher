@@ -76,7 +76,10 @@ def all_entries() -> List[RunnerEntry]:
             if previous is not None and path == cache_file():
                 # The cached list may be behind this release. Keep the shipped install recipe so
                 # a fix (Darner's release source, for one) survives it; the cache still updates the
-                # numbers and notes.
+                # numbers and notes. It must not rename a port this build ships either
+                # (CNF-AMD became Larpcity AMD).
+                if previous.name.strip():
+                    entry.name = previous.name
                 entry.recipe.source = previous.recipe.source
                 entry.recipe.prep = previous.recipe.prep
                 entry.recipe.run = previous.recipe.run

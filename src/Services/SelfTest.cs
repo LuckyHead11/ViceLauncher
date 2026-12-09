@@ -326,6 +326,22 @@ public static class SelfTest
                 && saves.Contains("7952987A", StringComparison.OrdinalIgnoreCase), saves);
         }
 
+        // The LARP ports were renamed for display only: the id and save folder are what existing
+        // installs and save backups are keyed by, so neither may move with the name.
+        foreach (var (id, name) in new[] { ("cnf", "Larpcity"), ("larp-dilih", "larp-dilih") })
+        {
+            var larp = RecipeStore.TryLoad(id);
+            var saves = (larp?.Saves ?? "").Replace('\\', '/').TrimEnd('/');
+            Check($"{name} keeps its id and save folder",
+                larp is not null && larp.Id == id && saves == "app/data/7952987A/saves",
+                (larp?.Id ?? "none") + " " + saves);
+        }
+        var larpAmd = RunnerCatalog.Find("cnf-amd");
+        Check("Larpcity AMD keeps its runner id and save folder",
+            larpAmd is not null && larpAmd.Name == "Larpcity AMD"
+            && (larpAmd.Recipe.Saves ?? "").Replace('\\', '/').TrimEnd('/') == "app/data/7952987A/saves",
+            (larpAmd?.Name ?? "none") + " " + (larpAmd?.Recipe.Saves ?? ""));
+
         // A user's index file can hold one entry on its own, without the list around it.
         var lone = RunnerCatalog.ParseList(
             "{\"id\":\"solo\",\"repo\":\"a/b\",\"recipe\":{\"source\":{\"type\":\"release\"}}}");

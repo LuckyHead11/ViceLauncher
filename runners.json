@@ -527,7 +527,7 @@
     "percent": 92,
     "platform": "",
     "verified": true,
-    "notes": "CNF's build of larp with the AMD fixes: FSR frame generation through AMD's swap chain, Intel XeSS frame generation, Anti-Lag 2 and the AMD shader-compiler crash fixes. Same frames and picture as the NVIDIA build (16 fps, 92% graphics, 90% stability), on a Radeon card. Saves and settings stay in the port's data\\7952987A folder; the shader cache is built beside the program on the first runs. Needs Windows 10 or 11 and an AMD RDNA card.",
+    "notes": "Larpcity's build with the AMD fixes: FSR frame generation through AMD's swap chain, Intel XeSS frame generation, Anti-Lag 2 and the AMD shader-compiler crash fixes. Same frames and picture as the NVIDIA build (16 fps, 92% graphics, 90% stability), on a Radeon card. Saves and settings stay in the port's data\\7952987A folder; the shader cache is built beside the program on the first runs. Needs Windows 10 or 11 and an AMD RDNA card.",
     "recipe": {
       "id": "cnf-amd",
       "repo": "iceboerg00/larp-amd",
@@ -572,13 +572,13 @@
       ],
       "links": [
         {
-          "label": "CNF-AMD releases",
+          "label": "Larpcity AMD releases",
           "url": "https://github.com/iceboerg00/larp-amd/releases"
         }
       ],
       "notice": {
         "title": "Windows build (AMD cards)",
-        "text": "CNF-AMD ships a Windows build for AMD RDNA cards. There is no Linux package."
+        "text": "Larpcity AMD ships a Windows build for AMD RDNA cards. There is no Linux package."
       }
     },
     "linuxFit": 0
