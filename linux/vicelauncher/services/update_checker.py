@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing import Dict, Optional, Tuple
 
 from ..model import Effort, PortState, Recipe, parse_utc
-from . import fs_util, http
+from . import fs_util, hardlinker, http
 from .launcher import run_capture
 
 
@@ -160,6 +160,41 @@ def relative(when: Optional[_dt.datetime]) -> str:
     return f"{local.day} {local:%b}"
 
 
+def channel_release(items: list, tag_glob: str, asset_glob: str) -> Optional[dict]:
+    """The newest release on a channel that carries a file the recipe can install.
+
+    Larpcity's Linux build ships as a pre-release on its own tags, which GitHub's
+    ``releases/latest`` never returns: the update check has to walk the list the install does,
+    or every update installs the same build and the "update available" box comes back.
+    """
+    for item in items or []:
+        if not isinstance(item, dict) or item.get("draft"):
+            continue
+        if not hardlinker.glob_match(item.get("tag_name") or "", tag_glob):
+            continue
+        if any(hardlinker.glob_match(a.get("name") or "", asset_glob)
+               for a in (item.get("assets") or []) if isinstance(a, dict)):
+            return item
+    return None
+
+
+def _release_to_compare(recipe: Recipe) -> Optional[dict]:
+    channel = (recipe.source.tag or "").strip()
+    if not channel:
+        text = GitHubApi.get(f"https://api.github.com/repos/{recipe.repo}/releases/latest")
+        if text is None:
+            return None
+        data = json.loads(text)
+        return data if isinstance(data, dict) else None
+    text = GitHubApi.get(f"https://api.github.com/repos/{recipe.repo}/releases?per_page=50")
+    if text is None:
+        return None
+    data = json.loads(text)
+    if not isinstance(data, list):
+        return None
+    return channel_release(data, channel, recipe.source.asset or "*")
+
+
 def check(effort: Effort, recipe: Recipe, state: PortState, port_dir: str) -> Optional[UpdateStatus]:
     if not state.is_ready and not state.can_launch:
         return None
@@ -169,14 +204,13 @@ def check(effort: Effort, recipe: Recipe, state: PortState, port_dir: str) -> Op
         return None
     try:
         if recipe.source.type == "release":
-            text = GitHubApi.get(f"https://api.github.com/repos/{recipe.repo}/releases/latest")
-            if text is None:
+            release = _release_to_compare(recipe)
+            if release is None:
                 return None
-            root = json.loads(text)
-            tag = root.get("tag_name") or ""
+            tag = release.get("tag_name") or ""
             if not tag:
                 return None
-            published = parse_utc(root.get("published_at"))
+            published = parse_utc(release.get("published_at"))
             installed = state.installed_ref
             if installed is None:
                 at = state.installed_at_dt()

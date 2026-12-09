@@ -809,6 +809,9 @@ def run() -> int:
             def fake(url, headers=None, timeout=0):
                 if "/releases?" in url:
                     data = [
+                        {"tag_name": "v1.2.6-rc.1", "draft": False,
+                         "assets": [{"name": "larp-v1.2.6-rc.1-windows-UPDATE.zip",
+                                     "browser_download_url": "u0", "size": 1}]},
                         {"tag_name": "v1.2.5", "draft": False,
                          "assets": [{"name": "larp-v1.2.5-windows-FULL.zip",
                                      "browser_download_url": "u1", "size": 1}]},
@@ -825,6 +828,10 @@ def run() -> int:
             install_engine.http.request = fake
             got = install_engine.resolve_release("x/y", "larp-*-FULL.zip", "*-linux")
             check("a release on its own channel is taken from that channel's tag",
+                  got.name == "larp-v1.2.4-linux-linux-FULL.zip", got.name)
+            # The real release list has UPDATE-only builds above the FULL package on the channel.
+            got = install_engine.resolve_release("x/y", "larp-*-linux-FULL.zip", "*")
+            check("a channel skips a newer release with no package for it",
                   got.name == "larp-v1.2.4-linux-linux-FULL.zip", got.name)
             message = ""
             try:
@@ -1583,6 +1590,42 @@ def run() -> int:
               update_checker.check(effort, no_digest, state, port) is None)
 
     guard("2.2 download updates", v22_download_updates)
+
+    def v23_channel_updates():
+        from ..model import SourceSpec
+        from . import update_checker
+
+        items = [
+            {"tag_name": "v1.3.1-rc.3-test1", "prerelease": True,
+             "assets": [{"name": "larp-v1.3.1-rc.3-test1-windows-nvidia-UPDATE.zip"}]},
+            {"tag_name": "v1.3.1-linux-rc.2", "prerelease": True,
+             "assets": [{"name": "larp-v1.3.1-linux-rc.2-linux-FULL.zip"}]},
+            {"tag_name": "v1.3.1-rc.2", "prerelease": True,
+             "assets": [{"name": "larp-v1.3.1-rc.2-windows-FULL.zip"}]},
+            {"tag_name": "v1.3.0", "prerelease": False,
+             "assets": [{"name": "larp-v1.3.0-linux-linux-FULL.zip"}]},
+        ]
+        hit = update_checker.channel_release(items, "*", "larp-*-linux-FULL.zip")
+        check("a channel update takes the newest release that carries its package",
+              hit is not None and hit["tag_name"] == "v1.3.1-linux-rc.2",
+              hit["tag_name"] if hit else "none")
+
+        original = update_checker.GitHubApi.get
+        update_checker.GitHubApi.get = lambda url: json.dumps(items)
+        try:
+            recipe = Recipe(id="cnf", repo="larpcity/larp",
+                            source=SourceSpec(type="release", tag="*",
+                                              asset="larp-*-linux-FULL.zip"))
+            state = PortState(phase="Ready", installed_ref="v1.3.1-linux-rc.2")
+            status = update_checker.check(Effort(id="cnf", name="Larpcity"), recipe, state, tmp)
+            check("an installed channel build is current, not behind the stable release",
+                  status is not None and not status.available
+                  and status.latest_ref == "v1.3.1-linux-rc.2",
+                  status.version_line if status else "null")
+        finally:
+            update_checker.GitHubApi.get = original
+
+    guard("2.3 channel updates", v23_channel_updates)
 
     def v22_deck():
         from . import steam_deck

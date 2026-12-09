@@ -153,7 +153,14 @@ def resolve_release(repo: str, pattern: str, tag_glob: str = "") -> ReleaseAsset
             if not name:
                 continue
             tags.append(name)
-            if release is None and hardlinker.glob_match(name, wanted):
+            if release is not None or not hardlinker.glob_match(name, wanted):
+                continue
+            # A release only counts if it carries the file this recipe installs: the newest
+            # Larpcity build is an UPDATE-only release with no FULL package, and the channel
+            # has to fall through to the newest release that does have one.
+            if any(isinstance(a, dict) and a.get("name") and a.get("browser_download_url")
+                   and hardlinker.glob_match(a["name"], pattern)
+                   for a in (item.get("assets") or [])):
                 release = item
         if release is None:
             raise RuntimeError(f'No release of {repo} matches "{wanted}". The newest are: ' + ", ".join(tags[:8]) + ".")

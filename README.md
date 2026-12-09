@@ -124,7 +124,8 @@ ViceLauncher turns that into: pick a build, press Install, press Play.
 - **A rebuilt save manager**: the port's name, its save folder in a chip with **Change** and **Use
   recipe folder**, four counted sections and **AUTO** / **READY** / other-port badges.
 - **Choose the port version**: Latest plus every release that has an installable file, pre-releases
-  included and dated, saved per port; an installed port gets an Install button for the chosen build.
+  included and dated, saved per port; picking another release for an installed port turns Launch
+  into Update, which installs it.
 - **The Linux AppImage updates itself**: download, SHA-256 check, replace, next start. A one-time
   note explains it and what to do in a read-only folder.
 - **What's New after an automatic update**, rendered as markdown on both clients; the manual update

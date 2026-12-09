@@ -108,6 +108,12 @@ public static class GitHubApi
 /// <summary>Asks the project's own repository whether the installed copy is behind.</summary>
 public static class UpdateChecker
 {
+    /// <summary>The newest release on a recipe's channel that carries a file it can install.</summary>
+    public static PortRelease? ChannelRelease(IEnumerable<PortRelease> releases, Recipe recipe) =>
+        releases.FirstOrDefault(r =>
+            Hardlinker.GlobMatch(r.Tag, recipe.Source.Tag)
+            && r.Assets.Any(a => Hardlinker.GlobMatch(a, recipe.Source.Asset)));
+
     public static async Task<UpdateStatus?> CheckAsync(Effort effort, Recipe recipe, PortState state, string portDir, CancellationToken ct)
     {
         if (!state.IsReady && !state.CanLaunch) return null;
@@ -124,19 +130,35 @@ public static class UpdateChecker
         {
             if (recipe.Source.Type == "release")
             {
-                var json = await GitHubApi.GetAsync(
-                    $"https://api.github.com/repos/{recipe.Repo}/releases/latest", ct);
-                if (json is null) return null;
+                string tag;
+                DateTime? published;
 
-                using var doc = JsonDocument.Parse(json);
-                var root = doc.RootElement;
-                var tag = root.TryGetProperty("tag_name", out var t) ? t.GetString() ?? "" : "";
-                if (tag.Length == 0) return null;
+                if (!string.IsNullOrWhiteSpace(recipe.Source.Tag))
+                {
+                    // A channel recipe ships on its own pre-release tags (Larpcity's Linux build),
+                    // which /releases/latest never returns. Compare with the newest release on the
+                    // channel the install would actually take, or the update box comes back for ever.
+                    var releases = await PortReleases.ForRepoAsync(recipe.Repo, ct);
+                    var hit = ChannelRelease(releases, recipe);
+                    if (hit is null) return null;
+                    tag = hit.Tag;
+                    published = hit.Published;
+                }
+                else
+                {
+                    var json = await GitHubApi.GetAsync(
+                        $"https://api.github.com/repos/{recipe.Repo}/releases/latest", ct);
+                    if (json is null) return null;
 
-                var published = root.TryGetProperty("published_at", out var p) &&
+                    using var doc = JsonDocument.Parse(json);
+                    var root = doc.RootElement;
+                    tag = root.TryGetProperty("tag_name", out var t) ? t.GetString() ?? "" : "";
+                    if (tag.Length == 0) return null;
+                    published = root.TryGetProperty("published_at", out var p) &&
                                 DateTime.TryParse(p.GetString(), out var when)
-                    ? when
-                    : (DateTime?)null;
+                        ? when
+                        : (DateTime?)null;
+                }
 
                 var installed = state.InstalledRef;
                 bool behind;

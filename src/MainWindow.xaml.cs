@@ -4037,60 +4037,18 @@ public partial class MainWindow : Window
         };
         stack.Children.Add(hint);
 
-        // For an installed port the primary button is Launch, so switching builds needs its own way.
-        var install = new Button
-        {
-            Style = (Style)FindResource("Ghost"),
-            HorizontalAlignment = HorizontalAlignment.Left,
-            Margin = new Thickness(0, 6, 0, 0),
-            Visibility = Visibility.Collapsed
-        };
-        install.Click += (_, _) =>
-        {
-            var tag = (combo.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
-            var installed = _state.InstalledRef ?? "not installed";
-            var before = PinnedTag(e.Id);
-            var confirm = new ConfirmWindow("Change version",
-                $"Change {e.Name} from {UpdateChecker.Short(installed)} to {tag}?",
-                "Changing versions can break saves, settings or the install. A save backup is taken " +
-                "before the install.", "Change version")
-            {
-                Owner = this
-            };
-            confirm.ShowDialog();
-            if (!confirm.Confirmed)
-            {
-                // Cancel puts the picker back on the version it had, so a look at the list does not
-                // pin the port.
-                SetPinnedTag(e.Id, before);
-                _fillingVersions = true;
-                try
-                {
-                    combo.SelectedItem = combo.Items.OfType<ComboBoxItem>()
-                        .FirstOrDefault(i => string.Equals(i.Tag as string, before, StringComparison.OrdinalIgnoreCase))
-                        ?? combo.Items[0];
-                }
-                finally { _fillingVersions = false; }
-                Sync();
-                return;
-            }
-            _ = InstallAsync();
-        };
-        stack.Children.Add(install);
-
         void Sync()
         {
             var tag = (combo.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
-            hint.Text = tag.Length == 0
-                ? "The next install takes the newest stable release. Changing versions can break saves or settings."
-                : $"Pinned to {tag}. Changing versions can break saves or settings; a backup is taken first.";
             var installed = _state.InstalledRef ?? "";
-            install.Content = "Install " + tag;
-            install.Visibility = tag.Length > 0
-                                 && PortStore.PortExists(_settings, e.Id)
-                                 && !string.Equals(tag, installed, StringComparison.OrdinalIgnoreCase)
-                ? Visibility.Visible
-                : Visibility.Collapsed;
+            if (tag.Length == 0)
+                hint.Text = "The next install takes the newest stable release. Changing versions can break saves or settings.";
+            else if (string.Equals(tag, installed, StringComparison.OrdinalIgnoreCase))
+                hint.Text = $"{tag} is installed. Pick another release to update to it; changing versions can break saves or settings.";
+            else
+                hint.Text = $"Pinned to {tag}. Launch becomes Update: it installs this release. Changing versions can break saves or settings; a backup is taken first.";
+            // The Launch button turns into Update for the chosen release.
+            UpdateActions();
         }
 
         combo.SelectionChanged += (_, _) =>
@@ -4103,11 +4061,11 @@ public partial class MainWindow : Window
 
         var pinned = PinnedTag(e.Id);
         Sync();
-        _ = FillVersionChoicesAsync(combo, e.Id, pinned);
+        _ = FillVersionChoicesAsync(combo, e.Id, pinned, Sync);
         return stack;
     }
 
-    private async Task FillVersionChoicesAsync(ComboBox combo, string id, string pinned)
+    private async Task FillVersionChoicesAsync(ComboBox combo, string id, string pinned, Action after)
     {
         var repo = _recipe?.Repo ?? "";
         List<PortRelease> releases;
@@ -4155,6 +4113,8 @@ public partial class MainWindow : Window
         {
             _fillingVersions = false;
         }
+        // The choice was set without a SelectionChanged event: refresh the hint and the Update label.
+        after();
     }
 
     private Border SideDivider() => new()
@@ -4525,6 +4485,24 @@ public partial class MainWindow : Window
         }
 
         if (_busy) return;
+
+        // Picking another release on the port card turns the button into Update; it must install
+        // that release, with the same warning switching versions always carried.
+        var pin = PinnedTag(_effort.Id);
+        if (pin.Length > 0 && PortStore.PortExists(_settings, _effort.Id)
+            && !string.Equals(pin, _state.InstalledRef ?? "", StringComparison.OrdinalIgnoreCase))
+        {
+            var confirm = new ConfirmWindow("Change version",
+                $"Change {_effort.Name} from {UpdateChecker.Short(_state.InstalledRef ?? "not installed")} to {pin}?",
+                "Changing versions can break saves, settings or the install. A save backup is taken " +
+                "before the install.", "Change version")
+            {
+                Owner = this
+            };
+            confirm.ShowDialog();
+            if (confirm.Confirmed) await InstallAsync();
+            return;
+        }
 
         if (!_state.IsReady && !_state.CanLaunch || (_state.Phase is "Failed" or "Cancelled" or "NotInstalled"))
         {
@@ -6035,9 +6013,22 @@ public partial class MainWindow : Window
             return;
         }
 
+        // A different release is picked in the version card: Launch becomes Update, and pressing it
+        // installs that release instead of starting the one already there.
+        var pin = _effort is null ? "" : PinnedTag(_effort.Id);
+        if (_effort is not null && pin.Length > 0
+            && !string.Equals(pin, _state.InstalledRef ?? "", StringComparison.OrdinalIgnoreCase)
+            && PortStore.PortExists(_settings, _effort.Id))
+        {
+            _primary.Content = "Update";
+            _primary.ToolTip = "Install " + pin;
+            return;
+        }
+
         if (_state.CanLaunch)
         {
             _primary.Content = "Launch";
+            _primary.ToolTip = null;
             return;
         }
 
@@ -6045,6 +6036,7 @@ public partial class MainWindow : Window
         {
             // A release can move its exe; launching re-resolves it instead of stranding the port.
             _primary.Content = "Launch";
+            _primary.ToolTip = null;
             return;
         }
 

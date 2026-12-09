@@ -116,6 +116,21 @@ public static class SelfTest
               && !portReleases[1].PreRelease,
               string.Join(",", portReleases.Select(r => r.Tag)));
 
+        // Larpcity's Linux build ships on its own -linux pre-release tags: the update check must
+        // compare with that channel, not the stable release /releases/latest returns.
+        var channel = PortReleases.Parse(
+            "[{\"tag_name\":\"v1.3.1-rc.3-test1\",\"assets\":[{\"name\":\"larp-v1.3.1-rc.3-test1-windows-nvidia-UPDATE.zip\"}]}," +
+            "{\"tag_name\":\"v1.3.1-linux-rc.2\",\"assets\":[{\"name\":\"larp-v1.3.1-linux-rc.2-linux-FULL.zip\"}]}," +
+            "{\"tag_name\":\"v1.3.1-rc.2\",\"assets\":[{\"name\":\"larp-v1.3.1-rc.2-windows-FULL.zip\"}]}," +
+            "{\"tag_name\":\"v1.3.0\",\"assets\":[{\"name\":\"larp-v1.3.0-linux-linux-FULL.zip\"}]}]");
+        var channelRecipe = new Recipe
+        {
+            Source = new SourceSpec { Type = "release", Tag = "*", Asset = "larp-*-linux-FULL.zip" }
+        };
+        var onChannel = UpdateChecker.ChannelRelease(channel, channelRecipe);
+        Check("a channel update takes the newest release that carries its package",
+              onChannel?.Tag == "v1.3.1-linux-rc.2", onChannel?.Tag ?? "none");
+
         // The what's-new popup draws the release notes' markdown.
         var notes = Markdown.Parse(
             "# Title\n\n- **bold** item\n  continued\n- second\n\n### Sub\n\n1. one\n2. two\n\n"

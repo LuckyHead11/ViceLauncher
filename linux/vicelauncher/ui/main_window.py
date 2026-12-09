@@ -2465,13 +2465,12 @@ class MainWindow(Gtk.ApplicationWindow):
         hint = label("The next install takes the newest stable release. Changing versions can break "
                      "saves or settings.", "meta", "tiny", wrap=True)
         stack.append(margins(hint, top=6))
-        install = button("Install", "ghost")
-        install.set_halign(Gtk.Align.START)
-        install.set_visible(False)
-        stack.append(margins(install, top=6))
 
         self._version_dropdown = dropdown
         self._version_tags = [""]
+        channel = (self.recipe.source.tag or "").strip() if self.recipe is not None else ""
+        newest = ("the newest release on this port's channel" if channel
+                  else "the newest stable release")
 
         def selected_tag() -> str:
             idx = dropdown.get_selected()
@@ -2479,15 +2478,18 @@ class MainWindow(Gtk.ApplicationWindow):
 
         def sync() -> None:
             tag = selected_tag()
-            hint.set_text("The next install takes the newest stable release. Changing versions can "
-                          "break saves or settings." if not tag
-                          else f"Pinned to {tag}. Changing versions can break saves or settings; a "
-                               "backup is taken first.")
             installed = (self.state.installed_ref or "") if self.state is not None else ""
-            install.set_label("Install " + tag if tag else "Install")
-            install.set_visible(bool(tag) and self.effort is not None
-                                and port_store.port_exists(self.settings, self.effort.id)
-                                and tag.lower() != installed.lower())
+            if not tag:
+                hint.set_text(f"The next install takes {newest}. Changing versions can break saves "
+                              "or settings.")
+            elif installed and tag.lower() == installed.lower():
+                hint.set_text(f"{tag} is installed. Pick another release to update to it; changing "
+                              "versions can break saves or settings.")
+            else:
+                hint.set_text(f"Pinned to {tag}. Launch becomes Update: it installs this release. "
+                              "Changing versions can break saves or settings; a backup is taken first.")
+            # The Launch button turns into Update for the chosen release.
+            self._update_actions()
 
         def changed(_dd, _param):
             if self._version_filling:
@@ -2495,33 +2497,6 @@ class MainWindow(Gtk.ApplicationWindow):
             self._set_pinned_tag(selected_tag())
             sync()
 
-        def change() -> None:
-            tag = selected_tag()
-            if not tag or self.effort is None:
-                return
-            installed = (self.state.installed_ref or "not installed") if self.state is not None else "not installed"
-            before = self._pinned_tag()
-
-            def answer(ok: bool) -> None:
-                if ok:
-                    self.install()
-                    return
-                # Cancel puts the picker back on the version it had, so a look at the list does not
-                # pin the port.
-                self._set_pinned_tag(before)
-                self._version_filling = True
-                try:
-                    match = next((i for i, t in enumerate(self._version_tags) if t == before), 0)
-                    dropdown.set_selected(match)
-                finally:
-                    self._version_filling = False
-                sync()
-
-            confirm(self, f"Change {self.effort.name} from {update_checker.short(installed)} to {tag}?",
-                    "Changing versions can break saves, settings or the install. A save backup is "
-                    "taken before the install.", "Change version", answer)
-
-        install.connect("clicked", lambda _b: change())
         dropdown.connect("notify::selected", changed)
         sync()
 
@@ -2783,6 +2758,18 @@ class MainWindow(Gtk.ApplicationWindow):
             self.stop_current_process()
             return
         if self.busy:
+            return
+        pin = self._pinned_tag()
+        installed = (self.state.installed_ref or "") if self.state is not None else ""
+        if (pin and port_store.port_exists(self.settings, self.effort.id)
+                and pin.lower() != installed.lower()):
+            def answer(ok: bool) -> None:
+                if ok:
+                    self.install()
+            confirm(self, f"Change {self.effort.name} from "
+                          f"{update_checker.short(installed or 'the installed release')} to {pin}?",
+                    "Changing versions can break saves, settings or the install. A save backup is "
+                    "taken before the install.", "Change version", answer)
             return
         if (not self.state.is_ready and not self.state.can_launch) or self.state.phase in ("Failed", "Cancelled",
                                                                                             "NotInstalled"):
@@ -3834,6 +3821,15 @@ class MainWindow(Gtk.ApplicationWindow):
             return
         if self.running:
             self.primary.set_label("Stop")
+            return
+        # A different release is picked in the version card: Launch becomes Update, and pressing it
+        # installs that release rather than starting the one that is already there.
+        installed = (self.state.installed_ref or "") if self.state is not None else ""
+        pinned = self._pinned_tag()
+        if ((self.state.can_launch or self.state.is_ready)
+                and pinned and pinned.lower() != installed.lower()):
+            self.primary.set_label("Update")
+            self.primary.set_tooltip_text(f"Install {pinned}")
             return
         if self.state.can_launch or self.state.is_ready:
             self.primary.set_label("Launch")

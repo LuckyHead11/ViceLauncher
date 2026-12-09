@@ -23,8 +23,8 @@
   },
   "sourceLinux": {
     "type": "release",
-    "tag": "*-linux",
-    "asset": "larp-*-FULL.zip",
+    "tag": "*",
+    "asset": "larp-*-linux-FULL.zip",
     "dest": "app"
   },
   "prep": {

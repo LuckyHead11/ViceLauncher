@@ -638,6 +638,17 @@ public sealed class InstallEngine
                 if (name.Length == 0) continue;
                 tags.Add(name);
                 if (found || !Hardlinker.GlobMatch(name, wanted)) continue;
+                // The release must carry the file this recipe installs: the newest Larpcity build
+                // is an UPDATE-only release with no FULL package, so the channel has to fall
+                // through to the newest release that does have one.
+                if (!item.TryGetProperty("assets", out var itemAssets)
+                    || itemAssets.ValueKind != JsonValueKind.Array) continue;
+                var carries = itemAssets.EnumerateArray().Any(a =>
+                    a.TryGetProperty("name", out var an) && an.GetString() is { Length: > 0 } assetName
+                    && a.TryGetProperty("browser_download_url", out var au)
+                    && (au.GetString() ?? "").Length > 0
+                    && Hardlinker.GlobMatch(assetName, glob));
+                if (!carries) continue;
                 release = item;
                 found = true;
             }
