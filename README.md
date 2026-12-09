@@ -20,6 +20,7 @@ instead of copied.
 - [Screenshots](#screenshots)
 - [What it is](#what-it-is)
 - [Why it stands out](#why-it-stands-out)
+- [What changed in 2.3.0](#what-changed-in-230)
 - [Features](#features)
   - [Ports and recipes](#ports-and-recipes)
   - [Installing and updating](#installing-and-updating)
@@ -105,6 +106,56 @@ ViceLauncher turns that into: pick a build, press Install, press Play.
   shortcuts, Steam entries, logs and the board are in the same place.
 - **Windows and Linux from the same source.** The same recipes drive both clients, so a port that
   works on one works on the other.
+
+## What changed in 2.3.0
+
+**New**
+
+- **Session reports**: every play keeps its frame rates, the time in each band, memory and what the
+  build reported, in a Sessions tab with a graph and a full report. The board's Sessions page and
+  each port page show what people chose to share.
+- **Automatic save backups**: before each Play, before every update, and after a session if you ask,
+  with the newest 3, 5, 10 or 20 kept per port.
+- **A rebuilt save manager**: the port's name, its save folder in a chip with **Change** and **Use
+  recipe folder**, four counted sections and **AUTO** / **READY** / other-port badges.
+- **Choose the port version**: Latest plus every release that has an installable file, pre-releases
+  included and dated, saved per port; an installed port gets an Install button for the chosen build.
+- **The Linux AppImage updates itself**: download, SHA-256 check, replace, next start. A one-time
+  note explains it and what to do in a read-only folder.
+- **What's New after an automatic update**, rendered as markdown on both clients; the manual update
+  window uses the same renderer.
+- **A proxy in Settings → Advanced** on both clients, and a first-start note explaining what the
+  internet is for.
+- **Controller support on both clients**: hint bar, focus ring, every dialog, hot-plug, and the Deck.
+- **New ports**: Larpcity, OceanDrive, larp-dilih and GIMZZY 3.0, with Larpcity installing its own
+  package on Windows and Linux.
+
+**Major fixes**
+
+- **Every port's saves folder** now ends at its own per-title `.../7952987A/saves`. Kelvaroq, KLBF
+  Lab and Vesper were pointing at a profile root above it, and a selftest keeps it that way.
+- **Larpcity and Larpcity AMD are named correctly** everywhere, and a cached runner list can no
+  longer rename them back to CNF-AMD.
+- **The Linux AppImage updates itself** instead of the dialog claiming Linux has no package.
+- **`pkg-config` and `xcb-xfixes`** are installed with the build's development packages
+  ([#113](https://github.com/LuckyHead11/ViceLauncher/issues/113), thanks
+  [@tinchoweinbaum](https://github.com/tinchoweinbaum)).
+- **The portable glslang no longer shadows the system one**
+  ([#108](https://github.com/LuckyHead11/ViceLauncher/issues/108), thanks
+  [@tbon882-coder](https://github.com/tbon882-coder)).
+- **The build gets the same PATH the launcher checks**, so a linked `widl` is visible
+  ([#110](https://github.com/LuckyHead11/ViceLauncher/issues/110), thanks
+  [@CatoriMitra](https://github.com/CatoriMitra)).
+- **A release that renames its asset says so** instead of quietly installing another build
+  ([#114](https://github.com/LuckyHead11/ViceLauncher/issues/114), thanks
+  [@terradeath](https://github.com/terradeath)).
+- **VIctory xmem installs with Proton's wine**
+  ([#138](https://github.com/LuckyHead11/ViceLauncher/issues/138), thanks
+  [@Maximuscircus](https://github.com/Maximuscircus)).
+- **Sessions**: a wrapper port's peak memory is the game's, the Linux client checks in before its
+  first share, and a port page with no shared sessions hides the section.
+- **Controller**: Guide/Share count as activity, the pad drives every dialog, a pad plugged in later
+  is picked up, a game returns to a visible launcher, and the Linux dropdown, radio and Back fixes.
 
 ## Features
 
