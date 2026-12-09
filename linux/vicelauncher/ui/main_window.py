@@ -3208,7 +3208,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.maybe_appimage_notice()
 
     def maybe_appimage_notice(self) -> None:
-        """One quick note for AppImage users: 2.3 can update the file for them."""
+        """One quick note for AppImage users: 2.3.0 can update the file for them."""
         if os.environ.get("VICELAUNCHER_SMOKE_SECONDS"):
             return
         if app_updater.install_kind() != "appimage":
@@ -3221,15 +3221,15 @@ class MainWindow(Gtk.ApplicationWindow):
         self.settings.appimage_notice_version = VERSION
         port_store.save_settings(self.settings)
         if self.settings.auto_update_app:
-            detail = ("In ViceLauncher 2.3, this AppImage updates itself: each new version is "
+            detail = ("In ViceLauncher 2.3.0, this AppImage updates itself: each new version is "
                       "downloaded, checked against its SHA-256 and installed for you. You can turn "
                       "that off in Settings > Updates.")
         elif not app_updater.can_self_update():
-            detail = ("ViceLauncher 2.3 can update this AppImage for you, but this copy sits in a "
+            detail = ("ViceLauncher 2.3.0 can update this AppImage for you, but this copy sits in a "
                       "folder it cannot write to. Move it somewhere you can write, then turn on "
                       "\"Install ViceLauncher updates automatically\" in Settings > Updates.")
         else:
-            detail = ("In ViceLauncher 2.3, this AppImage can update itself: turn on "
+            detail = ("In ViceLauncher 2.3.0, this AppImage can update itself: turn on "
                       "\"Install ViceLauncher updates automatically\" in Settings > Updates, and each "
                       "new version is downloaded, checked against its SHA-256 and installed for you. "
                       "The update button still does it by hand whenever you prefer.")
