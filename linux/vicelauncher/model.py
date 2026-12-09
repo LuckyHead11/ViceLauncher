@@ -306,6 +306,7 @@ class LaunchPreset(JsonModel):
 class Recipe(JsonModel):
     id: str = ""
     buildwatch: str = ""    # the name Build Watch uses, for a recipe with no repository of its own
+    display: str = ""       # the name the launcher shows, when it differs from the tracker's
     buildwatch_alias: list = field(default_factory=list)  # old Build Watch names for the same build
     repo: str = ""
     homepage: str = ""      # where the project lives when it is not on GitHub

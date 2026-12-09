@@ -10,8 +10,8 @@ import traceback
 from gi.repository import Gio, GLib, Gtk
 
 from .. import APP_ID, VERSION
-from ..services import board, debug_log, paths, port_store, proxy
-from . import theme
+from ..services import board, debug_log, gamepad, paths, port_store, proxy
+from . import padnav, theme
 
 
 def _log_crash(text: str) -> None:
@@ -34,6 +34,30 @@ class ViceLauncherApp(Gtk.Application):
         GLib.set_prgname(APP_ID)
         self.main_window = None
         self._starting = False
+        self._boot_pad = None
+
+    def _boot_pad_event(self, action: str) -> bool:
+        GLib.idle_add(self._boot_pad_action, action)
+        return False
+
+    def _boot_pad_action(self, action: str) -> bool:
+        window = self.get_active_window()
+        if window is None:
+            return False
+        if action == "back":
+            action = "b"
+        window.add_css_class("pad-mode")
+        padnav.navigate(window, action)
+        return False
+
+    def _boot_pad_activity(self) -> None:
+        GLib.idle_add(self._boot_pad_show)
+
+    def _boot_pad_show(self) -> bool:
+        window = self.get_active_window()
+        if window is not None:
+            window.add_css_class("pad-mode")
+        return False
 
     def do_startup(self) -> None:
         Gtk.Application.do_startup(self)
@@ -55,7 +79,15 @@ class ViceLauncherApp(Gtk.Application):
         debug_log.start(settings, sys.argv)
         smoke = os.environ.get("VICELAUNCHER_SMOKE_SECONDS")
 
+        # The notice, first-run and consent windows are shown before the main window exists, so
+        # they need their own reader; it is stopped when the main window takes over.
+        self._boot_pad = gamepad.Reader(self._boot_pad_event, on_activity=self._boot_pad_activity)
+        self._boot_pad.start()
+
         def show_main():
+            if self._boot_pad is not None:
+                self._boot_pad.stop()
+                self._boot_pad = None
             from .main_window import MainWindow
             self.main_window = MainWindow(self)
             self.main_window.present()

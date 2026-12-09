@@ -86,6 +86,11 @@ def _activate(window: Gtk.Window) -> bool:
         focus.set_active(True if radio is not None and isinstance(focus, radio)
                          else not focus.get_active())
         return True
+    if isinstance(focus, Gtk.ToggleButton):
+        # GTK4 groups the settings rail as ToggleButtons: choosing one must not uncheck it.
+        group = focus.get_group() if hasattr(focus, "get_group") else None
+        focus.set_active(True if group is not None else not focus.get_active())
+        return True
     if isinstance(focus, Gtk.Switch):
         focus.set_active(not focus.get_active())
         return True
@@ -146,6 +151,8 @@ def navigate(window: Gtk.Window, action: str) -> bool:
     if action == "y":
         return bool(window.child_focus(Gtk.DirectionType.TAB_FORWARD))
     if action == "b":
+        if getattr(window, "pad_close_guard", False):
+            return True
         window.close()
         return True
     return False

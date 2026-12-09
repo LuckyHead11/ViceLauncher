@@ -36,8 +36,21 @@ public static class GamePad
         public XInputGamepad Pad;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct XInputKeystroke
+    {
+        public ushort VirtualKey;
+        public ushort Unicode;
+        public ushort Flags;
+        public byte UserIndex;
+        public byte HidCode;
+    }
+
     [DllImport("xinput1_4.dll", EntryPoint = "XInputGetState")]
     private static extern uint Get14(uint index, out XInputState state);
+
+    [DllImport("xinput1_4.dll", EntryPoint = "XInputGetKeystroke")]
+    private static extern uint GetKeystroke(uint index, uint flags, out XInputKeystroke stroke);
 
     [DllImport("xinput9_1_0.dll", EntryPoint = "XInputGetState")]
     private static extern uint Get910(uint index, out XInputState state);
@@ -123,14 +136,18 @@ public static class GamePad
     {
         var pad = Read();
         SetConnected(pad is not null);
-        if (pad is null)
+
+        // A pad held while another window is in front must not drive this one.
+        if (Application.Current is null || !Application.Current.Windows.OfType<Window>().Any(w => w.IsActive))
         {
             _previous = 0;
             _heldDirection = null;
             return;
         }
-        // A pad held while another window is in front must not drive this one.
-        if (Application.Current is null || !Application.Current.Windows.OfType<Window>().Any(w => w.IsActive))
+        // Guide and the Share button are not in XInput's button mask; the keystroke queue is the
+        // only place they appear. Any stroke is pad activity, even when no action is mapped.
+        if (AnyKeystroke()) SetInUse(true);
+        if (pad is null)
         {
             _previous = 0;
             _heldDirection = null;
@@ -211,6 +228,17 @@ public static class GamePad
             node = node is Visual ? VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node);
         }
         return null;
+    }
+
+    /// <summary>True when XInput has any keystroke queued: Guide, Share, or a mapped button.</summary>
+    private static bool AnyKeystroke()
+    {
+        try
+        {
+            return GetKeystroke(0xFF, 0, out _) == 0;
+        }
+        catch (DllNotFoundException) { return false; }
+        catch (EntryPointNotFoundException) { return false; }
     }
 
     private static XInputGamepad? Read()

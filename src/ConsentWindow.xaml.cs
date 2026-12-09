@@ -41,6 +41,7 @@ public partial class ConsentWindow : Window
 
         _secondStep = false;
         Fine.Visibility = Visibility.Collapsed;
+        PrivacyButton.Visibility = Visibility.Collapsed;
         LaterButton.Visibility = Visibility.Visible;
         BackButton.Visibility = Visibility.Collapsed;
         NoButton.Content = "No thanks";
@@ -58,13 +59,8 @@ public partial class ConsentWindow : Window
             "There is no way to trace a report back to a person.";
 
         Fine.Inlines.Clear();
-        Fine.Inlines.Add(new Run("Every field, before you answer: "));
-        var link = new Hyperlink(new Run("the privacy page"))
-        {
-            Foreground = (System.Windows.Media.Brush)FindResource("AccentBrush")
-        };
-        link.Click += (_, _) => Open(BoardClient.Website + "privacy.html");
-        Fine.Inlines.Add(link);
+        Fine.Inlines.Add(new Run("Every field, before you answer:"));
+        PrivacyButton.Visibility = Visibility.Visible;
         Fine.Visibility = Visibility.Visible;
 
         LaterButton.Visibility = Visibility.Collapsed;
@@ -72,6 +68,9 @@ public partial class ConsentWindow : Window
         NoButton.Content = "No, don't ask again";
         YesButton.Content = "Change my mind";
     }
+
+    private void Privacy_Click(object sender, RoutedEventArgs e) =>
+        Open(BoardClient.Website + "privacy.html");
 
     private static void Open(string url)
     {

@@ -99,6 +99,10 @@ public static class SelfTest
               hosted.CloneUrl == "https://github.com/owner/port.git", hosted.CloneUrl);
         Check("and its README still comes from raw.githubusercontent",
               hosted.ReadmeUrl == "https://raw.githubusercontent.com/owner/port/main/README.md", hosted.ReadmeUrl);
+        Check("Larpcity's display name matches the board",
+              RecipeStore.TryLoad("cnf")?.Display == "Larpcity", RecipeStore.TryLoad("cnf")?.Display ?? "none");
+        Check("GIMZZY's display name matches the board",
+              RecipeStore.TryLoad("gimzzy")?.Display == "GIMZZY", RecipeStore.TryLoad("gimzzy")?.Display ?? "none");
 
         // globs
         Check("glob: Saves/** matches a nested file", Hardlinker.GlobMatch("Saves/slot1.zip", "Saves/**"));

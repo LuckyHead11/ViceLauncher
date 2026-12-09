@@ -38,9 +38,17 @@ public partial class App : Application
         {
             var point = Mouse.GetPosition(null);
             var last = _lastPointer;
+            if (last is not { } before)
+            {
+                _lastPointer = point;
+                return false;
+            }
+            // Do not move the reference on a sub-threshold event: a slow drag accumulates until it
+            // counts, instead of resetting under the threshold on every event.
+            if (Math.Abs(point.X - before.X) + Math.Abs(point.Y - before.Y) < MouseMoveHint)
+                return false;
             _lastPointer = point;
-            return last is { } before
-                   && Math.Abs(point.X - before.X) + Math.Abs(point.Y - before.Y) >= MouseMoveHint;
+            return true;
         }
         catch
         {
@@ -173,6 +181,8 @@ public partial class App : Application
         AppProxy.Install();
         var settings = PortStore.LoadSettings();
         AppProxy.Apply(settings);
+        // Before the first window: the notice, first-run and consent dialogs are navigable too.
+        GamePad.Start();
         RunnerCatalog.Load();
 
         // Headless commands: no window, no single-instance check, exit code to the caller.
@@ -251,7 +261,6 @@ public partial class App : Application
         var window = new MainWindow();
         MainWindow = window;
         window.Show();
-        GamePad.Start();
     }
 
     /// <summary>Deletes everything the app created except the game. Used by the uninstaller.</summary>

@@ -126,6 +126,8 @@ public sealed class Recipe
     /// repository of its own (Whiplash, hosted here). One name can carry more than one recipe.
     /// </summary>
     public string BuildWatch { get; set; } = "";
+    /// <summary>The name to show in the launcher, when the tracker's name is not the display name.</summary>
+    public string Display { get; set; } = "";
     /// <summary>Old Build Watch names for this same build, kept out of the list after a rename.</summary>
     public List<string> BuildWatchAlias { get; set; } = new();
     public string Branch { get; set; } = "main";

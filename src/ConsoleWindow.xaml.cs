@@ -274,6 +274,14 @@ public partial class ConsoleWindow : Window
             base.OnClosing(e);
             return;
         }
+        // A pad's Back/Escape must not open a native confirm the pad cannot answer. The Stop button
+        // is the pad's way out; the mouse can still close this window.
+        if (GamePad.InUse)
+        {
+            e.Cancel = true;
+            StatusText.Text = "Use Stop, or the mouse, to close the console.";
+            return;
+        }
 
         var answer = MessageBox.Show(this,
             "Are you sure you want to exit?\n\nThe game will be closed.",

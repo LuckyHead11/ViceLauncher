@@ -1,6 +1,7 @@
 {
   "id": "cnf",
   "buildwatch": "larpcity",
+  "display": "Larpcity",
   "buildwatchAlias": [
     "CNF"
   ],

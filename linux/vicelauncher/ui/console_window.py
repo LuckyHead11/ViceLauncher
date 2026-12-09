@@ -32,6 +32,8 @@ class ConsoleWindow(Gtk.Window):
         fit_to_screen(self, 1180, 640)
         # A spectator window: it must not take the focus from the game when it appears.
         self.set_focus_on_map(False)
+        # B/Back must not open a close prompt the pad cannot answer; Stop is the pad's way out.
+        self.pad_close_guard = True
         self._stop = stop
         self._ram_total = ram_total_gb
         self._started = time.monotonic()

@@ -60,6 +60,7 @@ public partial class MainWindow : Window
     private UniformGrid? _metricGrid;
     private bool _busy;
     private bool _running;
+    private bool _autoMinimised;
     private bool _restoring;
     private string? _installingId;
     private InstallProgress? _installProgress;
@@ -276,7 +277,10 @@ public partial class MainWindow : Window
                         effort.Id = recipeId;
                         // The tracker names a build after its author when the project has no title of
                         // its own; the recipe knows the port's name (Larpcity, not gamingwithhomie).
-                        var display = RecipeStore.TryLoad(recipeId)?.BuildWatch;
+                        var recipe = RecipeStore.TryLoad(recipeId);
+                        var display = !string.IsNullOrWhiteSpace(recipe?.Display)
+                            ? recipe!.Display
+                            : recipe?.BuildWatch;
                         if (!string.IsNullOrWhiteSpace(display)) effort.Name = display;
                         Consider(effort);
                         continue;
@@ -1763,10 +1767,11 @@ public partial class MainWindow : Window
                         Width = 230,
                         Cursor = System.Windows.Input.Cursors.Hand
                     };
-                    image.MouseLeftButtonUp += (_, _) =>
+                    void OpenShot()
                     {
                         try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); } catch { }
-                    };
+                    }
+                    image.MouseLeftButtonUp += (_, _) => OpenShot();
                     var content = new StackPanel();
                     content.Children.Add(image);
                     if (i < report.ShotSeconds.Count)
@@ -1777,7 +1782,7 @@ public partial class MainWindow : Window
                             FontSize = 10,
                             Margin = new Thickness(2, 5, 0, 1)
                         });
-                    shots.Children.Add(new Border
+                    var shotCard = new Border
                     {
                         Background = (Brush)FindResource("PanelBrush"),
                         BorderBrush = (Brush)FindResource("LineBrush"),
@@ -1785,8 +1790,24 @@ public partial class MainWindow : Window
                         CornerRadius = new CornerRadius(8),
                         Padding = new Thickness(4),
                         Margin = new Thickness(0, 0, 8, 8),
-                        Child = content
-                    });
+                        Child = content,
+                        Focusable = true,
+                        Cursor = System.Windows.Input.Cursors.Hand
+                    };
+                    shotCard.MouseLeftButtonUp += (_, _) => OpenShot();
+                    shotCard.KeyDown += (_, e) =>
+                    {
+                        if (e.Key is Key.Enter or Key.Space)
+                        {
+                            OpenShot();
+                            e.Handled = true;
+                        }
+                    };
+                    AutomationProperties.SetName(shotCard,
+                        i < report.ShotSeconds.Count
+                            ? $"Screenshot at {SessionFormat.Clock(report.ShotSeconds[i])}"
+                            : $"Screenshot {i + 1}");
+                    shots.Children.Add(shotCard);
                 }
                 catch { }
             }
@@ -4900,7 +4921,11 @@ public partial class MainWindow : Window
         state.Runs++;
         state.LastRunUtc = DateTime.UtcNow;
         NoteRun(effort.Id);
-        if (_settings.MinimiseOnLaunch) WindowState = WindowState.Minimized;
+        if (_settings.MinimiseOnLaunch)
+        {
+            WindowState = WindowState.Minimized;
+            _autoMinimised = true;
+        }
 
         if (_settings.ShowConsole)
         {
@@ -5036,6 +5061,15 @@ public partial class MainWindow : Window
             _currentProcess = null;
             _runCts?.Dispose();
             _runCts = null;
+
+            // The launcher minimised itself for the game; bring it back so the pad has a window to
+            // drive again. A manual minimise during the run is restored too, which is harmless.
+            if (_autoMinimised)
+            {
+                _autoMinimised = false;
+                if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+                Activate();
+            }
 
             var changed = InstallEngine.VerifyGameFolder(state);
             if (changed.Count > 0)

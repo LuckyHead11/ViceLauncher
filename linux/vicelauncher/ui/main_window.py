@@ -103,6 +103,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.current_runner: Optional[launcher.Runner] = None
         self.current_plan: Optional[proton.LaunchPlan] = None
         self._session: Optional[session_reports.SessionRecorder] = None
+        self._auto_minimised = False
         self.ports_checking = False
         self.ports_checked = self.ports_outdated = self.ports_unknown = 0
         self.app_checked = False
@@ -176,8 +177,19 @@ class MainWindow(Gtk.ApplicationWindow):
         if window is self or getattr(window, "_pad_idle_watch", False):
             return
         window._pad_idle_watch = True
+
+        def dialog_key(_controller, keyval, _keycode, _state):
+            nav = (Gdk.KEY_Up, Gdk.KEY_Down, Gdk.KEY_Left, Gdk.KEY_Right,
+                   Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_space, Gdk.KEY_Escape,
+                   Gdk.KEY_Page_Up, Gdk.KEY_Page_Down)
+            if self.deck_layout and self._pad.available() and keyval in nav:
+                self._pad_show()
+            else:
+                self._pad_bar_idle()
+            return False
+
         keys = Gtk.EventControllerKey()
-        keys.connect("key-pressed", lambda *_: self._pad_bar_idle())
+        keys.connect("key-pressed", dialog_key)
         window.add_controller(keys)
         motion = Gtk.EventControllerMotion()
         motion.connect("motion", lambda *_: self._pad_bar_idle())
@@ -221,8 +233,15 @@ class MainWindow(Gtk.ApplicationWindow):
         """Arrow keys and Enter from a keyboard or Steam Input navigate like the pad does."""
         self._pad_bar_idle()
         focus = self.get_focus()
-        if isinstance(focus, (Gtk.Editable, Gtk.Range, Gtk.DropDown, Gtk.ComboBox, Gtk.SpinButton)):
+        if isinstance(focus, (Gtk.Editable, Gtk.Range, Gtk.DropDown, Gtk.SpinButton)):
             return False
+        nav = (Gdk.KEY_Up, Gdk.KEY_Down, Gdk.KEY_Left, Gdk.KEY_Right,
+               Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_space, Gdk.KEY_Escape,
+               Gdk.KEY_Page_Up, Gdk.KEY_Page_Down)
+        # In Gaming Mode Steam Input can deliver the Deck's pad as keyboard events; the evdev
+        # reader is usually hidden then, so a navigation key still shows the ring and hints.
+        if self.deck_layout and self._pad.available() and keyval in nav:
+            self._pad_show()
         app = self.get_application()
         window = (app.get_active_window() if app is not None else self) or self
         if keyval in (Gdk.KEY_Page_Up, Gdk.KEY_Page_Down):
@@ -463,7 +482,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 ("A", "Select", "pad-badge-a"), ("B", "Back", "pad-badge-b"),
                 ("X", "Press", "pad-badge-x"), ("Y", "Next", "pad-badge-y"),
                 ("LB RB", "Tabs", ""), ("START", "Settings", ""),
-                ("STICK D-PAD", "Move", ""), ("RT R-STICK", "Scroll", "")):
+                ("STICK D-PAD", "Move", ""), ("LT RT R-STICK", "Scroll", "")):
             item = box(False, 6, "padhint")
             badge = label(glyph, "padbadge")
             if css_class:
@@ -1232,6 +1251,10 @@ class MainWindow(Gtk.ApplicationWindow):
             card.grab_focus()
 
     def _finish_session(self, code: int) -> None:
+        if getattr(self, "_auto_minimised", False):
+            self._auto_minimised = False
+            self.unminimize()
+            self.present()
         recorder = getattr(self, "_session", None)
         self._session = None
         if recorder is None:
@@ -1450,7 +1473,8 @@ class MainWindow(Gtk.ApplicationWindow):
             if recipe_id:
                 # The tracker names a build after its author when the project has no title of its
                 # own; the recipe knows the port's name (Larpcity, not gamingwithhomie).
-                display = (recipe_store.load(recipe_id).buildwatch or "").strip()
+                recipe = recipe_store.load(recipe_id)
+                display = (recipe.display or recipe.buildwatch or "").strip()
                 consider(replace(effort, id=recipe_id, name=display or effort.name))
                 continue
 
@@ -3168,6 +3192,7 @@ class MainWindow(Gtk.ApplicationWindow):
         cancel = self.run_cancel = CancelToken()
         if self.settings.minimise_on_launch:
             self.minimize()
+            self._auto_minimised = True
         if self.settings.show_console:
             if self.console is not None:
                 self.console.close_without_prompt()

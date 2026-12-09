@@ -480,7 +480,7 @@
                 Background="{DynamicResource Panel2Brush}">
           <TextBlock Text="STICK" Style="{StaticResource PadGlyph}" FontSize="8.5"/>
         </Border>
-        <TextBlock Text="Move · right stick scrolls" Style="{StaticResource PadHint}" Margin="6,0,0,0"/>
+        <TextBlock Text="Move · LT/RT or right stick scrolls" Style="{StaticResource PadHint}" Margin="6,0,0,0"/>
       </StackPanel>
     </Border>
 

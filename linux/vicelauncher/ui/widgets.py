@@ -325,38 +325,70 @@ def open_uri(parent: Optional[Gtk.Window], uri: str) -> None:
 
 
 def confirm(parent: Gtk.Window, message: str, detail: str, ok: str, on_answer: Callable[[bool], None]) -> None:
-    dlg = Gtk.AlertDialog()
-    dlg.set_message(message)
-    dlg.set_detail(detail)
-    dlg.set_buttons(["Cancel", ok])
-    dlg.set_cancel_button(0)
-    dlg.set_default_button(1)
-    dlg.set_modal(True)
+    """A window of our own, not Gtk.AlertDialog: the pad can reach its buttons and B cancels."""
+    app = parent.get_application() if parent is not None else None
+    win = Gtk.Window(application=app, title=message)
+    if parent is not None:
+        win.set_transient_for(parent)
+    win.set_modal(True)
+    style_window(win)
+    fit_to_screen(win, 520, 260)
 
-    def done(src, res):
-        try:
-            idx = src.choose_finish(res)
-        except GLib.Error:
-            idx = 0
-        on_answer(idx == 1)
-    dlg.choose(parent, None, done)
+    answered = False
+
+    def answer(value: bool) -> None:
+        nonlocal answered
+        if answered:
+            return
+        answered = True
+        win.close()
+        on_answer(value)
+
+    root = margins(box(True, 12), 22, 24, 20, 24)
+    win.set_child(root)
+    root.append(label(message, "h1", wrap=True))
+    if detail:
+        root.append(label(detail, "meta", wrap=True))
+    row = box(False, 8)
+    row.set_halign(Gtk.Align.END)
+    row.append(button("Cancel", "ghost", lambda: answer(False)))
+    okay = button(ok, "primary", lambda: answer(True))
+    row.append(okay)
+    root.append(row)
+
+    def closed(*_args):
+        if answered:
+            return False
+        answer(False)
+        return True
+
+    win.connect("close-request", closed)
+    win.present()
+    okay.grab_focus()
 
 
 def inform(parent: Optional[Gtk.Window], message: str, detail: str = "") -> None:
-    dlg = Gtk.AlertDialog()
-    dlg.set_message(message)
+    app = parent.get_application() if parent is not None else None
+    win = Gtk.Window(application=app, title=message)
+    if parent is not None:
+        win.set_transient_for(parent)
+    win.set_modal(True)
+    style_window(win)
+    fit_to_screen(win, 520, 240)
+
+    root = margins(box(True, 12), 22, 24, 20, 24)
+    win.set_child(root)
+    root.append(label(message, "h1", wrap=True))
     if detail:
-        dlg.set_detail(detail)
-    dlg.set_buttons(["OK"])
-    dlg.set_modal(True)
-    dlg.choose(parent, None, lambda src, res: _swallow(src.choose_finish, res))
-
-
-def _swallow(fn, *args):
-    try:
-        fn(*args)
-    except GLib.Error:
-        pass
+        root.append(label(detail, "meta", wrap=True))
+    row = box(False, 8)
+    row.set_halign(Gtk.Align.END)
+    okay = button("OK", "primary", lambda: win.close())
+    row.append(okay)
+    root.append(row)
+    win.connect("close-request", lambda *_: False)
+    win.present()
+    okay.grab_focus()
 
 
 def pick_folder(parent: Gtk.Window, title: str, current: Optional[str], on_pick: Callable[[str], None]) -> None:

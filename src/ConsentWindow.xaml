@@ -19,6 +19,10 @@
     <TextBlock x:Name="Fine" Style="{StaticResource Meta}" Margin="0,14,0,0"
                Visibility="Collapsed"/>
 
+    <Button x:Name="PrivacyButton" Style="{StaticResource Ghost}" Content="The privacy page"
+            HorizontalAlignment="Left" Padding="0" Margin="0,4,0,0"
+            Visibility="Collapsed" Click="Privacy_Click"/>
+
     <Grid Margin="0,22,0,0">
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
         <Button x:Name="LaterButton" Style="{StaticResource Ghost}" Content="Not now" Click="Later_Click"/>
