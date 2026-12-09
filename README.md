@@ -191,18 +191,14 @@ Every play leaves a report, kept on this PC, so a build's numbers are evidence r
   screenshots so you can tick up to five. Only those frames are sent; the rest stay on this PC.
 - **The last 20 sessions per port** stay with the launcher: `%LOCALAPPDATA%\ViceLauncher\sessions` on
   Windows, `~/.local/share/ViceLauncher/sessions` on Linux.
-- **The Sessions tab** (after Ports) shows each report as a **card** with the
-  port, build, date, duration, average, 1% low, peak memory and a **graph of that session**. Click a
-  card for the full report: nine stat cards, the FPS chart, the band bars with seconds and
-  percentages, the build's notes, the machine, screenshots and the Share button.
-- **Screenshots** (Windows): up to **five in any rolling hour** while a port runs, one about every
-  12 minutes, 960 px wide, stored with the report. They stay on this PC.
-- **Settings → Sessions** (Windows) turns the reports, the system sampling and the screenshots on or
-  off. The Linux client records sessions by default (`session_reports` in its settings).
-- **Sharing is a button, never automatic**: Share asks first whether to attach one screenshot (the
-  first; the rest stay here), then sends the report to the board. A report carries its stats, bands,
-  build notes, machine and the launcher's version, and appears on the board's Sessions page. Linux
-  reports travel the same way and are labelled Linux.
+- **The Sessions tab** (after Ports) is built around the data: a reflowing card grid where each card
+  carries the whole session's frame-rate line with its median marked, plus Average, Median and 1% low.
+  Open a card for the full report: the median among the headline figures, a full-session frame-rate
+  chart with the median, average and 1% low drawn over it and screenshots ticked on the timeline, one
+  graph each for CPU, RAM and VRAM, the time in each band as one stacked bar, the build's notes, the
+  machine, screenshots and Share. Linux shows the same report inline in the Sessions tab.
+- **Settings → Sessions** (Windows) turns the reports, the system sampling, the screenshots and their
+  interval on or off. The Linux client records sessions by default (`session_reports` in its settings).
 - **The board's Sessions page** shows what people chose to share: a port-by-port table with runs,
   played time, the Windows/Linux split, average frames, 1% lows, peak and mean memory and VRAM, and
   each report in full with its chart, bands, notes and screenshot.
