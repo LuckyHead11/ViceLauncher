@@ -2481,7 +2481,12 @@ class MainWindow(Gtk.ApplicationWindow):
                 model = dropdown.get_model()
                 labels = []
                 pattern = (self.recipe.source.asset or "*") if self.recipe is not None else "*"
+                channel = (self.recipe.source.tag or "").strip() if self.recipe is not None else ""
                 for item in items:
+                    # A channel recipe (Larpcity on Linux) must stay on its own channel: a pinned
+                    # Windows tag would otherwise put a Windows build over the Linux install.
+                    if channel and not hardlinker.glob_match(item["tag"], channel):
+                        continue
                     # A release without a file this recipe can install is not offered.
                     if not any(hardlinker.glob_match(name, pattern) for name in item.get("assets") or []):
                         continue

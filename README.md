@@ -23,6 +23,7 @@ instead of copied.
 - [Features](#features)
   - [Ports and recipes](#ports-and-recipes)
   - [Installing and updating](#installing-and-updating)
+  - [Versions and updates](#versions-and-updates)
   - [Saves and playtime](#saves-and-playtime)
   - [Session reports](#session-reports)
   - [Steam Deck layout](#steam-deck-layout)
@@ -50,8 +51,11 @@ instead of copied.
 | *The Play screen: last played, quick picks, the board's last 48 hours and what's new.* | *A port's card: fit for this PC, score, and every flag its documentation gives.* |
 | ![The console](screenshots/console.png) | ![The Vice Board](screenshots/board.png) |
 | *The console: the port's output while it runs, with machine graphs beside it.* | *The Vice Board: what people are playing, how each build runs, and on which hardware.* |
+| ![The Sessions tab](screenshots/sessions.png) | ![A session report](screenshots/session.png) |
+| *The Sessions tab: one card per play, with the whole session's frame-rate line and its median.* | *A report in full: average, median, 5% and 1% lows, a frame-rate chart and a graph per machine series.* |
 
-The screenshots show this machine's real library and board data.
+The screenshots are the launcher's own windows. The Sessions tab uses example reports so every graph
+has data; the rest show this machine's real library and board.
 
 ## What it is
 
@@ -138,6 +142,23 @@ for now.
   flags as the Play button.
 - **Runs in the tray** if you want it there, and can check for updates while minimised.
 
+### Versions and updates
+
+- **Choose the build, not just the port.** A **Version** picker on the port's card lists Latest and
+  every release that has a file the recipe can install, pre-releases included and dated. The choice
+  is saved per port: the installer asks GitHub for exactly that tag, and an installed port gets an
+  **Install** button for it. A pinned port is not reported as behind, so the update prompt cannot
+  argue with the release you chose.
+- **The Linux AppImage updates itself.** It downloads the new AppImage, checks GitHub's SHA-256
+  digest, replaces the running file, and the next start runs it. A `.deb`, `.rpm` or git checkout
+  gets the one command that updates it instead of a rewrite behind the package manager's back.
+- **A note on the first AppImage start** explains that 2.3.0 can update the file for you when
+  **Install ViceLauncher updates automatically** is on, and says what to do when the AppImage sits in
+  a folder it cannot write to.
+- **What's New after an automatic update**, on both clients: the new version opens the release notes
+  once, rendered as markdown with headings, bullets, tables, inline code and links. The manual update
+  window uses the same renderer.
+
 ### Saves and playtime
 
 - **A save manager beside Play on every port**, in a window of its own:
@@ -197,6 +218,19 @@ Every play leaves a report, kept on this PC, so a build's numbers are evidence r
   chart with the median, average and 1% low drawn over it and screenshots ticked on the timeline, one
   graph each for CPU, RAM and VRAM, the time in each band as one stacked bar, the build's notes, the
   machine, screenshots and Share. Linux shows the same report inline in the Sessions tab.
+- **A card per play, a filter by port, and a grid that reflows** from three across to two to one as
+  the window narrows. The header counts the reports and the time they add up to; the filter lists
+  only ports that have a report.
+- **The report in full is the evidence**: the headline figures, the caveat saying how much of the
+  session was measured, the frame-rate chart, a graph each for CPU, RAM and VRAM, the bands as one
+  stacked bar, the build's own notes and the machine it ran on.
+- **Share shows what goes first**: the launcher version, GPU, CPU, RAM and playtime that travel with
+  the report, then the session's screenshots with ticks. Choose up to five; only those are sent, and
+  the rest stay on this PC.
+- **The board's Sessions page and each port page** list what people chose to share; a port page
+  hides its sessions section when there is nothing to show.
+- **Nothing leaves the PC until Share.** The reports, their graphs and their screenshots are local
+  files; sharing is one button, and with anonymous sharing off it offers to turn it on first.
 - **Settings → Sessions** (Windows) turns the reports, the system sampling, the screenshots and their
   interval on or off. The Linux client records sessions by default (`session_reports` in its settings).
 - **The board's Sessions page** shows what people chose to share: a port-by-port table with runs,
@@ -234,7 +268,8 @@ Every play leaves a report, kept on this PC, so a build's numbers are evidence r
 - **Optional anonymous counts and reviews** that give every port a public page with playtime,
   hardware, how far people got and what went wrong.
 - **A Sessions page** for the play reports people chose to share, port by port and one report at a
-  time, with each session's frames, memory and screenshot.
+  time, with each session's frames, memory and screenshot. Each port's own page lists the sessions
+  shared for it, with the build, time, frame rate and screenshot count.
 - **A site that needs no install**: who is playing right now, each build's progress, average verdict
   and review count, 14-day charts, hardware insights, sessions and a page per port.
 - **Off until you answer** the one-time question, with every field listed before you answer.

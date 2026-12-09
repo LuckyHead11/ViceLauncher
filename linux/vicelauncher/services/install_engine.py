@@ -356,6 +356,10 @@ class InstallEngine:
         # A version the user picked wins over the recipe's latest/stable rule; "Latest" is the
         # recipe again. The tag is matched exactly, so an older or pre-release build is installable.
         pinned = str((self.settings.port_versions or {}).get(self.effort.id, "")).strip()
+        # A pinned tag must still be on the recipe's channel. Larpcity's Linux build lives on its
+        # own -linux tags; a Windows tag here would replace the Linux install with a Windows zip.
+        if pinned and self.recipe.source.tag and not hardlinker.glob_match(pinned, self.recipe.source.tag):
+            pinned = ""
         asset = resolve_release(self.recipe.repo, self.recipe.source.asset,
                                 pinned or self.recipe.source.tag)
         log(f"Release asset: {asset.name} ({megabytes(asset.size)})")

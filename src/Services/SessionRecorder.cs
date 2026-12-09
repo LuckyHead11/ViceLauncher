@@ -190,7 +190,10 @@ public sealed class SessionRecorder : IDisposable
     private string? Capture()
     {
         if (_process is null) return null;
-        var window = _process.MainWindowHandle;
+        // Wrapper ports (CNF, GIMZZY, larp-dilih) start the game as a child, so the foreground
+        // window in the tree is the game; MainWindowHandle is only the wrapper's console.
+        var window = GameWindow.ForegroundInTree(_process.Id);
+        if (window == IntPtr.Zero) window = _process.MainWindowHandle;
         if (window == IntPtr.Zero) return null;
         if (!GetWindowRect(window, out var rect)) return null;
         var width = rect.Right - rect.Left;

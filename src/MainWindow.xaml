@@ -405,8 +405,8 @@
         <!-- The cards: one per report, a brief overview with its own graph. -->
         <ScrollViewer x:Name="SessionsHome" VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled">
-          <StackPanel Margin="28,16,28,26">
-            <DockPanel>
+          <StackPanel Margin="28,16,16,14">
+            <DockPanel LastChildFill="False">
               <StackPanel>
                 <TextBlock Text="SESSION REPORTS" Style="{StaticResource ColHead}"/>
                 <TextBlock x:Name="SessionsHint" Style="{StaticResource Meta}"

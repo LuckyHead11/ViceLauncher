@@ -181,8 +181,6 @@ public partial class App : Application
         AppProxy.Install();
         var settings = PortStore.LoadSettings();
         AppProxy.Apply(settings);
-        // Before the first window: the notice, first-run and consent dialogs are navigable too.
-        GamePad.Start();
         RunnerCatalog.Load();
 
         // Headless commands: no window, no single-instance check, exit code to the caller.
@@ -253,6 +251,28 @@ public partial class App : Application
             return;
         }
 
+        // Development: draw the Sessions tab (and its first report) to PNG for the README.
+        var sessionsAt = Array.FindIndex(e.Args,
+            a => string.Equals(a, "--sessions-preview", StringComparison.OrdinalIgnoreCase));
+        if (sessionsAt >= 0)
+        {
+            ApplyTheme(SystemDark());
+            var folder = sessionsAt + 1 < e.Args.Length ? e.Args[sessionsAt + 1]
+                : Path.Combine(PathService.LocalRoot, "screenshots");
+            Directory.CreateDirectory(folder);
+            var preview = new MainWindow();
+            MainWindow = preview;
+            preview.Loaded += async (_, _) =>
+            {
+                await Task.Delay(1200);
+                try { preview.PreviewSessions(folder); }
+                catch (Exception ex) { LogCrash(ex); }
+                Shutdown(0);
+            };
+            preview.Show();
+            return;
+        }
+
         // The uninstaller asks the app to remove its own settings, logs and port workspaces.
         if (e.Args.Any(a => string.Equals(a, "--purge", StringComparison.OrdinalIgnoreCase)))
         {
@@ -267,6 +287,8 @@ public partial class App : Application
             return;
         }
 
+        // Before the first window: the notice, first-run and consent dialogs are navigable too.
+        GamePad.Start();
         // First launch: ask for the two folders before anything else.
         DebugLog.Start(settings, e.Args);
 

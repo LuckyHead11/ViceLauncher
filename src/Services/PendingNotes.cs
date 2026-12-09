@@ -40,9 +40,11 @@ public static class PendingNotesStore
             var pending = JsonSerializer.Deserialize<PendingNotes>(json);
             if (pending is null) return null;
             if (!Version.TryParse(pending.Tag.TrimStart('v', 'V'), out var tag)) return null;
-            return tag.Major == current.Major && tag.Minor == current.Minor && tag.Build == current.Build
-                ? pending
-                : null;
+            // "v2.3" parses with Build -1 while the assembly is 2.3.0.0; the notes belong to the
+            // version that replaced this one, so an unspecified build is the same release.
+            var same = tag.Major == current.Major && tag.Minor == current.Minor
+                       && (tag.Build < 0 || tag.Build == current.Build);
+            return same ? pending : null;
         }
         catch
         {

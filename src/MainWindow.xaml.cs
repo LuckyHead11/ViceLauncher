@@ -15,6 +15,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using ViceLauncher.Controls;
 using ViceLauncher.Model;
@@ -1341,6 +1342,38 @@ public partial class MainWindow : Window
         if (!_uiReady || _sessionFilterBusy) return;
         _sessionPort = (SessionPortFilter.SelectedItem as SessionPortChoice)?.Id;
         RefreshSessions(keepSelection: false);
+    }
+
+    /// <summary>Draw the Sessions tab, and the first report, to PNG for the README.</summary>
+    public void PreviewSessions(string folder)
+    {
+        SelectTab("sessions");
+        RefreshSessions(keepSelection: false);
+        RenderContent(Path.Combine(folder, "sessions.png"));
+        if (_sessions.Count > 0)
+        {
+            OpenSession(_sessions[0]);
+            RenderContent(Path.Combine(folder, "session.png"));
+        }
+    }
+
+    private void RenderContent(string path)
+    {
+        if (Content is not FrameworkElement root) return;
+        root.UpdateLayout();
+        var width = root.ActualWidth;
+        var height = root.ActualHeight;
+        if (width < 10 || height < 10) return;
+        var bitmap = new RenderTargetBitmap((int)width, (int)height, 96, 96, PixelFormats.Pbgra32);
+        var background = new DrawingVisual();
+        using (var dc = background.RenderOpen())
+            dc.DrawRectangle((Brush)FindResource("WindowBrush"), null, new Rect(0, 0, width, height));
+        bitmap.Render(background);
+        bitmap.Render(root);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var stream = File.Create(path);
+        encoder.Save(stream);
     }
 
     /// <summary>Three across where there is room, one on a narrow window, and the same for a report's graphs.</summary>
