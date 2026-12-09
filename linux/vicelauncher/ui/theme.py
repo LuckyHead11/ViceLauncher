@@ -239,7 +239,7 @@ window.vl .band-cell.first {{ border-left: none; padding-left: 0; }}
 window.vl .card {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 4px; padding: 12px 14px; }}
 window.vl button.sessioncard {{
   background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 10px;
-  padding: 11px 13px 12px 13px; text-align: left;
+  padding: 11px 13px 12px 13px;
 }}
 window.vl button.sessioncard:hover, window.vl button.sessioncard:focus {{ border-color: {p['accent']}; background: {p['panel2']}; }}
 window.vl .sessionv {{ font-family: {MONO}; font-size: 24px; font-weight: 600; color: {p['text']}; }}
