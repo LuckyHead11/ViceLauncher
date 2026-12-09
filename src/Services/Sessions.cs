@@ -21,6 +21,15 @@ public sealed class SessionBand
     public double Percent { get; set; }
 }
 
+/// <summary>One machine reading taken during a session, for the report's graphs.</summary>
+public sealed class SystemSample
+{
+    public double At { get; set; }
+    public double Cpu { get; set; }
+    public double Ram { get; set; }
+    public double Vram { get; set; }
+}
+
 /// <summary>A completed play session: what the port reported and what the machine did.</summary>
 public sealed class SessionReport
 {
@@ -47,6 +56,8 @@ public sealed class SessionReport
     public int ExitCode { get; set; }
     public List<SessionBand> Bands { get; set; } = new();
     public List<FrameSample> Samples { get; set; } = new();
+    /// <summary>CPU, RAM and VRAM over the session, every five seconds; older reports have none.</summary>
+    public List<SystemSample> SystemSamples { get; set; } = new();
     /// <summary>"build" when the port's own readings were used.</summary>
     public string FrameSource { get; set; } = "";
     /// <summary>True when the session was shorter than the warm-up, so every reading was measured.</summary>

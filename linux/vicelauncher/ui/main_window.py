@@ -1087,10 +1087,11 @@ class MainWindow(Gtk.ApplicationWindow):
             return
         if report is None:
             return
-        if self.stack.get_visible_child_name() == "sessions":
-            self.refresh_sessions()
-        if report.has_frames:
-            self.set_status(f"Session kept: {report.avg_fps:.1f} fps · {duration_text(report.seconds)}")
+        if getattr(self.settings, "session_reports", True):
+            if self.stack.get_visible_child_name() == "sessions":
+                self.refresh_sessions()
+            if report.has_frames:
+                self.set_status(f"Session kept: {report.avg_fps:.1f} fps · {duration_text(report.seconds)}")
 
     def _build_settings_page(self) -> Gtk.Widget:
         host = box(True, 0)
@@ -3139,13 +3140,16 @@ class MainWindow(Gtk.ApplicationWindow):
             self._finish_session(-1)
 
         launched_at = time.monotonic()
-        if getattr(self.settings, "session_reports", True):
-            try:
-                self._session = session_reports.SessionRecorder(
-                    self.settings, effort, state.installed_ref or state.phase, self.rig)
-            except Exception as ex:  # noqa: BLE001 - a report must never block a launch
-                debug_log.write("sessions", f"recorder: {ex}")
-                self._session = None
+        # Always running while a port runs, so the console's frame-rate card has a source. The
+        # report is written in finish() only when session reports are on.
+        try:
+            self._session = session_reports.SessionRecorder(
+                self.settings, effort, state.installed_ref or state.phase, self.rig)
+        except Exception as ex:  # noqa: BLE001 - a report must never block a launch
+            debug_log.write("sessions", f"recorder: {ex}")
+            self._session = None
+        if self.console is not None and self._session is not None:
+            self.console.attach_recorder(self._session)
         if self.settings.auto_save_backups and self.settings.auto_save_before:
             try:
                 item = save_manager.backup(self.settings, effort.id, recipe, "before play",

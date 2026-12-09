@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 import time
 from typing import Callable, Optional
@@ -32,6 +33,7 @@ class ConsoleWindow(Gtk.Window):
         self._finished = False
         self._pending: list = []
         self._graphs_visible = True
+        self._recorder = None
         self._monitor = SystemMonitor(vram_total_gb)
 
         root = box(True)
@@ -64,8 +66,9 @@ class ConsoleWindow(Gtk.Window):
         self.graphs = box(True, 0, "graphs")
         self.graphs.set_size_request(330, -1)
         self.charts = {}
-        for key, title, color in (("cpu", "CPU", "#7B5CFF"), ("ram", "MEMORY", "#5B8DEF"),
-                                  ("gpu", "GPU", "#9C6BFF"), ("vram", "GPU MEMORY", "#4FC3F7")):
+        for key, title, color in (("fps", "FRAME RATE", "#7B5CFF"), ("cpu", "CPU", "#7B5CFF"),
+                                  ("ram", "MEMORY", "#5B8DEF"), ("gpu", "GPU", "#9C6BFF"),
+                                  ("vram", "GPU MEMORY", "#4FC3F7")):
             self.charts[key] = self._card(title, color)
         graph_scroll = scrolled(self.graphs)
         graph_scroll.set_size_request(330, -1)
@@ -116,6 +119,32 @@ class ConsoleWindow(Gtk.Window):
     def _on_theme(self, _dark: bool) -> None:
         for _v, chart in self.charts.values():
             chart.set_grid(theme.palette()["line"])
+
+    # ------------------------------------------------------------------------------ frame rate
+
+    def attach_recorder(self, recorder) -> None:
+        """The session recorder owns the frame-rate source; this window just shows it live."""
+        if self._recorder is not None:
+            self._recorder.on_fps = None
+        self._recorder = recorder
+        recorder.on_fps = self._on_fps
+
+    def _on_fps(self, fps: float) -> None:
+        GLib.idle_add(self._add_fps, fps)
+
+    def _add_fps(self, fps: float):
+        try:
+            value = float(fps)
+        except (TypeError, ValueError):
+            return False
+        if not math.isfinite(value) or value <= 0:
+            return False
+        v, chart = self.charts["fps"]
+        # Let the scale grow with the build: 30, 60, 120 and above use their own ceiling.
+        chart.maximum = max(60.0, math.ceil(value * 1.2 / 30) * 30)
+        chart.add(value)
+        v.set_text(f"{value:.0f} fps")
+        return False
 
     def _tick(self):
         m = self._monitor.sample()
@@ -216,6 +245,9 @@ class ConsoleWindow(Gtk.Window):
         return True
 
     def _dispose(self) -> None:
+        if self._recorder is not None:
+            self._recorder.on_fps = None
+            self._recorder = None
         for sid in (self._metrics_id, self._flush_id):
             if sid:
                 GLib.source_remove(sid)

@@ -93,6 +93,7 @@ class SessionReport:
     build_notes: List[str] = field(default_factory=list)
     frame_source: str = "build"
     whole_session: bool = False
+    system_samples: List[dict] = field(default_factory=list)  # {t, cpu, ram, vram}
 
     @property
     def has_frames(self) -> bool:
@@ -316,6 +317,7 @@ class SessionRecorder:
         self._lock = threading.Lock()
         self._readings: List[Reading] = []
         self._notes: List[str] = []
+        self._system: List[dict] = []
         self._pid: Optional[int] = None
         self._peak_rss = 0
         self._peak_ram = 0.0
@@ -326,6 +328,7 @@ class SessionRecorder:
         self._monitor = system_monitor.SystemMonitor(getattr(rig, "vram_gb", 0))
         self._thread = threading.Thread(target=self._sample_loop, name="session", daemon=True)
         self._thread.start()
+        self.on_fps: Optional[Callable[[float], None]] = None
 
     def attach(self, pid: Optional[int]) -> None:
         with self._lock:
@@ -338,10 +341,15 @@ class SessionRecorder:
         with self._lock:
             if reading is not None:
                 self._readings.append(reading)
-                return
-            note = build_note(raw)
-            if note and len(self._notes) < 12 and note not in self._notes:
-                self._notes.append(note)
+            else:
+                note = build_note(raw)
+                if note and len(self._notes) < 12 and note not in self._notes:
+                    self._notes.append(note)
+        if reading is not None and self.on_fps is not None:
+            try:
+                self.on_fps(reading.fps)
+            except Exception:  # noqa: BLE001 - a live readout must not end the session
+                pass
 
     def _sample_loop(self) -> None:
         while not self._stop.wait(5.0):
@@ -354,6 +362,13 @@ class SessionRecorder:
                     self._cpu_total += metrics.cpu_percent
                     self._cpu_samples += 1
                     pid = self._pid
+                    self._system.append({
+                        "t": round(time.monotonic() - self._clock, 1),
+                        "cpu": round(metrics.cpu_percent, 1),
+                        "ram": round(metrics.ram_used_gb * 100 / metrics.ram_total_gb, 1)
+                               if metrics.ram_total_gb > 0 else 0.0,
+                        "vram": round(metrics.vram_used_gb, 2),
+                    })
                 if pid:
                     self._peak_rss = max(self._peak_rss, _tree_rss(pid))
             except Exception:  # noqa: BLE001 - a sampler must not end the session
@@ -367,6 +382,7 @@ class SessionRecorder:
         with self._lock:
             readings = list(self._readings)
             notes = list(self._notes)
+            system = list(self._system)
         stats = compute(readings, seconds)
         report = self.report
         report.seconds = seconds
@@ -385,8 +401,10 @@ class SessionRecorder:
         report.bands = [asdict(band) for band in stats.bands]
         step = max(1, len(readings) // 600)
         report.samples = [{"t": round(r.at, 1), "fps": round(r.fps, 1)} for r in readings[::step]]
+        system_step = max(1, len(system) // 600)
+        report.system_samples = [dict(s) for s in system[::system_step]]
         report.build_notes = notes
         report.frame_source = "build" if readings else ""
-        if seconds >= 20 or report.samples:
+        if getattr(self.settings, "session_reports", True) and (seconds >= 20 or report.samples):
             save(report)
         return report

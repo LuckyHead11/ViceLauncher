@@ -23,13 +23,15 @@ public partial class ConsoleWindow : Window
     private readonly StringBuilder _pending = new();
     private readonly DateTime _started = DateTime.UtcNow;
 
-    private ChartSurface _cpuChart = null!, _ramChart = null!, _gpuChart = null!, _vramChart = null!;
-    private TextBlock _cpuValue = null!, _ramValue = null!, _gpuValue = null!, _vramValue = null!;
+    private ChartSurface _fpsChart = null!, _cpuChart = null!, _ramChart = null!, _gpuChart = null!, _vramChart = null!;
+    private TextBlock _fpsValue = null!, _cpuValue = null!, _ramValue = null!, _gpuValue = null!, _vramValue = null!;
+    private readonly SessionRecorder? _recorder;
     private bool _finished;
     private DateTime? _ended;
     private bool _graphsVisible = true;
 
-    public ConsoleWindow(string portName, double vramTotalGb, double ramTotalGb, Action stop)
+    public ConsoleWindow(string portName, double vramTotalGb, double ramTotalGb, Action stop,
+                         SessionRecorder? recorder = null)
     {
         InitializeComponent();
         // The console is a spectator: it must not take the keyboard focus from the game, which is
@@ -38,11 +40,13 @@ public partial class ConsoleWindow : Window
         SourceInitialized += (_, _) => WindowChrome.Apply(this);
 
         _stop = stop;
+        _recorder = recorder;
         PortNameText.Text = portName;
         Title = portName + " · console";
         StatusText.Text = "Starting…";
 
         BuildCards();
+        if (_recorder is not null) _recorder.FpsSample += OnFps;
 
         _monitor = new SystemMonitor(vramTotalGb);
         _metricsTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -59,6 +63,7 @@ public partial class ConsoleWindow : Window
             _metricsTimer.Stop();
             _flushTimer.Stop();
             _monitor.Dispose();
+            if (_recorder is not null) _recorder.FpsSample -= OnFps;
         };
     }
 
@@ -148,6 +153,7 @@ public partial class ConsoleWindow : Window
     private void BuildCards()
     {
         var host = new StackPanel();
+        _fpsChart = AddCard(host, "FRAME RATE", out _fpsValue, "AccentBrush", 120);
         _cpuChart = AddCard(host, "CPU", out _cpuValue, "Chart1");
         _ramChart = AddCard(host, "MEMORY", out _ramValue, "Chart2");
         _gpuChart = AddCard(host, "GPU", out _gpuValue, "Chart3");
@@ -155,7 +161,24 @@ public partial class ConsoleWindow : Window
         GraphsHost.Content = host;
     }
 
-    private ChartSurface AddCard(Panel host, string title, out TextBlock valueText, string color)
+    /// <summary>A live frame rate from the recorder: the port's lines or its window title.</summary>
+    private void OnFps(double fps)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(new Action<double>(OnFps), fps);
+            return;
+        }
+        if (!double.IsFinite(fps) || fps <= 0) return;
+        // Let the scale grow with the build: 30, 60, 120 and above all use their own ceiling.
+        var ceiling = Math.Max(60, Math.Ceiling(fps * 1.2 / 30) * 30);
+        if (ceiling > _fpsChart.Max) _fpsChart.Max = ceiling;
+        _fpsChart.Add(fps);
+        _fpsValue.Text = $"{fps:0} fps";
+    }
+
+    private ChartSurface AddCard(Panel host, string title, out TextBlock valueText, string color,
+                                 double max = 100)
     {
         var border = new Border
         {
@@ -195,7 +218,7 @@ public partial class ConsoleWindow : Window
         var chart = new ChartSurface
         {
             Height = 56,
-            Max = 100,
+            Max = max,
             Stroke = ((SolidColorBrush)FindResource(color)).Color,
             Grid = ((SolidColorBrush)Brush("LineBrush")).Color,
             Margin = new Thickness(0, 9, 0, 0)

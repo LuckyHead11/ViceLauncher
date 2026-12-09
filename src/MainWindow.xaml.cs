@@ -4675,9 +4675,9 @@ public partial class MainWindow : Window
         _runCts = new CancellationTokenSource();
         var startedAt = DateTime.UtcNow;
         _session?.Dispose();
-        _session = _settings.SessionReports
-            ? new SessionRecorder(_settings, effort, state.InstalledRef ?? state.Phase, _rig)
-            : null;
+        // Always running while a port runs: the console's live frame-rate card reads it too. The
+        // report is only written when session reports are on.
+        _session = new SessionRecorder(_settings, effort, state.InstalledRef ?? state.Phase, _rig);
         state.Runs++;
         state.LastRunUtc = DateTime.UtcNow;
         NoteRun(effort.Id);
@@ -4689,7 +4689,7 @@ public partial class MainWindow : Window
             // Deliberately not owned by this window: an owned window is minimised along with its owner,
             // so the console would vanish whenever the main window is minimised. It stays a window of
             // its own, and OnClosingCleanup closes it when the launcher closes.
-            _console = new ConsoleWindow(effort.Name, _rig.VramGb, _rig.RamGb, StopCurrentProcess);
+            _console = new ConsoleWindow(effort.Name, _rig.VramGb, _rig.RamGb, StopCurrentProcess, _session);
             _console.Show();
         }
         UpdateActions();
@@ -4868,10 +4868,11 @@ public partial class MainWindow : Window
                 try
                 {
                     var finished = recorder.Finish(attempt?.ExitCode ?? -1);
-                    if (finished.HasFrames || finished.Seconds >= 60)
+                    if (_settings.SessionReports && (finished.HasFrames || finished.Seconds >= 60))
                         AppendLog("Session kept: " + finished.Summary
                                   + (finished.HasFrames ? $" · 1% low {finished.Low1Fps:0.#} fps" : ""));
-                    if (SessionsPage.Visibility == Visibility.Visible) RefreshSessions();
+                    if (_settings.SessionReports && SessionsPage.Visibility == Visibility.Visible)
+                        RefreshSessions();
                 }
                 catch (Exception ex)
                 {

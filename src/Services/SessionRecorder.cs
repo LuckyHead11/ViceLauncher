@@ -52,6 +52,9 @@ public sealed class SessionRecorder : IDisposable
 
     public SessionReport Report => _report;
 
+    /// <summary>Each frame-rate reading as it arrives, so the console can show it live too.</summary>
+    public event Action<double>? FpsSample;
+
     /// <summary>Every line the port prints, with the moment it arrived.</summary>
     public void Line(string raw)
     {
@@ -60,6 +63,7 @@ public sealed class SessionRecorder : IDisposable
         if (sample is not null)
         {
             _samples.Add(sample.Value);
+            FpsSample?.Invoke(sample.Value.Fps);
             return;
         }
         var note = SessionParser.BuildNote(raw);
@@ -88,14 +92,14 @@ public sealed class SessionRecorder : IDisposable
             _titleTimer.Tick += (_, _) => SampleTitle();
             _titleTimer.Start();
         }
-        if (_settings.SessionSystem && _monitor is null)
+        if (_settings.SessionReports && _settings.SessionSystem && _monitor is null)
         {
             _monitor = new SystemMonitor(0);
             _systemTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
             _systemTimer.Tick += (_, _) => SampleSystem();
             _systemTimer.Start();
         }
-        if (_settings.SessionScreenshots && _shotTimer is null)
+        if (_settings.SessionReports && _settings.SessionScreenshots && _shotTimer is null)
         {
             // Once a second so the interval the player typed is the interval they get, not the next
             // ten-second beat after it.
@@ -113,7 +117,11 @@ public sealed class SessionRecorder : IDisposable
             var window = GameWindow.ForegroundInTree(_process.Id);
             if (window == IntPtr.Zero) return;
             var sample = SessionParser.ParseTitle(GameWindow.Title(window), _clock.Elapsed.TotalSeconds);
-            if (sample is not null) _samples.Add(sample.Value);
+            if (sample is not null)
+            {
+                _samples.Add(sample.Value);
+                FpsSample?.Invoke(sample.Value.Fps);
+            }
         }
         catch
         {
@@ -133,6 +141,18 @@ public sealed class SessionRecorder : IDisposable
             _report.PeakVramGb = Math.Max(_report.PeakVramGb, metrics.VramUsedGb);
             _cpuTotal += metrics.CpuPercent;
             _cpuSamples++;
+            if (_settings.SessionReports)
+            {
+                _report.SystemSamples.Add(new SystemSample
+                {
+                    At = Math.Round(_clock.Elapsed.TotalSeconds, 1),
+                    Cpu = Math.Round(metrics.CpuPercent, 1),
+                    Ram = metrics.RamTotalGb > 0
+                        ? Math.Round(metrics.RamUsedGb * 100 / metrics.RamTotalGb, 1)
+                        : 0,
+                    Vram = Math.Round(metrics.VramUsedGb, 2)
+                });
+            }
         }
         catch
         {
@@ -251,9 +271,12 @@ public sealed class SessionRecorder : IDisposable
         // Keep the graph readable and the file small: at most 600 readings, spread evenly.
         var step = Math.Max(1, samples.Count / 600);
         _report.Samples = samples.Where((_, i) => i % step == 0).ToList();
+        var systemStep = Math.Max(1, _report.SystemSamples.Count / 600);
+        if (systemStep > 1)
+            _report.SystemSamples = _report.SystemSamples.Where((_, i) => i % systemStep == 0).ToList();
 
         // A launch that failed in three seconds is not a session; keep the library meaningful.
-        if (_report.Seconds >= 20 || _report.Samples.Count > 0)
+        if (_settings.SessionReports && (_report.Seconds >= 20 || _report.Samples.Count > 0))
             SessionStore.Save(_settings, _report);
         return _report;
     }
