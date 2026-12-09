@@ -47,6 +47,18 @@ except (OSError, ValueError):
 # The ids the launcher ships. "Custom" means a runner somebody made up, so a shipped port can
 # never be one, even if an older launcher reported it that way.
 SHIPPED_IDS = {str(port.get("id") or "").lower() for port in SHIPPED if port.get("id")}
+# Every name a shipped port answers to: its id, its display name and its Build Watch name. A
+# custom runner with one of these names is the shipped port under another id, not a new port.
+SHIPPED_NAMES: set[str] = set()
+SHIPPED_DISPLAY: dict[str, str] = {}
+for _port in SHIPPED:
+    SHIPPED_DISPLAY[str(_port.get("id") or "")] = str(_port.get("name") or _port.get("id") or "")
+    for _key in ("id", "name", "buildwatch"):
+        _value = str(_port.get(_key) or "").strip().lower()
+        if _value:
+            SHIPPED_NAMES.add(_value)
+SHIPPED_NAME_ARGS = tuple(sorted(SHIPPED_NAMES))
+SHIPPED_NAME_MARKS = ",".join("?" for _ in SHIPPED_NAME_ARGS)
 
 # The site's own scores, read live from buildwatch.online and cached for ten minutes. ports.json
 # keeps the last copy, so this failing only means the numbers are a little older. The live list also
@@ -59,6 +71,28 @@ _bw = {"at": 0.0, "projects": [], "by_repo": {}, "by_slug": {}, "checked": 0.0}
 
 def slug(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", (name or "").lower()).strip("-")
+
+
+# The forges the launcher accepts as a port's repository; a forum thread or profile is not one.
+REPO_HOSTS = {"github.com", "www.github.com", "git.gtahub.st", "gitlab.com", "codeberg.org"}
+
+
+def repo_of(url: str) -> str:
+    """owner/name on GitHub, host/owner/name on another known forge — the launcher's rule."""
+    text = (url or "").strip()
+    if not text:
+        return ""
+    if "://" not in text:
+        text = "https://" + text.lstrip("/")
+    parsed = urlparse(text)
+    host = (parsed.hostname or "").lower()
+    if host not in REPO_HOSTS:
+        return ""
+    parts = [part for part in (parsed.path or "").strip("/").split("/") if part]
+    if len(parts) < 2:
+        return ""
+    name = parts[0] + "/" + parts[1]
+    return name if host in ("github.com", "www.github.com") else host + "/" + name
 
 
 def buildwatch() -> dict:
@@ -79,12 +113,7 @@ def buildwatch() -> dict:
             name = (project.get("name") or "").strip()
             if not name:
                 continue
-            repo = ""
-            url = project.get("url") or ""
-            if url.startswith("https://github.com/"):
-                parts = [part for part in url[len("https://github.com/"):].strip("/").split("/") if part]
-                if len(parts) >= 2:
-                    repo = parts[0] + "/" + parts[1]
+            repo = repo_of(project.get("url") or "")
             vendor = project.get("vendor")
             if isinstance(vendor, list):
                 vendor = vendor[0] if vendor else ""
@@ -125,7 +154,10 @@ def catalogue() -> list[dict]:
         row = (by_slug.get(watch) or by_slug.get(item["id"])
                or by_repo.get((port.get("repo") or "").lower()))
         if row:
-            item["name"] = row["name"] or item["name"]
+            # Keep the shipped display name. Build Watch slugs are lower-case and sometimes a
+            # version behind; the launcher's own name is what the reader sees there.
+            if not (item.get("name") or "").strip():
+                item["name"] = row["name"] or item["name"]
             item["gpu"] = row["gpu"] or item.get("gpu", "")
             if row["score"] is not None:
                 item["score"] = row["score"]
@@ -140,6 +172,10 @@ def catalogue() -> list[dict]:
         # Whiplash is shipped as its AMD and NVIDIA entries, not as the tracker's one row, and a
         # project behind a repository we already ship must not appear twice.
         if not row["repo"] or row["id"] in seen_ids or row["id"] == "whiplash":
+            continue
+        # A tracker name that is one of our ports (larpcity for cnf) is not a second port.
+        if (row["id"] in SHIPPED_NAMES
+                or (row.get("name") or "").strip().lower() in SHIPPED_NAMES):
             continue
         if row["repo"].lower() in shipped_repos:
             continue
@@ -643,6 +679,7 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
             "verdict": None,
             "issues": {},
             "shipped": True,
+            "gone": bool(port.get("gone")),
             "score": port.get("score"),
             "verified": bool(port.get("verified")),
             "last_review": None,
@@ -677,15 +714,19 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
     ports = [entry(port) for port in catalogue()]
 
     # A custom runner with five or more people behind it has earned a place on the graph. Below
-    # that it stays in the totals only, so one person's experiment cannot rename the board.
+    # that it stays in the totals only, so one person's experiment cannot rename the board. A
+    # custom runner named after a shipped port (larpcity for cnf) is that port under an old id,
+    # not a second port.
+    excluded = tuple(sorted(SHIPPED_NAMES))
+    marks = ",".join("?" for _ in excluded)
     custom_ports = conn.execute(
-        """
+        f"""
         SELECT p.id, p.name, p.gpu, count(DISTINCT ip.install_id) AS players
           FROM port p JOIN install_port ip ON ip.port = p.id
-         WHERE p.custom = 1
+         WHERE p.custom = 1 AND lower(p.name) NOT IN ({marks})
          GROUP BY p.id HAVING players >= 5
          ORDER BY players DESC
-        """
+        """, excluded
     ).fetchall()
     listed = {port["id"] for port in ports}
     for row in custom_ports:
@@ -699,7 +740,8 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
 
     custom_playing = conn.execute(
         "SELECT count(*) FROM install i JOIN port p ON p.id = i.playing_port"
-        " WHERE i.last_seen >= ? AND p.custom = 1", (playing_since,)
+        f" WHERE i.last_seen >= ? AND p.custom = 1 AND lower(p.name) NOT IN ({marks})",
+        (playing_since, *excluded)
     ).fetchone()[0]
 
     return {
@@ -721,7 +763,7 @@ def recent_reviews(conn: sqlite3.Connection, limit: int) -> list[dict]:
     return [
         {
             "port": row["port"],
-            "name": row["name"] or row["port"],
+            "name": SHIPPED_DISPLAY.get(row["port"]) or row["name"] or row["port"],
             "verdict": row["verdict"],
             "cpu": row["cpu"],
             "ram_gb": row["ram_gb"],
@@ -1165,7 +1207,8 @@ def snapshot(conn: sqlite3.Connection, now: int) -> bool:
         "SELECT os, count(*) AS n FROM install WHERE last_seen >= ? GROUP BY os", (online_since,))}
     custom = conn.execute(
         "SELECT count(*) FROM install i JOIN port p ON p.id = i.playing_port"
-        " WHERE i.last_seen >= ? AND p.custom = 1", (playing_since,)).fetchone()[0]
+        f" WHERE i.last_seen >= ? AND p.custom = 1 AND lower(p.name) NOT IN ({SHIPPED_NAME_MARKS})",
+        (playing_since, *SHIPPED_NAME_ARGS)).fetchone()[0]
 
     conn.execute(
         "INSERT INTO snapshot (at, online, playing, windows, linux, custom) VALUES (?, ?, ?, ?, ?, ?)",
@@ -1214,7 +1257,8 @@ def history(conn: sqlite3.Connection, now: int, hours: int) -> dict:
     # is a private experiment, and the board does not name it.
     big_custom = {row["id"] for row in conn.execute(
         "SELECT p.id FROM port p JOIN install_port ip ON ip.port = p.id"
-        " WHERE p.custom = 1 GROUP BY p.id HAVING count(DISTINCT ip.install_id) >= 5")}
+        f" WHERE p.custom = 1 AND lower(p.name) NOT IN ({SHIPPED_NAME_MARKS})"
+        " GROUP BY p.id HAVING count(DISTINCT ip.install_id) >= 5", SHIPPED_NAME_ARGS)}
     shipped = {port["id"] for port in catalogue()}
     shown = shipped | big_custom
 
@@ -1244,7 +1288,7 @@ def history(conn: sqlite3.Connection, now: int, hours: int) -> dict:
         up = sum(1 for v in recorded if v and v > 0)
         ports.append({
             "id": port_id,
-            "name": meta["name"] if meta else port_id,
+            "name": SHIPPED_DISPLAY.get(port_id) or (meta["name"] if meta else port_id),
             "gpu": meta["gpu"] if meta else "",
             "custom": bool(meta["custom"]) and port_id not in SHIPPED_IDS if meta else False,
             "playing": values,

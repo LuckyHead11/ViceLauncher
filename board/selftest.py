@@ -206,6 +206,17 @@ def main() -> int:
     check("the board says how many are on custom runners", got["custom"]["players"] == 5,
           str(got["custom"]))
 
+    # A custom runner named after a shipped port is that port under an old id, not a new one.
+    for n in range(5):
+        beat(conn, now + 22 * 60 + n, install=f"dup-{n:04d}", port="larpcity",
+             name="larpcity", custom=True)
+    got = server.board(conn, now + 22 * 60 + 5)
+    check("a custom runner named after a shipped port is not a second port",
+          all(p["id"] != "larpcity" for p in got["ports"]) and got["custom"]["players"] == 5,
+          str(got["custom"]))
+    check("a taken-down port is marked gone on the board",
+          port_row(server.board(conn, now + 23 * 60), "dexnom")["gone"] is True)
+
     # --- history ---
     made = server.snapshot(conn, now + 30 * 60)
     check("a snapshot writes one point", made)
@@ -233,6 +244,14 @@ def main() -> int:
     check("text is capped", len(server.text("x" * 500, 120, "x")) == 120)
     check("the day is UTC", server.day_of(0) == "1970-01-01", server.day_of(0))
 
+    # --- repositories (the launcher's rule, so a mirror port matches too) ---
+    check("a GitHub link is owner/name",
+          server.repo_of("https://github.com/o/r") == "o/r")
+    check("a mirror forge keeps its host",
+          server.repo_of("https://git.gtahub.st/o/r/releases") == "git.gtahub.st/o/r")
+    check("a forum link is not a repository",
+          server.repo_of("https://discord.gg/abc") == "" and server.repo_of("") == "")
+
     # --- the catalogue's tracker matching (the project was renamed to larpcity, #108) ---
     def catalogue_rules():
         larpcity = {"id": "larpcity", "name": "larpcity", "gpu": "NVIDIA",
@@ -251,7 +270,7 @@ def main() -> int:
         try:
             rows = {row["id"]: row for row in server.catalogue()}
             check("a renamed tracker project still updates the port it belongs to",
-                  rows.get("cnf", {}).get("score") == 93 and rows["cnf"]["name"] == "larpcity",
+                  rows.get("cnf", {}).get("score") == 93 and rows["cnf"]["name"] == "Larpcity",
                   str(rows.get("cnf")))
             check("the renamed project is not listed twice",
                   "larpcity" not in rows and "buildwatch" not in rows["cnf"],

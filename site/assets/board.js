@@ -340,6 +340,11 @@ function drawPorts(data) {
       custom.title = "A runner somebody made up: not checked by the board";
       name.append(custom);
     }
+    if (port.gone) {
+      const gone = el("span", "badge soon", "NUKED");
+      gone.title = "The repository has been taken down; this port cannot be installed.";
+      name.append(gone);
+    }
     if (port.verified) {
       const measured = port.source === "buildwatch";
       const tick = el("span", "tick" + (measured ? " bw" : ""), "\u2713");
@@ -699,10 +704,19 @@ async function portPage() {
         tick.title = "measured by Build Watch, not estimated";
         gpuHost.append(tick);
       }
+      if (port.gone) {
+        const gone = el("span", "badge soon", "NUKED");
+        gone.title = "The repository has been taken down; this port cannot be installed.";
+        gpuHost.append(gone);
+      }
       document.getElementById("port-meta").textContent =
         [port.score ? `${port.score}% built` : "", `${port.playing} playing`, `${port.online} online`,
          `${port.reviews} review${port.reviews === 1 ? "" : "s"}`,
          port.avg_fps ? `${port.avg_fps} fps reported` : ""].filter(Boolean).join(" · ");
+      if (port.gone) {
+        document.getElementById("port-meta").insertAdjacentElement("afterend",
+          el("p", "note", "This port's repository has been taken down, so it cannot be installed. Its history stays here."));
+      }
 
       const ring = document.getElementById("port-ring");
       ring.textContent = port.verdict ? port.verdict.toFixed(1) + " / 5" : "no reviews";

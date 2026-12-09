@@ -11,7 +11,7 @@
   },
   {
     "id": "cnf-amd",
-    "name": "CNF-AMD",
+    "name": "Larpcity AMD",
     "gpu": "AMD",
     "repo": "iceboerg00/larp-amd",
     "score": 92,
@@ -42,13 +42,13 @@
     "name": "larp-dilih",
     "gpu": "NVIDIA",
     "repo": "RicerBoy/DropItLikeItsHot",
-    "score": 90,
+    "score": 91,
     "verified": true,
     "source": "buildwatch"
   },
   {
     "id": "victory-xmem",
-    "name": "VIctory-xmem",
+    "name": "VIctory xmem",
     "gpu": "AMD",
     "repo": "lobomfz/VIctory-xmem",
     "score": 84,
@@ -60,7 +60,7 @@
     "name": "ReVIctory",
     "gpu": "AMD",
     "repo": "ReTerryDavis/ReVIctory",
-    "score": 83,
+    "score": 82,
     "verified": true,
     "source": "buildwatch"
   },
@@ -69,7 +69,7 @@
     "name": "Darner",
     "gpu": "NVIDIA",
     "repo": "tyr0nsur/Darner",
-    "score": 82,
+    "score": 83,
     "verified": true,
     "source": "buildwatch"
   },
@@ -78,7 +78,7 @@
     "name": "Vesper",
     "gpu": "AMD",
     "repo": "monte-alt/vesper",
-    "score": 80,
+    "score": 70,
     "verified": true,
     "source": "buildwatch"
   },
@@ -86,8 +86,8 @@
     "id": "jaxe",
     "name": "JAXE",
     "gpu": "NVIDIA",
-    "repo": "eikkapine/jaxe",
-    "score": 80,
+    "repo": "git.gtahub.st/MrEikka/jaxe",
+    "score": 72,
     "verified": true,
     "source": "buildwatch"
   },
@@ -96,16 +96,17 @@
     "name": "mandy",
     "gpu": "NVIDIA",
     "repo": "ProjectLeonida/mandy",
-    "score": 74,
+    "score": 79,
     "verified": true,
-    "source": "buildwatch"
+    "source": "buildwatch",
+    "gone": true
   },
   {
     "id": "victory-ma",
     "name": "VIctory-MA",
     "gpu": "NVIDIA",
     "repo": "MahanYTT/VIctory-MA",
-    "score": 73,
+    "score": 76,
     "verified": true,
     "source": "buildwatch"
   },
@@ -114,7 +115,7 @@
     "name": "foxhound",
     "gpu": "NVIDIA",
     "repo": "readmet3xt-lab/foxhound",
-    "score": 73,
+    "score": 77,
     "verified": true,
     "source": "buildwatch"
   },
@@ -123,7 +124,7 @@
     "name": "Leila",
     "gpu": "NVIDIA",
     "repo": "tshadofr/Leila",
-    "score": 70,
+    "score": 74,
     "verified": true,
     "source": "buildwatch"
   },
@@ -138,7 +139,7 @@
   },
   {
     "id": "victory-lowmem",
-    "name": "victory-lowmem",
+    "name": "VIctory lowmem",
     "gpu": "NVIDIA",
     "repo": "lmaoroflexe/victory-lowmem",
     "score": 68,
@@ -206,7 +207,8 @@
     "repo": "DexNom/VIctory",
     "score": 47,
     "verified": false,
-    "source": "buildwatch"
+    "source": "buildwatch",
+    "gone": true
   },
   {
     "id": "kelvaroq",
@@ -279,7 +281,7 @@
     "id": "vice-tay",
     "name": "Vice-Tay",
     "gpu": "NVIDIA",
-    "repo": "DesignWithTommy/vice-tay",
+    "repo": "TaynanGT/Vice-Tay",
     "score": null,
     "verified": false
   }

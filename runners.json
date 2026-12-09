@@ -93,7 +93,7 @@
     "render": 0.85,
     "story": 0.5,
     "stability": 0.6,
-    "percent": 78,
+    "percent": 84,
     "platform": "linux",
     "verified": true,
     "notes": "VIctory on Linux with an AMD card: a patched RADV maps the title's memory straight into the GPU, the way the console shares it, so nothing is copied back and forth every frame. About 44 fps at 1080p on the reference RX 9070 XT (Ryzen 9 5950X, 32 GB, Arch, Wine 11.22). Install runs the project's own setup.sh, which builds Mesa, vkd3d-proton, Wine and VIctory: it needs several GB of disk, git, cmake, ninja, clang, python3, curl and a working Proton, and takes a long time the first time. It needs a discrete AMD RDNA2 or newer card and plenty of RAM; an integrated 760M and 13 GB are below what it asks for.",
@@ -174,7 +174,7 @@
     "render": 0.85,
     "story": 0.2,
     "stability": 0.75,
-    "percent": 78,
+    "percent": 83,
     "verified": true,
     "notes": "VIctory's NVIDIA build as its own program: one darner.exe beside game_scarlett_master.exe in your dump, settings menu on F1, F3 for the stats. Visual parity is rated very good and frame drops are far fewer than the older forks. The launcher downloads the latest darner.exe from its GitHub releases (SHA-256 checked), so a new release shows an Update button. Needs Windows 11, an RTX card and 32 GB of RAM; Windows 10 also wants Microsoft's newer Direct3D 12 runtime, which the program fetches itself.",
     "recipe": {
@@ -513,7 +513,7 @@
   },
   {
     "id": "cnf-amd",
-    "name": "CNF-AMD",
+    "name": "Larpcity AMD",
     "repo": "iceboerg00/larp-amd",
     "branch": "main",
     "approach": "AMD / D3D12",

@@ -43,7 +43,7 @@
       <thead><tr><th>Field</th><th>Example</th><th>Why</th></tr></thead>
       <tbody>
         <tr><td>install</td><td>7f3c1a9e-…</td><td>A random id the launcher makes for itself. It is not derived from your hardware, your name or your network. It exists so one person is counted once.</td></tr>
-        <tr><td>version</td><td>2.0.0</td><td>Which launcher build sent it.</td></tr>
+        <tr><td>version</td><td>2.2.2</td><td>Which launcher build sent it.</td></tr>
         <tr><td>os</td><td>windows</td><td>Windows or Linux, so the counts can be read separately.</td></tr>
         <tr><td>port</td><td>victory-nvidia</td><td>Which port is running, if one is.</td></tr>
         <tr><td>name</td><td>VIctory-NVIDIA</td><td>The port's display name, so the board can list it before anyone has reviewed it.</td></tr>
@@ -51,6 +51,7 @@
         <tr><td>cpu</td><td>AMD Ryzen 7 5800X</td><td>The processor this PC has, so the hardware page can count every launcher, not only the ones that review.</td></tr>
         <tr><td>ram_gb</td><td>32</td><td>How much memory this PC has, for the same reason.</td></tr>
         <tr><td>pc_gpu</td><td>NVIDIA GeForce RTX 3070</td><td>The graphics card this PC has, for the same reason.</td></tr>
+        <tr><td>playtime</td><td>5400</td><td>The seconds this launcher has played the running port, cumulatively, so the board's total hours and each port's hours include it. It is a duration, not a session history.</td></tr>
         <tr><td>distro</td><td>Arch Linux</td><td>Linux only: the distribution the port ran on, so the port page can say how many people got it working per distribution. Windows sends nothing here.</td></tr>
       </tbody>
     </table>
@@ -70,8 +71,31 @@
         <tr><td>ram_gb</td><td>32</td><td>How much memory the machine has.</td></tr>
         <tr><td>gpu</td><td>NVIDIA GeForce RTX 3070</td><td>The graphics card the port ran on.</td></tr>
         <tr><td>os</td><td>windows</td><td>Windows or Linux.</td></tr>
-        <tr><td>version</td><td>2.0.0</td><td>Which launcher build sent it.</td></tr>
+        <tr><td>version</td><td>2.2.2</td><td>Which launcher build sent it.</td></tr>
         <tr><td>build</td><td>1a2b3c4</td><td>Which build of the port the review is about.</td></tr>
+      </tbody>
+    </table>
+
+    <h2>When you share a session</h2>
+    <p>
+      A session report is a button, never automatic, and only while anonymous sharing is on. The
+      share window lists exactly what goes with it and lets you tick up to five of the session's
+      screenshots. The rest of the screenshots stay on your PC.
+    </p>
+    <table class="fields">
+      <thead><tr><th>Field</th><th>Example</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr><td>install</td><td>7f3c1a9e-…</td><td>The same random id, so one machine's reports stay together.</td></tr>
+        <tr><td>id</td><td>20261208-222540</td><td>The report's own date and time, not a person.</td></tr>
+        <tr><td>port, name, build</td><td>darner, Darner, v2026.12.08.01</td><td>Which port and which build of it ran.</td></tr>
+        <tr><td>gpu, machine</td><td>NVIDIA, RTX 5070 · Ryzen 5 · 31 GB</td><td>The card family and the machine line the launcher already shows.</td></tr>
+        <tr><td>os, started</td><td>windows, 1764460800</td><td>Which system ran it, and when it began.</td></tr>
+        <tr><td>seconds, measured, whole</td><td>1800, 1680, false</td><td>How long it ran, how much was measured after the warm-up, and whether the whole run was measured.</td></tr>
+        <tr><td>avg, median, low5, low1, frames</td><td>27.4, 28.1, 22.0, 18.3, 46000</td><td>The session's frame-rate figures, from the build's own readings.</td></tr>
+        <tr><td>peak_working_set, peak_ram, peak_vram, avg_cpu</td><td>12000000000, 78.2, 10.3, 42.0</td><td>The port's peak memory and the machine's peaks and average CPU.</td></tr>
+        <tr><td>bands, samples, notes</td><td>…</td><td>The time in each frame-rate band, the frame-rate line and the build's own notes.</td></tr>
+        <tr><td>version</td><td>2.2.2</td><td>Which launcher build sent it.</td></tr>
+        <tr><td>screenshots</td><td>up to five images</td><td>Only the frames you ticked in the share window, as JPEG, with how far into the session each was taken. No file path, folder or save is included.</td></tr>
       </tbody>
     </table>
 
@@ -82,21 +106,30 @@ Content-Type: application/json
 
 {"install":"7f3c1a9e-2b44-4f0a-9d55-1c0b2f7a8e31","version":"2.2.2",
  "os":"linux","distro":"Arch Linux","cpu":"AMD Ryzen 7 5800X","ram_gb":32,
- "pc_gpu":"AMD Radeon RX 9070 XT","port":"darner","name":"Darner","gpu":"NVIDIA"}</pre>
+ "pc_gpu":"AMD Radeon RX 9070 XT","port":"darner","name":"Darner","gpu":"NVIDIA",
+ "playtime":5400}</pre>
 
     <h2>What is never sent</h2>
     <ul>
       <li>Your name, account, email, or anything you signed in with — there is nothing to sign in with.</li>
       <li>Your game folder, your saves, your ports' logs, your settings, your list of installed ports.</li>
       <li>Your IP address. The web server in front of the board keeps <strong>no access log</strong>, and the program that answers these requests never reads the address at all.</li>
-      <li>Anything about other programs, your desktop, your files, or how long you play.</li>
+      <li>Screenshots you did not tick in the share window, and any file path or folder name.</li>
+      <li>Anything about other programs, your desktop or your files.</li>
     </ul>
 
     <h2>What the server keeps</h2>
     <p>
       One row per install id: when it was first seen, when it was last seen, its launcher version,
-      its OS, and the port it is in. Installs that have not been seen for 90 days are deleted.
-      One row per review, kept so the port's history stays readable.
+      its OS, its hardware, the port it is in, and how many seconds it has played each port.
+      Installs that have not been seen for 90 days are deleted. One row per review, kept so the
+      port's history stays readable.
+    </p>
+    <p>
+      A session you share is kept with its figures, frame-rate line, bands, notes and the chosen
+      screenshots. Each installation keeps at most its last 200 sessions, and a session older than
+      400 days is removed. Snapshots keep only counts over time, never a person. There is no
+      analytics script on this site, no cookie, and no font or script loaded from anyone else.
     </p>
     <p>
       Nothing links a review to a person, and nothing links two installs to each other. There is no
@@ -105,9 +138,10 @@ Content-Type: application/json
 
     <h2>How to stop</h2>
     <ul>
-      <li>Settings → <strong>Share anonymous data</strong>, off. It stops immediately.</li>
+      <li>Settings → <strong>Share anonymous data</strong>, off. It stops immediately, and the
+        session Share button refuses while it is off.</li>
       <li>Chose "No, don't ask again" in the prompt? That is permanent, including after updates.</li>
-      <li>Deleting the launcher's data folder removes the install id; if you take part again you will be counted as a new install.</li>
+      <li>Deleting the launcher's data folder removes the install id; if you take part again you will be counted as a new install. A review or session you already shared stays on the board; it carries no id that points back to you.</li>
     </ul>
 
     <h2>Where it goes</h2>
