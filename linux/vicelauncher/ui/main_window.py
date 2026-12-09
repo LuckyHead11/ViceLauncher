@@ -108,6 +108,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._version_dropdown: Optional[Gtk.DropDown] = None
         self._version_tags: List[str] = []
         self._version_filling = False
+        self._notes_shown = False
         self.ports_checking = False
         self.ports_checked = self.ports_outdated = self.ports_unknown = 0
         self.app_checked = False
@@ -3199,7 +3200,40 @@ class MainWindow(Gtk.ApplicationWindow):
         notes = pending_notes.take()
         if notes is None:
             return
+        self._notes_shown = True
         WhatsNewWindow(self, notes).present()
+
+    def show_startup_notices(self) -> None:
+        self.show_pending_notes()
+        self.maybe_appimage_notice()
+
+    def maybe_appimage_notice(self) -> None:
+        """One quick note for AppImage users: 2.3 can update the file for them."""
+        if os.environ.get("VICELAUNCHER_SMOKE_SECONDS"):
+            return
+        if app_updater.install_kind() != "appimage":
+            return
+        if (self.settings.appimage_notice_version or "") == VERSION:
+            return
+        # The what's-new popup after an automatic update already says what changed.
+        if getattr(self, "_notes_shown", False):
+            return
+        self.settings.appimage_notice_version = VERSION
+        port_store.save_settings(self.settings)
+        if self.settings.auto_update_app:
+            detail = ("In ViceLauncher 2.3, this AppImage updates itself: each new version is "
+                      "downloaded, checked against its SHA-256 and installed for you. You can turn "
+                      "that off in Settings > Updates.")
+        elif not app_updater.can_self_update():
+            detail = ("ViceLauncher 2.3 can update this AppImage for you, but this copy sits in a "
+                      "folder it cannot write to. Move it somewhere you can write, then turn on "
+                      "\"Install ViceLauncher updates automatically\" in Settings > Updates.")
+        else:
+            detail = ("In ViceLauncher 2.3, this AppImage can update itself: turn on "
+                      "\"Install ViceLauncher updates automatically\" in Settings > Updates, and each "
+                      "new version is downloaded, checked against its SHA-256 and installed for you. "
+                      "The update button still does it by hand whenever you prefer.")
+        inform(self, "Automatic AppImage updates", detail)
 
     def _save_install_log(self, effort: Effort) -> None:
         try:

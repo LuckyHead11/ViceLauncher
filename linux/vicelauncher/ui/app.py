@@ -91,7 +91,7 @@ class ViceLauncherApp(Gtk.Application):
             from .main_window import MainWindow
             self.main_window = MainWindow(self)
             self.main_window.present()
-            GLib.idle_add(self.main_window.show_pending_notes)
+            GLib.idle_add(self.main_window.show_startup_notices)
             self.release()
             if smoke:
                 from .smoke import run_smoke

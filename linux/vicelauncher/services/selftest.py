@@ -309,6 +309,48 @@ def run() -> int:
                   app_updater.install_kind() == "appimage" and app_updater.can_self_update())
             check("and it is told to press Install, not to download by hand",
                   "Press Install update" in app_updater.update_hint(), app_updater.update_hint())
+
+            # The download itself: a matching SHA-256 replaces the file, a mismatch keeps it.
+            import hashlib
+            from pathlib import Path
+            payload = b"new appimage bytes"
+            source = os.path.join(tempfile.mkdtemp(), "ViceLauncher-9.9.9-linux-x86_64.AppImage")
+            with open(source, "wb") as f:
+                f.write(payload)
+            digest = "sha256:" + hashlib.sha256(payload).hexdigest()
+            release = app_updater.AppRelease(
+                "v9.9.9", "Nine", "", os.path.basename(source), Path(source).as_uri(),
+                len(payload), digest, "https://example.invalid")
+            ok, message = app_updater.install_appimage(release)
+            check("an AppImage update replaces the running file after its SHA-256 check",
+                  ok and open(appimage, "rb").read() == payload, message)
+            bad = app_updater.AppRelease(
+                "v9.9.9", "Nine", "", os.path.basename(source), Path(source).as_uri(),
+                len(payload), "sha256:" + "0" * 64, "https://example.invalid")
+            ok, message = app_updater.install_appimage(bad)
+            check("an AppImage update with the wrong SHA-256 leaves the old file alone",
+                  not ok and open(appimage, "rb").read() == payload, message)
+
+            # Which asset the check takes: an AppImage must take the AppImage, not the tarball.
+            from . import http as http_mod
+            real = http_mod.request
+            body = json.dumps({
+                "tag_name": "v9.9.9", "name": "Nine", "body": "", "html_url": "https://example.invalid",
+                "assets": [
+                    {"name": "ViceLauncher-9.9.9-linux-x86_64.tar.gz",
+                     "browser_download_url": "https://example.invalid/t", "size": 1},
+                    {"name": "ViceLauncher-9.9.9-linux-x86_64.AppImage",
+                     "browser_download_url": "https://example.invalid/a", "size": 2,
+                     "digest": "sha256:" + "a" * 64},
+                ]}).encode()
+            http_mod.request = lambda url, headers=None, timeout=20: (200, {}, body)
+            try:
+                picked = app_updater.latest()
+                check("an AppImage update takes the AppImage asset",
+                      picked is not None and picked.asset_name.endswith(".AppImage"),
+                      picked.asset_name if picked else "none")
+            finally:
+                http_mod.request = real
         finally:
             os.environ.pop("APPIMAGE", None)
             if was is not None:

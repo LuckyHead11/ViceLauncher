@@ -138,6 +138,7 @@ class Settings(JsonModel):
 
     share_data: Optional[bool] = None     # None = never asked, True = sharing, False = refused
     share_asked_version: Optional[str] = None   # the version that last asked, so it asks once per update
+    appimage_notice_version: Optional[str] = None  # the AppImage update note was shown for this version
     install_id: Optional[str] = None      # the random id this install is counted by
     board_url: Optional[str] = None       # empty means the real board; a test build points elsewhere
 
