@@ -23,6 +23,7 @@ instead of copied.
 - [What changed in 2.3.0](#what-changed-in-230)
 - [Fixed in 2.3.1](#fixed-in-231)
 - [Fixed in 2.3.2](#fixed-in-232)
+- [Fixed in 2.3.4](#fixed-in-234)
 - [Features](#features)
   - [Ports and recipes](#ports-and-recipes)
   - [Installing and updating](#installing-and-updating)
@@ -186,6 +187,14 @@ ViceLauncher turns that into: pick a build, press Install, press Play.
 - **Every port graph on the Activity page shares one Y-axis.** The highest count in the window sets
   the top for every port, so if Larpcity had 60 players each port's graph is drawn to 60 and the
   charts compare at a glance.
+
+## Fixed in 2.3.4
+
+- **The Linux port list loads again with Build Watch alone.** PortWatch is off by default, and its
+  absent result made the Linux client show `Tracker failed: 'NoneType' object has no attribute
+  'fetched_at'` instead of the ports. The missing result is now handled, the Build Watch list
+  appears, and the status says “checked …” rather than the error — Fedora and the other
+  default-source installs are fixed.
 
 ## Features
 

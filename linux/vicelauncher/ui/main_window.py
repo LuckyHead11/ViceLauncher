@@ -1622,6 +1622,11 @@ class MainWindow(Gtk.ApplicationWindow):
         self._load_port_sizes()
         self.port_count.set_text(f"{len(ordered)} ports")
 
+        # PortWatch can be switched off (Build Watch alone, the default). `result` is then None:
+        # handle it as "not asked", not as a failed tracker, or every load raises on fetched_at.
+        portwatch_off = result is None
+        if result is None:
+            result = tracker_client.TrackerResult()
         now = result.fetched_at or utc_now()
         self.list_note = None
         debug_log.write("tracker", f"{'offline' if result.offline else 'online'} · {len(result.top)} efforts · "
@@ -1630,13 +1635,18 @@ class MainWindow(Gtk.ApplicationWindow):
         fresh = self._detect_new_ports(ordered)
         port_store.save_settings(self.settings)
         self.tracker_text.set_text(
-            ("offline · built-in list" if result.built_in else f"offline · last data {ago(now)}")
-            if result.offline else f"checked {ago(now)}")
-        self.set_status(
-            f"Could not read the tracker: {result.error}" if not result.top else
-            (f"Could not reach the tracker; showing the {len(ordered)} ports that ship with this "
-             "version." if result.built_in else
-             f"{len(ordered)} public ports · best for your rig: {ordered[0].name if ordered else 'none'}"))
+            f"checked {ago(now)}" if portwatch_off else
+            (("offline · built-in list" if result.built_in else f"offline · last data {ago(now)}")
+             if result.offline else f"checked {ago(now)}"))
+        if portwatch_off:
+            self.set_status(
+                f"{len(ordered)} public ports · best for your rig: {ordered[0].name if ordered else 'none'}")
+        else:
+            self.set_status(
+                f"Could not read the tracker: {result.error}" if not result.top else
+                (f"Could not reach the tracker; showing the {len(ordered)} ports that ship with this "
+                 "version." if result.built_in else
+                 f"{len(ordered)} public ports · best for your rig: {ordered[0].name if ordered else 'none'}"))
 
         pick = next((r for r in self.rows if r.effort.id == selected_id), self.rows[0] if self.rows else None)
         if pick is not None:
