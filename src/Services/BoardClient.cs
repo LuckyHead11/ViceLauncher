@@ -297,8 +297,9 @@ public static partial class BoardClient
         try
         {
             // A launcher that just turned sharing on has not checked in yet; the board needs that
-            // row before it accepts a report from it.
-            await SendAsync(s, null, null, null, 0, CancellationToken.None);
+            // row before it accepts a report from it. The port row too, if the periodic beat has
+            // not run since the port was last played.
+            await SendAsync(s, report.PortId, report.PortName, report.Gpu, 0, CancellationToken.None);
             using var content = new StringContent(JsonSerializer.Serialize(body, Json),
                 System.Text.Encoding.UTF8, "application/json");
             using var res = await Http.PostAsync(BaseUrl(s) + "/api/session", content);

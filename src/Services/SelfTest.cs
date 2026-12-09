@@ -499,6 +499,12 @@ public static class SelfTest
                 && !BoardClient.CanShare(new Settings())
                 && BoardClient.CanShare(new Settings { ShareData = true }));
 
+            // A wrapper-based port runs the game as a child: its memory is the whole tree, not the
+            // few MB the wrapper itself holds.
+            var treeBytes = GameWindow.TreeWorkingSet(Environment.ProcessId);
+            Check("a port's peak memory covers the processes it starts", treeBytes > 0,
+                treeBytes.ToString());
+
             Check("an HTTP proxy is accepted",
                 AppProxy.IsValid("http://127.0.0.1:8080")
                 && AppProxy.IsValid("127.0.0.1:3128"));

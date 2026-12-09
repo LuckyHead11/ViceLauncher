@@ -566,6 +566,12 @@ footer .grad { margin-left: auto; width: 120px; height: 2px; background: var(--g
 .band-track { height: 10px; background: var(--panel-2); border-radius: 5px; overflow: hidden; }
 .band-fill { height: 100%; border-radius: 5px; }
 .session-notes { margin: 6px 0 0 18px; padding: 0; color: var(--muted); font-size: 12px; }
+.session-row { display: block; padding: 10px 0; border-bottom: 1px solid var(--line-soft); color: var(--text); text-decoration: none; }
+.session-row:first-child { padding-top: 0; }
+.session-row:last-child { border-bottom: none; padding-bottom: 0; }
+.session-row-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.session-row-stats { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 5px; font-size: 12px; }
+.session-row-stats .strong { color: #fff; font-weight: 600; }
 .session-notes li { margin: 3px 0; }
 .session-chart { width: 100%; height: 170px; display: block; margin: 6px 0 2px; }
 .session-shot { max-width: 100%; border: 1px solid var(--line); border-radius: 10px; margin-top: 14px; display: block; }

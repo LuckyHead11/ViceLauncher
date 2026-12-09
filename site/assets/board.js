@@ -59,6 +59,32 @@ function when(epoch) {
   return days + (days === 1 ? " day ago" : " days ago");
 }
 
+function duration(seconds) {
+  const secs = Math.max(0, Number(seconds) || 0);
+  if (secs >= 3600) return Math.floor(secs / 3600) + " h " + String(Math.floor(secs % 3600 / 60)).padStart(2, "0") + " min";
+  if (secs >= 60) return Math.floor(secs / 60) + " min " + String(Math.floor(secs % 60)).padStart(2, "0") + " s";
+  return Math.round(secs) + " s";
+}
+
+function sessionRow(session) {
+  const row = el("a", "session-row");
+  row.href = "sessions.html?port=" + encodeURIComponent(session.port);
+  const top = el("div", "session-row-top");
+  top.append(el("b", "", session.name || session.port), el("span", "note", when(session.started)));
+  row.append(top);
+  row.append(el("div", "note", (session.build || "build unknown") + " \u00b7 played " + duration(session.seconds)));
+  const stats = el("div", "session-row-stats");
+  stats.append(el("span", "strong", session.avg ? session.avg.toFixed(1) + " fps" : "no frame data"));
+  if (session.low1) stats.append(el("span", "note", "1% low " + session.low1.toFixed(1)));
+  if (session.shot_count) {
+    stats.append(el("span", "note", session.shot_count +
+      (session.shot_count === 1 ? " screenshot" : " screenshots")));
+  }
+  stats.append(el("span", "note", session.os === "linux" ? "Linux" : "Windows"));
+  row.append(stats);
+  return row;
+}
+
 function gpuClass(gpu) {
   const upper = (gpu || "").toUpperCase();
   if (upper.startsWith("NV")) return "nv";
@@ -758,8 +784,31 @@ async function portPage() {
     }
   };
 
-  await Promise.all([readBoard(), readReviews()]);
-  setInterval(() => { readBoard(); readReviews(); }, 30000);
+  const readSessions = async () => {
+    const host = document.getElementById("port-sessions");
+    if (!host) return;
+    try {
+      const data = await get("/api/sessions?port=" + encodeURIComponent(id) + "&limit=6");
+      const rows = data.sessions || [];
+      if (!rows.length) {
+        host.hidden = true;
+        document.getElementById("port-sessions-head").style.display = "none";
+        return;
+      }
+      host.replaceChildren();
+      for (const session of rows) host.append(sessionRow(session));
+      host.hidden = false;
+      document.getElementById("port-sessions-head").style.display = "flex";
+      const all = document.getElementById("port-sessions-all");
+      all.href = "sessions.html?port=" + encodeURIComponent(id);
+    } catch {
+      host.hidden = true;
+      document.getElementById("port-sessions-head").style.display = "none";
+    }
+  };
+
+  await Promise.all([readBoard(), readReviews(), readSessions()]);
+  setInterval(() => { readBoard(); readReviews(); readSessions(); }, 30000);
 }
 
 /* ---------------------------------------------------------------- start */

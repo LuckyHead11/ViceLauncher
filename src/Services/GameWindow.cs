@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -25,6 +26,55 @@ public static class GameWindow
         var text = new StringBuilder(512);
         GetWindowText(window, text, text.Capacity);
         return text.ToString();
+    }
+
+    /// <summary>
+    /// Working set of the port's process and everything it started, in bytes. A wrapper-based port
+    /// (CNF, GIMZZY, larp-dilih) runs the game as a child, so the wrapper alone reads a few MB.
+    /// </summary>
+    public static long TreeWorkingSet(int rootPid)
+    {
+        var snapshot = CreateToolhelp32Snapshot(0x2, 0); // TH32CS_SNAPPROCESS
+        if (snapshot == IntPtr.Zero || snapshot == new IntPtr(-1)) return 0;
+        try
+        {
+            var parents = new Dictionary<int, int>();
+            var entry = new ProcessEntry { Size = (uint)Marshal.SizeOf<ProcessEntry>() };
+            if (!Process32First(snapshot, ref entry)) return 0;
+            do
+            {
+                parents[(int)entry.ProcessId] = (int)entry.ParentProcessId;
+                entry.Size = (uint)Marshal.SizeOf<ProcessEntry>();
+            } while (Process32Next(snapshot, ref entry));
+
+            long total = 0;
+            foreach (var pid in parents.Keys)
+            {
+                var hopPid = pid;
+                var inside = false;
+                for (var hop = 0; hop < 16 && hopPid != 0; hop++)
+                {
+                    if (hopPid == rootPid) { inside = true; break; }
+                    if (!parents.TryGetValue(hopPid, out var parent)) break;
+                    hopPid = parent;
+                }
+                if (!inside) continue;
+                try
+                {
+                    using var process = Process.GetProcessById(pid);
+                    total += process.WorkingSet64;
+                }
+                catch
+                {
+                    // The process ended between the snapshot and the read.
+                }
+            }
+            return total;
+        }
+        finally
+        {
+            CloseHandle(snapshot);
+        }
     }
 
     private static bool InTree(int pid, int rootPid)

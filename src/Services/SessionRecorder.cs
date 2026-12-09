@@ -163,7 +163,12 @@ public sealed class SessionRecorder : IDisposable
             try
             {
                 if (!_process.HasExited)
-                    _peakWorkingSet = Math.Max(_peakWorkingSet, _process.WorkingSet64);
+                {
+                    // The wrapper's own working set is a few MB; the game it starts is the rest.
+                    var tree = GameWindow.TreeWorkingSet(_process.Id);
+                    _peakWorkingSet = Math.Max(_peakWorkingSet,
+                        tree > 0 ? tree : _process.WorkingSet64);
+                }
             }
             catch { }
         }

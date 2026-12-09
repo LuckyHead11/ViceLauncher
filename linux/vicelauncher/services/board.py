@@ -132,6 +132,15 @@ def share_session(settings, report) -> Tuple[bool, str]:
     """One session report, with the same fields the Windows launcher sends."""
     if getattr(settings, "share_data", None) is not True:
         return False, "Sharing is off in Settings, so the board has nothing from this install."
+    # A launcher that just turned sharing on has not checked in yet; the board needs that row
+    # before it accepts a report from it. The port row too, if the periodic beat has not run
+    # since the port was last played. The Windows client sends the same beat first.
+    try:
+        _post(base_url(settings) + "/api/heartbeat",
+              {"install": install_id(settings), "version": VERSION, "os": "linux",
+               "port": report.port_id, "name": report.port_name, "gpu": report.gpu, "playtime": 0})
+    except RuntimeError:
+        pass
     body = {
         "install": install_id(settings),
         "id": report.id,
