@@ -22,6 +22,7 @@ instead of copied.
 - [Why it stands out](#why-it-stands-out)
 - [What changed in 2.3.0](#what-changed-in-230)
 - [Fixed in 2.3.1](#fixed-in-231)
+- [Fixed in 2.3.2](#fixed-in-232)
 - [Features](#features)
   - [Ports and recipes](#ports-and-recipes)
   - [Installing and updating](#installing-and-updating)
@@ -167,6 +168,21 @@ ViceLauncher turns that into: pick a build, press Install, press Play.
   confirm at most.
 - **The Linux console follows the same rule**, and its Back/View guard clears when the game ends so
   B can close the finished console.
+
+## Fixed in 2.3.2
+
+- **Larpcity AMD installs again.** Its release renamed the package from `larp-amd-fix-*.zip` to
+  `larp-amd-4.6.1.zip`; the recipe now follows `larp-amd-*.zip`, and the launcher starts the
+  package's `bin\launch.ps1` directly instead of the wrapped `series-x.cmd` whose new `pause` would
+  leave the process waiting after the game closed. Reported in
+  [#161](https://github.com/LuckyHead11/ViceLauncher/issues/161),
+  [#162](https://github.com/LuckyHead11/ViceLauncher/issues/162) and
+  [#163](https://github.com/LuckyHead11/ViceLauncher/issues/163) — thanks.
+- **What's New reads as text, not HTML** on both clients; the release header's `<p>`, `<img>` and
+  `<a>` tags are stripped from the Play screen's release notes.
+- **Every port graph on the Activity page shares one Y-axis.** The highest count in the window sets
+  the top for every port, so if Larpcity had 60 players each port's graph is drawn to 60 and the
+  charts compare at a glance.
 
 ## Features
 

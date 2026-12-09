@@ -294,6 +294,15 @@ def run() -> int:
               amd is not None and amd.name == "Larpcity AMD"
               and (amd.recipe.saves or "").replace("\\", "/").rstrip("/") == "app/data/7952987A/saves",
               (amd.name if amd else "none") + " " + (amd.recipe.saves if amd else ""))
+        check("Larpcity AMD's asset matches the renamed release",
+              amd is not None
+              and hardlinker.glob_match("larp-amd-4.6.1.zip", amd.recipe.source.asset)
+              and hardlinker.glob_match("larp-amd-fix-1.0.zip", amd.recipe.source.asset),
+              amd.recipe.source.asset if amd else "none")
+        amd_run = next((f.get("text", "") for f in (amd.recipe.files if amd else [])
+                        if f.get("path") == "run-vicelauncher.cmd"), "")
+        check("Larpcity AMD starts the package's bin/launch.ps1",
+              "bin\\launch.ps1" in amd_run and "series-x.cmd" not in amd_run, amd_run[:60])
         from . import app_updater
         was = os.environ.pop("APPIMAGE", None)
         try:
@@ -1657,6 +1666,16 @@ def run() -> int:
               "Downloads" not in note.body_text and "Build | File" not in note.body_text, note.body_text[:80])
         check("the first line becomes the summary", note.summary == "ViceLauncher 9.9.9", note.summary)
         check("a release remembers its page", note.url.startswith("https://example.invalid/"), note.url)
+
+        html_note = release_notes.ReleaseNote(
+            "v2.3.2", "ViceLauncher 2.3.2", None,
+            '<p align="center"><img src="x"></p>\n'
+            '<p align="center"><strong>ViceLauncher 2.3.2</strong> - notes</p>\n\n- **One** thing', "")
+        check("What's New strips the HTML header",
+              "<p" not in html_note.body_text and "ViceLauncher 2.3.2" in html_note.body_text,
+              html_note.body_text[:80])
+        check("What's New summary is text, not HTML",
+              "<" not in html_note.summary and "ViceLauncher" in html_note.summary, html_note.summary)
 
         from . import update_checker
         picked = update_checker.parse_releases(json.dumps([

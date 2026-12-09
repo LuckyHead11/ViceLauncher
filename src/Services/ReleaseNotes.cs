@@ -23,7 +23,7 @@ public sealed record ReleaseNote(string Tag, string Name, DateTime? Published, s
             var lines = new List<string>();
             foreach (var raw in (Body ?? "").Split('\n'))
             {
-                var line = raw.Trim();
+                var line = Plain(raw.Trim());
                 if (line.Length == 0)
                 {
                     if (lines.Count > 0 && lines[^1].Length > 0) lines.Add("");
@@ -48,13 +48,22 @@ public sealed record ReleaseNote(string Tag, string Name, DateTime? Published, s
         {
             foreach (var line in (Body ?? "").Split('\n'))
             {
-                var text = line.Trim().TrimStart('#', '-', '*', '>', ' ');
+                var text = Plain(line.Trim().TrimStart('#', '-', '*', '>', ' '));
                 if (text.Length == 0 || text.StartsWith('|') || text.StartsWith('!')) continue;
                 text = text.Replace("**", "").Replace("`", "");
                 return text.Length <= 180 ? text : text[..177] + "…";
             }
             return Name;
         }
+    }
+
+    /// <summary>The release notes carry a small HTML header (logo, links); show its text, not tags.</summary>
+    private static string Plain(string line)
+    {
+        line = Regex.Replace(line, "<a\\s+[^>]*href=\"[^\"]*\"[^>]*>(.*?)</a>", "$1",
+                             RegexOptions.IgnoreCase);
+        line = Regex.Replace(line, "<[^>]+>", "", RegexOptions.IgnoreCase);
+        return WebUtility.HtmlDecode(line).Trim();
     }
 }
 

@@ -25,6 +25,16 @@ ATOM_URL = f"https://github.com/{REPO}/releases.atom"
 ALL_URL = f"https://github.com/{REPO}/releases"
 CACHE_SECONDS = 6 * 3600
 
+_HTML_LINK = re.compile(r'<a\s+[^>]*href="[^"]*"[^>]*>(.*?)</a>', re.I)
+_HTML_TAG = re.compile(r"<[^>]+>", re.I)
+
+
+def _plain(line: str) -> str:
+    """The release notes carry a small HTML header (logo, links); show its text, not tags."""
+    line = _HTML_LINK.sub(r"\1", line)
+    line = _HTML_TAG.sub("", line)
+    return html.unescape(line).strip()
+
 
 @dataclass
 class ReleaseNote:
@@ -37,7 +47,7 @@ class ReleaseNote:
     @property
     def summary(self) -> str:
         for line in (self.body or "").splitlines():
-            text = line.strip().lstrip("#-*> ")
+            text = _plain(line.strip().lstrip("#-*> "))
             if not text or text.startswith("|") or text.startswith("!"):
                 continue
             return text.replace("**", "").replace("`", "")[:180]
@@ -47,7 +57,7 @@ class ReleaseNote:
     def body_text(self) -> str:
         lines: List[str] = []
         for raw in (self.body or "").splitlines():
-            line = raw.strip()
+            line = _plain(raw.strip())
             if not line:
                 if lines and lines[-1]:
                     lines.append("")

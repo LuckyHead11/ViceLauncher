@@ -71,7 +71,7 @@ function drawPlot(host, series, colour, options) {
     }
   }
   const peak = Math.max(1, ...values, ...overlayValues);
-  const top = Math.max(1, Math.ceil(peak));
+  const top = Math.max(1, Math.ceil(opts.top ? opts.top : peak));
 
   const x = (t) => pad.left + ((t - from) / span) * innerW;
   const y = (v) => pad.top + innerH - (v / top) * innerH;
@@ -350,6 +350,18 @@ function render() {
     || (b.uptime ?? 0) - (a.uptime ?? 0)
     || String(a.name || a.id).localeCompare(String(b.name || b.id)));
 
+  // Every port plot shares one y-axis so the charts can be compared: the highest count in the
+  // window, not each port's own peak. A port with 60 players sets 60 for every port's graph.
+  let portTop = 1;
+  for (const port of data.ports) {
+    for (let i = 0; i < data.at.length; i++) {
+      const t = data.at[i];
+      if (t < STATE.from || t > STATE.to) continue;
+      const v = port.playing[i];
+      if (v !== null && v !== undefined) portTop = Math.max(portTop, v);
+    }
+  }
+
   ordered.forEach((port, index) => {
     const colour = COLOURS[index % COLOURS.length];
     const card = el("div", "panel plot-card");
@@ -369,7 +381,10 @@ function render() {
     const plot = el("div", "plot");
     card.append(plot);
     host.append(card);
-    attachPan(drawPlot(plot, port.playing, colour, { label: (port.name || port.id) + " players over time" }));
+    attachPan(drawPlot(plot, port.playing, colour, {
+      label: (port.name || port.id) + " players over time",
+      top: portTop,
+    }));
   });
 
   document.getElementById("range-note").textContent =

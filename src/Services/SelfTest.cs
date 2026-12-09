@@ -139,6 +139,18 @@ public static class SelfTest
                                                         || r.FontFamily.Source.Contains("Consolas")),
               inline.Inlines.Count + " inline(s)");
 
+        // The release notes' HTML header must read as text on the Play screen, not as tags.
+        var htmlNote = new ReleaseNote("v2.3.2", "ViceLauncher 2.3.2", null,
+            "<p align=\"center\"><img src=\"x\"></p>\n" +
+            "<p align=\"center\"><strong>ViceLauncher 2.3.2</strong> - notes</p>\n\n- **One** thing", "");
+        Check("What's New strips the HTML header",
+              !htmlNote.BodyText.Contains("<p", StringComparison.OrdinalIgnoreCase)
+              && htmlNote.BodyText.Contains("ViceLauncher 2.3.2", StringComparison.Ordinal),
+              htmlNote.BodyText);
+        Check("What's New summary is text, not HTML",
+              !htmlNote.Summary.Contains('<') && htmlNote.Summary.Contains("ViceLauncher 2.3.2"),
+              htmlNote.Summary);
+
         // globs
         Check("glob: Saves/** matches a nested file", Hardlinker.GlobMatch("Saves/slot1.zip", "Saves/**"));
         Check("glob: *.log matches at the root", Hardlinker.GlobMatch("victory.log", "*.log"));
@@ -366,6 +378,17 @@ public static class SelfTest
             larpAmd is not null && larpAmd.Name == "Larpcity AMD"
             && (larpAmd.Recipe.Saves ?? "").Replace('\\', '/').TrimEnd('/') == "app/data/7952987A/saves",
             (larpAmd?.Name ?? "none") + " " + (larpAmd?.Recipe.Saves ?? ""));
+
+        // The AMD release renamed its asset: the old fix-*.zip name must not hide the new one.
+        var amdRecipe = larpAmd?.Recipe;
+        Check("Larpcity AMD's asset matches the renamed release",
+            amdRecipe is not null
+            && Hardlinker.GlobMatch("larp-amd-4.6.1.zip", amdRecipe.Source.Asset)
+            && Hardlinker.GlobMatch("larp-amd-fix-1.0.zip", amdRecipe.Source.Asset),
+            amdRecipe?.Source.Asset ?? "none");
+        var amdRun = amdRecipe?.Files.FirstOrDefault(f => f.Path == "run-vicelauncher.cmd")?.Text ?? "";
+        Check("Larpcity AMD starts the package's bin\\launch.ps1",
+            amdRun.Contains("bin\\launch.ps1") && !amdRun.Contains("series-x.cmd"), amdRun);
 
         // A user's index file can hold one entry on its own, without the list around it.
         var lone = RunnerCatalog.ParseList(

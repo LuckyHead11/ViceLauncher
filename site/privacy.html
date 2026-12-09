@@ -43,7 +43,7 @@
       <thead><tr><th>Field</th><th>Example</th><th>Why</th></tr></thead>
       <tbody>
         <tr><td>install</td><td>7f3c1a9e-…</td><td>A random id the launcher makes for itself. It is not derived from your hardware, your name or your network. It exists so one person is counted once.</td></tr>
-        <tr><td>version</td><td>2.3.1</td><td>Which launcher build sent it.</td></tr>
+        <tr><td>version</td><td>2.3.2</td><td>Which launcher build sent it.</td></tr>
         <tr><td>os</td><td>windows</td><td>Windows or Linux, so the counts can be read separately.</td></tr>
         <tr><td>port</td><td>victory-nvidia</td><td>Which port is running, if one is.</td></tr>
         <tr><td>name</td><td>VIctory-NVIDIA</td><td>The port's display name, so the board can list it before anyone has reviewed it.</td></tr>
@@ -71,7 +71,7 @@
         <tr><td>ram_gb</td><td>32</td><td>How much memory the machine has.</td></tr>
         <tr><td>gpu</td><td>NVIDIA GeForce RTX 3070</td><td>The graphics card the port ran on.</td></tr>
         <tr><td>os</td><td>windows</td><td>Windows or Linux.</td></tr>
-        <tr><td>version</td><td>2.3.1</td><td>Which launcher build sent it.</td></tr>
+        <tr><td>version</td><td>2.3.2</td><td>Which launcher build sent it.</td></tr>
         <tr><td>build</td><td>1a2b3c4</td><td>Which build of the port the review is about.</td></tr>
       </tbody>
     </table>
@@ -94,7 +94,7 @@
         <tr><td>avg, median, low5, low1, frames</td><td>27.4, 28.1, 22.0, 18.3, 46000</td><td>The session's frame-rate figures, from the build's own readings.</td></tr>
         <tr><td>peak_working_set, peak_ram, peak_vram, avg_cpu</td><td>12000000000, 78.2, 10.3, 42.0</td><td>The port's peak memory and the machine's peaks and average CPU.</td></tr>
         <tr><td>bands, samples, notes</td><td>…</td><td>The time in each frame-rate band, the frame-rate line and the build's own notes.</td></tr>
-        <tr><td>version</td><td>2.3.1</td><td>Which launcher build sent it.</td></tr>
+        <tr><td>version</td><td>2.3.2</td><td>Which launcher build sent it.</td></tr>
         <tr><td>screenshots</td><td>up to five images</td><td>Only the frames you ticked in the share window, as JPEG, with how far into the session each was taken. No file path, folder or save is included.</td></tr>
       </tbody>
     </table>
@@ -104,7 +104,7 @@
 <pre>POST /api/heartbeat
 Content-Type: application/json
 
-{"install":"7f3c1a9e-2b44-4f0a-9d55-1c0b2f7a8e31","version":"2.3.1",
+{"install":"7f3c1a9e-2b44-4f0a-9d55-1c0b2f7a8e31","version":"2.3.2",
  "os":"linux","distro":"Arch Linux","cpu":"AMD Ryzen 7 5800X","ram_gb":32,
  "pc_gpu":"AMD Radeon RX 9070 XT","port":"darner","name":"Darner","gpu":"NVIDIA",
  "playtime":5400}</pre>

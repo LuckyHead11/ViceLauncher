@@ -536,7 +536,7 @@
       "homepage": "https://github.com/iceboerg00/larp-amd",
       "source": {
         "type": "release",
-        "asset": "larp-amd-fix-*.zip",
+        "asset": "larp-amd-*.zip",
         "dest": "app"
       },
       "prep": {
@@ -554,7 +554,7 @@
         },
         {
           "path": "run-vicelauncher.cmd",
-          "text": "@echo off\r\nsetlocal\r\nif /I \"%CNF_AMD_PROFILE%\"==\"s\" (\r\n  call \"%~dp0series-s.cmd\" %*\r\n) else (\r\n  call \"%~dp0series-x.cmd\" %*\r\n)\r\nexit /b %ERRORLEVEL%\r\n"
+          "text": "@echo off\r\nsetlocal\r\nif /I \"%CNF_AMD_PROFILE%\"==\"s\" (\r\n  powershell -NoProfile -ExecutionPolicy Bypass -File \"%~dp0bin\\launch.ps1\" -SeriesS %*\r\n) else (\r\n  powershell -NoProfile -ExecutionPolicy Bypass -File \"%~dp0bin\\launch.ps1\" %*\r\n)\r\nexit /b %ERRORLEVEL%\r\n"
         }
       ],
       "saves": "app/data/7952987A/saves",
