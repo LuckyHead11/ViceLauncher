@@ -154,6 +154,9 @@ public partial class ConsoleWindow : Window
     {
         var host = new StackPanel();
         _fpsChart = AddCard(host, "FRAME RATE", out _fpsValue, "AccentBrush", 120);
+        // The frame rate is the card people watch: its reading wears the accent, like the report's median.
+        _fpsValue.Foreground = Brush("AccentBrush");
+        _fpsValue.FontSize = 13.5;
         _cpuChart = AddCard(host, "CPU", out _cpuValue, "Chart1");
         _ramChart = AddCard(host, "MEMORY", out _ramValue, "Chart2");
         _gpuChart = AddCard(host, "GPU", out _gpuValue, "Chart3");
@@ -205,7 +208,7 @@ public partial class ConsoleWindow : Window
 
         valueText = new TextBlock
         {
-            Text = "–",
+            Text = "—",
             Style = (Style)FindResource("Mono"),
             FontSize = 12,
             Foreground = Brush("TextBrush"),

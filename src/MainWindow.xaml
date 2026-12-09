@@ -409,15 +409,16 @@
             <DockPanel>
               <StackPanel>
                 <TextBlock Text="SESSION REPORTS" Style="{StaticResource ColHead}"/>
-                <TextBlock x:Name="SessionsHint" Style="{StaticResource Meta}" FontSize="10.5"
-                           Margin="0,4,0,0" TextWrapping="Wrap"
+                <TextBlock x:Name="SessionsHint" Style="{StaticResource Meta}"
+                           Margin="0,5,0,0" TextWrapping="Wrap"
                            Text="Every play is kept here: frame times, the time in each band, memory and what the build reported."/>
               </StackPanel>
               <ComboBox x:Name="SessionPortFilter" DockPanel.Dock="Right" Width="200"
                         VerticalAlignment="Top" Margin="16,2,0,0"
                         SelectionChanged="SessionPortFilter_Changed"/>
             </DockPanel>
-            <WrapPanel x:Name="SessionCards" Margin="0,14,0,0"/>
+            <Border Style="{StaticResource Divider}" Margin="0,14,0,10"/>
+            <UniformGrid x:Name="SessionCards" Columns="3"/>
           </StackPanel>
         </ScrollViewer>
 

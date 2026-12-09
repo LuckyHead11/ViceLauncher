@@ -8,6 +8,7 @@ DARK = {
     "window": "#111316", "panel": "#171A1E", "panel2": "#1D2126", "line": "#2A2F36",
     "text": "#E6E8EA", "muted": "#9AA2AD", "accent": "#7B5CFF", "accent_text": "#FFFFFF",
     "success": "#4F9E6A", "danger": "#D2554A", "warn": "#C9A227", "nvidia": "#76B900", "amd": "#F05252",
+    "chart1": "#7B5CFF", "chart2": "#5B8DEF", "chart3": "#9C6BFF", "chart4": "#4FC3F7",
     "progress": ("#7B5CFF 0%", "#B44BE4 38%", "#F2508C 70%", "#F6C67C 100%"),
     "outline": ("#8468FF 0%", "#C64BEC 38%", "#FF4F8B 70%", "#FFBE66 100%"),
     "rail": ("#7B5CFF 0%", "#F6C67C 100%"),
@@ -17,6 +18,7 @@ LIGHT = {
     "window": "#F7F7F5", "panel": "#FFFFFF", "panel2": "#F0F0ED", "line": "#E2E2DD",
     "text": "#14161A", "muted": "#6B7280", "accent": "#5B3FE0", "accent_text": "#FFFFFF",
     "success": "#2F7D4F", "danger": "#B23B30", "warn": "#8A6A12", "nvidia": "#4C7A00", "amd": "#B42318",
+    "chart1": "#5B3FE0", "chart2": "#1F6FB8", "chart3": "#7A3FD1", "chart4": "#0E7C86",
     "progress": ("#6A4BF0 0%", "#A13BD0 38%", "#DD3C78 70%", "#D89A45 100%"),
     "outline": ("#5B3FE0 0%", "#B03BD6 38%", "#E82E70 70%", "#D08A35 100%"),
     "rail": ("#6A4BF0 0%", "#D89A45 100%"),
@@ -236,13 +238,34 @@ window.vl .band-cell {{ border-left: 1px solid {p['line']}; padding: 0 18px; }}
 window.vl .band-cell.first {{ border-left: none; padding-left: 0; }}
 window.vl .card {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 4px; padding: 12px 14px; }}
 window.vl button.sessioncard {{
-  background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 8px;
-  padding: 10px 12px; text-align: left;
+  background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 10px;
+  padding: 11px 13px 12px 13px; text-align: left;
 }}
-window.vl button.sessioncard:hover {{ border-color: {p['accent']}; }}
-window.vl .sessionfps {{ font-family: {MONO}; font-size: 13px; font-weight: 600; color: {p['text']}; }}
-window.vl .sessionv {{ font-family: {MONO}; font-size: 18px; font-weight: 600; color: {p['text']}; }}
-window.vl .sessiontitle {{ font-size: 22px; font-weight: 600; color: {p['text']}; }}
+window.vl button.sessioncard:hover, window.vl button.sessioncard:focus {{ border-color: {p['accent']}; background: {p['panel2']}; }}
+window.vl .sessionv {{ font-family: {MONO}; font-size: 24px; font-weight: 600; color: {p['text']}; }}
+window.vl .sessionfact {{ font-family: {MONO}; font-size: 13px; color: {p['text']}; }}
+window.vl .sessionstat {{ font-family: {MONO}; font-size: 12.5px; font-weight: 600; color: {p['text']}; }}
+window.vl .sessiontitle {{ font-size: 30px; font-weight: 600; color: {p['text']}; }}
+window.vl .sessionband {{
+  background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 10px; padding: 14px 16px;
+}}
+window.vl .metriccard {{
+  background: {p['panel2']}; border: 1px solid {p['line']}; border-radius: 8px; padding: 9px 11px 8px 11px;
+}}
+window.vl .chartlabel {{ font-family: {MONO}; font-size: 9.5px; color: {p['muted']}; }}
+window.vl .chartvalue {{ font-family: {MONO}; font-size: 9.5px; color: {p['text']}; }}
+window.vl .chartlabel.accent, window.vl .sessionv.accent, window.vl .sessionstat.accent {{ color: {p['accent']}; }}
+window.vl .sectioncard {{
+  background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 10px; padding: 10px 14px;
+}}
+window.vl .emptychart {{ background: {p['panel2']}; border: 1px solid {p['line']}; border-radius: 6px; }}
+window.vl .shotschip {{ background: {p['panel2']}; border: 1px solid {p['line']}; border-radius: 3px; padding: 0 6px; }}
+window.vl .shotschip label {{ font-size: 8.5px; font-weight: 600; color: {p['muted']}; }}
+window.vl .banddot {{ font-size: 11px; }}
+window.vl .banddot.low, window.vl .banddot.danger {{ color: {p['danger']}; }}
+window.vl .banddot.warn {{ color: {p['warn']}; }}
+window.vl .banddot.mid, window.vl .banddot.accent {{ color: {p['accent']}; }}
+window.vl .banddot.ok, window.vl .banddot.success {{ color: {p['success']}; }}
 window.vl .card.savecard {{ border-radius: 8px; }}
 /* Settings: the same four-section window as the Windows build. */
 window.vl .settings-card {{
@@ -311,6 +334,11 @@ window.vl.deck .field {{ font-size: 11.5px; }}
 window.vl.deck .settings-h1 {{ font-size: 24px; }}
 window.vl.deck .cardtitle {{ font-size: 14px; }}
 window.vl.deck .mono {{ font-size: 12.5px; }}
+window.vl.deck .sessionv {{ font-size: 28px; }}
+window.vl.deck .sessionstat {{ font-size: 14px; }}
+window.vl.deck .sessionfact {{ font-size: 14.5px; }}
+window.vl.deck .sessiontitle {{ font-size: 34px; }}
+window.vl.deck .chartlabel, window.vl.deck .chartvalue {{ font-size: 11px; }}
 window.vl.deck button {{ min-height: 40px; padding: 6px 16px; font-size: 14px; }}
 window.vl.deck button.ghost, window.vl.deck button.star {{ min-height: 36px; }}
 window.vl.deck entry {{ min-height: 40px; font-size: 14px; }}

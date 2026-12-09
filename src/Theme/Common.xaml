@@ -653,6 +653,38 @@
     <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
 
+  <!-- A session card: openable as a whole, so hover and keyboard focus both mark it. -->
+  <Style x:Key="SessionCard" TargetType="Border">
+    <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="10"/>
+    <Setter Property="Padding" Value="13,11,13,12"/>
+    <Setter Property="SnapsToDevicePixels" Value="True"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Style.Triggers>
+      <Trigger Property="IsMouseOver" Value="True">
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+        <Setter Property="Background" Value="{DynamicResource Panel2Brush}"/>
+      </Trigger>
+      <Trigger Property="IsKeyboardFocused" Value="True">
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+        <Setter Property="Background" Value="{DynamicResource Panel2Brush}"/>
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+
+  <!-- One metric in a report: a titled box that holds its own graph. -->
+  <Style x:Key="StatCard" TargetType="Border">
+    <Setter Property="Background" Value="{DynamicResource Panel2Brush}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="8"/>
+    <Setter Property="Padding" Value="11,9,11,8"/>
+    <Setter Property="Margin" Value="0,0,10,10"/>
+    <Setter Property="SnapsToDevicePixels" Value="True"/>
+  </Style>
+
   <!-- ===== combo box ===== -->
   <Style TargetType="ComboBox">
     <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/>

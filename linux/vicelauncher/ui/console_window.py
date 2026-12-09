@@ -18,6 +18,12 @@ from .widgets import (PrimaryButton, box, button, confirm, fit_to_screen, label,
 ANSI = re.compile(r"\x1B\[[0-9;?]*[A-Za-z]")
 
 
+def _strokes() -> dict:
+    p = theme.palette()
+    return {"fps": p["accent"], "cpu": p["chart1"], "ram": p["chart2"], "gpu": p["chart3"],
+            "vram": p["chart4"]}
+
+
 class ConsoleWindow(Gtk.Window):
     def __init__(self, app: Gtk.Application, port_name: str, vram_total_gb: float, ram_total_gb: float,
                  stop: Callable[[], None]) -> None:
@@ -66,10 +72,10 @@ class ConsoleWindow(Gtk.Window):
         self.graphs = box(True, 0, "graphs")
         self.graphs.set_size_request(330, -1)
         self.charts = {}
-        for key, title, color in (("fps", "FRAME RATE", "#7B5CFF"), ("cpu", "CPU", "#7B5CFF"),
-                                  ("ram", "MEMORY", "#5B8DEF"), ("gpu", "GPU", "#9C6BFF"),
-                                  ("vram", "GPU MEMORY", "#4FC3F7")):
-            self.charts[key] = self._card(title, color)
+        strokes = _strokes()
+        for key, title in (("fps", "FRAME RATE"), ("cpu", "CPU"), ("ram", "MEMORY"), ("gpu", "GPU"),
+                           ("vram", "GPU MEMORY")):
+            self.charts[key] = self._card(title, strokes[key], accent=key == "fps")
         graph_scroll = scrolled(self.graphs)
         graph_scroll.set_size_request(330, -1)
         graph_scroll.set_hexpand(False)
@@ -94,13 +100,16 @@ class ConsoleWindow(Gtk.Window):
 
     # ---------------------------------------------------------------------------------- graphs
 
-    def _card(self, title: str, color: str):
+    def _card(self, title: str, color: str, accent: bool = False):
         card = box(True, 0, "graphcard")
         header = box(False, 4)
         t = label(title, "field")
         t.set_hexpand(True)
         header.append(t)
-        value = label("–", "mono12", xalign=1)
+        value = label("—", "mono12", xalign=1)
+        if accent:
+            # The frame rate is the reading people watch: it wears the accent, like a report's median.
+            value.add_css_class("accent-text")
         header.append(value)
         chart = ChartSurface(stroke=color, grid=theme.palette()["line"])
         margins(chart, top=9)
@@ -117,8 +126,12 @@ class ConsoleWindow(Gtk.Window):
         return value, chart
 
     def _on_theme(self, _dark: bool) -> None:
-        for _v, chart in self.charts.values():
-            chart.set_grid(theme.palette()["line"])
+        palette = theme.palette()
+        strokes = _strokes()
+        for key, (_v, chart) in self.charts.items():
+            chart.set_grid(palette["line"])
+            chart.stroke = strokes[key]
+            chart.queue_draw()
 
     # ------------------------------------------------------------------------------ frame rate
 
@@ -140,8 +153,11 @@ class ConsoleWindow(Gtk.Window):
         if not math.isfinite(value) or value <= 0:
             return False
         v, chart = self.charts["fps"]
-        # Let the scale grow with the build: 30, 60, 120 and above use their own ceiling.
-        chart.maximum = max(60.0, math.ceil(value * 1.2 / 30) * 30)
+        # Let the scale grow with the build: 30, 60, 120 and above use their own ceiling. It never
+        # shrinks, so a slow patch does not rescale the whole line.
+        ceiling = max(60.0, math.ceil(value * 1.2 / 30) * 30)
+        if ceiling > chart.maximum:
+            chart.maximum = ceiling
         chart.add(value)
         v.set_text(f"{value:.0f} fps")
         return False

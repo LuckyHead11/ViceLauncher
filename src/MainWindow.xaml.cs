@@ -54,6 +54,10 @@ public partial class MainWindow : Window
     private string? _sessionPort;
     private bool _sessionFilterReady;
     private bool _sessionFilterBusy;
+    /// <summary>True while the list shows a message instead of cards: one column, not three.</summary>
+    private bool _sessionGridFixed;
+    /// <summary>The report's per-metric graphs, so a resize can re-flow them.</summary>
+    private UniformGrid? _metricGrid;
     private bool _busy;
     private bool _running;
     private bool _restoring;
@@ -126,6 +130,7 @@ public partial class MainWindow : Window
 
         GamePad.ConnectionChanged += OnPadStateChanged;
         GamePad.InUseChanged += OnPadStateChanged;
+        SessionsPage.SizeChanged += (_, _) => UpdateSessionColumns();
         Closed += (_, _) =>
         {
             GamePad.ConnectionChanged -= OnPadStateChanged;
@@ -1314,7 +1319,24 @@ public partial class MainWindow : Window
         RefreshSessions(keepSelection: false);
     }
 
-    /// <summary>The cards: one per session, with a brief overview and its own frame-rate graph.</summary>
+    /// <summary>Three across where there is room, one on a narrow window, and the same for a report's graphs.</summary>
+    private void UpdateSessionColumns()
+    {
+        if (SessionCards is null) return;
+        var width = SessionsPage.ActualWidth;
+        if (!_sessionGridFixed)
+        {
+            var columns = width >= 1160 ? 3 : width >= 760 ? 2 : 1;
+            if (SessionCards.Columns != columns) SessionCards.Columns = columns;
+        }
+        if (_metricGrid is not null)
+        {
+            var columns = width >= 900 ? 3 : width >= 560 ? 2 : 1;
+            if (_metricGrid.Columns != columns) _metricGrid.Columns = columns;
+        }
+    }
+
+    /// <summary>The cards: one per session, a brief report with its own frame-rate graph.</summary>
     private void RefreshSessions(bool keepSelection = true)
     {
         if (SessionCards is null) return;
@@ -1345,14 +1367,18 @@ public partial class MainWindow : Window
         else if (SessionPortFilter.SelectedIndex < 0) SessionPortFilter.SelectedIndex = 0;
 
         SessionCards.Children.Clear();
+        _metricGrid = null;
+        _sessionGridFixed = false;
         SessionsHome.Visibility = Visibility.Visible;
         SessionDetailScroll.Visibility = Visibility.Collapsed;
         SessionsHint.Text = _sessions.Count == 0
             ? "Nothing kept yet. Play a port and its report lands here."
-            : $"{_sessions.Count} kept · the last 20 per port. Click a card for the full report.";
+            : $"{_sessions.Count} kept · the last 20 per port. Open a card for the full report.";
 
         if (_sessions.Count == 0)
         {
+            _sessionGridFixed = true;
+            SessionCards.Columns = 1;
             SessionCards.Children.Add(EmptySessionCard(
                 "No sessions yet",
                 "Press Play on any port. When it closes, its frame times, the time in each band, its " +
@@ -1363,17 +1389,22 @@ public partial class MainWindow : Window
         var shown = _sessions.Where(s => _sessionPort is null || s.PortId == _sessionPort).ToList();
         if (shown.Count == 0)
         {
-            SessionsHint.Text = "No sessions for this port yet. Play it once, or pick another port above.";
+            _sessionGridFixed = true;
+            SessionCards.Columns = 1;
+            SessionsHint.Text = $"{_sessions.Count} kept · the last 20 per port.";
             SessionCards.Children.Add(EmptySessionCard("No sessions for this port yet",
                 "Play it once, or pick another port above."));
             return;
         }
 
         var played = SessionFormat.Duration(shown.Sum(s => s.Seconds));
+        var frames = shown.Count(s => s.HasFrames);
         SessionsHint.Text = $"{shown.Count} {(shown.Count == 1 ? "session" : "sessions")} · {played} played"
+                            + (frames < shown.Count ? $" · {frames} with frame times" : "")
                             + (_sessionPort is null ? " · the last 20 per port" : "")
-                            + ". Click a card for the full report.";
+                            + ". Open a card for the full report.";
         foreach (var report in shown) SessionCards.Children.Add(SessionCard(report));
+        UpdateSessionColumns();
     }
 
     private UIElement EmptySessionCard(string title, string text)
@@ -1395,55 +1426,91 @@ public partial class MainWindow : Window
             Dispatcher.BeginInvoke(new Action(() => FocusFirstVisible(SessionDetail)));
     }
 
+    /// <summary>One session as a card: the graph and the numbers that read it, not a plain row.</summary>
     private UIElement SessionCard(SessionReport report)
     {
         var stack = new StackPanel();
+
         var top = new DockPanel { LastChildFill = true };
-        var name = new TextBlock
+        if (report.Shots.Count > 0)
+        {
+            var chip = new Border
+            {
+                Style = (Style)FindResource("Chip"),
+                Padding = new Thickness(6, 1, 6, 1),
+                Margin = new Thickness(8, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock
+                {
+                    Text = report.Shots.Count == 1 ? "1 shot" : $"{report.Shots.Count} shots",
+                    Style = (Style)FindResource("ColHead"),
+                    FontSize = 8.5
+                }
+            };
+            DockPanel.SetDock(chip, Dock.Right);
+            top.Children.Add(chip);
+        }
+        top.Children.Add(new TextBlock
         {
             Text = report.PortName,
             FontSize = 13,
             FontWeight = FontWeights.SemiBold,
-            VerticalAlignment = VerticalAlignment.Center,
-            TextTrimming = TextTrimming.CharacterEllipsis
-        };
-        if (report.HasFrames)
-        {
-            var fps = new TextBlock
-            {
-                Text = $"{report.AvgFps:0.#} fps",
-                Style = (Style)FindResource("Mono"),
-                FontSize = 12,
-                Foreground = Brush(report.AvgFps >= 30 ? "SuccessBrush" : "AccentBrush"),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            DockPanel.SetDock(fps, Dock.Right);
-            top.Children.Add(fps);
-        }
-        top.Children.Add(name);
+            TextWrapping = TextWrapping.NoWrap,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center
+        });
         stack.Children.Add(top);
         stack.Children.Add(Meta($"{report.StartedText} · played {report.DurationText}"));
-        stack.Children.Add(Meta(report.Build));
+        stack.Children.Add(Meta("build " + report.Build));
 
-        if (report.Samples.Count > 1)
+        stack.Children.Add(FpsChartBlock(report, compact: true));
+
+        var stats = new UniformGrid { Columns = 3, Margin = new Thickness(0, 10, 0, 0) };
+        stats.Children.Add(MiniStat(report.HasFrames ? $"{report.AvgFps:0.0} fps" : "—", "AVERAGE"));
+        stats.Children.Add(MiniStat(report.HasFrames ? $"{report.MedianFps:0.0} fps" : "—", "MEDIAN",
+            accent: true));
+        stats.Children.Add(MiniStat(report.HasFrames ? $"{report.Low1Fps:0.0} fps" : "—", "1% LOW"));
+        stack.Children.Add(stats);
+
+        var card = new Border
         {
-            var chart = new Controls.ChartSurface
-            {
-                Height = 62,
-                Margin = new Thickness(0, 10, 0, 8),
-                Capacity = Math.Max(2, report.Samples.Count),
-                Max = Math.Max(10, report.Samples.Max(s => s.Fps) * 1.1)
-            };
-            foreach (var sample in report.Samples) chart.Add(sample.Fps);
-            stack.Children.Add(chart);
-        }
-        else
+            Style = (Style)FindResource("SessionCard"),
+            Margin = new Thickness(0, 0, 12, 12),
+            Focusable = true,
+            Child = stack
+        };
+        card.MouseLeftButtonUp += (_, _) => OpenSession(report);
+        AutomationProperties.SetName(card, report.HasFrames
+            ? $"{report.PortName}, {report.StartedText}, average {report.AvgFps:0.0} fps, " +
+              $"median {report.MedianFps:0.0} fps. Open the full report."
+            : $"{report.PortName}, {report.StartedText}, no frame data. Open the full report.");
+        // A pad reaches the card too: A opens it, and the ring shows where it is.
+        card.KeyDown += (_, e) =>
         {
-            stack.Children.Add(new Border
+            if (e.Key is Key.Enter or Key.Space)
             {
-                Height = 62,
-                Margin = new Thickness(0, 10, 0, 8),
-                Background = (Brush)FindResource("Panel2Brush"),
+                OpenSession(report);
+                e.Handled = true;
+            }
+        };
+        return card;
+    }
+
+    /// <summary>
+    /// The frame-rate graph and its reference: the same block on a card and in a report, only taller.
+    /// The median is drawn and labelled here, so a card never shows a graph without it.
+    /// </summary>
+    private UIElement FpsChartBlock(SessionReport report, bool compact)
+    {
+        if (report.Samples.Count < 2)
+        {
+            return new Border
+            {
+                Height = compact ? 86 : 128,
+                Margin = new Thickness(0, 10, 0, 0),
+                Background = Brush("Panel2Brush"),
+                BorderBrush = Brush("LineBrush"),
+                BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(6),
                 Child = new TextBlock
                 {
@@ -1452,65 +1519,97 @@ public partial class MainWindow : Window
                     HorizontalAlignment = HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center
                 }
-            });
+            };
         }
 
-        var stats = new UniformGrid { Columns = 3 };
-        stats.Children.Add(MiniStat("AVERAGE", report.HasFrames ? $"{report.AvgFps:0.#} fps" : "—"));
-        stats.Children.Add(MiniStat("1% LOW", report.HasFrames ? $"{report.Low1Fps:0.#} fps" : "—"));
-        stats.Children.Add(MiniStat("PEAK MEMORY", report.PeakWorkingSet > 0 ? report.PeakMemoryText : "—"));
-        stack.Children.Add(stats);
+        var block = new StackPanel { Margin = new Thickness(0, compact ? 10 : 0, 0, 0) };
+        var head = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
+        head.Children.Add(TinyRight($"median {report.MedianFps:0.0} fps", "AccentBrush"));
+        head.Children.Add(Tiny($"peak {report.Samples.Max(s => s.Fps):0.#} fps"));
+        block.Children.Add(head);
+        block.Children.Add(FpsChart(report, compact ? 64 : 190));
 
-        var border = new Border
-        {
-            Width = 336,
-            Background = (Brush)FindResource("PanelBrush"),
-            BorderBrush = (Brush)FindResource("LineBrush"),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(10),
-            Padding = new Thickness(12, 10, 12, 10),
-            Margin = new Thickness(0, 0, 12, 12),
-            Cursor = System.Windows.Input.Cursors.Hand,
-            Child = stack
-        };
-        border.MouseEnter += (_, _) => border.BorderBrush = Brush("AccentBrush");
-        border.MouseLeave += (_, _) => border.BorderBrush = Brush("LineBrush");
-        border.MouseLeftButtonUp += (_, _) => OpenSession(report);
-        // A pad reaches the card too: A opens it, and the ring shows where it is.
-        border.Focusable = true;
-        border.KeyDown += (_, e) =>
-        {
-            if (e.Key is Key.Enter or Key.Space)
-            {
-                OpenSession(report);
-                e.Handled = true;
-            }
-        };
-        return border;
+        if (compact) return block;
+
+        var axis = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
+        axis.Children.Add(TinyRight(SessionFormat.Clock(report.Seconds)));
+        axis.Children.Add(Tiny("0:00"));
+        block.Children.Add(axis);
+        var marks = report.ShotSeconds.Count;
+        if (marks > 0)
+            block.Children.Add(Tiny(marks == 1
+                ? "1 screenshot, marked on the timeline"
+                : $"{marks} screenshots, marked on the timeline"));
+        return block;
     }
 
-    private UIElement MiniStat(string label, string value)
+    /// <summary>The session's own readings, with the median, average and 1% low drawn over them.</summary>
+    private ChartSurface FpsChart(SessionReport report, double height)
+    {
+        var chart = new ChartSurface
+        {
+            Height = height,
+            Max = Math.Max(10, report.Samples.Max(s => s.Fps) * 1.08),
+            Stroke = Brush("AccentBrush").Color,
+            Grid = Brush("LineBrush").Color,
+            Reference = Brush("AccentBrush").Color,
+            Average = Dim(Brush("TextBrush").Color, 120),
+            Low = Dim(Brush("DangerBrush").Color, 150),
+            Marks = report.ShotSeconds
+        };
+        chart.Plot(report.Samples.Select(s => (s.At, s.Fps)),
+            Math.Max(report.Seconds, report.Samples[^1].At));
+        return chart;
+    }
+
+    private static Color Dim(Color color, byte alpha) => Color.FromArgb(alpha, color.R, color.G, color.B);
+
+    /// <summary>A chart's corner label, in the mono the figures use.</summary>
+    private TextBlock Tiny(string text, string? colorKey = null) => new()
+    {
+        Text = text,
+        Style = (Style)FindResource("Mono"),
+        FontSize = 9.5,
+        Foreground = Brush(colorKey ?? "MutedBrush"),
+        TextWrapping = TextWrapping.NoWrap,
+        VerticalAlignment = VerticalAlignment.Center
+    };
+
+    private TextBlock TinyRight(string text, string? colorKey = null)
+    {
+        var block = Tiny(text, colorKey);
+        DockPanel.SetDock(block, Dock.Right);
+        return block;
+    }
+
+    private UIElement MiniStat(string value, string label, bool accent = false)
     {
         var stack = new StackPanel { Margin = new Thickness(0, 0, 6, 0) };
         stack.Children.Add(new TextBlock
         {
             Text = value,
             Style = (Style)FindResource("Mono"),
-            FontSize = 13
+            FontSize = 12.5,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = Brush(accent ? "AccentBrush" : "TextBrush"),
+            TextWrapping = TextWrapping.NoWrap,
+            TextTrimming = TextTrimming.CharacterEllipsis
         });
         stack.Children.Add(new TextBlock
         {
             Text = label,
             Style = (Style)FindResource("ColHead"),
             FontSize = 8.5,
-            Margin = new Thickness(0, 1, 0, 0)
+            Margin = new Thickness(0, 2, 0, 0)
         });
         return stack;
     }
 
+    /// <summary>One session in full: the hero, the figures, then a graph for every series it kept.</summary>
     private void LoadSession(SessionReport report)
     {
         _sessionSelected = SessionKey(report);
+        _metricGrid = null;
         SessionDetail.Children.Clear();
 
         var back = new Button
@@ -1519,19 +1618,12 @@ public partial class MainWindow : Window
             Content = "All sessions",
             HorizontalAlignment = HorizontalAlignment.Left,
             Padding = new Thickness(8, 4, 8, 4),
-            Margin = new Thickness(0, 0, 0, 8)
+            Margin = new Thickness(0, 0, 0, 10)
         };
         back.Click += (_, _) => RefreshSessions();
         SessionDetail.Children.Add(back);
 
-        var head = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
-        head.Children.Add(new TextBlock
-        {
-            Text = report.PortName,
-            FontSize = 30,
-            FontWeight = FontWeights.SemiBold,
-            TextTrimming = TextTrimming.CharacterEllipsis
-        });
+        var head = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
         var share = new Button
         {
             Style = (Style)FindResource("Secondary"),
@@ -1541,6 +1633,15 @@ public partial class MainWindow : Window
         };
         DockPanel.SetDock(share, Dock.Right);
         head.Children.Add(share);
+        head.Children.Add(new TextBlock
+        {
+            Text = report.PortName,
+            FontSize = 30,
+            FontWeight = FontWeights.SemiBold,
+            TextWrapping = TextWrapping.NoWrap,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center
+        });
         SessionDetail.Children.Add(head);
         SessionDetail.Children.Add(Meta($"{report.StartedText} · played {report.DurationText} · build {report.Build}"));
         SessionDetail.Children.Add(Meta(report.Machine));
@@ -1548,56 +1649,72 @@ public partial class MainWindow : Window
         var status = new TextBlock
         {
             Style = (Style)FindResource("Meta"),
-            Margin = new Thickness(0, 8, 0, 0),
+            Margin = new Thickness(0, 6, 0, 0),
             TextWrapping = TextWrapping.Wrap
         };
         share.Click += (_, _) => ShareSession(report, share, status);
+        SessionDetail.Children.Add(status);
 
-        var stats = new UniformGrid { Columns = 3, Margin = new Thickness(0, 16, 0, 0) };
-        void Cell(string label, string value) => stats.Children.Add(StatCell(label, value));
-        Cell("AVERAGE", report.HasFrames ? $"{report.AvgFps:0.#} fps" : "—");
-        Cell("MEDIAN", report.HasFrames ? $"{report.MedianFps:0.#} fps" : "—");
-        Cell("5% LOW", report.HasFrames ? $"{report.Low5Fps:0.#} fps" : "—");
-        Cell("1% LOW", report.HasFrames ? $"{report.Low1Fps:0.#} fps" : "—");
-        Cell("FRAMES", report.Frames > 0 ? report.Frames.ToString("N0") : "—");
-        Cell("TIME PLAYED", report.DurationText);
-        Cell("PEAK MEMORY", report.PeakWorkingSet > 0 ? report.PeakMemoryText : "—");
-        Cell("PEAK RAM", report.PeakRamPercent > 0 ? $"{report.PeakRamPercent:0.#}%" : "—");
-        Cell("PEAK VRAM", report.PeakVramGb > 0 ? $"{report.PeakVramGb:0.0} GB" : "—");
-        Cell("AVERAGE CPU", report.AvgCpuPercent > 0 ? $"{report.AvgCpuPercent:0.#}%" : "—");
-        SessionDetail.Children.Add(stats);
+        SessionDetail.Children.Add(StatBand(report));
 
+        // What the figures above do and do not cover, in one block under them.
+        var caveats = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
         if (report.WholeSession)
-            SessionDetail.Children.Add(Muted("This session was shorter than the two-minute warm-up, " +
-                                             "so every reading counts."));
+            caveats.Children.Add(Muted("This session was shorter than the two-minute warm-up, " +
+                                       "so every reading counts."));
         else if (report.SkipSeconds > 0)
-            SessionDetail.Children.Add(Muted($"The first {report.SkipSeconds / 60:0} minutes are left out of " +
-                                             $"every figure above: {report.MeasuredSeconds / 60:0.#} minutes were measured."));
+            caveats.Children.Add(Muted($"The first {report.SkipSeconds / 60:0} minutes are left out of " +
+                                       $"every figure above: {report.MeasuredSeconds / 60:0.#} minutes were measured."));
         if (!report.HasFrames)
-            SessionDetail.Children.Add(Muted("The launcher could not read the frames and this build did not print " +
-                                             "frame times, so only the time, memory and notes are here."));
+            caveats.Children.Add(Muted("The launcher could not read the frames and this build did not print " +
+                                       "frame times, so only the time, memory and notes are here."));
+        if (caveats.Children.Count > 0) SessionDetail.Children.Add(caveats);
 
         if (report.Samples.Count > 1)
+            SessionDetail.Children.Add(Section("FRAME RATE OVER THE SESSION",
+                FpsChartBlock(report, compact: false),
+                $"average {report.AvgFps:0.0} fps · the slowest 1% ran at {report.Low1Fps:0.0} fps"));
+
+        // Every reading the machine kept gets its own graph, and only where the reading exists.
+        if (report.SystemSamples.Count > 1)
         {
-            var chart = new Controls.ChartSurface
+            var grid = new UniformGrid();
+            _metricGrid = grid;
+            var span = Math.Max(report.Seconds, report.SystemSamples[^1].At);
+
+            void Add(string title, string colorKey, Func<SystemSample, double> pick, Func<double, string> format)
             {
-                Height = 150,
-                Capacity = Math.Max(2, report.Samples.Count),
-                Max = Math.Max(10, report.Samples.Max(s => s.Fps) * 1.1)
-            };
-            foreach (var sample in report.Samples) chart.Add(sample.Fps);
-            SessionDetail.Children.Add(Section("FRAME RATE OVER THE SESSION", chart,
-                $"{report.Samples[0].At / 60:0.#} min to {report.Samples[^1].At / 60:0.#} min · " +
-                $"peak {report.Samples.Max(s => s.Fps):0.#} fps"));
+                var values = report.SystemSamples.Select(pick).ToList();
+                var peak = values.Max();
+                if (peak <= 0) return;
+                grid.Children.Add(MetricCard(title, colorKey, report.SystemSamples.Select(s => (s.At, pick(s))),
+                    span, peak, values.Average(), format));
+            }
+
+            Add("CPU", "Chart1", s => s.Cpu, v => $"{v:0}%");
+            Add("MEMORY", "Chart2", s => s.Ram, v => $"{v:0}%");
+            Add("GPU MEMORY", "Chart4", s => s.Vram, v => $"{v:0.0} GB");
+
+            if (grid.Children.Count > 0)
+                SessionDetail.Children.Add(Section("MACHINE OVER THE SESSION", grid,
+                    "Every five seconds while the port ran, each with its peak and average."));
+        }
+        else
+        {
+            SessionDetail.Children.Add(Section("MACHINE OVER THE SESSION",
+                Muted("This session kept no machine readings; reports from older versions have none."), ""));
         }
 
         if (report.Bands.Count > 0 && report.Bands.Any(b => b.Seconds > 0))
         {
-            var bands = new StackPanel();
-            foreach (var band in report.Bands)
-                bands.Children.Add(BandRow(band));
-            SessionDetail.Children.Add(Section("TIME IN EACH FRAME-RATE BAND", bands,
-                "After the first two minutes; each reading stands for the time until the next one."));
+            var card = new StackPanel();
+            card.Children.Add(BandBar(report.Bands));
+            var legend = new WrapPanel { Margin = new Thickness(0, 9, 0, 0) };
+            foreach (var band in report.Bands) legend.Children.Add(BandLegend(band));
+            card.Children.Add(legend);
+            var measured = report.Bands.Sum(b => b.Seconds);
+            SessionDetail.Children.Add(Section("TIME IN EACH FRAME-RATE BAND", card,
+                $"{SessionFormat.Duration(measured)} measured · a reading stands for the time until the next one."));
         }
 
         if (report.BuildNotes.Count > 0)
@@ -1658,10 +1775,159 @@ public partial class MainWindow : Window
             }
             if (shots.Children.Count > 0)
                 SessionDetail.Children.Add(Section("SCREENSHOTS", shots,
-                    $"{report.Shots.Count} kept · one every {SessionShots.Words(_settings.SessionShotMinutes)}"));
+                    $"{report.Shots.Count} kept · one every {SessionShots.Words(_settings.SessionShotMinutes)} · marked on the frame-rate graph"));
         }
 
-        SessionDetail.Children.Add(status);
+        UpdateSessionColumns();
+    }
+
+    /// <summary>The report's headline figures, with the median among them rather than below them.</summary>
+    private UIElement StatBand(SessionReport report)
+    {
+        var big = new UniformGrid { Columns = 5 };
+        big.Children.Add(StatCell(report.HasFrames ? $"{report.AvgFps:0.0} fps" : "—", "AVERAGE"));
+        big.Children.Add(StatCell(report.HasFrames ? $"{report.MedianFps:0.0} fps" : "—", "MEDIAN", accent: true));
+        big.Children.Add(StatCell(report.HasFrames ? $"{report.Low5Fps:0.0} fps" : "—", "5% LOW"));
+        big.Children.Add(StatCell(report.HasFrames ? $"{report.Low1Fps:0.0} fps" : "—", "1% LOW"));
+        big.Children.Add(StatCell(report.Frames > 0 ? report.Frames.ToString("N0") : "—", "FRAMES"));
+
+        var small = new UniformGrid { Columns = 5, Margin = new Thickness(0, 13, 0, 0) };
+        small.Children.Add(FactCell(report.DurationText, "TIME PLAYED"));
+        small.Children.Add(FactCell(report.PeakWorkingSet > 0 ? report.PeakMemoryText : "—", "PEAK MEMORY"));
+        small.Children.Add(FactCell(report.PeakRamPercent > 0 ? $"{report.PeakRamPercent:0.0}%" : "—", "PEAK RAM"));
+        small.Children.Add(FactCell(report.PeakVramGb > 0 ? $"{report.PeakVramGb:0.0} GB" : "—", "PEAK VRAM"));
+        small.Children.Add(FactCell(report.AvgCpuPercent > 0 ? $"{report.AvgCpuPercent:0.0}%" : "—", "AVERAGE CPU"));
+
+        var stack = new StackPanel();
+        stack.Children.Add(big);
+        stack.Children.Add(new Border { Style = (Style)FindResource("Divider"), Margin = new Thickness(0, 12, 0, 10) });
+        stack.Children.Add(small);
+        return new Border
+        {
+            Background = (Brush)FindResource("PanelBrush"),
+            BorderBrush = (Brush)FindResource("LineBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(16, 14, 16, 14),
+            Margin = new Thickness(0, 16, 0, 0),
+            Child = stack
+        };
+    }
+
+    private UIElement StatCell(string value, string label, bool accent = false)
+    {
+        var stack = new StackPanel { Margin = new Thickness(0, 0, 12, 0) };
+        stack.Children.Add(new TextBlock
+        {
+            Text = value,
+            Style = (Style)FindResource("Mono"),
+            FontSize = 24,
+            Foreground = Brush(accent ? "AccentBrush" : "TextBrush"),
+            TextWrapping = TextWrapping.NoWrap,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        });
+        stack.Children.Add(new TextBlock
+        {
+            Text = label,
+            Style = (Style)FindResource("ColHead"),
+            FontSize = 9,
+            Margin = new Thickness(0, 3, 0, 0)
+        });
+        return stack;
+    }
+
+    private UIElement FactCell(string value, string label)
+    {
+        var stack = new StackPanel { Margin = new Thickness(0, 0, 12, 0) };
+        stack.Children.Add(new TextBlock
+        {
+            Text = value,
+            Style = (Style)FindResource("Mono"),
+            FontSize = 13,
+            TextWrapping = TextWrapping.NoWrap,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        });
+        stack.Children.Add(new TextBlock
+        {
+            Text = label,
+            Style = (Style)FindResource("ColHead"),
+            FontSize = 8.5,
+            Margin = new Thickness(0, 2, 0, 0)
+        });
+        return stack;
+    }
+
+    /// <summary>One metric over the session: its own graph, with its peak and average above it.</summary>
+    private UIElement MetricCard(string title, string colorKey, IEnumerable<(double At, double Value)> points,
+        double atMax, double peak, double average, Func<double, string> format)
+    {
+        var stack = new StackPanel();
+        var head = new DockPanel();
+        head.Children.Add(TinyRight($"peak {format(peak)} · avg {format(average)}"));
+        head.Children.Add(new TextBlock { Text = title, Style = (Style)FindResource("ColHead") });
+        stack.Children.Add(head);
+
+        var chart = new ChartSurface
+        {
+            Height = 92,
+            Margin = new Thickness(0, 7, 0, 0),
+            Max = Math.Max(1, peak * 1.12),
+            Stroke = Brush(colorKey).Color,
+            Grid = Brush("LineBrush").Color,
+            Reference = Dim(Brush("TextBrush").Color, 240)
+        };
+        chart.Plot(points, atMax, median: average);
+        stack.Children.Add(chart);
+
+        return new Border { Style = (Style)FindResource("StatCard"), Child = stack };
+    }
+
+    /// <summary>The measured time as one bar, so the shares visibly add up to the whole session.</summary>
+    private UIElement BandBar(IReadOnlyList<SessionBand> bands)
+    {
+        var grid = new Grid { Height = 12 };
+        var shown = bands.Where(b => b.Percent > 0.05).ToList();
+        foreach (var band in shown)
+            grid.ColumnDefinitions.Add(new ColumnDefinition
+            {
+                Width = new GridLength(Math.Max(0.05, band.Percent), GridUnitType.Star)
+            });
+        for (var i = 0; i < shown.Count; i++)
+        {
+            var segment = new Border
+            {
+                Background = Brush(BandColor(shown[i].Label)),
+                CornerRadius = new CornerRadius(2),
+                Margin = new Thickness(0, 0, i < shown.Count - 1 ? 2 : 0, 0)
+            };
+            Grid.SetColumn(segment, i);
+            grid.Children.Add(segment);
+        }
+        return grid;
+    }
+
+    private UIElement BandLegend(SessionBand band)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 20, 0) };
+        row.Children.Add(new Border
+        {
+            Width = 7,
+            Height = 7,
+            CornerRadius = new CornerRadius(3.5),
+            Background = Brush(BandColor(band.Label)),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 6, 0)
+        });
+        row.Children.Add(Tiny($"{band.Label} fps", "TextBrush"));
+        row.Children.Add(new TextBlock
+        {
+            Text = $"  {band.Seconds:0.#} s · {band.Percent:0.#}%",
+            Style = (Style)FindResource("Mono"),
+            FontSize = 9.5,
+            Foreground = Brush("MutedBrush"),
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        return row;
     }
 
     private void ShareSession(SessionReport report, Button button, TextBlock status)
@@ -1712,70 +1978,6 @@ public partial class MainWindow : Window
         var outer = new StackPanel { Margin = new Thickness(0, 20, 0, 0) };
         outer.Children.Add(stack);
         return outer;
-    }
-
-    private UIElement StatCell(string label, string value)
-    {
-        var stack = new StackPanel { Margin = new Thickness(0, 0, 12, 14) };
-        stack.Children.Add(new TextBlock
-        {
-            Text = value,
-            Style = (Style)FindResource("Mono"),
-            FontSize = 21
-        });
-        stack.Children.Add(new TextBlock
-        {
-            Text = label,
-            Style = (Style)FindResource("ColHead"),
-            FontSize = 9,
-            Margin = new Thickness(0, 2, 0, 0)
-        });
-        return stack;
-    }
-
-    private UIElement BandRow(SessionBand band)
-    {
-        var grid = new Grid { Margin = new Thickness(0, 3, 0, 3) };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(270) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition());
-        grid.Children.Add(new TextBlock
-        {
-            Text = band.Label,
-            Style = (Style)FindResource("Mono"),
-            FontSize = 11,
-            VerticalAlignment = VerticalAlignment.Center
-        });
-        var bar = new Border
-        {
-            Height = 10,
-            Width = Math.Max(0, 2.6 * Math.Min(100, band.Percent)),
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Center,
-            CornerRadius = new CornerRadius(5),
-            Background = Brush(BandColor(band.Label))
-        };
-        var host = new Border
-        {
-            Height = 10,
-            Background = (Brush)FindResource("Panel2Brush"),
-            CornerRadius = new CornerRadius(5),
-            VerticalAlignment = VerticalAlignment.Center,
-            Child = bar
-        };
-        Grid.SetColumn(host, 1);
-        grid.Children.Add(host);
-        var text = new TextBlock
-        {
-            Text = $"{band.Seconds:0.#} s · {band.Percent:0.#}%",
-            Style = (Style)FindResource("Meta"),
-            FontSize = 10.5,
-            Margin = new Thickness(10, 0, 0, 0),
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        Grid.SetColumn(text, 2);
-        grid.Children.Add(text);
-        return grid;
     }
 
     private static string BandColor(string label) => label switch

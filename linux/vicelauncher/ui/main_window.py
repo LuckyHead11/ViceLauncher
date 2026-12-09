@@ -37,7 +37,7 @@ from .console_window import ConsoleWindow
 from .error_report_window import ErrorReportWindow
 from .port_row import AVAILABLE, CHECKING, CURRENT, GoldRank, PortRow
 from .runner_window import RunnerWindow
-from .session_window import SessionWindow, duration_text, session_when
+from .session_view import build_session_view, duration_text, fps_block, session_when
 from .settings_window import SettingsWindow
 from .tools_window import ToolsWindow
 from .widgets import (Bar, PrimaryButton, background, box, button, check, confirm, copy_text, divider, field_label,
@@ -58,7 +58,7 @@ class LaunchAttempt:
     output: str
 
 
-def _clear(container: Gtk.Box) -> None:
+def _clear(container: Gtk.Widget) -> None:
     child = container.get_first_child()
     while child is not None:
         nxt = child.get_next_sibling()
@@ -103,7 +103,6 @@ class MainWindow(Gtk.ApplicationWindow):
         self.current_runner: Optional[launcher.Runner] = None
         self.current_plan: Optional[proton.LaunchPlan] = None
         self._session: Optional[session_reports.SessionRecorder] = None
-        self._session_window = None
         self.ports_checking = False
         self.ports_checked = self.ports_outdated = self.ports_unknown = 0
         self.app_checked = False
@@ -195,6 +194,11 @@ class MainWindow(Gtk.ApplicationWindow):
         if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_space):
             return padnav.navigate(window, "a")
         if keyval == Gdk.KEY_Escape:
+            sessions = getattr(self, "session_stack", None)
+            if (sessions is not None and self.stack.get_visible_child_name() == "sessions"
+                    and sessions.get_visible_child_name() == "detail"):
+                self._back_to_sessions()
+                return True
             if window is self:
                 if self.stack.get_visible_child_name() != "play":
                     self.stack.set_visible_child_name("play")
@@ -229,6 +233,10 @@ class MainWindow(Gtk.ApplicationWindow):
             self.stack.set_visible_child_name("settings")
             return False
         if action == "b":
+            sessions = getattr(self, "session_stack", None)
+            if (sessions is not None and self.stack.get_visible_child_name() == "sessions"
+                    and sessions.get_visible_child_name() == "detail"):
+                self._back_to_sessions()
             return False
         if window.get_focus() is None:
             page = self.stack.get_visible_child()
@@ -982,12 +990,19 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _build_sessions_page(self) -> Gtk.Widget:
         page = box(True, 0, "sessionspage")
-        scroll = Gtk.ScrolledWindow()
-        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        scroll.set_vexpand(True)
-        page.append(scroll)
+        # The list and one report live in the same tab: Back returns to the cards, as on Windows.
+        self.session_stack = Gtk.Stack()
+        self.session_stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        self.session_stack.set_transition_duration(140)
+        self.session_stack.set_vexpand(True)
+        page.append(self.session_stack)
+
+        home = Gtk.ScrolledWindow()
+        home.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        home.set_vexpand(True)
+        self.session_stack.add_named(home, "list")
         inner = margins(box(True, 0), 26, 30, 30, 26)
-        scroll.set_child(inner)
+        home.set_child(inner)
 
         head = box(False, 10)
         title = label("SESSION REPORTS", "h2")
@@ -999,16 +1014,63 @@ class MainWindow(Gtk.ApplicationWindow):
         self.session_filter.connect("notify::selected", lambda *_: self._session_filter_changed())
         head.append(self.session_filter)
         inner.append(head)
-        self.session_hint = label("Reading the sessions…", "meta")
-        inner.append(margins(self.session_hint, top=4))
-        self.session_list = box(True, 10)
+        self.session_hint = label("Reading the sessions…", "meta", wrap=True)
+        inner.append(margins(self.session_hint, top=5))
+        inner.append(margins(divider(), top=14, bottom=2))
+
+        self.session_list = Gtk.FlowBox()
+        self.session_list.set_selection_mode(Gtk.SelectionMode.NONE)
+        self.session_list.set_min_children_per_line(1)
+        self.session_list.set_homogeneous(True)
+        self.session_list.set_column_spacing(12)
+        self.session_list.set_row_spacing(12)
+        self.session_list.set_valign(Gtk.Align.START)
         inner.append(margins(self.session_list, top=12))
 
-        empty = label("No sessions yet. Play a port once and its report lands here — the frame rate, the time in "
-                      "each band, memory and what the build said.", "meta", wrap=True)
+        empty = box(True, 0)
+        empty.append(label("No sessions yet", "h1"))
+        empty.append(margins(label("Press Play on any port. When it closes, its frame times, the time in each "
+                                   "band, its memory and the build's own notes are kept here.", "meta", wrap=True),
+                             top=5))
         self._session_empty = empty
         inner.append(margins(empty, top=8, bottom=12))
+
+        no_port = box(True, 0)
+        no_port.append(label("No sessions for this port yet", "h1"))
+        no_port.append(margins(label("Play it once, or pick another port above.", "meta", wrap=True), top=5))
+        no_port.set_visible(False)
+        self._session_empty_port = no_port
+        inner.append(margins(no_port, top=8, bottom=12))
+
+        self.session_detail_scroll = Gtk.ScrolledWindow()
+        self.session_detail_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.session_detail_scroll.set_vexpand(True)
+        self.session_stack.add_named(self.session_detail_scroll, "detail")
+        self.session_detail = margins(box(True, 0), 26, 30, 30, 26)
+        self.session_detail_scroll.set_child(self.session_detail)
+
+        self._session_card_focus: Optional[Gtk.Widget] = None
+        self._apply_session_columns()
         return page
+
+    def _apply_session_columns(self) -> None:
+        """Three cards across where the window affords it, two below, one in the Deck layout."""
+        if not hasattr(self, "session_list"):
+            return
+        if self.deck_layout:
+            columns = 1
+        else:
+            width = self.get_width() or 1240
+            columns = 3 if width >= 1160 else 2
+        self.session_list.set_max_children_per_line(columns)
+
+    def _watch_session_width(self) -> bool:
+        if not hasattr(self, "session_list"):
+            return True
+        columns = 1 if self.deck_layout else (3 if self.get_width() >= 1160 else 2)
+        if self.session_list.get_max_children_per_line() != columns:
+            self.session_list.set_max_children_per_line(columns)
+        return True
 
     def _session_filter_changed(self) -> None:
         if self._session_filter_busy:
@@ -1018,6 +1080,8 @@ class MainWindow(Gtk.ApplicationWindow):
     def refresh_sessions(self) -> None:
         if not hasattr(self, "session_list"):
             return
+        # A refresh always lands on the cards, as the Windows report does.
+        self.session_stack.set_visible_child_name("list")
         reports = session_reports.list_reports()
         ports = sorted({(r.port_id, r.port_name) for r in reports}, key=lambda pair: pair[1].lower())
         selected = None
@@ -1041,39 +1105,88 @@ class MainWindow(Gtk.ApplicationWindow):
 
         shown = [r for r in reports if selected is None or r.port_id == selected]
         _clear(self.session_list)
-        self.session_hint.set_text(
-            f"{len(reports)} kept · the last 20 per port. Click one for the full report." if reports
-            else "Nothing kept yet.")
-        self._session_empty.set_visible(not shown)
+        self._session_card_focus = None
+        if not reports:
+            self.session_hint.set_text("Nothing kept yet. Play a port and its report lands here.")
+        elif not shown:
+            self.session_hint.set_text(f"{len(reports)} kept · the last 20 per port.")
+        else:
+            frames = sum(1 for r in shown if r.has_frames)
+            self.session_hint.set_text(
+                f"{len(shown)} {'session' if len(shown) == 1 else 'sessions'} · "
+                f"{duration_text(sum(r.seconds for r in shown))} played"
+                + (f" · {frames} with frame times" if frames < len(shown) else "")
+                + (" · the last 20 per port" if selected is None else "")
+                + ". Open a card for the full report.")
+        self._session_empty.set_visible(not reports)
+        self._session_empty_port.set_visible(bool(reports) and not shown)
         for report in shown:
             self.session_list.append(self._session_card(report))
 
     def _session_card(self, report: session_reports.SessionReport) -> Gtk.Widget:
-        button_ = Gtk.Button()
-        button_.add_css_class("sessioncard")
-        button_.set_hexpand(True)
-        content = box(True, 2)
+        card = Gtk.Button()
+        card.add_css_class("sessioncard")
+        card.set_hexpand(True)
+        card.set_valign(Gtk.Align.START)
+        content = box(True, 0)
+
         top = box(False, 8)
-        name = label(report.port_name, "cardtitle")
+        name = label(report.port_name, "cardtitle", ellipsize=True)
         name.set_hexpand(True)
         name.set_halign(Gtk.Align.START)
         top.append(name)
-        top.append(label(session_when(report.started), "meta"))
+        shots = getattr(report, "shots", None) or []
+        if shots:
+            chip = box(False, 0, "shotschip")
+            chip.set_valign(Gtk.Align.CENTER)
+            chip.append(label(f"{len(shots)} shot{'s' if len(shots) != 1 else ''}"))
+            top.append(chip)
         content.append(top)
-        content.append(label(f"{report.build} · played {duration_text(report.seconds)}", "meta"))
-        row = box(False, 14)
-        row.append(label(f"{report.avg_fps:.1f} fps" if report.has_frames else "no frame data", "sessionfps"))
-        if report.has_frames:
-            row.append(label(f"1% low {report.low1_fps:.1f}", "meta"))
-        if report.peak_working_set:
-            row.append(label(f"{report.peak_working_set / (1 << 30):.1f} GB", "meta"))
-        content.append(margins(row, top=4))
-        button_.set_child(content)
-        button_.connect("clicked", lambda *_: self._open_session(report))
-        return button_
+        content.append(margins(label(f"{session_when(report.started)} · played {duration_text(report.seconds)}",
+                                     "meta"), top=2))
+        content.append(margins(label("build " + (report.build or "unknown"), "meta"), top=2))
+        content.append(fps_block(report, compact=True))
+
+        stats = Gtk.Grid(column_homogeneous=True, column_spacing=6)
+        stats.set_margin_top(10)
+        has = report.has_frames
+        cells = (
+            (f"{report.avg_fps:.1f} fps" if has else "—", "AVERAGE", False),
+            (f"{report.median_fps:.1f} fps" if has else "—", "MEDIAN", True),
+            (f"{report.low1_fps:.1f} fps" if has else "—", "1% LOW", False),
+        )
+        for index, (value, key, accent) in enumerate(cells):
+            cell = box(True, 1)
+            value_label = label(value, "sessionstat", ellipsize=True)
+            if accent:
+                value_label.add_css_class("accent")
+            cell.append(value_label)
+            cell.append(label(key, "colhead"))
+            stats.attach(cell, index, 0, 1, 1)
+        content.append(stats)
+
+        card.set_child(content)
+        card.set_tooltip_text("Open the full report")
+
+        def open_it(_button) -> None:
+            self._session_card_focus = card
+            self._open_session(report)
+
+        card.connect("clicked", open_it)
+        return card
 
     def _open_session(self, report: session_reports.SessionReport) -> None:
-        self._session_window = SessionWindow(self.get_application(), self.settings, report)
+        back = build_session_view(self.session_detail, self, self.settings, report, self._back_to_sessions)
+        self.session_stack.set_visible_child_name("detail")
+        self.session_detail_scroll.get_vadjustment().set_value(0)
+        if back is not None:
+            back.grab_focus()
+
+    def _back_to_sessions(self) -> None:
+        self.session_stack.set_visible_child_name("list")
+        card = self._session_card_focus
+        if card is not None and card.get_parent() is not None:
+            card.grab_focus()
 
     def _finish_session(self, code: int) -> None:
         recorder = getattr(self, "_session", None)
@@ -1824,6 +1937,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 self.unmaximize()
         if self.effort is not None and self.get_child() is not None and not self.busy:
             self.build_detail()
+        self._apply_session_columns()
 
     def _watch_detail_width(self) -> bool:
         """One column below ~980px (1280 in the Deck layout): the side card goes under the text."""
@@ -1835,6 +1949,7 @@ class MainWindow(Gtk.ApplicationWindow):
             self._narrow_body = narrow
             if self.effort is not None and not self.busy:
                 self.build_detail()
+        self._watch_session_width()
         return True
 
     def _progress_place(self, e: Effort) -> int:
