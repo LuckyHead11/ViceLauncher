@@ -21,6 +21,7 @@ instead of copied.
 - [What it is](#what-it-is)
 - [Why it stands out](#why-it-stands-out)
 - [What changed in 2.3.0](#what-changed-in-230)
+- [Fixed in 2.3.1](#fixed-in-231)
 - [Features](#features)
   - [Ports and recipes](#ports-and-recipes)
   - [Installing and updating](#installing-and-updating)
@@ -156,6 +157,16 @@ ViceLauncher turns that into: pick a build, press Install, press Play.
   first share, and a port page with no shared sessions hides the section.
 - **Controller**: Guide/Share count as activity, the pad drives every dialog, a pad plugged in later
   is picked up, a game returns to a visible launcher, and the Linux dropdown, radio and Back fixes.
+
+## Fixed in 2.3.1
+
+- **B/Back on the controller no longer opens a close prompt on the console while a game runs.**
+  The console is a spectator window: Back/View does nothing there, and **Stop** is the way to end
+  the game. The mouse close button still asks before it closes the game.
+- **A repeated B press or a second close request cannot stack another prompt.** The window shows one
+  confirm at most.
+- **The Linux console follows the same rule**, and its Back/View guard clears when the game ends so
+  B can close the finished console.
 
 ## Features
 

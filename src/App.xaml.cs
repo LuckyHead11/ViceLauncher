@@ -128,6 +128,13 @@ public partial class App : Application
                 }
                 if (key == Key.Escape)
                 {
+                    // The console is a spectator: Back/View must not close it while the game runs.
+                    // Stop is the way out; the mouse X still asks.
+                    if (window is ConsoleWindow { PadCloseGuard: true })
+                    {
+                        args.Handled = true;
+                        return;
+                    }
                     args.Handled = true;
                     window.Close();
                 }

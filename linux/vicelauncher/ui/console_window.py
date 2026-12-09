@@ -36,6 +36,7 @@ class ConsoleWindow(Gtk.Window):
             self.set_focus_on_map(False)
         # B/Back must not open a close prompt the pad cannot answer; Stop is the pad's way out.
         self.pad_close_guard = True
+        self._prompting = False
         self._stop = stop
         self._ram_total = ram_total_gb
         self._started = time.monotonic()
@@ -228,6 +229,7 @@ class ConsoleWindow(Gtk.Window):
         if self._finished and self._ended:
             return
         self._finished = True
+        self.pad_close_guard = False
         self._ended = time.monotonic()
         self.stop_button.set_sensitive(False)
         self.status.set_text("Process exited." if exit_code == 0 else f"Process exited with code {exit_code}.")
@@ -236,6 +238,7 @@ class ConsoleWindow(Gtk.Window):
 
     def mark_stopped(self) -> None:
         self._finished = True
+        self.pad_close_guard = False
         self._ended = time.monotonic()
         self.stop_button.set_sensitive(False)
         self.status.set_text("Stopped.")
@@ -244,6 +247,7 @@ class ConsoleWindow(Gtk.Window):
 
     def close_without_prompt(self) -> None:
         self._finished = True
+        self.pad_close_guard = False
         self.close()
 
     def _stop_clicked(self) -> None:
@@ -255,11 +259,17 @@ class ConsoleWindow(Gtk.Window):
         if self._finished:
             self._dispose()
             return False
+        # A second close request while the confirm is open must not stack another prompt.
+        if self._prompting:
+            return True
+        self._prompting = True
 
         def answer(ok: bool):
+            self._prompting = False
             if ok:
                 self._stop()
                 self._finished = True
+                self.pad_close_guard = False
                 self.close()
         confirm(self, "Are you sure you want to exit?", "The game will be closed.", "Stop and close", answer)
         return True

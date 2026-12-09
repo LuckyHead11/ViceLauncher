@@ -27,8 +27,12 @@ public partial class ConsoleWindow : Window
     private TextBlock _fpsValue = null!, _cpuValue = null!, _ramValue = null!, _gpuValue = null!, _vramValue = null!;
     private readonly SessionRecorder? _recorder;
     private bool _finished;
+    private bool _prompting;
     private DateTime? _ended;
     private bool _graphsVisible = true;
+
+    /// <summary>True while the game runs: Back/View must not close the console. Stop is the way out.</summary>
+    public bool PadCloseGuard => !_finished;
 
     public ConsoleWindow(string portName, double vramTotalGb, double ramTotalGb, Action stop,
                          SessionRecorder? recorder = null)
@@ -274,6 +278,12 @@ public partial class ConsoleWindow : Window
             base.OnClosing(e);
             return;
         }
+        // A second close request while the confirm is open must not stack another prompt.
+        if (_prompting)
+        {
+            e.Cancel = true;
+            return;
+        }
         // A pad's Back/Escape must not open a native confirm the pad cannot answer. The Stop button
         // is the pad's way out; the mouse can still close this window.
         if (GamePad.InUse)
@@ -283,19 +293,27 @@ public partial class ConsoleWindow : Window
             return;
         }
 
-        var answer = MessageBox.Show(this,
-            "Are you sure you want to exit?\n\nThe game will be closed.",
-            "ViceLauncher", MessageBoxButton.OKCancel, MessageBoxImage.Question);
-
-        if (answer != MessageBoxResult.OK)
+        _prompting = true;
+        try
         {
-            e.Cancel = true;
-            return;
-        }
+            var answer = MessageBox.Show(this,
+                "Are you sure you want to exit?\n\nThe game will be closed.",
+                "ViceLauncher", MessageBoxButton.OKCancel, MessageBoxImage.Question);
 
-        _stop();
-        _finished = true;
-        base.OnClosing(e);
+            if (answer != MessageBoxResult.OK)
+            {
+                e.Cancel = true;
+                return;
+            }
+
+            _stop();
+            _finished = true;
+            base.OnClosing(e);
+        }
+        finally
+        {
+            _prompting = false;
+        }
     }
 
     private static SolidColorBrush Brush(string key) =>

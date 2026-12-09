@@ -310,7 +310,7 @@ def main() -> int:
             "measured": 1680, "avg": 27.4, "median": 28.1, "low5": 22.0, "low1": 18.3,
             "frames": 46000, "peak_working_set": 12_000_000_000, "peak_ram": 78.2,
             "peak_vram": 10.3, "avg_cpu": 42.0, "bands": [{"label": "<15", "seconds": 10, "percent": 0.6}],
-            "samples": [{"t": 121, "fps": 28}], "notes": ["dlss on"], "version": "2.3.0",
+            "samples": [{"t": 121, "fps": 28}], "notes": ["dlss on"], "version": "2.3.1",
         }
         answer = server.share_session(conn, body, now)
         check("a session is stored", len(answer.get("sid", "")) > 0, str(answer))
