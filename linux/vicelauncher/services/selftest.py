@@ -303,6 +303,19 @@ def run() -> int:
                         if f.get("path") == "run-vicelauncher.cmd"), "")
         check("Larpcity AMD starts the package's bin/launch.ps1",
               "bin\\launch.ps1" in amd_run and "series-x.cmd" not in amd_run, amd_run[:60])
+        vodka = _runners.find("vodka")
+        check("VODKA installs the release's own package",
+              vodka is not None and vodka.recipe.source.type == "release"
+              and vodka.recipe.source.asset == "vodka-win64.zip",
+              vodka.recipe.source.asset if vodka else "none")
+        prep_paths = [f.path for f in (vodka.recipe.prep.files if vodka else [])]
+        check("VODKA fetches the Direct3D 12 runtime beside the executable",
+              "D3D12/D3D12Core.dll" in prep_paths, str(prep_paths))
+        vodka_run = next((f.get("text", "") for f in (vodka.recipe.files if vodka else [])
+                          if f.get("path") == "run-vicelauncher.cmd"), "")
+        check("VODKA's switch picks the console profile",
+              "series-s" in vodka_run and "series-x" in vodka_run and "--execute" in vodka_run,
+              vodka_run[:60])
         from . import app_updater
         was = os.environ.pop("APPIMAGE", None)
         try:

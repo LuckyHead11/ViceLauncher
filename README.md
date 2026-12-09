@@ -24,6 +24,8 @@ instead of copied.
 - [Fixed in 2.3.1](#fixed-in-231)
 - [Fixed in 2.3.2](#fixed-in-232)
 - [Fixed in 2.3.4](#fixed-in-234)
+- [New in 2.3.5](#new-in-235)
+- [Fixed in 2.3.5](#fixed-in-235)
 - [Features](#features)
   - [Ports and recipes](#ports-and-recipes)
   - [Installing and updating](#installing-and-updating)
@@ -130,8 +132,8 @@ ViceLauncher turns that into: pick a build, press Install, press Play.
 - **A proxy in Settings → Advanced** on both clients, and a first-start note explaining what the
   internet is for.
 - **Controller support on both clients**: hint bar, focus ring, every dialog, hot-plug, and the Deck.
-- **New ports**: Larpcity, OceanDrive, larp-dilih and GIMZZY 3.0, with Larpcity installing its own
-  package on Windows and Linux.
+- **New ports**: VODKA, Larpcity, OceanDrive, larp-dilih and GIMZZY 3.0, with Larpcity installing
+  its own package on Windows and Linux.
 
 **Major fixes**
 
@@ -187,6 +189,20 @@ ViceLauncher turns that into: pick a build, press Install, press Play.
 - **Every port graph on the Activity page shares one Y-axis.** The highest count in the window sets
   the top for every port, so if Larpcity had 60 players each port's graph is drawn to 60 and the
   charts compare at a glance.
+
+## New in 2.3.5
+
+- **VODKA is supported, on Windows and Linux.** skuza's Larpcity fork for NVIDIA RTX cards installs
+  from its own release and starts with the game folder, with the Direct3D 12 Agility runtime the
+  port asks for fetched and checked first. The card carries a Series S switch, an output resolution,
+  a 60 fps cap and ultrawide. Linux runs the Windows build through Proton. AMD and Intel cards are
+  not supported by this build — on AMD, use Larpcity AMD.
+
+## Fixed in 2.3.5
+
+- **The headless `--install` command finishes.** It was waiting on a continuation queued to a
+  window loop that never runs in a headless process, so a scripted install stopped after linking
+  the game files. The CLI now runs without that context.
 
 ## Fixed in 2.3.4
 
@@ -386,6 +402,7 @@ build runs through Proton on Linux; "—" means Windows only.
 | Larpcity AMD | AMD | 92 | - | Larpcity's build with the AMD fixes: FSR frame generation, Anti-Lag 2 and the shader-compiler crash fixes. Windows only. |
 | OceanDrive | NVIDIA | 91 | — | SpaYco's launcher and runtime: very steady 27 fps even in Vice City, though some shaders flicker black. |
 | GIMZZY | NVIDIA | 90 | Proton | Larpcity fork with its own shader work, DLSS/FSR and keyboard icons; the 3.0 update is sharper but slower, about 21 fps. |
+| VODKA | NVIDIA | 90 | Proton | skuza's Larpcity fork tuned for RTX: 30.4 fps median in the city on an RTX 3070, native mouse and keyboard, DLSS frame generation and ultrawide. |
 | larp-dilih | NVIDIA | 90 | — | RicerBoy's Larpcity fork: medium ray-traced sun shadows, black-texture fixes and near-Larpcity 4K numbers. |
 | VIctory-xmem | AMD | 84 | Native | Linux RADV build that maps the title's memory straight to the GPU, with a save backup script. |
 | Darner | NVIDIA | 83 | Proton | VIctory's NVIDIA build as its own program: settings on F1, stats on F3, frequent releases. |

@@ -390,6 +390,22 @@ public static class SelfTest
         Check("Larpcity AMD starts the package's bin\\launch.ps1",
             amdRun.Contains("bin\\launch.ps1") && !amdRun.Contains("series-x.cmd"), amdRun);
 
+        // VODKA refuses to start without the Direct3D 12 redist beside it, and its switch has to pick
+        // the console profile; both are easy to lose in a recipe edit.
+        var vodka = RunnerCatalog.Find("vodka");
+        Check("VODKA installs the release's own package",
+            vodka is not null && vodka.Recipe.Source.Type == "release"
+            && vodka.Recipe.Source.Asset == "vodka-win64.zip",
+            vodka?.Recipe.Source.Asset ?? "none");
+        Check("VODKA fetches the Direct3D 12 runtime beside the executable",
+            vodka?.Recipe.Prep.Files.Any(f => f.Path == "D3D12/D3D12Core.dll"
+                                              && f.Sha256.Length == 64 && f.Url.Length > 0) == true,
+            string.Join(",", vodka?.Recipe.Prep.Files.Select(f => f.Path) ?? Array.Empty<string>()));
+        var vodkaRun = vodka?.Recipe.Files.FirstOrDefault(f => f.Path == "run-vicelauncher.cmd")?.Text ?? "";
+        Check("VODKA's switch picks the console profile",
+            vodkaRun.Contains("series-s") && vodkaRun.Contains("series-x")
+            && vodkaRun.Contains("--execute"), vodkaRun);
+
         // A user's index file can hold one entry on its own, without the list around it.
         var lone = RunnerCatalog.ParseList(
             "{\"id\":\"solo\",\"repo\":\"a/b\",\"recipe\":{\"source\":{\"type\":\"release\"}}}");

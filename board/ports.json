@@ -19,6 +19,15 @@
     "source": "runner"
   },
   {
+    "id": "vodka",
+    "name": "VODKA",
+    "gpu": "NVIDIA",
+    "repo": "skuza-oss/vodka",
+    "score": 90,
+    "verified": true,
+    "source": "runner"
+  },
+  {
     "id": "cnf",
     "name": "Larpcity",
     "buildwatch": "larpcity",

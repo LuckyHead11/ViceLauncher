@@ -24,6 +24,9 @@ public static class Cli
     public static int Run(string[] args)
     {
         AttachConsole(-1);
+        // The app's dispatcher captured a SynchronizationContext before this ran: an awaited install
+        // would post its continuation there, and nothing pumps that queue while the CLI blocks on it.
+        SynchronizationContext.SetSynchronizationContext(null);
         try
         {
             var command = args[0].ToLowerInvariant();

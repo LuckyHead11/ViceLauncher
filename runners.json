@@ -582,5 +582,110 @@
       }
     },
     "linuxFit": 0
+  },
+  {
+    "id": "vodka",
+    "name": "VODKA",
+    "repo": "skuza-oss/vodka",
+    "branch": "main",
+    "approach": "D3D12",
+    "gpu": [
+      "NVIDIA"
+    ],
+    "fps": 30,
+    "render": 0.9,
+    "story": 0.55,
+    "stability": 0.85,
+    "percent": 90,
+    "verified": true,
+    "notes": "VODKA by skuza: a Windows x64 fork of Larpcity tuned for NVIDIA RTX cards, with its own shader work, native mouse and keyboard, DLSS frame generation through MFG-Unlocker, ultrawide support and a PC Setup page. Its author measured 30.4 fps median in the city on an RTX 3070 with the Series S preset. AMD and Intel cards are not supported. On Linux it runs through Proton; the launcher fetches the Direct3D 12 Agility runtime the port needs.",
+    "recipe": {
+      "id": "vodka",
+      "repo": "skuza-oss/vodka",
+      "branch": "main",
+      "homepage": "https://github.com/skuza-oss/vodka",
+      "source": {
+        "type": "release",
+        "asset": "vodka-win64.zip",
+        "dest": "app"
+      },
+      "prep": {
+        "type": "none",
+        "files": [
+          {
+            "path": "D3D12/D3D12Core.dll",
+            "url": "https://vice.kirbybirdies.com/downloads/runtimes/D3D12Core-1.620.2.dll",
+            "sha256": "70a6d47d335b4a15180544c01a35b84474522a369dc582d85fe057313a3aeaa0"
+          },
+          {
+            "path": "D3D12/LICENSE.txt",
+            "url": "https://vice.kirbybirdies.com/downloads/runtimes/D3D12-LICENSE-1.620.2.txt",
+            "sha256": "c30b054818f141f016901bbb6260069bed3bdb0ee30bbad52f389258ec1a50af"
+          }
+        ]
+      },
+      "run": {
+        "exe": "app\\run-vicelauncher.cmd",
+        "args": "\"{gameExe}\"",
+        "workingDir": "app"
+      },
+      "files": [
+        {
+          "path": "run-vicelauncher.cmd",
+          "text": "@echo off\r\nsetlocal\r\nset \"VODKA_CONSOLE=series-x\"\r\nif /I \"%VODKA_PROFILE%\"==\"s\" set \"VODKA_CONSOLE=series-s\"\r\n\"%~dp0vodka.exe\" run \"%~1\" --execute --console %VODKA_CONSOLE%\r\nexit /b %ERRORLEVEL%\r\n"
+        }
+      ],
+      "saves": "%LOCALAPPDATA%/larp/data/7952987A/saves",
+      "flags": [
+        {
+          "key": "VODKA_PROFILE",
+          "label": "Series S profile (8-12 GB cards)",
+          "desc": "Starts the game as an Xbox Series S instead of a Series X. The Series S profile uses less memory; it is the safer one on an 8 or 12 GB card.",
+          "kind": "Env",
+          "default": "",
+          "value": "s",
+          "section": "Profile"
+        },
+        {
+          "key": "LARP_RESOLUTION",
+          "label": "Output resolution",
+          "desc": "Sets the size the game outputs, as 2560x1440. Leave off for the resolution in the port's settings, which the in-game F10 menu keeps.",
+          "kind": "Env",
+          "default": "",
+          "value": "2560x1440",
+          "section": "Graphics"
+        },
+        {
+          "key": "LARP_FRAME_RATE",
+          "label": "60 fps cap",
+          "desc": "Targets 60 frames instead of the console's 30. The port's F10 menu can change the cap too.",
+          "kind": "Env",
+          "default": "",
+          "value": "60",
+          "section": "Graphics"
+        },
+        {
+          "key": "LARP_ULTRAWIDE",
+          "label": "Ultrawide",
+          "desc": "Runs at your monitor's own shape (21:9, 32:9) with the HUD laid out for it, through the built-in VI-Ultrawide.",
+          "kind": "Env",
+          "default": "",
+          "value": "1",
+          "section": "Graphics"
+        }
+      ],
+      "links": [
+        {
+          "label": "VODKA releases and notes",
+          "url": "https://github.com/skuza-oss/vodka/releases"
+        }
+      ],
+      "notice": {
+        "title": "NVIDIA RTX required",
+        "text": "VODKA is built and tested on NVIDIA RTX cards. AMD and Intel cards are not supported by this build; on AMD use Larpcity AMD instead.",
+        "url": "https://github.com/skuza-oss/vodka#requirements",
+        "link": "VODKA requirements"
+      }
+    }
   }
 ]
