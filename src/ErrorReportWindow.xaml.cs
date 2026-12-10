@@ -52,7 +52,7 @@ public partial class ErrorReportWindow : Window
             {
                 Close();
                 try { action(); }
-                catch (Exception ex) { MessageBox.Show(ex.Message, "ViceLauncher"); }
+                catch (Exception ex) { Dialog.Info(this, "Could not run it", ex.Message); }
             };
             FixRow.Children.Add(button);
         }

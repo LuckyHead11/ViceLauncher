@@ -316,22 +316,22 @@ public partial class RunnerWindow : Window
             return;
         }
 
-        var answer = MessageBox.Show(this,
-            "Remove “" + id + "” from the list? Its install folder stays on disk.",
-            "ViceLauncher", MessageBoxButton.OKCancel, MessageBoxImage.Question);
-        if (answer != MessageBoxResult.OK) return;
+        var remove = Dialog.Confirm(this, "Remove " + id + "?",
+            "Remove “" + id + "” from the list? Its install folder stays on disk.", "Remove",
+            destructive: true);
+        if (!remove) return;
 
         RunnerCatalog.RemoveUserEntry(id);
 
         if (_settings is not null && PortStore.PortExists(_settings, id))
         {
             var dir = PathService.PortDir(_settings, id);
-            var delete = MessageBox.Show(this,
+            var delete = Dialog.YesNo(this, "Delete the port's folder?",
                 "Also delete the port's folder?\n\n" + dir +
                 "\n\nThis removes its files, links and downloads. Your GTA VI folder is not touched.",
-                "ViceLauncher", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                yes: "Delete it", no: "Keep it");
 
-            if (delete == MessageBoxResult.Yes)
+            if (delete)
             {
                 try { FsUtil.DeleteTree(dir); }
                 catch (Exception ex) { StatusText.Text = "The folder could not be removed: " + ex.Message; }

@@ -73,10 +73,10 @@ public static class GamePad
     private static DateTime _nextScroll;
 
     /// <summary>The first press a direction gives, before it starts repeating.</summary>
-    private static readonly TimeSpan FirstDelay = TimeSpan.FromMilliseconds(300);
+    private static readonly TimeSpan FirstDelay = TimeSpan.FromMilliseconds(350);
 
     /// <summary>How fast a held direction keeps moving, slow enough to land on a row.</summary>
-    private static readonly TimeSpan RepeatDelay = TimeSpan.FromMilliseconds(80);
+    private static readonly TimeSpan RepeatDelay = TimeSpan.FromMilliseconds(110);
 
     public static bool Running => _timer is not null;
 
@@ -273,10 +273,22 @@ public static class GamePad
     /// <summary>The direction a d-pad button or the left stick asks for, if any.</summary>
     private static IEnumerable<Key> DirectionKeys(XInputGamepad pad)
     {
-        if ((pad.Buttons & Up) != 0 || pad.LeftY > Press) yield return Key.Up;
-        if ((pad.Buttons & Down) != 0 || pad.LeftY < -Press) yield return Key.Down;
-        if ((pad.Buttons & Left) != 0 || pad.LeftX < -Press) yield return Key.Left;
-        if ((pad.Buttons & Right) != 0 || pad.LeftX > Press) yield return Key.Right;
+        // The d-pad wins, and a stick pushed diagonally moves one way: its dominant axis. Two
+        // directions at once used to make the ring jump between rows and columns.
+        if ((pad.Buttons & Up) != 0) yield return Key.Up;
+        else if ((pad.Buttons & Down) != 0) yield return Key.Down;
+        else if ((pad.Buttons & Left) != 0) yield return Key.Left;
+        else if ((pad.Buttons & Right) != 0) yield return Key.Right;
+        else if (Math.Abs(pad.LeftX) > Math.Abs(pad.LeftY))
+        {
+            if (pad.LeftX > Press) yield return Key.Right;
+            else if (pad.LeftX < -Press) yield return Key.Left;
+        }
+        else
+        {
+            if (pad.LeftY > Press) yield return Key.Up;
+            else if (pad.LeftY < -Press) yield return Key.Down;
+        }
     }
 
     /// <summary>The keys for buttons that went down since the previous poll, not held ones.</summary>
@@ -307,6 +319,9 @@ public static class GamePad
         return keys;
     }
 
+    /// <summary>Feeds one key as the pad would, so the navigation can be tested headlessly.</summary>
+    public static void Simulate(Key key) => Send(key);
+
     private static void Send(Key key)
     {
         var device = Keyboard.PrimaryDevice;
@@ -322,17 +337,37 @@ public static class GamePad
         Injecting = true;
         try
         {
-            var down = new KeyEventArgs(device, source, Environment.TickCount, key)
+            // Real keyboard input tunnels Preview first, then bubbles the key itself. Sending only
+            // KeyDown skipped the window's PreviewKeyDown handler, so the pad's keys did nothing
+            // there: every navigation rule in the launcher lives in that handler.
+            var preview = new KeyEventArgs(device, source, Environment.TickCount, key)
             {
-                RoutedEvent = Keyboard.KeyDownEvent
+                RoutedEvent = Keyboard.PreviewKeyDownEvent
             };
-            InputManager.Current.ProcessInput(down);
+            InputManager.Current.ProcessInput(preview);
 
-            var up = new KeyEventArgs(device, source, Environment.TickCount, key)
+            if (!preview.Handled)
             {
-                RoutedEvent = Keyboard.KeyUpEvent
+                var down = new KeyEventArgs(device, source, Environment.TickCount, key)
+                {
+                    RoutedEvent = Keyboard.KeyDownEvent
+                };
+                InputManager.Current.ProcessInput(down);
+            }
+
+            var previewUp = new KeyEventArgs(device, source, Environment.TickCount, key)
+            {
+                RoutedEvent = Keyboard.PreviewKeyUpEvent
             };
-            InputManager.Current.ProcessInput(up);
+            InputManager.Current.ProcessInput(previewUp);
+            if (!previewUp.Handled)
+            {
+                var up = new KeyEventArgs(device, source, Environment.TickCount, key)
+                {
+                    RoutedEvent = Keyboard.KeyUpEvent
+                };
+                InputManager.Current.ProcessInput(up);
+            }
         }
         finally
         {

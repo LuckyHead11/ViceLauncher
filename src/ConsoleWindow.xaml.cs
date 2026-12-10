@@ -296,11 +296,10 @@ public partial class ConsoleWindow : Window
         _prompting = true;
         try
         {
-            var answer = MessageBox.Show(this,
-                "Are you sure you want to exit?\n\nThe game will be closed.",
-                "ViceLauncher", MessageBoxButton.OKCancel, MessageBoxImage.Question);
+            var exit = Dialog.Confirm(this, "Exit the game?",
+                "Are you sure you want to exit?\n\nThe game will be closed.", "Exit", destructive: true);
 
-            if (answer != MessageBoxResult.OK)
+            if (!exit)
             {
                 e.Cancel = true;
                 return;

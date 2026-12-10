@@ -107,7 +107,11 @@ public partial class App : Application
 
         // Every window gets the controller focus ring, dialogs included.
         EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent,
-            new RoutedEventHandler((sender, _) => Controls.FocusRing.Install((Window)sender)));
+            new RoutedEventHandler((sender, _) =>
+            {
+                Controls.FocusRing.Install((Window)sender);
+                Controls.PadDialogs.Install((Window)sender);
+            }));
 
         // A and B work in dialogs the same way as in the main window: enter the focused control,
         // or leave. The main window handles its own keys.
@@ -300,6 +304,21 @@ public partial class App : Application
                 Shutdown(0);
             };
             preview.Show();
+            return;
+        }
+        // Development: drive the pad through the real navigation handlers and report what moved.
+        if (e.Args.Any(a => string.Equals(a, "--navtest", StringComparison.OrdinalIgnoreCase)))
+        {
+            ApplyTheme(SystemDark());
+            var test = new MainWindow();
+            MainWindow = test;
+            test.Loaded += async (_, _) =>
+            {
+                for (var i = 0; i < 60 && !test.HasRows; i++) await Task.Delay(500);
+                try { Shutdown(test.NavTest()); }
+                catch (Exception ex) { LogCrash(ex); Shutdown(1); }
+            };
+            test.Show();
             return;
         }
         if (e.Args.Any(a => string.Equals(a, "--purge", StringComparison.OrdinalIgnoreCase)))

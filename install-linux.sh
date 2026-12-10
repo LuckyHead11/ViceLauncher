@@ -56,7 +56,14 @@ else
     ln -sfn "$HERE/vicelauncher" "$BIN/vicelauncher"
 fi
 
-cp -f "$HERE/src/logo.png" "$ICON"
+# The tarball keeps logo.png beside this script; a git checkout keeps it in src/.
+LOGO="$HERE/logo.png"
+[ -f "$LOGO" ] || LOGO="$HERE/src/logo.png"
+if [ -f "$LOGO" ]; then
+    cp -f "$LOGO" "$ICON"
+else
+    echo "logo.png not found; the menu entry will use the theme's icon." >&2
+fi
 
 cat > "$DESKTOP" <<EOF
 [Desktop Entry]

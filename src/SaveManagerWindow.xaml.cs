@@ -301,11 +301,11 @@ public partial class SaveManagerWindow : Window
 
     private void RestoreAuto(AutoBackup backup)
     {
-        var answer = MessageBox.Show(this,
+        var answer = Dialog.Confirm(this, "Restore the backup?",
             $"Replace this port's saves with the backup from {backup.CreatedText}?\n\n" +
             "The saves in place now are kept as an export first, and the port can be closed while this runs.",
-            "Save manager", MessageBoxButton.OKCancel, MessageBoxImage.Question);
-        if (answer != MessageBoxResult.OK) return;
+            "Restore", destructive: true);
+        if (!answer) return;
 
         try
         {
@@ -337,10 +337,10 @@ public partial class SaveManagerWindow : Window
 
     private void DeleteAuto(AutoBackup backup)
     {
-        var answer = MessageBox.Show(this,
+        var answer = Dialog.Confirm(this, "Delete the automatic backup?",
             $"Delete the automatic backup from {backup.CreatedText}?\n\nThe port's own save folder is not touched.",
-            "Save manager", MessageBoxButton.OKCancel, MessageBoxImage.Warning);
-        if (answer != MessageBoxResult.OK) return;
+            "Delete", destructive: true);
+        if (!answer) return;
 
         try
         {
@@ -483,11 +483,11 @@ public partial class SaveManagerWindow : Window
 
     private void Restore(SaveSlot slot)
     {
-        var answer = MessageBox.Show(this,
+        var answer = Dialog.Confirm(this, "Restore this save?",
             $"Replace this port's saves with “{slot.Name}”?\n\n" +
             "The saves in place now are kept as an export first, and the port can be closed while this runs.",
-            "Save manager", MessageBoxButton.OKCancel, MessageBoxImage.Question);
-        if (answer != MessageBoxResult.OK) return;
+            "Restore", destructive: true);
+        if (!answer) return;
 
         try
         {
@@ -533,10 +533,10 @@ public partial class SaveManagerWindow : Window
 
     private void Delete(SaveSlot slot)
     {
-        var answer = MessageBox.Show(this,
+        var answer = Dialog.Confirm(this, "Delete this save?",
             $"Delete “{slot.Name}” from your saves?\n\nThe port's own save folder is not touched.",
-            "Save manager", MessageBoxButton.OKCancel, MessageBoxImage.Warning);
-        if (answer != MessageBoxResult.OK) return;
+            "Delete", destructive: true);
+        if (!answer) return;
 
         try
         {

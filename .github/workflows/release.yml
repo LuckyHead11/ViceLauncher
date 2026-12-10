@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag like v2.3.5, or run this by hand with a version. It builds the Windows installer and
+# Push a tag like v2.3.6, or run this by hand with a version. It builds the Windows installer and
 # portable zip, builds every Linux package, and publishes the release with .github/release-notes/V.md
 # as its notes and every asset attached.
 on:
@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version without the v, as 2.3.5"
+        description: "Version without the v, as 2.3.6"
         required: true
 
 permissions:

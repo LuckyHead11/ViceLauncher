@@ -62,7 +62,7 @@ def _move(window: Gtk.Window, action: str) -> bool:
             return True
     except (TypeError, AttributeError):
         pass
-    return bool(window.child_focus(Gtk.DirectionType.TAB_FORWARD))
+    return False
 
 
 def _activate(window: Gtk.Window) -> bool:
@@ -143,7 +143,12 @@ def navigate(window: Gtk.Window, action: str) -> bool:
     if window is None:
         return False
     if action in DIRECTIONS:
-        return _move(window, action)
+        if _move(window, action):
+            return True
+        # Nothing focusable in that direction: the stick scrolls the page under the ring.
+        if action in ("up", "down"):
+            return _scroll(window, "scroll-up" if action == "up" else "scroll-down")
+        return False
     if action in ("scroll-up", "scroll-down"):
         return _scroll(window, action)
     if action in ("a", "x"):
@@ -151,6 +156,10 @@ def navigate(window: Gtk.Window, action: str) -> bool:
     if action == "y":
         return bool(window.child_focus(Gtk.DirectionType.TAB_FORWARD))
     if action == "b":
+        back = getattr(window, "pad_back", None)
+        if callable(back):
+            back()
+            return True
         if getattr(window, "pad_close_guard", False):
             return True
         window.close()

@@ -61,6 +61,9 @@ public static class SelfTest
         var padStick = GamePad.MapForTest(0, 0, 0, 20000);
         Check("the left stick up is Up", padStick.Contains(System.Windows.Input.Key.Up),
             string.Join(",", padStick));
+        var diagonal = GamePad.MapForTest(0, 0, 30000, 12000);
+        Check("a diagonal stick moves on its dominant axis",
+            diagonal.Count == 1 && diagonal[0] == System.Windows.Input.Key.Right, string.Join(",", diagonal));
         Check("a light push on the stick stays still", !GamePad.MapForTest(0, 0, 0, 8000).Any(),
             string.Join(",", GamePad.MapForTest(0, 0, 0, 8000)));
         Check("a third of the stick's travel moves it", GamePad.MapForTest(0, 0, 0, 11000).Any());
@@ -349,6 +352,17 @@ public static class SelfTest
             var r = RecipeStore.Load(id);
             Check($"recipe {id}", r.Id == id && r.Repo.Length > 0, r.Repo);
         }
+
+        // VIvidia's build calls the DirectX Shader Compiler, which this PC may not have: the recipe
+        // says so and the launcher fetches it (issue #169).
+        Check("VIvidia's build is marked as needing dxc",
+            RecipeStore.TryLoad("vividia")?.Prep.Dxc == true,
+            RecipeStore.TryLoad("vividia")?.Prep.Dxc.ToString() ?? "no recipe");
+        var dxcEntry = RunnerCatalog.ParseList(
+            "{\"id\":\"dxc-probe\",\"repo\":\"a/b\",\"recipe\":{\"prep\":{\"type\":\"cargo\",\"dxc\":true}}}");
+        Check("a recipe's dxc flag survives the JSON loader",
+            dxcEntry.Count == 1 && dxcEntry[0].Recipe.Prep.Dxc && dxcEntry[0].Recipe.Prep.Type == "cargo",
+            dxcEntry.Count + " entry");
 
         // A malformed recipe file silently strands its port, so every shipped one must parse.
         foreach (var file in Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "Recipes"), "*.json"))

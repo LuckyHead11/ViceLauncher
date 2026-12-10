@@ -162,6 +162,8 @@ def resolve_release(repo: str, pattern: str, tag_glob: str = "") -> ReleaseAsset
                    and hardlinker.glob_match(a["name"], pattern)
                    for a in (item.get("assets") or [])):
                 release = item
+        if not tags:
+            raise RuntimeError(f"GitHub returned no releases for {repo}. Try again in a moment.")
         if release is None:
             raise RuntimeError(f'No release of {repo} matches "{wanted}". The newest are: ' + ", ".join(tags[:8]) + ".")
 

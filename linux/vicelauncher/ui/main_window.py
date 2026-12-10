@@ -23,7 +23,8 @@ from ..model import (Effort, FlagOption, GameFolderScan, PortState, Recipe, Rig,
 from ..services import (app_updater, board, buildwatch, daily_trend, debug_log, diagnostics, error_reporter,
                         gamepad, repo_check, failure_classifier, flag_scanner, stars, fs_util, gamecheck, hails,
                         hardlinker, history,
-                        install_engine, launcher, paths, pending_notes, port_store, prefs, proton, recipe_store, reports, runners,
+                        install_engine, launcher, paths, pending_notes, play_cache, port_store, prefs, proton,
+                        recipe_store, reports, runners,
                         save_manager, saves, score, session_reports, shaders, star, steam_deck, system_info, toolchain,
                         tracker_client, update_checker)
 from ..services.cancel import CancelToken, OperationCancelled
@@ -266,6 +267,9 @@ class MainWindow(Gtk.ApplicationWindow):
                 self._back_to_sessions()
                 return True
             if window is self:
+                if self.stack.get_visible_child_name() == "ports":
+                    self.pad_back()
+                    return True
                 if self.stack.get_visible_child_name() != "play":
                     self.stack.set_visible_child_name("play")
                     return True
@@ -304,6 +308,8 @@ class MainWindow(Gtk.ApplicationWindow):
             if (sessions is not None and self.stack.get_visible_child_name() == "sessions"
                     and sessions.get_visible_child_name() == "detail"):
                 self._back_to_sessions()
+            else:
+                self.pad_back()
             return False
         if window.get_focus() is None:
             page = self.stack.get_visible_child()
@@ -817,21 +823,25 @@ class MainWindow(Gtk.ApplicationWindow):
             pool = installed or self.rows
             primary = max(pool, key=lambda r: (r.effort.fit, r.effort.percent), default=None)
         if primary is None:
+            cached = play_cache.load()
+            if cached is not None:
+                self._render_cached_play(cached)
+            else:
+                self.play_eyebrow.set_text("NO PORTS YET")
+                self.play_title.set_text("Reading the trackers")
+                self.play_status.set_text("The list appears here as soon as it arrives.")
+                self.play_hint.set_text("")
+                self.play_button.button.set_label("Play")
+                self.play_button.button.set_sensitive(False)
+                self.stat_fit.set_text("\u2014")
+                self.stat_board.set_text("\u2014")
+                self.stat_last.set_text("\u2014")
+                self.stat_playtime.set_text("\u2014")
+                self._play_row = None
+                self.play_repo.set_visible(False)
+                self._build_quick_play()
+                self._build_recent_tiles(None)
             self._load_history()
-            self.play_eyebrow.set_text("NO PORTS YET")
-            self.play_title.set_text("Reading the trackers")
-            self.play_status.set_text("The list appears here as soon as it arrives.")
-            self.play_hint.set_text("")
-            self.play_button.button.set_label("Play")
-            self.play_button.button.set_sensitive(False)
-            self.stat_fit.set_text("\u2014")
-            self.stat_board.set_text("\u2014")
-            self.stat_last.set_text("\u2014")
-            self.stat_playtime.set_text("\u2014")
-            self._play_row = None
-            self.play_repo.set_visible(False)
-            self._build_quick_play()
-            self._build_recent_tiles(None)
             self._load_release_notes()
             return
 
@@ -868,7 +878,43 @@ class MainWindow(Gtk.ApplicationWindow):
 
         self._build_quick_play()
         self._build_recent_tiles(e.id)
+        self._save_play_cache(e)
         self._load_release_notes()
+
+    def _render_cached_play(self, cached: dict) -> None:
+        """Draw the last front screen while the tracker is read; the fresh one replaces it."""
+        self.play_eyebrow.set_text(cached.get("eyebrow") or "")
+        self.play_title.set_text(cached.get("title") or "")
+        self.play_status.set_text(cached.get("status") or "")
+        self.play_hint.set_text(cached.get("hint") or "")
+        self.play_button.button.set_label(cached.get("button") or "Play")
+        self.play_button.button.set_sensitive(False)
+        self.stat_fit.set_text(cached.get("fit") or "\u2014")
+        self.stat_board.set_text(cached.get("board") or "\u2014")
+        self.stat_last.set_text(cached.get("last") or "\u2014")
+        self.stat_playtime.set_text(cached.get("playtime") or "\u2014")
+        self.play_repo.set_visible(bool(cached.get("repo")))
+        self._play_row = None
+        self._build_quick_play()
+        self._build_recent_tiles(None)
+
+    def _save_play_cache(self, effort) -> None:
+        try:
+            play_cache.save({
+                "port": effort.id,
+                "eyebrow": self.play_eyebrow.get_text(),
+                "title": self.play_title.get_text(),
+                "status": self.play_status.get_text(),
+                "hint": self.play_hint.get_text(),
+                "button": self.play_button.button.get_label() or "",
+                "fit": self.stat_fit.get_text(),
+                "board": self.stat_board.get_text(),
+                "last": self.stat_last.get_text(),
+                "playtime": self.stat_playtime.get_text(),
+                "repo": self.play_repo.get_visible(),
+            })
+        except Exception:  # noqa: BLE001 - the cache must never break the screen
+            pass
 
     def _build_quick_play(self) -> None:
         """Four single-click tiles: continue, best fit, pinned, trending, then whichever fits."""
@@ -1881,12 +1927,34 @@ class MainWindow(Gtk.ApplicationWindow):
         self._select(port)
 
     def _row_activated(self, _lb, row) -> None:
-        """Enter on a row (or a mapped gamepad button) does what the big button does."""
+        """A on a port opens its card at the main action; B goes back to the list."""
         port = self.row_of.get(row)
         if port is None:
             return
         self.port_list.select_row(row)
-        self._primary_install_or_launch()
+        if self.effort is not port.effort:
+            self._select(port)
+        self._focus_detail()
+
+    def _focus_detail(self) -> None:
+        """Put the ring on Launch (or the first action) and show the top of the card."""
+        adjustment = self.detail_scroll.get_vadjustment()
+        if adjustment is not None:
+            adjustment.set_value(adjustment.get_lower())
+        button = getattr(getattr(self, "primary", None), "button", None)
+        if button is not None and button.get_visible() and button.get_sensitive():
+            button.grab_focus()
+            return
+        if getattr(self, "detail", None) is not None:
+            self.detail.child_focus(Gtk.DirectionType.TAB_FORWARD)
+
+    def pad_back(self) -> bool:
+        """B on the main window: the open card steps back to the port list, never quits."""
+        if self.stack.get_visible_child_name() == "ports":
+            row = self.port_list.get_selected_row()
+            if row is not None:
+                row.grab_focus()
+        return True
 
     def _select(self, port: PortRow) -> None:
         try:

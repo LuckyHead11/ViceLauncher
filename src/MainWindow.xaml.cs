@@ -123,6 +123,7 @@ public partial class MainWindow : Window
         _uiReady = true;
         UpdateSortHeads();
         SelectTab(_settings.StartTab == "ports" ? "ports" : "play");
+        ApplyCachedPlay();
 
         ApplyTheme(_settings.Theme);
 
@@ -1058,6 +1059,16 @@ public partial class MainWindow : Window
                 e.Handled = true;
                 return;
             }
+            // B in the open port card goes back to the list, so another port can be chosen.
+            if (PortsPage.Visibility == Visibility.Visible
+                && Keyboard.FocusedElement is UIElement inCard && IsInCard(inCard)
+                && PortList.SelectedIndex >= 0)
+            {
+                FocusListRow();
+                if (PortList.SelectedItem is { } selected) PortList.ScrollIntoView(selected);
+                e.Handled = true;
+                return;
+            }
             if (SessionsPage.Visibility == Visibility.Visible
                 && SessionDetailScroll.Visibility == Visibility.Visible)
             {
@@ -1129,7 +1140,8 @@ public partial class MainWindow : Window
                 return;
             }
 
-            if (!onPorts && key is Key.Up or Key.Down) ScrollPage(key == Key.Down ? 72 : -72);
+            // Nothing in that direction has the focus: the stick scrolls the page under the ring.
+            if (key is Key.Up or Key.Down) ScrollPage(key == Key.Down ? 72 : -72);
             e.Handled = true;
             return;
         }
@@ -1149,8 +1161,8 @@ public partial class MainWindow : Window
         }
         else if (onPorts && PortList.SelectedIndex >= 0 && !_busy)
         {
-            // A on a port does what the big button does: launch it, or install it first.
-            _ = PrimaryInstallOrLaunch();
+            // A on a port opens its card at the first action; B goes back to the list.
+            OpenSelectedPort();
             e.Handled = true;
         }
         else if (PlayPage.Visibility == Visibility.Visible && PlayNowButton.IsEnabled && !_busy)
@@ -1188,6 +1200,15 @@ public partial class MainWindow : Window
             .ThenBy(e => Bounds(e).Left)
             .FirstOrDefault();
         if (first is not null) first.Focus();
+    }
+
+    /// <summary>A on a port row: show its card at the main action, ready to press.</summary>
+    private void OpenSelectedPort()
+    {
+        if (PortList.SelectedIndex < 0) return;
+        DetailScroll?.ScrollToTop();
+        if (_primary is { IsVisible: true, IsEnabled: true }) _primary.Focus();
+        else FocusDetail();
     }
 
     /// <summary>The selected port row, for stepping back out of the card.</summary>
@@ -1366,6 +1387,123 @@ public partial class MainWindow : Window
         if (row is not null) PortList.SelectedItem = row;
         RenderContent(path);
     }
+
+    /// <summary>True once the tracker list has drawn at least one row, for the navigation test.</summary>
+    public bool HasRows => _rows.Count > 0;
+
+    /// <summary>
+    /// Drives the pad's keys through the real handlers: A on a port, B back to the list, the stick
+    /// moving the selection, and the shoulders changing tabs. Used by `--navtest`.
+    /// </summary>
+    public int NavTest()
+    {
+        var log = new List<string>();
+        var failures = 0;
+        void Check(string name, bool ok, string detail = "")
+        {
+            log.Add((ok ? "PASS  " : "FAIL  ") + name + (detail.Length > 0 ? "  ::  " + detail : ""));
+            if (!ok) failures++;
+        }
+
+        SelectTab("ports");
+        UpdateLayout();
+        if (_rows.Count == 0)
+        {
+            log.Add("FAIL  no ports loaded");
+            File.AppendAllLines(Path.Combine(PathService.LocalRoot, "navtest.log"), log);
+            return 1;
+        }
+
+        PortList.SelectedIndex = 0;
+        PortList.ScrollIntoView(PortList.SelectedItem);
+        UpdateLayout();
+        var item = PortList.ItemContainerGenerator.ContainerFromIndex(0) as ListBoxItem;
+        item?.Focus();
+        UpdateLayout();
+        Check("a port row can take the pad focus", item is not null && item.IsKeyboardFocusWithin,
+            item is null ? "no container" : item.IsKeyboardFocusWithin.ToString());
+
+        GamePad.Simulate(Key.Enter);
+        var focus = Keyboard.FocusedElement as UIElement;
+        Check("A on a port opens its card", focus is not null && IsInCard(focus), focus?.GetType().Name ?? "none");
+        Check("the card's main action has the ring",
+            ReferenceEquals(focus, _primary) || focus is ButtonBase && IsInCard(focus),
+            focus is ButtonBase button ? button.Content as string ?? button.GetType().Name : focus?.GetType().Name ?? "none");
+
+        GamePad.Simulate(Key.Escape);
+        var back = Keyboard.FocusedElement as UIElement;
+        Check("B goes back to the port list", back is not null && IsInPortList(back),
+            back?.GetType().Name ?? "none");
+
+        var before = PortList.SelectedIndex;
+        GamePad.Simulate(Key.Down);
+        Check("the stick moves the port selection",
+            PortList.SelectedIndex == Math.Min(before + 1, PortList.Items.Count - 1),
+            $"{before} -> {PortList.SelectedIndex}");
+
+        var page = CurrentPageKey();
+        GamePad.Simulate(Key.PageDown);
+        var next = CurrentPageKey();
+        Check("RB cycles to the next tab", next != page, page + " -> " + next);
+        GamePad.Simulate(Key.PageUp);
+        Check("LB cycles back", CurrentPageKey() == page, page + " -> " + CurrentPageKey());
+
+        RefreshPlay();
+        Check("the front screen is cached for the next start", PlayCache.Load() is not null, "cache/play.json");
+
+        // A question in the launcher's own look must answer to the pad too: A takes the primary
+        // answer, B the cancel one.
+        var yes = new QuestionWindow("Navigation test", "Press A", "",
+            new[] { new DialogChoice("Cancel", "cancel", Cancel: true), new DialogChoice("Continue", "ok", Primary: true) });
+        yes.Show();
+        yes.Activate();
+        Dispatcher.Invoke(() => { }, DispatcherPriority.Loaded);
+        GamePad.Simulate(Key.Enter);
+        Check("A presses the primary answer in a launcher question", yes.Result == "ok", yes.Result ?? "none");
+        yes.Close();
+
+        var no = new QuestionWindow("Navigation test", "Press B", "",
+            new[] { new DialogChoice("Cancel", "cancel", Cancel: true), new DialogChoice("Continue", "ok", Primary: true) });
+        no.Show();
+        no.Activate();
+        Dispatcher.Invoke(() => { }, DispatcherPriority.Loaded);
+        GamePad.Simulate(Key.Escape);
+        Check("B presses Cancel in a launcher question", no.Result == "cancel", no.Result ?? "none");
+        no.Close();
+
+        // Every other window in the launcher is a plain Window with its own buttons: the shared
+        // dialog handler must reach those too, not only QuestionWindow.
+        var clicked = "";
+        var plainCancel = new Button { Content = "Cancel", IsCancel = true, Margin = new Thickness(0, 0, 8, 0) };
+        var plainOk = new Button { Content = "Continue", IsDefault = true };
+        plainCancel.Click += (_, _) => clicked = "cancel";
+        plainOk.Click += (_, _) => clicked = "ok";
+        var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        row.Children.Add(plainCancel);
+        row.Children.Add(plainOk);
+        var plain = new Window { Title = "Navigation test", Width = 320, Height = 120, Content = row };
+        plain.Show();
+        plain.Activate();
+        plainOk.Focus();
+        Dispatcher.Invoke(() => { }, DispatcherPriority.Loaded);
+        GamePad.Simulate(Key.Enter);
+        Check("A presses a button in an ordinary launcher window", clicked == "ok", clicked.Length > 0 ? clicked : "none");
+        clicked = "";
+        var wasOpen = plain.IsVisible;
+        GamePad.Simulate(Key.Escape);
+        Check("B presses its cancel button or closes the question",
+            clicked == "cancel" || (wasOpen && !plain.IsVisible),
+            clicked.Length > 0 ? clicked : plain.IsVisible ? "still open" : "closed");
+        plain.Close();
+
+        File.AppendAllLines(Path.Combine(PathService.LocalRoot, "navtest.log"), log);
+        return failures;
+    }
+
+    private string CurrentPageKey() =>
+        PlayPage.Visibility == Visibility.Visible ? "play"
+        : PortsPage.Visibility == Visibility.Visible ? "ports"
+        : SessionsPage.Visibility == Visibility.Visible ? "sessions" : "settings";
 
     private void RenderContent(string path)
     {
@@ -2020,12 +2158,12 @@ public partial class MainWindow : Window
         // count, and nothing should leave the PC under a setting the player turned away from.
         if (!BoardClient.CanShare(_settings))
         {
-            var answer = MessageBox.Show(this,
+            var answer = Dialog.YesNo(this, "Anonymous sharing is off",
                 "Port reports are anonymous only. Turn on anonymous sharing and send this one?\n\n" +
                 "It sends a random install id, this machine's GPU, CPU and RAM, the launcher version " +
                 "and the session's numbers. No account, name, file path, save or game folder is sent.",
-                "Anonymous sharing is off", MessageBoxButton.YesNo, MessageBoxImage.Information);
-            if (answer != MessageBoxResult.Yes) return;
+                yes: "Send it", no: "Cancel");
+            if (!answer) return;
             _settings.ShareData = true;
             PortStore.SaveSettings(_settings);
             BoardClient.InstallId(_settings);
@@ -2094,6 +2232,28 @@ public partial class MainWindow : Window
         _rows.FirstOrDefault(r => string.Equals(r.Effort.Id, id, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The Play screen: last port played, the favorite beside it, and the two before it.</summary>
+    /// <summary>Draw the last front screen at once; the tracker replaces it when it answers.</summary>
+    private void ApplyCachedPlay()
+    {
+        if (PlayTitle is null) return;
+        var cached = PlayCache.Load();
+        if (cached is null || string.IsNullOrWhiteSpace(cached.Title)) return;
+
+        PlayEyebrow.Text = cached.Eyebrow;
+        PlayTitle.Text = cached.Title;
+        PlayStatus.Text = cached.Status;
+        PlayHint.Text = cached.Hint;
+        SetButtonText(PlayNowButton, cached.Button);
+        PlayNowButton.IsEnabled = false;
+        PlayNowButton.ToolTip = "Reading the tracker; this is the last screen it drew.";
+        PlayStatFit.Text = cached.Fit;
+        PlayStatBoard.Text = cached.Board;
+        PlayStatLast.Text = cached.Last;
+        PlayStatTime.Text = cached.Time;
+        PlayRepoButton.Visibility = cached.RepoVisible ? Visibility.Visible : Visibility.Collapsed;
+        PlayRepoButton.IsEnabled = false;
+    }
+
     private void RefreshPlay()
     {
         if (PlayTitle is null) return;
@@ -2156,6 +2316,21 @@ public partial class MainWindow : Window
 
         BuildQuickPlay();
         BuildRecentTiles();
+
+        PlayCache.Save(new PlaySnapshot
+        {
+            PortId = e.Id,
+            Eyebrow = PlayEyebrow.Text,
+            Title = PlayTitle.Text,
+            Status = PlayStatus.Text,
+            Hint = PlayHint.Text,
+            Button = PlayNowButton.Content as string ?? "",
+            Fit = PlayStatFit.Text,
+            Board = PlayStatBoard.Text,
+            Last = PlayStatLast.Text,
+            Time = PlayStatTime.Text,
+            RepoVisible = PlayRepoButton.Visibility == Visibility.Visible
+        });
     }
 
 
@@ -3403,10 +3578,10 @@ public partial class MainWindow : Window
         var skipNote = skipped > 0
             ? $"\n\n{skipped} port(s) are skipped: no repository or no install recipe."
             : "";
-        var answer = MessageBox.Show(this,
+        var answer = Dialog.Confirm(this, "Install all ports?",
             $"Install {missing.Count} port(s) one after another?\n\nEach one downloads or builds in turn; you can stop the queue by installing nothing else.{skipNote}",
-            "ViceLauncher", MessageBoxButton.OKCancel, MessageBoxImage.Question);
-        if (answer != MessageBoxResult.OK) return;
+            "Start installing");
+        if (!answer) return;
 
         var queue = new ObservableCollection<PortRow>(missing);
         var gate = new InstallQueueWindow(queue) { Owner = this };
@@ -4538,7 +4713,7 @@ public partial class MainWindow : Window
         {
             StatusText.Text = disk.Message;
             AppendLog(disk.Message);
-            MessageBox.Show(this, disk.Message, "Not enough space", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Dialog.Info(this, "Not enough space", disk.Message);
             return;
         }
 
@@ -4889,9 +5064,8 @@ public partial class MainWindow : Window
 
         if (_running || _busy)
         {
-            MessageBox.Show(this,
-                "Stop the port first: updating ViceLauncher restarts it, which would close the game.",
-                "ViceLauncher", MessageBoxButton.OK, MessageBoxImage.Information);
+            Dialog.Info(this, "Stop the port first",
+                "Updating ViceLauncher restarts it, which would close the game.");
             return;
         }
 
@@ -5013,10 +5187,10 @@ public partial class MainWindow : Window
             return;
         }
 
-        var answer = MessageBox.Show(this,
-            $"Remove {_effort.Name} from this PC?\n\nThis deletes its workspace (the port's files, its downloaded release and its saves) but never your GTA VI folder.",
-            "ViceLauncher", MessageBoxButton.OKCancel, MessageBoxImage.Question);
-        if (answer != MessageBoxResult.OK) return;
+        var answer = Dialog.Confirm(this, $"Remove {_effort.Name} from this PC?",
+            "This deletes its workspace (the port's files, its downloaded release and its saves) but never your GTA VI folder.",
+            "Remove", destructive: true);
+        if (!answer) return;
 
         try
         {
@@ -5048,8 +5222,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             DebugLog.Write("error", "uninstall: " + ex);
-            MessageBox.Show(this, "Could not remove it: " + ex.Message, "ViceLauncher",
-                MessageBoxButton.OK, MessageBoxImage.Error);
+            Dialog.Info(this, "Could not remove it", ex.Message);
         }
     }
 
@@ -5630,16 +5803,16 @@ public partial class MainWindow : Window
     /// </summary>
     private void OfferVcRuntime(Effort effort)
     {
-        var answer = MessageBox.Show(this,
+        var answer = Dialog.YesNoCancel(this, "Visual C++ runtime needed",
             "This port needs the Microsoft Visual C++ x64 runtime.\n\n" +
-            "Yes — install it now. Windows will ask for administrator permission.\n" +
-            "No — copy the runtime beside the port instead. No permission needed.\n" +
-            "Cancel — do nothing.",
-            "Visual C++ runtime needed", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            "Install it now: Windows will ask for administrator permission.\n" +
+            "Copy beside the port: no permission needed.\n" +
+            "Cancel: do nothing.",
+            yes: "Install it", no: "Copy beside the port", cancel: "Cancel");
 
-        if (answer == MessageBoxResult.Cancel) return;
+        if (answer is null or "cancel") return;
 
-        if (answer == MessageBoxResult.Yes)
+        if (answer == "yes")
         {
             _ = InstallVcRuntimeAsync();
             return;
@@ -5651,10 +5824,9 @@ public partial class MainWindow : Window
         if (folder is null)
         {
             var expected = PathService.PortDir(_settings, effort.Id);
-            MessageBox.Show(this,
+            Dialog.Info(this, "Port folder not found",
                 "The port's folder was not found, so the runtime could not be copied.\n\n" +
-                "Looked for " + expected + ".\nIf the port is not installed yet, install it first.",
-                "ViceLauncher", MessageBoxButton.OK, MessageBoxImage.Warning);
+                "Looked for " + expected + ".\nIf the port is not installed yet, install it first.");
             return;
         }
 
@@ -5663,11 +5835,10 @@ public partial class MainWindow : Window
             ? "Visual C++ runtime copied into " + folder + ": " + string.Join(", ", copied)
             : "No runtime files were available to copy.");
 
-        MessageBox.Show(this,
+        Dialog.Info(this, "Visual C++ runtime",
             copied.Count > 0
                 ? $"Copied {copied.Count} runtime file(s) into:\n{folder}\n\nLaunch it again."
-                : "The launcher has no runtime files to copy here, so it has to be installed instead.",
-            "ViceLauncher", MessageBoxButton.OK, MessageBoxImage.Information);
+                : "The launcher has no runtime files to copy here, so it has to be installed instead.");
     }
 
     private async Task InstallVcRuntimeAsync()
@@ -5677,13 +5848,11 @@ public partial class MainWindow : Window
             var (ok, message) = await VcRuntime.InstallAsync(
                 line => Dispatcher.BeginInvoke(new Action(() => AppendLog(line))), CancellationToken.None);
 
-            MessageBox.Show(this, message, "ViceLauncher", MessageBoxButton.OK,
-                ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
+            Dialog.Info(this, "Visual C++ runtime", message);
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "Could not install the runtime: " + ex.Message, "ViceLauncher",
-                MessageBoxButton.OK, MessageBoxImage.Warning);
+            Dialog.Info(this, "Could not install the runtime", ex.Message);
         }
     }
 
@@ -5721,10 +5890,9 @@ public partial class MainWindow : Window
 
                     if (result != ScanResult.Infected) return;
 
-                    MessageBox.Show(this,
+                    Dialog.Info(this, "Windows Defender found a threat",
                         "Windows Defender reports a threat in " + Path.GetFileName(files[index]) +
-                        ".\n\nDo not run it. Uninstall the port and download it again from its own repository.",
-                        "ViceLauncher", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        ".\n\nDo not run it. Uninstall the port and download it again from its own repository.");
                 }));
             }
 
@@ -6161,9 +6329,8 @@ public partial class MainWindow : Window
 
         if (IsDriveRoot(folder))
         {
-            MessageBox.Show(this,
-                "Pick the folder that holds the game files, not the drive itself — the workspace would end up inside it.",
-                "ViceLauncher", MessageBoxButton.OK, MessageBoxImage.Information);
+            Dialog.Info(this, "Pick the game folder",
+                "The folder has to hold the game files, not be the drive itself - the workspace would end up inside it.");
             return;
         }
 
@@ -6214,15 +6381,14 @@ public partial class MainWindow : Window
         var portsRoot = Path.GetPathRoot(folder);
         if (!string.Equals(gameRoot, portsRoot, StringComparison.OrdinalIgnoreCase))
         {
-            MessageBox.Show(this,
-                "The ports folder has to be on the game's drive, because port files are hardlinked to it.",
-                "ViceLauncher", MessageBoxButton.OK, MessageBoxImage.Information);
+            Dialog.Info(this, "Ports folder",
+                "The ports folder has to be on the game's drive, because port files are hardlinked to it.");
             return;
         }
 
         if (!PathService.IsWorkspaceSafe(new Settings { GameFolder = _settings.GameFolder, WorkspaceRoot = folder }, out var unsafeReason))
         {
-            MessageBox.Show(this, unsafeReason, "ViceLauncher", MessageBoxButton.OK, MessageBoxImage.Information);
+            Dialog.Info(this, "Ports folder", unsafeReason);
             return;
         }
 
@@ -6430,11 +6596,11 @@ public partial class MainWindow : Window
         _settings.StarAsked = true;
         PortStore.SaveSettings(_settings);
 
-        var answer = MessageBox.Show(this,
+        var answer = Dialog.YesNo(this, "Star ViceLauncher?",
             "If ViceLauncher has done well for you, a star on GitHub helps other people find it.\n\n" +
             "Open the repository and leave one?",
-            "ViceLauncher", MessageBoxButton.YesNo, MessageBoxImage.None, MessageBoxResult.No);
-        if (answer == MessageBoxResult.Yes) OpenPath(StarAsk.Url);
+            yes: "Open GitHub", no: "Not now");
+        if (answer) OpenPath(StarAsk.Url);
     }
 
     /// <summary>After the third real session with a port, ask once whether to review it. A review is
@@ -6446,12 +6612,11 @@ public partial class MainWindow : Window
         state.ReviewAsked = true;
         PortStore.SaveState(_settings, effort.Id, state);
 
-        var answer = MessageBox.Show(this,
+        var answer = Dialog.YesNo(this, "Review " + effort.Name,
             $"You have run {effort.Name} {state.Runs} times.\n\n" +
             "Want to say how it ran? A review is one per port per day, and it shows the machine it ran on.",
-            "Review " + effort.Name, MessageBoxButton.YesNo, MessageBoxImage.Question,
-            MessageBoxResult.No);
-        if (answer != MessageBoxResult.Yes) return;
+            yes: "Write a review", no: "Not now");
+        if (!answer) return;
 
         var fresh = PortStore.LoadState(_settings, effort.Id);
         new ReviewWindow(_settings, effort, fresh.InstalledRef) { Owner = this }.ShowDialog();

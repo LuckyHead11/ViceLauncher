@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net.Http;
 using System.Security.Cryptography;
@@ -390,6 +391,82 @@ public static class Toolchain
         log("The Visual C++ runtime is missing — installing it with winget…");
         await WingetAsync("--id Microsoft.VCRedist.2015+.x64 -e", log, ct);
         if (HasVcRuntime) log("Visual C++ runtime installed.");
+    }
+
+    private const string DxcUrl =
+        "https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.10.2611/dxc_2026_11_26.zip";
+    private const string DxcSha256 = "c3a3a2ae487b80907671eb2b141749a875fe316f50de228d1bf20eb96374f113";
+    private static readonly string[] DxcFiles = { "dxc.exe", "dxcompiler.dll", "dxil.dll" };
+
+    /// <summary>
+    /// The DirectX Shader Compiler some source builds call: the one the user named in DXC, one from an
+    /// installed Windows SDK, the copy we keep, or a fresh download. Null means the caller reports it.
+    /// </summary>
+    public static async Task<string?> EnsureDxcAsync(Action<string> log, CancellationToken ct)
+    {
+        var named = Environment.GetEnvironmentVariable("DXC");
+        if (!string.IsNullOrWhiteSpace(named) && File.Exists(named)) return named;
+
+        var kits = new[]
+        {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+                "Windows Kits", "10", "bin"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                "Windows Kits", "10", "bin")
+        };
+        var sdk = kits.Where(Directory.Exists)
+                      .SelectMany(kit => { try { return Directory.GetDirectories(kit); } catch { return Array.Empty<string>(); } })
+                      // Version folders sort as their name reads (10.0.22621.0 above 10.0.19041.0).
+                      .OrderByDescending(dir => Path.GetFileName(dir) ?? "", StringComparer.OrdinalIgnoreCase)
+                      .Select(dir => Path.Combine(dir, "x64", "dxc.exe"))
+                      .FirstOrDefault(File.Exists);
+        if (sdk is not null) return sdk;
+
+        var folder = Path.Combine(PathService.LocalRoot, "tools", "dxc");
+        var local = Path.Combine(folder, "dxc.exe");
+        if (DxcFiles.All(name => File.Exists(Path.Combine(folder, name)))) return local;
+
+        log("Downloading the DirectX Shader Compiler (about 100 MB, once)…");
+        var zip = Path.Combine(Path.GetTempPath(), "ViceLauncher-tools", "dxc.zip");
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(zip)!);
+            using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) })
+            {
+                var bytes = await http.GetByteArrayAsync(DxcUrl, ct);
+                var actual = Convert.ToHexString(SHA256.HashData(bytes));
+                if (!actual.Equals(DxcSha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    log("The DirectX Shader Compiler download did not match its SHA-256, so it was not used.");
+                    return null;
+                }
+                await File.WriteAllBytesAsync(zip, bytes, ct);
+            }
+
+            using (var archive = ZipFile.OpenRead(zip))
+            {
+                var entries = DxcFiles
+                    .Select(name => (Name: name, Entry: archive.GetEntry("bin/x64/" + name)))
+                    .ToList();
+                if (entries.Any(e => e.Entry is null)) return null;
+
+                Directory.CreateDirectory(folder);
+                foreach (var (name, entry) in entries)
+                    entry!.ExtractToFile(Path.Combine(folder, name), true);
+            }
+
+            log("DirectX Shader Compiler ready.");
+            return local;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log("Could not download the DirectX Shader Compiler: " + ex.Message);
+            return null;
+        }
+        finally
+        {
+            try { if (File.Exists(zip)) File.Delete(zip); } catch { }
+        }
     }
 
     private static async Task WingetAsync(string installArgs, Action<string> log, CancellationToken ct)

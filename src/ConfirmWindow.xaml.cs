@@ -15,7 +15,7 @@ public partial class ConfirmWindow : Window
         Head.Text = message;
         Body.Text = detail;
         OkButton.Content = ok;
-        Loaded += (_, _) => CancelButton.Focus();
+        Loaded += (_, _) => OkButton.Focus();
     }
 
     private void Ok_Click(object sender, RoutedEventArgs e)

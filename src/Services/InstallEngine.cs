@@ -421,6 +421,16 @@ public sealed class InstallEngine
                 if (cargoArgs.Trim() == "build") cargoArgs = "build --release";
                 progress.Report(new InstallProgress(Phase.Building, null, "Checking Rust"));
                 await Runner.CheckAsync("cargo", "--version", ct);
+                if (_recipe.Prep.Dxc)
+                {
+                    progress.Report(new InstallProgress(Phase.Building, null, "Checking the DirectX Shader Compiler"));
+                    var dxc = await Toolchain.EnsureDxcAsync(log, ct);
+                    if (dxc is null)
+                        throw new InvalidOperationException(
+                            "This port's build needs the DirectX Shader Compiler (dxc.exe), and it could not be found or downloaded. " +
+                            "Install the Windows SDK, or set DXC to a dxc.exe path.");
+                    buildEnv["DXC"] = dxc;
+                }
                 progress.Report(new InstallProgress(Phase.Building, null, "Building with cargo"));
                 log("cargo " + cargoArgs);
                 var code = await Runner.RunAsync("cargo", app, cargoArgs, buildEnv.Count > 0 ? buildEnv : null, line =>
@@ -653,8 +663,10 @@ public sealed class InstallEngine
                 found = true;
             }
             if (!found)
-                throw new InvalidOperationException($"No release of {repo} matches \"{wanted}\". The newest are: "
-                                                    + string.Join(", ", tags.Take(8)) + ".");
+                throw new InvalidOperationException(tags.Count == 0
+                    ? $"GitHub returned no releases for {repo}. Try again in a moment."
+                    : $"No release of {repo} matches \"{wanted}\". The newest are: "
+                      + string.Join(", ", tags.Take(8)) + ".");
         }
 
         if (!release.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array)

@@ -1986,6 +1986,36 @@ def run() -> int:
         if padnav is not None:
             check("pad navigation ignores a missing window", padnav.navigate(None, "up") is False)
 
+            class Main:
+                def __init__(self):
+                    self.back = False
+
+                def pad_back(self):
+                    self.back = True
+                    return True
+
+                def close(self):
+                    raise AssertionError("B must not close the main window")
+
+            main = Main()
+            check("B on the main window goes back instead of closing it",
+                  padnav.navigate(main, "b") and main.back)
+
+            class Dialog:
+                def __init__(self):
+                    self.closed = False
+
+                def close(self):
+                    self.closed = True
+
+            dialog = Dialog()
+            check("B still closes a dialog", padnav.navigate(dialog, "b") and dialog.closed)
+
+        from . import play_cache
+        play_cache.save({"title": "Cached port", "fit": "88 / 100"})
+        check("the front screen survives a cold start",
+              (play_cache.load() or {}).get("title") == "Cached port")
+
     guard("gamepad", gamepad_reader)
 
     def build_path():

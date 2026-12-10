@@ -175,7 +175,7 @@ public partial class ReviewWindow : Window
 
         if (answer.Ok)
         {
-            MessageBox.Show(this, answer.Message, "ViceLauncher", MessageBoxButton.OK, MessageBoxImage.Information);
+            Dialog.Info(this, "Review", answer.Message);
             DialogResult = true;
             Close();
             return;

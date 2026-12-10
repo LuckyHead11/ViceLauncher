@@ -79,6 +79,9 @@ public sealed class PrepSpec
     public string Type { get; set; } = "none";
     public string Args { get; set; } = "";
     public System.Collections.Generic.List<PrepFile> Files { get; set; } = new();
+
+    /// <summary>The build needs the DirectX Shader Compiler (dxc.exe), fetched before cargo runs.</summary>
+    public bool Dxc { get; set; }
 }
 
 /// <summary>Optional "warm the shader cache" command, run before the first play.</summary>

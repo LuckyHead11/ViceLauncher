@@ -10,7 +10,8 @@
   },
   "prep": {
     "type": "cargo",
-    "args": "--locked -p victory"
+    "args": "--locked -p victory",
+    "dxc": true
   },
   "run": {
     "exe": "app\\target\\release\\victory.exe",
