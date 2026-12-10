@@ -2313,6 +2313,7 @@ public partial class MainWindow : Window
         PlayStatLast.Text = state.LastRunUtc is null ? "never" : Ago(state.LastRunUtc.Value);
         PlayStatTime.Text = state.PlaytimeText;
         PlayRepoButton.Visibility = RepoUrl(_playRow) is null ? Visibility.Collapsed : Visibility.Visible;
+        PlayRepoButton.IsEnabled = true;
 
         BuildQuickPlay();
         BuildRecentTiles();
