@@ -2324,7 +2324,8 @@ public partial class MainWindow : Window
             Title = PlayTitle.Text,
             Status = PlayStatus.Text,
             Hint = PlayHint.Text,
-            Button = PlayNowButton.Content as string ?? "",
+            Button = PlayNowButton.Content is TextBlock buttonText ? buttonText.Text
+                : PlayNowButton.Content as string ?? "",
             Fit = PlayStatFit.Text,
             Board = PlayStatBoard.Text,
             Last = PlayStatLast.Text,
