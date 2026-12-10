@@ -3565,7 +3565,7 @@ class MainWindow(Gtk.ApplicationWindow):
             state.phase = "Stopped"
             state.playtime_seconds += int(max(0.0, attempt.elapsed))
             board.report_playtime(self.settings, effort.id, effort.name, "/".join(effort.gpu or []),
-                                  state.playtime_seconds)
+                                  state.playtime_seconds, int(max(0.0, attempt.elapsed)))
             if attempt.exit_code == 0:
                 self._set_launch_status("Closed")
             else:
@@ -3591,9 +3591,10 @@ class MainWindow(Gtk.ApplicationWindow):
             if isinstance(ex, OperationCancelled):
                 self.append_log("Stopped.")
                 state.phase = "Stopped"
-                state.playtime_seconds += int(max(0.0, time.monotonic() - (session_started or launched_at)))
+                ran = int(max(0.0, time.monotonic() - (session_started or launched_at)))
+                state.playtime_seconds += ran
                 board.report_playtime(self.settings, effort.id, effort.name, "/".join(effort.gpu or []),
-                                      state.playtime_seconds)
+                                      state.playtime_seconds, ran)
                 if self.console is not None:
                     self.console.mark_stopped()
                 self._set_launch_status("Stopped")

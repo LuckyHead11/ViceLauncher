@@ -612,3 +612,22 @@ footer .grad { margin-left: auto; width: 120px; height: 2px; background: var(--g
   font-family: var(--mono); font-size: 13px; font-weight: 600; color: var(--green);
   display: block; margin-top: -2px; letter-spacing: -0.01em;
 }
+.board-stat .today-up {
+  font-family: var(--mono); font-size: 13px; font-weight: 600; color: var(--green);
+  display: block; margin-top: -2px; letter-spacing: -0.01em;
+}
+.board-extras {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px; margin: 0 0 16px;
+}
+.board-extra {
+  background: var(--panel); border: 1px solid var(--line-soft); border-radius: 10px;
+  padding: 14px 18px; display: grid; gap: 5px; align-content: start;
+}
+.board-extra .x {
+  font-family: var(--mono); font-weight: 600; font-size: 27px; line-height: 1;
+  letter-spacing: -0.03em; font-variant-numeric: tabular-nums;
+}
+@media (max-width: 640px) {
+  .board-extras { grid-template-columns: 1fr; }
+}

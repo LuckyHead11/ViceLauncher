@@ -442,9 +442,10 @@ them, and the client says which one it is fetching.
 
 [The public site](https://luckyhead11.github.io/ViceLauncher/) shows what the launcher sees, without
 installing anything: who is playing, each build's progress, average verdict and review count, 14-day
-charts, hardware insights, shared sessions, and a page per port with its score, the stages people
-reached, the problems they reported, reviews with the machine each ran on, and the builds the board
-hosts.
+charts, hardware insights, the number of Steam Deck users, the average length of one run, how many
+players came back another day, unique launchers today, shared sessions, and a page per port with its
+score, its average run, the stages people reached, the problems they reported, reviews with the
+machine each ran on, and the builds the board hosts.
 
 The **Sessions** page is the play reports people chose to share: a port-by-port table with runs,
 average frames, 1% lows, peak and mean memory and VRAM, then each report in full — its chart, the
@@ -452,10 +453,14 @@ time in each band, what the build reported, the machine and the screenshot its o
 report someone pressed Share on is there.
 
 Sharing counts and reviews is optional and asked once. It sends your CPU, RAM, GPU (and on Linux the
-distribution), the port, how far the build got and how it ran. A session report is sent only when you
-press Share on that report, and it asks before attaching one screenshot. It never sends your name,
-account, game folder or saves. Yes, no and not now are all fine; a no is permanent, and the switch is
-in **Settings > Share anonymous counts and reviews with the board**. Nothing else talks to the board.
+distribution), whether the machine is a Steam Deck, the port, how far the build got and how it ran.
+A session report is sent only when you press Share on that report, and it asks before attaching one
+screenshot. Two small things go with the normal heartbeat even if you never share a report: the
+length of the run that just ended, and the day the launcher checked in, which is what the average
+session and returning-player numbers are counted from. Neither carries figures, screenshots,
+settings, paths or a time of day. It never sends your name, account, game folder or saves. Yes, no
+and not now are all fine; a no is permanent, and the switch is in **Settings > Share anonymous
+counts and reviews with the board**. Nothing else talks to the board.
 
 ## Security and privacy
 

@@ -15,7 +15,7 @@ import uuid
 from typing import Optional, Tuple
 
 from .. import VERSION
-from . import debug_log, port_store, runners, system_info
+from . import debug_log, port_store, runners, steam_deck, system_info
 
 DEFAULT_URL = "https://vice.kirbybirdies.com"
 # Where the Vice Board is published. The API is separate, and stays on DEFAULT_URL.
@@ -95,8 +95,8 @@ def _tick() -> None:
     # board's hardware page counts all of them.
     rig = system_info.detect()
     body = {"install": install_id(settings), "version": VERSION, "os": "linux",
-            "distro": system_info.os_name(), "cpu": rig.cpu, "ram_gb": rig.ram_gb,
-            "pc_gpu": rig.gpu_name}
+            "distro": system_info.os_name(), "deck": steam_deck.is_deck(),
+            "cpu": rig.cpu, "ram_gb": rig.ram_gb, "pc_gpu": rig.gpu_name}
     if playing:
         body.update({"port": playing[0], "name": playing[1], "gpu": playing[2],
                      "playtime": playing[3] if len(playing) > 3 else 0})
@@ -109,16 +109,21 @@ def _tick() -> None:
 
 
 def report_playtime(settings, port_id: str, name: Optional[str], gpu: Optional[str],
-                    seconds: int) -> None:
-    """One last heartbeat with the session's total, so the board's hours include it."""
+                    seconds: int, run_seconds: int = 0) -> None:
+    """One last heartbeat with the session's total and this run's length.
+
+    The run length is sent on every finish, whether or not the player shares a session report:
+    the board's average session is built from these, and nothing else from the run leaves here.
+    """
     if getattr(settings, "share_data", None) is not True:
         return
     try:
         rig = system_info.detect()
         body = {"install": install_id(settings), "version": VERSION, "os": "linux",
-                "distro": system_info.os_name(), "cpu": rig.cpu, "ram_gb": rig.ram_gb,
-                "pc_gpu": rig.gpu_name, "port": port_id, "name": name, "gpu": gpu,
-                "playtime": int(max(0, seconds))}
+                "distro": system_info.os_name(), "deck": steam_deck.is_deck(),
+                "cpu": rig.cpu, "ram_gb": rig.ram_gb, "pc_gpu": rig.gpu_name,
+                "port": port_id, "name": name, "gpu": gpu,
+                "playtime": int(max(0, seconds)), "run_seconds": int(max(0, run_seconds))}
         if runners.is_user_entry(port_id):
             body["custom"] = True
         status, _answer = _post(base_url(settings) + "/api/heartbeat", body)

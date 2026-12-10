@@ -256,6 +256,17 @@ public static class SystemInfo
         }
     }
 
+    /// <summary>True on a Steam Deck running Windows: Valve's BIOS names Jupiter or Galileo.</summary>
+    public static bool IsSteamDeck()
+    {
+        var maker = ReadString(@"HARDWARE\DESCRIPTION\System\BIOS", "SystemManufacturer") ?? "";
+        var product = ReadString(@"HARDWARE\DESCRIPTION\System\BIOS", "SystemProductName") ?? "";
+        var board = ReadString(@"HARDWARE\DESCRIPTION\System\BIOS", "BaseBoardProduct") ?? "";
+        return maker.Contains("Valve", StringComparison.OrdinalIgnoreCase)
+               || product is "Jupiter" or "Galileo"
+               || board is "Jupiter" or "Galileo";
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     private struct MemoryStatusEx
     {

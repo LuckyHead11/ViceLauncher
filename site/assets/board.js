@@ -189,6 +189,31 @@ function drawStatus(data) {
     }
   }
   setStat("stat-installs", Number(data.installs ?? 0).toLocaleString());
+  const today = Number(data.today ?? 0);
+  const todayDelta = document.getElementById("stat-today-delta");
+  if (todayDelta) {
+    todayDelta.hidden = today === 0;
+    todayDelta.textContent = "+" + today.toLocaleString() + " active today";
+    todayDelta.title = "Different launchers that opened the launcher today";
+  }
+  const deck = data.deck ?? {};
+  const deckOnline = Number(deck.online ?? 0);
+  const deckTotal = Number(deck.total ?? 0);
+  setStat("stat-deck", deckTotal.toLocaleString());
+  setStat("stat-deck-sub", deckTotal
+    ? `${deckOnline.toLocaleString()} open right now · Steam Decks seen in total`
+    : "Steam Decks seen so far");
+  const runs = data.runs ?? {};
+  const minutes = Number(runs.avg_minutes ?? 0);
+  setStat("stat-session", minutes >= 60
+    ? (minutes / 60).toFixed(1) + " h"
+    : minutes >= 1 ? minutes.toFixed(1) + " min"
+    : runs.avg_seconds ? Math.round(runs.avg_seconds) + " s" : "—");
+  const retention = data.retention ?? {};
+  setStat("stat-returning", retention.returning_pct == null ? "—" : retention.returning_pct + "%");
+  setStat("stat-returning-sub", retention.active_today
+    ? `${Number(retention.returning ?? 0).toLocaleString()} of ${Number(retention.active_today).toLocaleString()} active today`
+    : "players who came back on another day");
   document.getElementById("st-updated").textContent = "updated " + when(data.generated_at);
   const custom = data.custom?.players ?? 0;
   const wrap = document.getElementById("st-custom-wrap");
@@ -630,6 +655,13 @@ function drawPortExtras(port) {
   const hours = Number(port.hours ?? 0);
   const hoursHost = document.getElementById("port-hours");
   if (hoursHost) hoursHost.textContent = hours > 0 ? hours.toFixed(1) : "0";
+  const hoursNote = document.getElementById("port-hours-note");
+  if (hoursNote) {
+    const average = Number(port.avg_session ?? 0);
+    hoursNote.textContent = average > 0
+      ? `hours across every sharing launcher · ${average < 1 ? "<1" : Math.round(average)} min average run`
+      : "hours across every sharing launcher";
+  }
   const note = document.getElementById("port-playing-note");
   if (note) {
     note.textContent = playing

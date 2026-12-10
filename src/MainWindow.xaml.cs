@@ -5546,7 +5546,8 @@ public partial class MainWindow : Window
             if (_settings.ShareData == true && state.PlaytimeSeconds > 0)
             {
                 BoardClient.ReportPlaytime(_settings, effort.Id, effort.Name,
-                    string.Join("/", effort.Gpu), state.PlaytimeSeconds);
+                    string.Join("/", effort.Gpu), state.PlaytimeSeconds,
+                    (long)Math.Max(0, played));
             }
 
             PortStore.SaveState(_settings, effort.Id, state);

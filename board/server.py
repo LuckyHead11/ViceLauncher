@@ -25,7 +25,7 @@ from urllib.parse import parse_qs, urlparse
 DB_PATH = os.environ.get("VICEBOARD_DB", "/var/lib/viceboard/board.db")
 ADDR = os.environ.get("VICEBOARD_ADDR", "127.0.0.1")
 PORT = int(os.environ.get("VICEBOARD_PORT", "8790"))
-VERSION = "2.3.6"
+VERSION = "2.3.7"
 
 ONLINE_WINDOW = 10 * 60      # seen in the last ten minutes
 PLAYING_WINDOW = 5 * 60      # and named a port in the last five
@@ -212,9 +212,33 @@ CREATE TABLE IF NOT EXISTS install (
   playing_since INTEGER,
   cpu           TEXT NOT NULL DEFAULT '',
   ram_gb        INTEGER NOT NULL DEFAULT 0,
-  gpu           TEXT NOT NULL DEFAULT ''
+  gpu           TEXT NOT NULL DEFAULT '',
+  deck          INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS install_seen ON install(last_seen);
+
+-- One row per install per day it checked in. Retention is worked out from these day buckets,
+-- never from timestamps: the board only needs "was this install here that day".
+CREATE TABLE IF NOT EXISTS install_day (
+  install_id TEXT NOT NULL,
+  day        TEXT NOT NULL,
+  PRIMARY KEY (install_id, day)
+);
+CREATE INDEX IF NOT EXISTS install_day_day ON install_day(day);
+
+-- One row per finished port run, sent with the final heartbeat even when the player does not
+-- share a session report. It carries the length only: no metrics, no screenshots.
+CREATE TABLE IF NOT EXISTS port_run (
+  install_id TEXT NOT NULL,
+  port       TEXT NOT NULL,
+  os         TEXT NOT NULL DEFAULT 'windows',
+  deck       INTEGER NOT NULL DEFAULT 0,
+  seconds    REAL NOT NULL,
+  started    INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (install_id, port, started)
+);
+CREATE INDEX IF NOT EXISTS port_run_port ON port_run(port, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS install_port (
   install_id TEXT NOT NULL,
@@ -363,9 +387,17 @@ def init_db(path: str) -> None:
         install_columns = {row[1] for row in conn.execute("PRAGMA table_info(install)")}
         for name, kind in (("cpu", "TEXT NOT NULL DEFAULT ''"),
                            ("ram_gb", "INTEGER NOT NULL DEFAULT 0"),
-                           ("gpu", "TEXT NOT NULL DEFAULT ''")):
+                           ("gpu", "TEXT NOT NULL DEFAULT ''"),
+                           ("deck", "INTEGER NOT NULL DEFAULT 0")):
             if name not in install_columns:
                 conn.execute(f"ALTER TABLE install ADD COLUMN {name} {kind}")
+        # Seed the day buckets from what the install row already tells us. New days are added by
+        # each heartbeat; this makes yesterday's retention meaningful on the first run.
+        for row in conn.execute("SELECT id, created_at, last_seen FROM install"):
+            for stamp in (row["created_at"], row["last_seen"]):
+                if stamp:
+                    conn.execute("INSERT OR IGNORE INTO install_day (install_id, day) VALUES (?, ?)",
+                                 (row["id"], day_of(int(stamp))))
         # Custom runners: a port somebody made up, and the players in one, counted apart.
         port_columns = {row[1] for row in conn.execute("PRAGMA table_info(port)")}
         if "custom" not in port_columns:
@@ -450,6 +482,10 @@ def prune(conn: sqlite3.Connection, now: int) -> None:
     conn.execute("DELETE FROM install WHERE last_seen < ?", (now - PRUNE_AFTER,))
     conn.execute("DELETE FROM port_distro WHERE install_id NOT IN (SELECT id FROM install)")
     conn.execute("DELETE FROM install_port WHERE install_id NOT IN (SELECT id FROM install)")
+    conn.execute("DELETE FROM install_day WHERE day < ?", (day_of(now - 180 * 86400),))
+    conn.execute("DELETE FROM install_day WHERE install_id NOT IN (SELECT id FROM install)")
+    conn.execute("DELETE FROM port_run WHERE created_at < ?", (now - 400 * 86400,))
+    conn.execute("DELETE FROM port_run WHERE install_id NOT IN (SELECT id FROM install)")
     conn.commit()
 
 
@@ -483,6 +519,16 @@ def heartbeat(conn: sqlite3.Connection, body: dict, now: int) -> None:
     playing_since = now if port_id else None
     # A runner the launcher does not ship. It is counted, never listed with the real ports.
     custom = 1 if body.get("custom") is True and port_id not in SHIPPED_IDS else 0
+    # Steam Deck is sent by both clients; it is a device flag, not a fingerprint.
+    deck = 1 if body.get("deck") is True else 0
+    # The final heartbeat of a run carries its length, even when no session report is shared.
+    run_seconds = 0
+    if body.get("run_seconds") not in (None, ""):
+        run_seconds = number(body.get("run_seconds"), "run_seconds", 0, 86400)
+
+    # The day bucket that retention is worked out from: one row per install per day.
+    conn.execute("INSERT OR IGNORE INTO install_day (install_id, day) VALUES (?, ?)",
+                 (install, day_of(now)))
 
     if port_id:
         # First name and family win, so a stranger cannot rename someone's port.
@@ -505,13 +551,20 @@ def heartbeat(conn: sqlite3.Connection, body: dict, now: int) -> None:
             " ON CONFLICT(install_id, port) DO UPDATE SET last_seen = excluded.last_seen,"
             " playtime = MAX(playtime, excluded.playtime)",
             (install, port_id, now, now, playtime))
+        # The final heartbeat of a run: one anonymous length row, no metrics or screenshots.
+        if run_seconds > 0:
+            conn.execute(
+                "INSERT OR IGNORE INTO port_run (install_id, port, os, deck, seconds, started, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (install, port_id, os_name, deck, float(run_seconds),
+                 max(0, now - run_seconds), now))
 
     row = conn.execute("SELECT playing_port FROM install WHERE id = ?", (install,)).fetchone()
     if row is None:
         conn.execute(
             "INSERT INTO install (id, created_at, last_seen, os, app_version, playing_port,"
-            " playing_since, cpu, ram_gb, gpu) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (install, now, now, os_name, version, port_id, playing_since, cpu, ram_gb, gpu),
+            " playing_since, cpu, ram_gb, gpu, deck) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (install, now, now, os_name, version, port_id, playing_since, cpu, ram_gb, gpu, deck),
         )
     else:
         keep_since = playing_since
@@ -524,13 +577,44 @@ def heartbeat(conn: sqlite3.Connection, body: dict, now: int) -> None:
             " playing_port = ?, playing_since = ?,"
             " cpu = CASE WHEN ? <> '' THEN ? ELSE cpu END,"
             " ram_gb = CASE WHEN ? > 0 THEN ? ELSE ram_gb END,"
-            " gpu = CASE WHEN ? <> '' THEN ? ELSE gpu END WHERE id = ?",
+            " gpu = CASE WHEN ? <> '' THEN ? ELSE gpu END,"
+            " deck = MAX(deck, ?) WHERE id = ?",
             (now, os_name, version, port_id, keep_since,
-             cpu, cpu, ram_gb, ram_gb, gpu, gpu, install),
+             cpu, cpu, ram_gb, ram_gb, gpu, gpu, deck, install),
         )
     conn.commit()
     prune(conn, now)
     snapshot(conn, now)
+
+
+def _retention(conn: sqlite3.Connection, now: int) -> dict:
+    """Who came back. Worked out from day buckets, never from precise timestamps."""
+    today = day_of(now)
+    yesterday = day_of(now - 86400)
+    active_today = conn.execute("SELECT count(*) FROM install_day WHERE day = ?", (today,)).fetchone()[0]
+    active_yesterday = conn.execute("SELECT count(*) FROM install_day WHERE day = ?", (yesterday,)).fetchone()[0]
+    returning = conn.execute(
+        "SELECT count(*) FROM install_day d JOIN install i ON i.id = d.install_id"
+        " WHERE d.day = ? AND strftime('%Y-%m-%d', i.created_at, 'unixepoch') < ?",
+        (today, today)).fetchone()[0]
+    # The 7-day cohort: installs first seen between 14 and 7 days ago, still active in the last
+    # week. A day bucket is all that is needed; no per-install history leaves the board.
+    cohort_from, cohort_to = now - 14 * 86400, now - 7 * 86400
+    cohort = conn.execute(
+        "SELECT count(*) FROM install WHERE created_at >= ? AND created_at < ?",
+        (cohort_from, cohort_to)).fetchone()[0]
+    kept = conn.execute(
+        "SELECT count(DISTINCT i.id) FROM install i JOIN install_day d ON d.install_id = i.id"
+        " WHERE i.created_at >= ? AND i.created_at < ? AND d.day >= ?",
+        (cohort_from, cohort_to, day_of(cohort_to))).fetchone()[0]
+    return {
+        "active_today": active_today,
+        "active_yesterday": active_yesterday,
+        "returning": returning,
+        "returning_pct": round(returning * 100 / active_today) if active_today else None,
+        "retained_7d": round(kept * 100 / cohort) if cohort else None,
+        "cohort_7d": cohort,
+    }
 
 
 def board(conn: sqlite3.Connection, now: int) -> dict:
@@ -557,6 +641,27 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
     systems = {
         name: {"online": os_online.get(name, 0), "installs": os_installs.get(name, 0)}
         for name in ("windows", "linux")
+    }
+    # Steam Deck is a flag each heartbeat carries; count both open now and ever seen.
+    deck = {
+        "online": conn.execute(
+            "SELECT count(*) FROM install WHERE deck = 1 AND last_seen >= ?", (online_since,)
+        ).fetchone()[0],
+        "total": conn.execute("SELECT count(*) FROM install WHERE deck = 1").fetchone()[0],
+    }
+    # Average length of one run, from the final heartbeat every sharing launcher sends even when
+    # it shares no session report. The length only: no metrics, screenshots or paths.
+    run_totals = conn.execute(
+        "SELECT count(*) AS n, avg(seconds) AS avg FROM port_run").fetchone()
+    runs_by_port = {
+        row["port"]: {"count": row["n"], "avg": row["avg"]}
+        for row in conn.execute(
+            "SELECT port, count(*) AS n, avg(seconds) AS avg FROM port_run GROUP BY port")
+    }
+    runs = {
+        "count": run_totals["n"] or 0,
+        "avg_seconds": round(run_totals["avg"] or 0, 1),
+        "avg_minutes": round((run_totals["avg"] or 0) / 60, 1),
     }
 
     rows = conn.execute(
@@ -688,6 +793,9 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
             "downloads": downloads,
             "source": port.get("source") or "",
             "distros": distros.get(port_id, []),
+            "avg_session": round(runs_by_port[port_id]["avg"] / 60, 1)
+            if port_id in runs_by_port and runs_by_port[port_id]["avg"] else None,
+            "runs": runs_by_port.get(port_id, {}).get("count", 0),
             "hardware": hardware_of(port_id),
             "players": {"windows": players.get(port_id, {}).get("windows", 0),
                         "linux": players.get(port_id, {}).get("linux", 0)},
@@ -744,6 +852,7 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
         (playing_since, *excluded)
     ).fetchone()[0]
 
+    retention = _retention(conn, now)
     return {
         "generated_at": now,
         "online": online,
@@ -752,6 +861,10 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
         "played": int(played or 0),
         "custom": {"players": custom_playing, "ports": len(custom_ports)},
         "systems": systems,
+        "deck": deck,
+        "runs": runs,
+        "retention": retention,
+        "today": retention["active_today"],
         "reviews": reviews_summary(conn, now),
         "recent": recent_reviews(conn, 6),
         "ports": ports,

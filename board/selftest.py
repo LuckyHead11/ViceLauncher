@@ -40,10 +40,14 @@ def fresh() -> "server.sqlite3.Connection":
 
 
 def beat(conn, now, install="install-aaaaaa", port=None, name=None, gpu=None, os_name="windows",
-         distro=None, cpu=None, ram_gb=None, pc_gpu=None, custom=False):
+         distro=None, cpu=None, ram_gb=None, pc_gpu=None, custom=False, deck=False, run_seconds=0):
     body = {"install": install, "version": "1.2.0", "os": os_name}
+    if deck:
+        body["deck"] = True
     if port:
         body.update({"port": port, "name": name or port, "gpu": gpu or ""})
+        if run_seconds:
+            body["run_seconds"] = run_seconds
         if custom:
             body["custom"] = True
     if distro:
@@ -310,7 +314,7 @@ def main() -> int:
             "measured": 1680, "avg": 27.4, "median": 28.1, "low5": 22.0, "low1": 18.3,
             "frames": 46000, "peak_working_set": 12_000_000_000, "peak_ram": 78.2,
             "peak_vram": 10.3, "avg_cpu": 42.0, "bands": [{"label": "<15", "seconds": 10, "percent": 0.6}],
-            "samples": [{"t": 121, "fps": 28}], "notes": ["dlss on"], "version": "2.3.6",
+            "samples": [{"t": 121, "fps": 28}], "notes": ["dlss on"], "version": "2.3.7",
         }
         answer = server.share_session(conn, body, now)
         check("a session is stored", len(answer.get("sid", "")) > 0, str(answer))
@@ -381,6 +385,31 @@ def main() -> int:
               cleared["shots"] == [] and cleared["has_shot"] is False, str(cleared["shots"]))
 
     sessions()
+
+    # Steam Deck, one run's length and retention all come from the same heartbeat. These run last
+    # because they add installs and move the day, which the earlier counts expect not to change.
+    beat(conn, now + 7 * 60, install="install-deck01", port="darner", deck=True)
+    beat(conn, now + 8 * 60, install="install-deck01", port="darner", run_seconds=1800)
+    decked = server.board(conn, now + 8 * 60)
+    check("a Steam Deck heartbeat is counted",
+          decked["deck"]["online"] == 1 and decked["deck"]["total"] == 1, str(decked["deck"]))
+    check("a finished run records its length",
+          decked["runs"]["count"] >= 1 and 29 <= decked["runs"]["avg_minutes"] <= 31, str(decked["runs"]))
+    check("the port carries its average run",
+          29 <= (port_row(decked, "darner")["avg_session"] or 0) <= 31,
+          str(port_row(decked, "darner")["avg_session"]))
+    check("today's unique launchers are counted",
+          decked["today"] == len({row["install_id"] for row in
+                                  conn.execute("SELECT install_id FROM install_day")}),
+          str(decked["today"]))
+    next_day = now + 86400
+    beat(conn, next_day, install="install-deck01")
+    later = server.board(conn, next_day)
+    check("a player back on another day is returning",
+          later["retention"]["active_today"] == 1 and later["retention"]["returning"] == 1,
+          str(later["retention"]))
+    check("returning is a share of today's active installs",
+          later["retention"]["returning_pct"] == 100, str(later["retention"]))
 
     print()
     print("ALL PASS" if FAILS == 0 else f"{FAILS} FAILED")

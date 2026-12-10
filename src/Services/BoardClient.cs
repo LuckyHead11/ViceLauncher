@@ -82,10 +82,12 @@ public static partial class BoardClient
     /// One heartbeat with the finished session's total, so the board's total hours include it.
     /// Called as a port exits; the next regular heartbeat carries no port and no playtime.
     /// </summary>
-    public static void ReportPlaytime(Settings s, string id, string name, string? gpu, long seconds)
+    public static void ReportPlaytime(Settings s, string id, string name, string? gpu, long seconds,
+                                      long runSeconds = 0)
     {
         if (s.ShareData != true) return;
-        _ = SendAsync(s, id, name, gpu, Math.Max(0, seconds), CancellationToken.None);
+        _ = SendAsync(s, id, name, gpu, Math.Max(0, seconds), CancellationToken.None,
+                      Math.Max(0, runSeconds));
     }
 
     private static async void Tick()
@@ -118,7 +120,8 @@ public static partial class BoardClient
         }
     }
 
-    private static async Task SendAsync(Settings s, string? port, string? name, string? gpu, long playtime, CancellationToken ct)
+    private static async Task SendAsync(Settings s, string? port, string? name, string? gpu, long playtime,
+                                        CancellationToken ct, long runSeconds = 0)
     {
         // Every sharing launcher reports its machine, not only the ones that leave a review, so the
         // board's hardware page counts all of them. Detected once per adapter choice.
@@ -133,6 +136,7 @@ public static partial class BoardClient
             ["install"] = InstallId(s),
             ["version"] = Version,
             ["os"] = "windows",
+            ["deck"] = SystemInfo.IsSteamDeck(),
             ["cpu"] = _rig.Cpu,
             ["ram_gb"] = _rig.RamGb,
             ["pc_gpu"] = _rig.GpuName
@@ -143,6 +147,7 @@ public static partial class BoardClient
             body["name"] = name;
             body["gpu"] = gpu;
             body["playtime"] = Math.Max(0, playtime);
+            if (runSeconds > 0) body["run_seconds"] = Math.Min(runSeconds, 86400);
             // A runner the launcher does not ship: counted, but never listed with the real ports.
             if (RunnerCatalog.IsUserEntry(port)) body["custom"] = true;
         }
