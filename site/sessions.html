@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sessions — Vice Board</title>
-<meta name="description" content="Shared play sessions: frame times, the time in each frame-rate band, memory and what each build reported.">
+<meta name="description" content="Shared play sessions from ViceLauncher: frame rate, 1% lows, memory and the machine each run used.">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="assets/logo.png" type="image/png">
 <link rel="apple-touch-icon" href="assets/logo.png">
-<link rel="stylesheet" href="assets/style.css?v=6">
+<link rel="stylesheet" href="assets/style.css?v=7">
 </head>
 <body>
 
@@ -27,80 +27,95 @@
   </div>
 </header>
 
-<main class="wrap">
+<main class="wrap sessions-page">
 
-  <div class="list-head" style="margin-top:26px">
-    <div>
+  <div class="sessions-hero">
+    <div class="sessions-hero-copy">
+      <span class="eyebrow">Vice Board · shared runs</span>
       <h1>Sessions</h1>
-      <p class="lede">Shared play reports: the frame rate, the time in each band, the memory and what the build said.</p>
+      <p class="lede">Real runs from players who pressed Share. See how a port actually performed, then open one for the full frame history.</p>
     </div>
-    <div class="right">
-      <label class="note" for="port-filter">Port</label>
+    <div class="sessions-filter">
+      <label for="port-filter">Port</label>
       <select id="port-filter" class="select">
         <option value="">All ports</option>
       </select>
     </div>
   </div>
 
-  <section class="session-summary" aria-label="Shared session totals">
-    <div class="hw-stat">
-      <span class="k">Shared reports</span>
+  <section class="sessions-summary" aria-label="Shared session totals">
+    <div class="sum-card sum-violet">
+      <span class="k">Shared runs</span>
       <span class="v" id="sum-reports">—</span>
-      <span class="note" id="sum-ports"></span>
+      <span class="n" id="sum-ports">reading…</span>
     </div>
-    <div class="hw-stat">
+    <div class="sum-card sum-pink">
       <span class="k">Time played</span>
       <span class="v" id="sum-played">—</span>
-      <span class="note">in shared sessions</span>
+      <span class="n">in shared sessions</span>
     </div>
-    <div class="hw-stat">
+    <div class="sum-card sum-amber">
+      <span class="k">Average run</span>
+      <span class="v" id="sum-average">—</span>
+      <span class="n">per shared session</span>
+    </div>
+    <div class="sum-card sum-win">
       <span class="k">Systems</span>
       <span class="v" id="sum-systems">—</span>
-      <span class="note">Windows and Linux count the same way</span>
-    </div>
-    <div class="hw-stat">
-      <span class="k">Last shared</span>
-      <span class="v" id="sum-last">—</span>
-      <span class="note">newest report on the board</span>
+      <span class="sys-split" id="sum-split" aria-hidden="true">
+        <span class="win"></span><span class="lin"></span>
+      </span>
+      <span class="n" id="sum-system-note">Windows and Linux</span>
     </div>
   </section>
 
-  <p class="note" style="margin:0 0 16px">
-    Only a session someone pressed Share on appears here. The first two minutes of every session are
-    left out of its figures; a session shorter than that reports the whole run. Windows and Linux
-    reports carry the same fields, so a port's numbers compare directly.
-  </p>
-
-  <section class="panel" style="padding:18px">
-    <div class="chart-title">
-      <h2>Port by port</h2>
-      <span class="note" id="port-note">reading…</span>
+  <section class="sessions-section">
+    <div class="section-head">
+      <div>
+        <h2>Ports with shared runs</h2>
+        <p class="note">Pick a port to filter the runs below.</p>
+      </div>
+      <span class="section-note" id="port-note">reading…</span>
     </div>
-    <div id="port-table" class="session-table-wrap"></div>
-    <p class="note session-swipe">Swipe the table sideways for peak memory, VRAM and the last session.</p>
+    <div id="port-grid" class="port-run-grid" aria-live="polite"></div>
   </section>
 
-  <section class="panel" style="padding:18px;margin-top:18px">
-    <div class="chart-title">
-      <h2>Recent sessions</h2>
-      <span class="note" id="list-note"></span>
+  <section class="sessions-section">
+    <div class="section-head">
+      <div>
+        <h2>Recent sessions</h2>
+        <p class="note">Newest first. Open one for its chart, bands and screenshots.</p>
+      </div>
+      <span class="section-note" id="list-note"></span>
     </div>
-    <div id="session-list" class="session-list"></div>
+    <div id="session-list" class="session-feed" aria-live="polite"></div>
+    <div class="feed-more">
+      <button class="btn" id="show-more" type="button" hidden>Show more sessions</button>
+    </div>
   </section>
 
-  <section class="panel" id="detail-panel" style="padding:20px;margin-top:18px" hidden>
-    <div class="chart-title">
-      <h2 id="detail-title">Session</h2>
+  <section id="detail-panel" class="session-detail" hidden>
+    <div class="detail-head">
+      <div class="detail-title">
+        <span class="eyebrow" id="detail-eyebrow">Shared session</span>
+        <h2 id="detail-title">Session</h2>
+      </div>
       <button class="btn" id="detail-close" type="button">Close</button>
     </div>
     <div id="detail"></div>
   </section>
 
-  <p class="note" style="margin-top:18px">
-    Peak memory is the port process's working set; peak RAM and VRAM are the whole machine's. 5% and
-    1% lows are the frame rates under which the slowest 5% and 1% of the measured readings sat. Up to
-    five screenshots appear only when the player ticked them in the share window.
-  </p>
+  <details class="sessions-notes">
+    <summary>How these numbers are measured</summary>
+    <div>
+      <p>Only a session someone pressed Share on appears here. The first two minutes are left out of its
+        figures; a shorter run reports the whole session.</p>
+      <p>Peak memory is the port process's working set; peak RAM and VRAM are the whole machine's. 5% and
+        1% lows are the frame rates under which the slowest 5% and 1% of readings sat.</p>
+      <p>Windows and Linux reports carry the same fields, so a port's numbers compare directly. Screenshots
+        appear only when the player ticked them in the share window.</p>
+    </div>
+  </details>
 
 </main>
 
@@ -111,6 +126,6 @@
   </div>
 </footer>
 
-<script src="assets/sessions.js?v=2"></script>
+<script src="assets/sessions.js?v=3"></script>
 </body>
 </html>
