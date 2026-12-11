@@ -597,6 +597,10 @@ def _retention(conn: sqlite3.Connection, now: int) -> dict:
         "SELECT count(*) FROM install_day d JOIN install i ON i.id = d.install_id"
         " WHERE d.day = ? AND strftime('%Y-%m-%d', i.created_at, 'unixepoch') < ?",
         (today, today)).fetchone()[0]
+    new_today = conn.execute(
+        "SELECT count(*) FROM install_day d JOIN install i ON i.id = d.install_id"
+        " WHERE d.day = ? AND strftime('%Y-%m-%d', i.created_at, 'unixepoch') = ?",
+        (today, today)).fetchone()[0]
     # The 7-day cohort: installs first seen between 14 and 7 days ago, still active in the last
     # week. A day bucket is all that is needed; no per-install history leaves the board.
     cohort_from, cohort_to = now - 14 * 86400, now - 7 * 86400
@@ -610,8 +614,10 @@ def _retention(conn: sqlite3.Connection, now: int) -> dict:
     return {
         "active_today": active_today,
         "active_yesterday": active_yesterday,
+        "new_today": new_today,
         "returning": returning,
         "returning_pct": round(returning * 100 / active_today) if active_today else None,
+        "new_pct": round(new_today * 100 / active_today) if active_today else None,
         "retained_7d": round(kept * 100 / cohort) if cohort else None,
         "cohort_7d": cohort,
     }
@@ -865,6 +871,7 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
         "runs": runs,
         "retention": retention,
         "today": retention["active_today"],
+        "new_today": retention["new_today"],
         "reviews": reviews_summary(conn, now),
         "recent": recent_reviews(conn, 6),
         "ports": ports,

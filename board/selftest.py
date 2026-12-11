@@ -402,14 +402,25 @@ def main() -> int:
           decked["today"] == len({row["install_id"] for row in
                                   conn.execute("SELECT install_id FROM install_day")}),
           str(decked["today"]))
+    check("today splits into new and returning",
+          decked["retention"]["new_today"] + decked["retention"]["returning"]
+          == decked["retention"]["active_today"],
+          str(decked["retention"]))
+    check("a first-day launcher is new, not returning",
+          decked["retention"]["new_today"] == decked["retention"]["active_today"]
+          and decked["retention"]["returning"] == 0, str(decked["retention"]))
     next_day = now + 86400
     beat(conn, next_day, install="install-deck01")
-    later = server.board(conn, next_day)
+    beat(conn, next_day + 60, install="install-newday", port="darner")
+    later = server.board(conn, next_day + 60)
     check("a player back on another day is returning",
-          later["retention"]["active_today"] == 1 and later["retention"]["returning"] == 1,
+          later["retention"]["active_today"] == 2 and later["retention"]["returning"] == 1,
           str(later["retention"]))
-    check("returning is a share of today's active installs",
-          later["retention"]["returning_pct"] == 100, str(later["retention"]))
+    check("and a launcher seen for the first time is new",
+          later["retention"]["new_today"] == 1, str(later["retention"]))
+    check("new and returning add up to active today",
+          later["retention"]["new_today"] + later["retention"]["returning"]
+          == later["retention"]["active_today"], str(later["retention"]))
 
     print()
     print("ALL PASS" if FAILS == 0 else f"{FAILS} FAILED")
