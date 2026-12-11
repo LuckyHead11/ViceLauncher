@@ -295,7 +295,7 @@ build runs through Proton on Linux; "—" means Windows only.
 | Larpcity | NVIDIA | 93 | Native | The visual-parity leader: ray tracing, 28 fps, 90% graphics and 1:1 keyboard and mouse. |
 | Larpcity AMD | AMD | 92 | - | Larpcity's build with the AMD fixes: FSR frame generation, Anti-Lag 2 and the shader-compiler crash fixes. Windows only. |
 | OceanDrive | NVIDIA | 91 | — | SpaYco's launcher and runtime: very steady 27 fps even in Vice City, though some shaders flicker black. |
-| GIMZZY | NVIDIA | 90 | Proton | Larpcity fork with its own shader work, DLSS/FSR and keyboard icons; the 3.0 update is sharper but slower, about 21 fps. |
+| GIMZZY | NVIDIA | 93 | Proton | Larpcity fork with its own shader work, DLSS/FSR and keyboard icons; the 4.5 update is faster and sharper, about 29 fps on a 4070 Ti Super. |
 | VODKA | NVIDIA | 90 | Proton | skuza's Larpcity fork tuned for RTX: 30.4 fps median in the city on an RTX 3070, native mouse and keyboard, DLSS frame generation and ultrawide. |
 | larp-dilih | NVIDIA | 90 | — | RicerBoy's Larpcity fork: medium ray-traced sun shadows, black-texture fixes and near-Larpcity 4K numbers. |
 | VIctory-xmem | AMD | 84 | Native | Linux RADV build that maps the title's memory straight to the GPU, with a save backup script. |

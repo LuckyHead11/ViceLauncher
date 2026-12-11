@@ -807,6 +807,16 @@ def run() -> int:
         saved = install_engine.http.request
         try:
             def fake(url, headers=None, timeout=0):
+                if "/api/v1/" in url:
+                    data = [
+                        {"tag_name": "v4.5.2", "prerelease": False, "draft": False,
+                         "assets": [{"name": "GimzzyLarpV4.5.2.zip",
+                                     "browser_download_url": "https://git.gtahub.st/g4.zip", "size": 171574133}]},
+                        {"tag_name": "v4.5.1", "prerelease": True, "draft": False,
+                         "assets": [{"name": "GIMZZY-larp-V4.5.1.zip",
+                                     "browser_download_url": "https://git.gtahub.st/g451.zip", "size": 165860682}]},
+                    ]
+                    return 200, {}, json.dumps(data).encode()
                 if "/releases?" in url:
                     data = [
                         {"tag_name": "v1.2.6-rc.1", "draft": False,
@@ -833,6 +843,19 @@ def run() -> int:
             got = install_engine.resolve_release("x/y", "larp-*-linux-FULL.zip", "*")
             check("a channel skips a newer release with no package for it",
                   got.name == "larp-v1.2.4-linux-linux-FULL.zip", got.name)
+            got = install_engine.resolve_release("git.gtahub.st/gimzzy/GimzzyLarp", "*.zip")
+            check("a Gitea release is resolved from its own API",
+                  got.tag == "v4.5.2" and got.name == "GimzzyLarpV4.5.2.zip", got.name)
+            from . import update_checker
+            parsed = update_checker.parse_releases(json.dumps([
+                {"tag_name": "v4.5.2", "prerelease": False, "assets": ["GimzzyLarpV4.5.2.zip"]},
+                {"tag_name": "v4.5.1", "prerelease": True, "assets": ["GIMZZY-larp-V4.5.1.zip"]}]))
+            check("a Gitea host is recognised",
+                  update_checker.is_gitea("git.gtahub.st/gimzzy/GimzzyLarp")
+                  and not update_checker.is_gitea("owner/name"))
+            check("the newest stable Gitea release is chosen",
+                  (update_checker.stable_release(parsed, "*.zip") or {}).get("tag") == "v4.5.2",
+                  str(parsed))
             message = ""
             try:
                 install_engine.resolve_release("x/y", "gone-*.zip")

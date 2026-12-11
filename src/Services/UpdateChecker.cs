@@ -133,13 +133,10 @@ public static class UpdateChecker
                 string tag;
                 DateTime? published;
 
-                if (!string.IsNullOrWhiteSpace(recipe.Source.Tag))
+                if (!string.IsNullOrWhiteSpace(recipe.Source.Tag) || PortReleases.IsGitea(recipe.Repo))
                 {
-                    // A channel recipe ships on its own pre-release tags (Larpcity's Linux build),
-                    // which /releases/latest never returns. Compare with the newest release on the
-                    // channel the install would actually take, or the update box comes back for ever.
                     var releases = await PortReleases.ForRepoAsync(recipe.Repo, ct);
-                    var hit = ChannelRelease(releases, recipe);
+                    var hit = PortReleases.PickRelease(releases, recipe);
                     if (hit is null) return null;
                     tag = hit.Tag;
                     published = hit.Published;

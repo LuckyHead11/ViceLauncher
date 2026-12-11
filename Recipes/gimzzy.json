@@ -1,14 +1,13 @@
 {
   "id": "gimzzy",
-  "buildwatch": "GIMZZY (3.0 update)",
+  "buildwatch": "GIMZZY (4.5 update)",
   "display": "GIMZZY",
-  "repo": "",
-  "homepage": "https://fluxer.gg/9S6hrAVn",
+  "repo": "git.gtahub.st/gimzzy/GimzzyLarp",
+  "homepage": "https://git.gtahub.st/gimzzy/GimzzyLarp/releases",
   "branch": "main",
   "source": {
-    "type": "url",
-    "url": "https://vice.kirbybirdies.com/downloads/gimzzy/GimzzyLarpV3.zip",
-    "sha256": "557515531dfead1b4f31aa9c9c2bbf890ce010276a8481dc8a60815eca576978",
+    "type": "release",
+    "asset": "*.zip",
     "dest": "app"
   },
   "prep": {
@@ -81,12 +80,19 @@
     {
       "label": "GIMZZY community (Fluxer)",
       "url": "https://fluxer.gg/9S6hrAVn"
+    },
+    {
+      "label": "GIMZZY releases and notes",
+      "url": "https://git.gtahub.st/gimzzy/GimzzyLarp/releases"
     }
   ],
-  "notes": "GIMZZY's build of larp for GTA VI on Xbox Series files. Windows runs it directly; on Linux the launcher runs bin/larp.exe through Proton with the same package. It brings its own shader replacements and DLSS/FSR, keeps saves and settings in %APPDATA%\\GimzzyLarp (inside the port's prefix under Proton), and the shader cache beside the program on the first run. Needs an NVIDIA card and a current driver. Press F9 in the game for the performance panel and F10 for the settings menu. If it closes at once on Windows, run fix-gpu.cmd in the port folder.",
+  "notes": "GIMZZY larp 4.5: its build of larp for GTA VI on Xbox Series files, installed from the project's own releases at git.gtahub.st. Windows runs it directly; on Linux the launcher runs bin/larp.exe through Proton with the same package. It brings its own shader replacements and DLSS/FSR, keeps saves and settings in %APPDATA%\\GimzzyLarp (inside the port's prefix under Proton), and the shader cache beside the program on the first run. The first start rebuilds that cache once, which can take 15 to 25 minutes; let it finish. Needs an NVIDIA card and a current driver. Press F9 in the game for the performance panel and F10 for the settings menu.",
   "runLinux": {
     "exe": "app/bin/larp.exe",
     "args": "run \"{gameExe}\" --execute -- -skipToIIS",
     "workingDir": "app"
-  }
+  },
+  "buildwatchAlias": [
+    "GIMZZY (3.0 update)"
+  ]
 }

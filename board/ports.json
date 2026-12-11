@@ -2,10 +2,10 @@
   {
     "id": "gimzzy",
     "name": "GIMZZY",
-    "buildwatch": "GIMZZY (3.0 update)",
+    "buildwatch": "GIMZZY (4.5 update)",
     "gpu": "NVIDIA",
-    "repo": "",
-    "score": 90,
+    "repo": "git.gtahub.st/gimzzy/GimzzyLarp",
+    "score": 93,
     "verified": true,
     "source": "buildwatch"
   },

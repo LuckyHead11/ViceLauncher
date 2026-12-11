@@ -25,13 +25,34 @@ class UpdateStatus:
     version_detail: str
 
 
+def _release_parts(repo: str):
+    text = (repo or "").strip()
+    if "://" in text:
+        text = text.split("://", 1)[1]
+    parts = text.strip("/").split("/")
+    if len(parts) == 2:
+        return "github.com", parts[0], parts[1]
+    if len(parts) >= 3:
+        name = parts[2]
+        if name.endswith(".git"):
+            name = name[:-4]
+        return parts[0].lower(), parts[1], name
+    return "", "", ""
+
+
+def is_gitea(repo: str) -> bool:
+    host, _owner, _name = _release_parts(repo)
+    return host in ("git.gtahub.st", "codeberg.org")
+
+
 def releases(repo: str) -> list:
     """Every release of a port, newest first, pre-releases included and drafts skipped."""
-    repo = (repo or "").strip()
-    if not repo:
+    host, owner, name = _release_parts(repo)
+    if not host:
         return []
-    return parse_releases(
-        GitHubApi.get(f"https://api.github.com/repos/{repo}/releases?per_page=40"))
+    url = (f"https://{host}/api/v1/repos/{owner}/{name}/releases?limit=50" if is_gitea(repo)
+           else f"https://api.github.com/repos/{owner}/{name}/releases?per_page=40")
+    return parse_releases(GitHubApi.get(url))
 
 
 def parse_releases(text: Optional[str]) -> list:
@@ -54,8 +75,9 @@ def parse_releases(text: Optional[str]) -> list:
         out.append({"tag": tag, "name": item.get("name") or tag,
                     "prerelease": bool(item.get("prerelease")),
                     "published": item.get("published_at") or "",
-                    "assets": [a.get("name") for a in (item.get("assets") or [])
-                               if isinstance(a, dict) and a.get("name")]})
+                    "assets": [a.get("name") if isinstance(a, dict) else a
+                               for a in (item.get("assets") or [])
+                               if (a.get("name") if isinstance(a, dict) else a)]})
     return out
 
 
@@ -160,6 +182,14 @@ def relative(when: Optional[_dt.datetime]) -> str:
     return f"{local.day} {local:%b}"
 
 
+def _has_asset(item: dict, asset_glob: str) -> bool:
+    for asset in item.get("assets") or []:
+        name = asset.get("name") if isinstance(asset, dict) else asset
+        if name and hardlinker.glob_match(str(name), asset_glob):
+            return True
+    return False
+
+
 def channel_release(items: list, tag_glob: str, asset_glob: str) -> Optional[dict]:
     """The newest release on a channel that carries a file the recipe can install.
 
@@ -170,29 +200,37 @@ def channel_release(items: list, tag_glob: str, asset_glob: str) -> Optional[dic
     for item in items or []:
         if not isinstance(item, dict) or item.get("draft"):
             continue
-        if not hardlinker.glob_match(item.get("tag_name") or "", tag_glob):
+        if not hardlinker.glob_match(item.get("tag_name") or item.get("tag") or "", tag_glob):
             continue
-        if any(hardlinker.glob_match(a.get("name") or "", asset_glob)
-               for a in (item.get("assets") or []) if isinstance(a, dict)):
+        if _has_asset(item, asset_glob):
             return item
     return None
 
 
+def stable_release(items: list, asset_glob: str) -> Optional[dict]:
+    """The newest stable release that carries a file the recipe can install."""
+    carrying = [item for item in items or []
+                if isinstance(item, dict) and not item.get("draft") and _has_asset(item, asset_glob)]
+    return next((item for item in carrying if not item.get("prerelease")),
+                carrying[0] if carrying else None)
+
+
 def _release_to_compare(recipe: Recipe) -> Optional[dict]:
     channel = (recipe.source.tag or "").strip()
-    if not channel:
+    if channel:
+        hit = channel_release(releases(recipe.repo), channel, recipe.source.asset or "*")
+    elif is_gitea(recipe.repo):
+        hit = stable_release(releases(recipe.repo), recipe.source.asset or "*")
+    else:
         text = GitHubApi.get(f"https://api.github.com/repos/{recipe.repo}/releases/latest")
         if text is None:
             return None
         data = json.loads(text)
         return data if isinstance(data, dict) else None
-    text = GitHubApi.get(f"https://api.github.com/repos/{recipe.repo}/releases?per_page=50")
-    if text is None:
+    if hit is None:
         return None
-    data = json.loads(text)
-    if not isinstance(data, list):
-        return None
-    return channel_release(data, channel, recipe.source.asset or "*")
+    return {"tag_name": hit.get("tag_name") or hit.get("tag"),
+            "published_at": hit.get("published_at") or hit.get("published")}
 
 
 def check(effort: Effort, recipe: Recipe, state: PortState, port_dir: str) -> Optional[UpdateStatus]:

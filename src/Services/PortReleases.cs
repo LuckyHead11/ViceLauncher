@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using ViceLauncher.Model;
 
 namespace ViceLauncher.Services;
 
@@ -29,12 +31,66 @@ public static class PortReleases
             if (Cache.TryGetValue(repo, out var hit) && DateTime.UtcNow - hit.At < TimeSpan.FromMinutes(10))
                 return hit.Items;
 
-        var json = await GitHubApi.GetAsync(
-            $"https://api.github.com/repos/{repo}/releases?per_page=40", ct);
+        var json = await GitHubApi.GetAsync(ApiUrl(repo), ct);
         var items = Parse(json);
         if (items.Count > 0)
             lock (Gate) Cache[repo] = (DateTime.UtcNow, items);
         return items;
+    }
+
+    /// <summary>A Forgejo/Gitea host (git.gtahub.st, Codeberg) speaks a different API.</summary>
+    public static bool IsGitea(string repo) =>
+        TryParts(repo, out var host, out _, out _)
+        && (host.Equals("git.gtahub.st", StringComparison.OrdinalIgnoreCase)
+            || host.Equals("codeberg.org", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The release list endpoint for a repository on GitHub or a Gitea host.</summary>
+    public static string ApiUrl(string repo)
+    {
+        if (!TryParts(repo, out var host, out var owner, out var name)) return "";
+        return IsGitea(repo)
+            ? $"https://{host}/api/v1/repos/{owner}/{name}/releases?limit=50"
+            : $"https://api.github.com/repos/{owner}/{name}/releases?per_page=40";
+    }
+
+    /// <summary>The release a recipe installs from a list it already has: its channel, or the
+    /// newest stable that carries a file the recipe can install.</summary>
+    public static PortRelease? PickRelease(IEnumerable<PortRelease> releases, Recipe recipe)
+    {
+        var carrying = releases
+            .Where(r => r.Assets.Any(a => Hardlinker.GlobMatch(a, recipe.Source.Asset)))
+            .ToList();
+        var channel = (recipe.Source.Tag ?? "").Trim();
+        if (channel.Length > 0)
+            return carrying.FirstOrDefault(r => Hardlinker.GlobMatch(r.Tag, channel));
+        return carrying.FirstOrDefault(r => !r.PreRelease) ?? carrying.FirstOrDefault();
+    }
+
+    /// <summary>host, owner and name of "owner/name" or "host/owner/name", with an optional scheme.</summary>
+    public static bool TryParts(string repo, out string host, out string owner, out string name)
+    {
+        host = owner = name = "";
+        var text = (repo ?? "").Trim();
+        if (text.Length == 0) return false;
+        var scheme = text.IndexOf("://", StringComparison.Ordinal);
+        if (scheme >= 0) text = text[(scheme + 3)..];
+        text = text.TrimEnd('/');
+        var parts = text.Split('/');
+        if (parts.Length == 2)
+        {
+            host = "github.com";
+            owner = parts[0];
+            name = parts[1];
+        }
+        else if (parts.Length >= 3)
+        {
+            host = parts[0].ToLowerInvariant();
+            owner = parts[1];
+            name = parts[2];
+        }
+        else return false;
+        if (name.EndsWith(".git", StringComparison.OrdinalIgnoreCase)) name = name[..^4];
+        return host.Length > 0 && owner.Length > 0 && name.Length > 0;
     }
 
     internal static List<PortRelease> Parse(string? json)

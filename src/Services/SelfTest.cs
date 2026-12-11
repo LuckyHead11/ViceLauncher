@@ -134,6 +134,26 @@ public static class SelfTest
         Check("a channel update takes the newest release that carries its package",
               onChannel?.Tag == "v1.3.1-linux-rc.2", onChannel?.Tag ?? "none");
 
+        // GIMZZY lives on the Gitea host; its API is different and its latest stable must win.
+        Check("a Gitea repository is recognised",
+              PortReleases.IsGitea("git.gtahub.st/gimzzy/GimzzyLarp")
+              && !PortReleases.IsGitea("owner/name"), PortReleases.ApiUrl("git.gtahub.st/gimzzy/GimzzyLarp"));
+        Check("its release API is the Gitea one",
+              PortReleases.ApiUrl("git.gtahub.st/gimzzy/GimzzyLarp")
+              == "https://git.gtahub.st/api/v1/repos/gimzzy/GimzzyLarp/releases?limit=50",
+              PortReleases.ApiUrl("git.gtahub.st/gimzzy/GimzzyLarp"));
+        var gimzzyReleases = PortReleases.Parse(
+            "[{\"tag_name\":\"v4.5.2\",\"assets\":[{\"name\":\"GimzzyLarpV4.5.2.zip\"}]}," +
+            "{\"tag_name\":\"v4.5.1\",\"prerelease\":true,\"assets\":[{\"name\":\"GIMZZY-larp-V4.5.1.zip\"}]}]");
+        var gimzzyRecipe = new Recipe
+        {
+            Source = new SourceSpec { Type = "release", Asset = "*.zip" }
+        };
+        var gimzzyPick = PortReleases.PickRelease(gimzzyReleases, gimzzyRecipe);
+        Check("GIMZZY's newest stable release is the 4.5 package",
+              gimzzyPick?.Tag == "v4.5.2" && gimzzyPick.Assets.Contains("GimzzyLarpV4.5.2.zip"),
+              gimzzyPick?.Tag ?? "none");
+
         // The what's-new popup draws the release notes' markdown.
         var notes = Markdown.Parse(
             "# Title\n\n- **bold** item\n  continued\n- second\n\n### Sub\n\n1. one\n2. two\n\n"

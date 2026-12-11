@@ -122,30 +122,56 @@ def _make_executable_if_native(path: str) -> None:
         pass
 
 
+def _release_parts(repo: str):
+    """(api_url, is_gitea) for 'owner/name' or 'host/owner/name' (any scheme)."""
+    text = (repo or "").strip()
+    if "://" in text:
+        text = text.split("://", 1)[1]
+    parts = text.strip("/").split("/")
+    if len(parts) == 2:
+        return f"https://api.github.com/repos/{parts[0]}/{parts[1]}/releases?per_page=50", False
+    if len(parts) >= 3:
+        host, owner, name = parts[0].lower(), parts[1], parts[2]
+        if name.endswith(".git"):
+            name = name[:-4]
+        if host in ("git.gtahub.st", "codeberg.org"):
+            return f"https://{host}/api/v1/repos/{owner}/{name}/releases?limit=50", True
+        return f"https://api.github.com/repos/{owner}/{name}/releases?per_page=50", False
+    return "", False
+
+
 def resolve_release(repo: str, pattern: str, tag_glob: str = "") -> ReleaseAsset:
     """The release asset a recipe names.
 
     ``tag_glob`` selects a channel that ships on its own prerelease tag (e.g. ``*-linux``),
     which GitHub's "latest" endpoint never returns; empty means the latest stable release.
+    A Forgejo/Gitea host (git.gtahub.st) has no /latest endpoint, so its list is walked too.
     """
     wanted = (tag_glob or "").strip()
-    url = (f"https://api.github.com/repos/{repo}/releases?per_page=50" if wanted
-           else f"https://api.github.com/repos/{repo}/releases/latest")
+    list_url, gitea = _release_parts(repo)
+    if not list_url:
+        raise RuntimeError(f"Could not work out the release host for {repo}.")
+    list_mode = bool(wanted) or gitea
+    url = list_url if list_mode else f"https://api.github.com/repos/{repo}/releases/latest"
     status, _h, raw = http.request(url, {"Accept": "application/vnd.github+json"}, timeout=25)
     if status == 404:
         raise RuntimeError("This project or its latest release is gone — repositories like these get taken down. "
                            "Nothing was installed.")
     if status >= 400:
-        raise RuntimeError(f"GitHub answered {status} for {repo}'s releases.")
+        raise RuntimeError(f"The release host answered {status} for {repo}'s releases.")
     root = json.loads(raw.decode("utf-8", errors="replace"))
 
-    if not wanted:
+    if not list_mode:
         release = root
     else:
+        if isinstance(root, dict):
+            root = [root]
         if not isinstance(root, list):
-            raise RuntimeError(f"GitHub did not return a release list for {repo}.")
+            raise RuntimeError(f"The release host did not return a list for {repo}.")
         tags = []
         release = None
+        stable = None
+        fallback = None
         for item in root:
             if not isinstance(item, dict) or item.get("draft"):
                 continue
@@ -153,19 +179,31 @@ def resolve_release(repo: str, pattern: str, tag_glob: str = "") -> ReleaseAsset
             if not name:
                 continue
             tags.append(name)
-            if release is not None or not hardlinker.glob_match(name, wanted):
+            if wanted and not hardlinker.glob_match(name, wanted):
                 continue
             # A release only counts if it carries the file this recipe installs: the newest
             # Larpcity build is an UPDATE-only release with no FULL package, and the channel
             # has to fall through to the newest release that does have one.
-            if any(isinstance(a, dict) and a.get("name") and a.get("browser_download_url")
-                   and hardlinker.glob_match(a["name"], pattern)
-                   for a in (item.get("assets") or [])):
+            if not any(isinstance(a, dict) and a.get("name") and a.get("browser_download_url")
+                       and hardlinker.glob_match(a["name"], pattern)
+                       for a in (item.get("assets") or [])):
+                continue
+            if wanted:
                 release = item
+                break
+            if not item.get("prerelease") and stable is None:
+                stable = item
+            if fallback is None:
+                fallback = item
+            if stable is not None:
+                break
         if not tags:
-            raise RuntimeError(f"GitHub returned no releases for {repo}. Try again in a moment.")
+            raise RuntimeError(f"The release host returned no releases for {repo}. Try again in a moment.")
+        release = release or stable or fallback
         if release is None:
-            raise RuntimeError(f'No release of {repo} matches "{wanted}". The newest are: ' + ", ".join(tags[:8]) + ".")
+            raise RuntimeError(f'No release of {repo} has a file matching "{pattern}"'
+                               + (f' on "{wanted}"' if wanted else "")
+                               + ". The newest are: " + ", ".join(tags[:8]) + ".")
 
     assets = release.get("assets")
     if not isinstance(assets, list):

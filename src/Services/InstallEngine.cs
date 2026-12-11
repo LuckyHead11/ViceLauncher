@@ -611,6 +611,9 @@ public sealed class InstallEngine
     private static async Task<ReleaseAsset> ResolveReleaseAsync(string repo, string glob, string tagGlob,
                                                                 CancellationToken ct)
     {
+        if (PortReleases.IsGitea(repo))
+            return await ResolveGiteaReleaseAsync(repo, glob, tagGlob, ct);
+
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(25) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("ViceLauncher/1.5");
         http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
@@ -693,6 +696,63 @@ public sealed class InstallEngine
             throw new InvalidOperationException($"Release {tag} of {repo} has no asset matching \"{glob}\". It has: "
                                                 + string.Join(", ", candidates.Select(a => a.Name)) + ".");
         return match;
+    }
+
+    /// <summary>A release on a Forgejo/Gitea host (git.gtahub.st): its API lists the same names
+    /// under /api/v1/repos, but there is no /latest and no published digest.</summary>
+    private static async Task<ReleaseAsset> ResolveGiteaReleaseAsync(string repo, string glob, string tagGlob,
+                                                                     CancellationToken ct)
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(25) };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("ViceLauncher/2.3.7");
+        http.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+
+        var url = PortReleases.ApiUrl(repo);
+        using var response = await http.GetAsync(url, ct);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            throw new InvalidOperationException("This project or its releases are gone. Nothing was installed.");
+        response.EnsureSuccessStatusCode();
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+        if (doc.RootElement.ValueKind != JsonValueKind.Array)
+            throw new InvalidOperationException("This host did not return a release list for " + repo + ".");
+
+        var wanted = (tagGlob ?? "").Trim();
+        var tags = new List<string>();
+        ReleaseAsset? stable = null;
+        ReleaseAsset? fallback = null;
+        foreach (var item in doc.RootElement.EnumerateArray())
+        {
+            if (item.TryGetProperty("draft", out var draft) && draft.ValueKind == JsonValueKind.True) continue;
+            var tag = item.TryGetProperty("tag_name", out var tn) ? tn.GetString() ?? "" : "";
+            if (tag.Length == 0) continue;
+            tags.Add(tag);
+            var pre = item.TryGetProperty("prerelease", out var p) && p.ValueKind == JsonValueKind.True;
+            if (wanted.Length > 0 && !Hardlinker.GlobMatch(tag, wanted)) continue;
+
+            if (!item.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array)
+                continue;
+            foreach (var asset in assets.EnumerateArray())
+            {
+                var name = asset.TryGetProperty("name", out var an) ? an.GetString() ?? "" : "";
+                var address = asset.TryGetProperty("browser_download_url", out var au) ? au.GetString() ?? "" : "";
+                if (name.Length == 0 || address.Length == 0 || !Hardlinker.GlobMatch(name, glob)) continue;
+                var found = new ReleaseAsset(name, address,
+                    asset.TryGetProperty("size", out var s) ? s.GetInt64() : 0, tag, null);
+                if (wanted.Length > 0) return found;
+                if (!pre && stable is null) stable = found;
+                fallback ??= found;
+                break;
+            }
+            if (wanted.Length == 0 && stable is not null) break;
+        }
+
+        var chosen = stable ?? fallback;
+        if (chosen is null)
+            throw new InvalidOperationException(tags.Count == 0
+                ? $"This host returned no releases for {repo}. Try again in a moment."
+                : $"No release of {repo} has a file matching \"{glob}\" on its channel. The newest are: "
+                  + string.Join(", ", tags.Take(8)) + ".");
+        return chosen;
     }
 
     private static string Megabytes(long bytes) =>
