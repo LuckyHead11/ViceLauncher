@@ -254,7 +254,9 @@ function renderFeed() {
     low.append(el("b", "", session.low1 ? num(session.low1) : "—"), el("small", "", "1% low"));
     const played = el("span", "rc-duration");
     played.append(el("b", "", duration(session.seconds)), el("small", "", "played"));
-    figures.append(avg, low, played);
+    figures.append(avg);
+    if (session.avg || session.low1) figures.append(low);
+    figures.append(played);
     card.append(figures);
 
     const foot = el("div", "rc-foot");

@@ -1595,7 +1595,7 @@ def _session_row(row: sqlite3.Row) -> dict:
     return {
         "sid": row["sid"],
         "port": row["port"],
-        "name": row["name"],
+        "name": SHIPPED_DISPLAY.get(row["port"]) or row["name"] or row["port"],
         "build": row["build"],
         "gpu": row["gpu"],
         "machine": row["machine"],
@@ -1641,7 +1641,7 @@ def list_sessions(conn: sqlite3.Connection, port: str | None = None, limit: int 
     ).fetchall():
         ports.append({
             "port": row["port"],
-            "name": row["name"],
+            "name": SHIPPED_DISPLAY.get(row["port"]) or row["name"] or row["port"],
             "gpu": row["gpu"],
             "runs": row["runs"],
             "played": round(row["played"] or 0, 1),

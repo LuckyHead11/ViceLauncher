@@ -898,6 +898,7 @@ button.port-row:hover { background: rgba(123, 92, 255, 0.07); }
 .rc-build { color: var(--muted); }
 .rc-machine { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .feed-more { display: flex; justify-content: center; margin-top: 14px; }
+.feed-more .btn[hidden] { display: none; }
 
 .empty-card {
   display: grid;
