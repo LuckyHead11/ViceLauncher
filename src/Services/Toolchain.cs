@@ -112,6 +112,16 @@ public static class Toolchain
     public static bool UsesGnu => HasCargo && !HasMsvcLinker;
 
     /// <summary>
+    /// How many rustc jobs a build should run. One crate can take a gigabyte, and rustc dies with
+    /// "out of memory" when a low-RAM PC starts one per core (Vice-Tay on 16 GB in #174).
+    /// </summary>
+    public static int CargoJobsFor(int ramGb, int cores) =>
+        Math.Max(1, Math.Min(Math.Max(1, cores), Math.Max(1, ramGb / 8)));
+
+    public static int CargoJobs() =>
+        CargoJobsFor(SystemInfo.Detect().RamGb, Environment.ProcessorCount);
+
+    /// <summary>
     /// No C++ workload? Use Rust's GNU toolchain instead: it needs no administrator rights, only the
     /// MinGW linker, which we install per user if it is missing.
     /// </summary>

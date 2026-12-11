@@ -416,6 +416,9 @@ public sealed class InstallEngine
             {
                 // A recipe that names its own profile cannot also be given --release: cargo refuses both.
                 var extra = _recipe.Prep.Args.Trim();
+                if (!extra.Contains("--jobs", StringComparison.Ordinal)
+                    && !extra.Contains(" -j", StringComparison.Ordinal))
+                    extra = (extra + " --jobs " + Toolchain.CargoJobs()).Trim();
                 var profile = extra.Contains("--profile", StringComparison.Ordinal) ? "" : "--release ";
                 var cargoArgs = "build " + profile + extra;
                 if (cargoArgs.Trim() == "build") cargoArgs = "build --release";

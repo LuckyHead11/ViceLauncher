@@ -784,6 +784,29 @@ def kill_wineserver(plan: LaunchPlan, timeout: float = 10) -> bool:
         return False
 
 
+def native_tool_path(protons: List, path: Optional[str] = None) -> str:
+    """Add a Proton's Wine bin to a native port's PATH when the host has no wine/wineserver.
+
+    A native Linux port can still call `wine` for one helper (Larpcity installs a Windows
+    d3dcompiler into its prefix). SteamOS and Bazzite ship Proton but not a distribution Wine,
+    so the call died with "wineserver not found" (#178).
+    """
+    current = path if path is not None else (os.environ.get("PATH") or "")
+
+    def has(name: str) -> bool:
+        return any(folder and os.path.isfile(os.path.join(folder, name))
+                   for folder in current.split(os.pathsep))
+
+    if has("wine") and has("wineserver"):
+        return current
+    for item in protons or []:
+        wine = getattr(item, "wine", None) or ""
+        server = getattr(item, "wineserver", None) or ""
+        if wine and server and os.path.isfile(wine) and os.path.isfile(server):
+            return os.path.dirname(wine) + os.pathsep + current
+    return current
+
+
 def describe(protons: List[ProtonInstall]) -> List[str]:
     return [f"{p.name} [{p.version or '?'}] · {p.source} · needs {p.require_appid or '-'} → "
             f"{p.runtime_label} · {p.path}" for p in protons]

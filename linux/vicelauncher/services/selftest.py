@@ -2041,6 +2041,35 @@ def run() -> int:
 
     guard("gamepad", gamepad_reader)
 
+    def build_limits():
+        from . import proton, system_info
+
+        check("cargo jobs are capped on a 16 GB, 4-core PC", system_info.cargo_jobs(16, 4) == 2,
+              str(system_info.cargo_jobs(16, 4)))
+        check("and on an 8 GB PC", system_info.cargo_jobs(8, 8) == 1,
+              str(system_info.cargo_jobs(8, 8)))
+        check("a big PC still uses its cores", system_info.cargo_jobs(32, 8) == 4,
+              str(system_info.cargo_jobs(32, 8)))
+
+        folder = os.path.join(tmp, "fake-proton-bin")
+        os.makedirs(folder, exist_ok=True)
+        wine = os.path.join(folder, "wine")
+        server = os.path.join(folder, "wineserver")
+        for path in (wine, server):
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("")
+
+        class Fake:
+            pass
+
+        fake = Fake()
+        fake.wine, fake.wineserver = wine, server
+        path = proton.native_tool_path([fake], "/usr/bin")
+        check("a native port gets Proton's wine when the host has none",
+              path.split(os.pathsep)[0] == folder, path)
+
+    guard("build limits", build_limits)
+
     def build_path():
         from . import launcher
 

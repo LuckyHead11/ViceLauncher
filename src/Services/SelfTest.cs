@@ -154,6 +154,14 @@ public static class SelfTest
               gimzzyPick?.Tag == "v4.5.2" && gimzzyPick.Assets.Contains("GimzzyLarpV4.5.2.zip"),
               gimzzyPick?.Tag ?? "none");
 
+        // A 16 GB PC must not start four rustc jobs at once; Vice-Tay ran out of memory (#174).
+        Check("cargo is capped on a 16 GB, 4-core PC", Toolchain.CargoJobsFor(16, 4) == 2,
+              Toolchain.CargoJobsFor(16, 4).ToString());
+        Check("and on an 8 GB PC", Toolchain.CargoJobsFor(8, 8) == 1,
+              Toolchain.CargoJobsFor(8, 8).ToString());
+        Check("a big PC still uses its cores", Toolchain.CargoJobsFor(32, 8) == 4,
+              Toolchain.CargoJobsFor(32, 8).ToString());
+
         // The what's-new popup draws the release notes' markdown.
         var notes = Markdown.Parse(
             "# Title\n\n- **bold** item\n  continued\n- second\n\n### Sub\n\n1. one\n2. two\n\n"

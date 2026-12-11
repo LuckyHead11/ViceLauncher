@@ -170,6 +170,13 @@ def detect() -> Rig:
                ram_gb=int(round(total_ram_gb())), os=os_name())
 
 
+def cargo_jobs(ram_gb: Optional[int] = None, cores: Optional[int] = None) -> int:
+    """One rustc per core runs a low-RAM PC out of memory; cap jobs by RAM (#174)."""
+    ram = int(ram_gb if ram_gb is not None else total_ram_gb())
+    count = int(cores if cores is not None else (os.cpu_count() or 1))
+    return max(1, min(max(1, count), max(1, ram // 8)))
+
+
 def scan(folder: str) -> GameFolderScan:
     """One walk: config, executable, .rpf count, file count and size. Never throws."""
     result = GameFolderScan(folder=folder)

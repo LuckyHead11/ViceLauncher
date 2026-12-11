@@ -3503,6 +3503,8 @@ class MainWindow(Gtk.ApplicationWindow):
                     protons=protons, nvidia=(self.rig.gpu_vendor == "NVIDIA") or None)
             env = dict(os.environ)
             env.update(flag_env)
+            # A native port may still call wine for one helper; SteamOS/Bazzite have Proton's.
+            env["PATH"] = proton.native_tool_path(protons, env.get("PATH"))
             return proton.LaunchPlan([target, *args], env, False)
 
         def run_once(plan: proton.LaunchPlan) -> LaunchAttempt:

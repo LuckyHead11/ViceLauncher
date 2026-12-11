@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from typing import Callable, List, Optional
 
 from ..model import Effort, PortState, Recipe, Settings, utc_iso
-from . import fs_util, hardlinker, http, paths, proton, toolchain
+from . import fs_util, hardlinker, http, paths, proton, system_info, toolchain
 from .cancel import CancelToken
 from .launcher import run, run_capture, tool_path
 from .proton import binary_kind, to_wine_path
@@ -722,6 +722,8 @@ class InstallEngine:
             progress(InstallProgress("Building", None, "Building with cargo"))
             # A recipe that names its own profile cannot also be given --release: cargo refuses both.
             build_args = ["build"] if any(part == "--profile" for part in extra) else ["build", "--release"]
+            if not any(part in ("--jobs", "-j") for part in extra):
+                build_args += ["--jobs", str(system_info.cargo_jobs())]
             code = build_or_clear([*build_args, *extra, *target_args])
             if code != 0:
                 raise RuntimeError(f"cargo exited with {code}. See the log.")
