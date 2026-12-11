@@ -189,19 +189,26 @@ function drawStatus(data) {
     }
   }
   setStat("stat-installs", Number(data.installs ?? 0).toLocaleString());
-  const today = Number(data.today ?? 0);
-  const todayDelta = document.getElementById("stat-today-delta");
-  if (todayDelta) {
-    todayDelta.hidden = today === 0;
-    todayDelta.textContent = "+" + today.toLocaleString() + " active today";
-    todayDelta.title = "Different launchers that opened the launcher today";
+  const retention = data.retention ?? {};
+  const activeToday = Number(retention.active_today ?? data.today ?? 0);
+  const newToday = Number(retention.new_today ?? data.new_today ?? 0);
+  const backAgain = Number(retention.returning ?? 0);
+  setStat("today-active", activeToday.toLocaleString());
+  setStat("today-new", newToday.toLocaleString());
+  setStat("today-returning", backAgain.toLocaleString());
+  const barNew = document.getElementById("today-bar-new");
+  const barBack = document.getElementById("today-bar-back");
+  if (barNew && barBack) {
+    const denominator = activeToday || 1;
+    barNew.style.width = (newToday / denominator * 100) + "%";
+    barBack.style.width = (backAgain / denominator * 100) + "%";
   }
   const deck = data.deck ?? {};
   const deckOnline = Number(deck.online ?? 0);
   const deckTotal = Number(deck.total ?? 0);
   setStat("stat-deck", deckTotal.toLocaleString());
   setStat("stat-deck-sub", deckTotal
-    ? `${deckOnline.toLocaleString()} open right now · Steam Decks seen in total`
+    ? `${deckOnline.toLocaleString()} open right now — Steam Decks seen in total`
     : "Steam Decks seen so far");
   const runs = data.runs ?? {};
   const minutes = Number(runs.avg_minutes ?? 0);
@@ -209,11 +216,6 @@ function drawStatus(data) {
     ? (minutes / 60).toFixed(1) + " h"
     : minutes >= 1 ? minutes.toFixed(1) + " min"
     : runs.avg_seconds ? Math.round(runs.avg_seconds) + " s" : "—");
-  const retention = data.retention ?? {};
-  setStat("stat-returning", retention.returning_pct == null ? "—" : retention.returning_pct + "%");
-  setStat("stat-returning-sub", retention.active_today
-    ? `${Number(retention.returning ?? 0).toLocaleString()} of ${Number(retention.active_today).toLocaleString()} active today`
-    : "players who came back on another day");
   document.getElementById("st-updated").textContent = "updated " + when(data.generated_at);
   const custom = data.custom?.players ?? 0;
   const wrap = document.getElementById("st-custom-wrap");

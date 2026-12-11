@@ -612,12 +612,49 @@ footer .grad { margin-left: auto; width: 120px; height: 2px; background: var(--g
   font-family: var(--mono); font-size: 13px; font-weight: 600; color: var(--green);
   display: block; margin-top: -2px; letter-spacing: -0.01em;
 }
-.board-stat .today-up {
-  font-family: var(--mono); font-size: 13px; font-weight: 600; color: var(--green);
-  display: block; margin-top: -2px; letter-spacing: -0.01em;
+.today-panel {
+  background: var(--panel); border: 1px solid var(--line-soft); border-radius: 12px;
+  padding: 18px 22px 15px; margin: 0 0 14px;
 }
+.today-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; }
+.today-head h2 { margin: 0; font-size: 15px; letter-spacing: -0.01em; }
+.today-head .note { margin: 0; }
+.today-active {
+  margin-left: auto; display: flex; align-items: baseline; gap: 7px;
+  font-variant-numeric: tabular-nums;
+}
+.today-active .v { font-family: var(--mono); font-size: 30px; font-weight: 600; line-height: 1; }
+.today-active .sub { font-size: 11px; color: var(--dim); }
+.today-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px; margin-top: 15px;
+}
+.today-cell { display: grid; gap: 2px; }
+.today-cell .v {
+  font-family: var(--mono); font-size: 36px; font-weight: 600; line-height: 1;
+  letter-spacing: -0.04em; font-variant-numeric: tabular-nums;
+}
+.today-cell.new .v { color: var(--green); }
+.today-cell.back .v { color: var(--violet); }
+.today-cell .label { font-weight: 600; font-size: 13px; }
+.today-cell .sub { font-size: 11.5px; line-height: 1.35; color: var(--dim); }
+.today-bar {
+  display: flex; height: 8px; border-radius: 99px; overflow: hidden;
+  background: var(--line-soft); margin-top: 16px;
+}
+.today-bar span { display: block; height: 100%; width: 0; transition: width 0.45s ease; }
+#today-bar-new { background: var(--green); }
+#today-bar-back { background: var(--violet); }
+.today-legend {
+  display: flex; gap: 14px; margin-top: 8px; font-size: 11px; color: var(--dim);
+}
+.today-legend .dot {
+  display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px;
+}
+.today-legend .dot.new { background: var(--green); }
+.today-legend .dot.back { background: var(--violet); }
 .board-extras {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 10px; margin: 0 0 16px;
 }
 .board-extra {

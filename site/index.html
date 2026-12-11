@@ -54,10 +54,39 @@
     </div>
     <div class="board-stat">
       <span class="v" id="stat-installs">—</span>
-      <span class="today-up" id="stat-today-delta" hidden></span>
       <span class="sub">launchers that have pinged the board</span>
     </div>
   </div>
+
+  <section class="today-panel" aria-label="Launchers today">
+    <div class="today-head">
+      <h2>Today</h2>
+      <span class="note">Everyone who opened ViceLauncher today</span>
+      <div class="today-active">
+        <span class="v" id="today-active">—</span>
+        <span class="sub">active today</span>
+      </div>
+    </div>
+    <div class="today-grid">
+      <div class="today-cell new">
+        <span class="v" id="today-new">—</span>
+        <span class="label">New today</span>
+        <span class="sub">First opened the launcher today</span>
+      </div>
+      <div class="today-cell back">
+        <span class="v" id="today-returning">—</span>
+        <span class="label">Back again</span>
+        <span class="sub">Opened today, first seen before today</span>
+      </div>
+    </div>
+    <div class="today-bar" aria-hidden="true">
+      <span id="today-bar-new"></span><span id="today-bar-back"></span>
+    </div>
+    <div class="today-legend">
+      <span><i class="dot new"></i>New today</span>
+      <span><i class="dot back"></i>Back again</span>
+    </div>
+  </section>
 
   <div class="board-extras" aria-label="More from the board">
     <div class="board-extra">
@@ -67,10 +96,6 @@
     <div class="board-extra">
       <span class="x" id="stat-session">—</span>
       <span class="sub">average time in one run, from every sharing launcher</span>
-    </div>
-    <div class="board-extra">
-      <span class="x" id="stat-returning">—</span>
-      <span class="sub" id="stat-returning-sub">players who came back on another day</span>
     </div>
   </div>
 
