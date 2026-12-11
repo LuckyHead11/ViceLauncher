@@ -166,7 +166,8 @@ function renderSummary() {
 function renderPorts() {
   const host = document.getElementById("port-grid");
   host.replaceChildren();
-  const rows = shownPorts().sort((a, b) => (b.last_started || 0) - (a.last_started || 0));
+  const rows = shownPorts().sort((a, b) =>
+    ((b.avg || 0) - (a.avg || 0)) || a.name.localeCompare(b.name));
   document.getElementById("port-note").textContent = rows.length
     ? rows.reduce((sum, p) => sum + p.runs, 0).toLocaleString() + " shared runs"
     : "nothing shared yet";
@@ -177,46 +178,31 @@ function renderPorts() {
     return;
   }
 
+  const head = el("div", "port-row port-head");
+  for (const label of ["Port", "Avg fps", "1% low", "Runs", "Played", "Last run"]) {
+    head.append(el("span", "", label));
+  }
+  host.append(head);
+
   for (const row of rows) {
-    const card = el("button", "port-run-card " + gpuClass(row.gpu));
-    card.type = "button";
-    card.title = "Show only " + row.name;
-    const head = el("div", "pr-head");
-    head.append(el("span", "pr-name", row.name));
-    head.append(el("span", "pr-gpu", row.gpu || "any GPU"));
-    card.append(head);
+    const line = el("button", "port-row");
+    line.type = "button";
+    line.title = "Show only " + row.name;
 
-    const figures = el("div", "pr-figures");
-    const avg = el("span", "pr-avg");
-    avg.append(el("b", "", row.avg ? num(row.avg) : "—"), el("small", "", "avg fps"));
-    const low = el("span", "pr-low");
-    low.append(el("b", "", row.low1 ? num(row.low1) : "—"), el("small", "", "1% low"));
-    const runs = el("span", "pr-runs");
-    runs.append(el("b", "", String(row.runs)), el("small", "", row.runs === 1 ? "run" : "runs"));
-    figures.append(avg, low, runs);
-    card.append(figures);
+    const name = el("span", "pr-name");
+    name.append(document.createTextNode(row.name));
+    if (row.gpu) name.append(el("small", "", row.gpu));
+    line.append(name);
+    line.append(el("span", "pr-stat accent", row.avg ? num(row.avg) : "—"));
+    line.append(el("span", "pr-stat", row.low1 ? num(row.low1) : "—"));
+    line.append(el("span", "pr-stat", String(row.runs)));
+    line.append(el("span", "pr-stat", row.played ? duration(row.played) : "—"));
+    line.append(el("span", "pr-stat muted", row.last_started ? when(row.last_started) : "—"));
+    line.querySelectorAll(".pr-stat").forEach((cell, index) => {
+      cell.dataset.label = ["Avg fps", "1% low", "Runs", "Played", "Last run"][index];
+    });
 
-    const meta = el("div", "pr-meta");
-    meta.append(el("span", "", row.played ? duration(row.played) + " played" : "no time yet"));
-    meta.append(el("span", "", row.peak_vram ? num(row.peak_vram) + " GB VRAM" : "VRAM —"));
-    meta.append(el("span", "pr-when", when(row.last_started)));
-    card.append(meta);
-
-    const systems = row.systems || {};
-    const win = systems.windows || 0;
-    const lin = systems.linux || 0;
-    const sum = win + lin;
-    if (sum) {
-      const bar = el("div", "pr-systems");
-      const w = el("span", "win");
-      const l = el("span", "lin");
-      w.style.width = (win * 100 / sum) + "%";
-      l.style.width = (lin * 100 / sum) + "%";
-      bar.append(w, l);
-      card.append(bar);
-    }
-
-    card.onclick = () => {
+    line.onclick = () => {
       STATE.filter = row.port;
       STATE.shown = PAGE;
       document.getElementById("port-filter").value = row.port;
@@ -226,7 +212,7 @@ function renderPorts() {
       renderAll();
       document.querySelector(".session-feed").scrollIntoView({ behavior: "smooth", block: "start" });
     };
-    host.append(card);
+    host.append(line);
   }
 }
 
@@ -355,7 +341,8 @@ function renderDetail(session) {
       const track = el("div", "band-track");
       const fill = el("div", "band-fill");
       fill.style.width = Math.max(0, Math.min(100, (band.percent || 0) / peak * 100)) + "%";
-      fill.style.background = BAND_COLORS[band.label] || "#7B5CFF";
+      const strength = 0.28 + 0.62 * ((band.percent || 0) / peak);
+      fill.style.background = "rgba(123,92,255," + strength.toFixed(2) + ")";
       track.append(fill);
       row.append(track, el("span", "n", num(band.seconds) + " s · " + num(band.percent) + "%"));
       bandCard.append(row);
