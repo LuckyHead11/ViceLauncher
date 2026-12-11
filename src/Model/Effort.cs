@@ -93,7 +93,8 @@ public sealed class Effort
         {
             var gpu = Gpu.Length > 0 ? string.Join("/", Gpu) : "any GPU";
             var fps = Fps > 0 ? $"{Fps:0} fps" : "not running";
-            return $"{gpu} · {fps} · {Percent:0.#}%";
+            var pct = Percent > 0 ? $"{Percent:0.#}%" : "—";
+            return $"{gpu} · {fps} · {pct}";
         }
     }
 

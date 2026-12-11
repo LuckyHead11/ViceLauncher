@@ -154,6 +154,13 @@ public static class SelfTest
               gimzzyPick?.Tag == "v4.5.2" && gimzzyPick.Assets.Contains("GimzzyLarpV4.5.2.zip"),
               gimzzyPick?.Tag ?? "none");
 
+        var mini = RunnerCatalog.Find("minixs");
+        Check("MiniXS ships with no progress score until Build Watch ranks it",
+              mini is not null && mini.Percent < 0 && mini.Fps > 0, mini?.Percent.ToString() ?? "none");
+        Check("an unrated port shows a dash, not 0%",
+              new Effort { Percent = 0, Fps = 30, Gpu = new[] { "NVIDIA" } }.Meta.Contains("\u2014"),
+              new Effort { Percent = 0, Fps = 30, Gpu = new[] { "NVIDIA" } }.Meta);
+
         // A 16 GB PC must not start four rustc jobs at once; Vice-Tay ran out of memory (#174).
         Check("cargo is capped on a 16 GB, 4-core PC", Toolchain.CargoJobsFor(16, 4) == 2,
               Toolchain.CargoJobsFor(16, 4).ToString());

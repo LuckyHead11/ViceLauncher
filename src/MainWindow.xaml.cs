@@ -263,6 +263,8 @@ public partial class MainWindow : Window
             // port, these numbers are the ones shown. Its repository picks the recipe, so a port
             // the launcher can install keeps the same id it always had.
             BuildWatchResult? buildWatch = null;
+            // A runner with no progress of its own takes Build Watch's numbers when it appears there.
+            var liveRunners = new Dictionary<string, Effort>(StringComparer.OrdinalIgnoreCase);
             if (_settings.SourceBuildWatch)
             {
                 buildWatch = await BuildWatchClient.LoadAsync(force);
@@ -273,8 +275,16 @@ public partial class MainWindow : Window
                     if (RecipeStore.IsBuildWatchAlias(effort.Name)) continue;
 
                     // A runner already carries this build with its own recipe, platform and badge;
-                    // listing the Build Watch copy as well would lose all of that.
-                    if (RunnerCatalog.Has(effort.Id)) continue;
+                    // listing the Build Watch copy as well would lose all of that. A runner whose
+                    // progress is still unrated (MiniXS before Build Watch lists it) takes these
+                    // numbers now, so it ranks automatically once it appears.
+                    var liveId = RunnerCatalog.Has(effort.Id) ? effort.Id : RecipeStore.IdForRepo(effort.Repo);
+                    var liveRunner = liveId is null ? null : RunnerCatalog.Find(liveId);
+                    if (liveRunner is not null)
+                    {
+                        if (liveRunner.Percent <= 0) liveRunners[liveRunner.Id] = effort;
+                        continue;
+                    }
 
                     var recipeId = RecipeStore.IdForRepo(effort.Repo);
                     if (recipeId is not null)
@@ -371,8 +381,27 @@ public partial class MainWindow : Window
                     World = runner.Fps > 0 ? 1 : 0,
                     Playable = runner.Fps > 0 ? 1 : 0
                 };
+                if (liveRunners.TryGetValue(runner.Id, out var live))
+                {
+                    runnerEffort.Fps = live.Fps;
+                    runnerEffort.Render = live.Render;
+                    runnerEffort.Story = live.Story;
+                    runnerEffort.Stability = live.Stability;
+                    runnerEffort.Verified = live.Verified || runner.Verified;
+                    runnerEffort.Loads = live.Loads;
+                    runnerEffort.Boots = live.Boots;
+                    runnerEffort.Menu = live.Menu;
+                    runnerEffort.World = live.World;
+                    runnerEffort.Playable = live.Playable;
+                }
                 // The percentage follows the same model the tracker uses, from the numbers above.
-                runnerEffort.Percent = runner.Percent > 0 ? runner.Percent : Score.Percent(runnerEffort);
+                // A negative runner percent means "not ranked yet" (MiniXS before Build Watch lists
+                // it): it stays blank rather than inventing a progress figure.
+                runnerEffort.Percent = live is not null && live.Percent > 0
+                    ? live.Percent
+                    : runner.Percent > 0
+                        ? runner.Percent
+                        : runner.Percent < 0 ? 0 : Score.Percent(runnerEffort);
                 Consider(runnerEffort);
             }
 
@@ -3781,7 +3810,7 @@ public partial class MainWindow : Window
         };
         // Fills up from zero on its first appearance; later values are set as usual.
         BarFill.Reveal(bar);
-        var progress = BandCell("PROGRESS", $"{e.Percent:0.#}%", "to a finished port", true, false, bar);
+        var progress = BandCell("PROGRESS", e.Percent > 0 ? $"{e.Percent:0.#}%" : "—", "to a finished port", true, false, bar);
         Grid.SetColumn(progress, 1);
         grid.Children.Add(progress);
 
@@ -6769,7 +6798,7 @@ public sealed class PortRow : INotifyPropertyChanged
     public string GraphicsTip => Effort.FromHails
         ? "Share of vi.hails.app's 25 milestones met, not a graphics test."
         : "";
-    public string PercentText => $"{Effort.Percent:0.#}%";
+    public string PercentText => Effort.Percent > 0 ? $"{Effort.Percent:0.#}%" : "\u2014";
     public string SizeText { get; private set; } = "–";
 
     private double _installPercent;

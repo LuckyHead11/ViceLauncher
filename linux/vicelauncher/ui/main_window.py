@@ -1512,13 +1512,22 @@ class MainWindow(Gtk.ApplicationWindow):
             ordered.append(effort)
 
         build_watch_ports = build_watch[0] if build_watch else []
+        live_runners = {}
         for effort in build_watch_ports:
             # A build the tracker still lists under its old name (CNF) is the same port as its new
             # name (larpcity); keeping both would offer an install-less duplicate.
             if recipe_store.is_buildwatch_alias(effort.name):
                 continue
-            # A runner already carries this build with its own recipe, platform and badge.
-            if runners.has(effort.id):
+            # A runner already carries this build with its own recipe, platform and badge. A runner
+            # whose progress is still unrated (MiniXS before Build Watch lists it) takes these
+            # numbers now, so it ranks automatically once it appears.
+            runner = runners.find(effort.id)
+            if runner is None:
+                rid = buildwatch.id_for_repo(effort.repo)
+                runner = runners.find(rid) if rid else None
+            if runner is not None:
+                if (runner.percent or 0) <= 0:
+                    live_runners[runner.id] = effort
                 continue
             recipe_id = buildwatch.id_for_repo(effort.repo)
             if recipe_id:
@@ -1560,19 +1569,31 @@ class MainWindow(Gtk.ApplicationWindow):
         for entry in runners.all_entries():
             if entry.id.lower() in known:
                 continue
+            live = live_runners.get(entry.id)
+            fps = live.fps if live is not None and live.fps > 0 else entry.fps
+            render = live.render if live is not None else entry.render
+            story = live.story if live is not None else entry.story
+            stability = live.stability if live is not None else entry.stability
             ordered.append(Effort(id=entry.id, name=entry.name or entry.id,
                                   platform=entry.platform, linux_fit=entry.linux_fit,
-                                  verified=entry.verified,
+                                  verified=entry.verified or bool(live and live.verified),
                                   repo=(entry.recipe.repo or entry.repo),
                                   approach=entry.approach, summary=entry.notes,
                                   gpu=list(entry.gpu or []),
-                                  fps=entry.fps, render=entry.render, story=entry.story,
-                                  stability=entry.stability,
-                                  loads=1 if entry.fps > 0 else 0, boots=1 if entry.fps > 0 else 0,
-                                  menu=1 if entry.fps > 0 else 0, world=1 if entry.fps > 0 else 0,
-                                  playable=1 if entry.fps > 0 else 0))
+                                  fps=fps, render=render, story=story,
+                                  stability=stability,
+                                  loads=1 if fps > 0 else 0, boots=1 if fps > 0 else 0,
+                                  menu=1 if fps > 0 else 0, world=1 if fps > 0 else 0,
+                                  playable=1 if fps > 0 else 0))
             added = ordered[-1]
-            added.percent = entry.percent if entry.percent > 0 else score.percent(added)
+            if live is not None and live.percent > 0:
+                added.percent = live.percent
+            elif entry.percent > 0:
+                added.percent = entry.percent
+            elif entry.percent < 0:
+                added.percent = 0
+            else:
+                added.percent = score.percent(added)
             known.add(entry.id.lower())
             seen_ids.add(entry.id.lower())
             if added.repo:
@@ -2336,7 +2357,8 @@ class MainWindow(Gtk.ApplicationWindow):
         margins(bar.widget, top=6, bottom=4)
         fit = self._band_cell("FIT FOR THIS PC", str(e.fit) if has_build else "\u2013",
                               score.fit_label(e.fit) if has_build else "no playable build", has_build, True)
-        progress = self._band_cell("PROGRESS", f"{fmt1(e.percent)}%", "to a finished port", True, False,
+        progress = self._band_cell("PROGRESS", f"{fmt1(e.percent)}%" if (e.percent or 0) > 0 else "—",
+                                   "to a finished port", True, False,
                                    bar.widget)
         speed = self._band_cell("SPEED", f"{fmt0(e.fps)} fps" if has_build else "\u2013",
                                 "on the test rig" if has_build else "no playable build", has_build, False)

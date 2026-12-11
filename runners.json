@@ -1,5 +1,91 @@
 [
   {
+    "id": "minixs",
+    "name": "MiniXS",
+    "repo": "Androtim/MiniXS",
+    "branch": "main",
+    "approach": "D3D12",
+    "gpu": [
+      "NVIDIA",
+      "AMD"
+    ],
+    "fps": 30,
+    "render": 0.85,
+    "story": 0.5,
+    "stability": 0.85,
+    "percent": -1,
+    "verified": false,
+    "notes": "MiniXS by Androtim: a larp fork built for the lowest RAM/VRAM use and the smoothest 1% lows on 8-16 GB cards, with 86 embedded replacement shaders, built-in upscaling and DLSS/FSR frame generation. Reports put an RX 6750 XT at about 30 fps in the city at 1080p on the Series S profile, around 19 fps in the heaviest draws. Windows runs it directly; on Linux the launcher runs MiniXS.exe through Proton. The launcher installs the D3D12 Agility runtime it needs.",
+    "recipe": {
+      "id": "minixs",
+      "repo": "Androtim/MiniXS",
+      "branch": "main",
+      "homepage": "https://github.com/Androtim/MiniXS/releases",
+      "source": {
+        "type": "release",
+        "asset": "MiniXS.exe",
+        "dest": "app"
+      },
+      "prep": {
+        "type": "none",
+        "files": [
+          {
+            "path": "D3D12/D3D12Core.dll",
+            "url": "https://vice.kirbybirdies.com/downloads/runtimes/D3D12Core-1.620.2.dll",
+            "sha256": "70a6d47d335b4a15180544c01a35b84474522a369dc582d85fe057313a3aeaa0"
+          },
+          {
+            "path": "D3D12/LICENSE.txt",
+            "url": "https://vice.kirbybirdies.com/downloads/runtimes/D3D12-LICENSE-1.620.2.txt",
+            "sha256": "c30b054818f141f016901bbb6260069bed3bdb0ee30bbad52f389258ec1a50af"
+          }
+        ]
+      },
+      "run": {
+        "exe": "app\\run-vicelauncher.cmd",
+        "args": "\"{gameExe}\"",
+        "workingDir": "app"
+      },
+      "files": [
+        {
+          "path": "run-vicelauncher.cmd",
+          "text": "@echo off\r\nsetlocal\r\nset \"MINIXS_PROFILE=--series-s\"\r\nif /I \"%MINIXS_SERIES_X%\"==\"1\" set \"MINIXS_PROFILE=--series-x\"\r\nset \"MINIXS_FPS_ARG=\"\r\nif not \"%MINIXS_FPS%\"==\"\" set \"MINIXS_FPS_ARG=--fps %MINIXS_FPS%\"\r\n\"%~dp0MiniXS.exe\" play \"%~1\" %MINIXS_PROFILE% %MINIXS_FPS_ARG%\r\nexit /b %ERRORLEVEL%\r\n"
+        }
+      ],
+      "saves": "%LOCALAPPDATA%/larp/data/7952987A/saves",
+      "flags": [
+        {
+          "key": "MINIXS_SERIES_X",
+          "label": "Series X profile (16 GB+)",
+          "desc": "Starts the game as an Xbox Series X instead of a Series S. The Series S profile is the safer one on an 8 or 12 GB card.",
+          "kind": "Env",
+          "default": "",
+          "value": "1",
+          "section": "Profile"
+        },
+        {
+          "key": "MINIXS_FPS",
+          "label": "60 fps cap",
+          "desc": "Targets 60 frames instead of the console's 30. The port's own menu can change the cap too.",
+          "kind": "Env",
+          "default": "",
+          "value": "60",
+          "section": "Graphics"
+        }
+      ],
+      "links": [
+        {
+          "label": "MiniXS releases",
+          "url": "https://github.com/Androtim/MiniXS/releases"
+        },
+        {
+          "label": "MiniXS launcher",
+          "url": "https://github.com/Androtim/MiniXS-Launcher/releases"
+        }
+      ]
+    }
+  },
+  {
     "id": "vice-tay",
     "name": "Vice-Tay",
     "repo": "TaynanGT/Vice-Tay",

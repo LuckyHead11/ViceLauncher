@@ -279,6 +279,10 @@ def run() -> int:
             if not path.endswith("/saves") or "7952987A" not in path:
                 bad_saves.append((runner.id, path))
         check("every port names its per-title saves folder", not bad_saves, str(bad_saves[:4]))
+        mini = _runners.find("minixs")
+        check("MiniXS ships unrated until Build Watch ranks it",
+              mini is not None and (mini.percent or 0) < 0 and (mini.fps or 0) > 0,
+              f"{mini.percent if mini else 'none'} / {mini.fps if mini else 'none'}")
 
         # The LARP ports were renamed for display only: the id and save folder are what existing
         # installs and save backups are keyed by, so neither may move with the name.

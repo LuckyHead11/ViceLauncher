@@ -28,6 +28,15 @@
     "source": "runner"
   },
   {
+    "id": "minixs",
+    "name": "MiniXS",
+    "gpu": "NVIDIA/AMD",
+    "repo": "Androtim/MiniXS",
+    "score": 88,
+    "verified": false,
+    "source": "runner"
+  },
+  {
     "id": "cnf",
     "name": "Larpcity",
     "buildwatch": "larpcity",

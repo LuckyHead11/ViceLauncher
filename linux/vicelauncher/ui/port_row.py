@@ -322,7 +322,7 @@ class PortRow:
             self.trend_label.set_tooltip_text(None)
 
         self.fit_label.set_text(str(e.fit) if runs else "–")
-        self.pct_label.set_text(f"{fmt0(e.percent)}%")
+        self.pct_label.set_text("—" if (e.percent or 0) <= 0 else f"{fmt0(e.percent)}%")
         self.reviews_label.set_text(f"{e.board_reviews} rev" if e.board_reviews else "")
         self.reviews_label.set_tooltip_text("Reviews on the Vice Board" if e.board_reviews else None)
 
