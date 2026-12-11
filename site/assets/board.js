@@ -196,6 +196,14 @@ function drawStatus(data) {
   setStat("today-active", activeToday.toLocaleString());
   setStat("today-new", newToday.toLocaleString());
   setStat("today-returning", backAgain.toLocaleString());
+  const todayDate = document.getElementById("today-date");
+  if (todayDate && data.generated_at) {
+    const stamp = new Date(Number(data.generated_at) * 1000);
+    todayDate.textContent = stamp.toLocaleDateString(undefined, {
+      weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC"
+    }) + " · UTC";
+    todayDate.title = "The board counts a day in UTC, from 00:00 to 23:59.";
+  }
   const barNew = document.getElementById("today-bar-new");
   const barBack = document.getElementById("today-bar-back");
   if (barNew && barBack) {
