@@ -444,9 +444,9 @@ them, and the client says which one it is fetching.
 [The public site](https://luckyhead11.github.io/ViceLauncher/) shows what the launcher sees, without
 installing anything: who is playing, each build's progress, average verdict and review count, 14-day
 charts, hardware insights, the number of Steam Deck users, the average length of one run, how many
-players came back another day, unique launchers today, shared sessions, and a page per port with its
-score, its average run, the stages people reached, the problems they reported, reviews with the
-machine each ran on, and the builds the board hosts.
+launchers are new today and how many came back, shared sessions, and a page per port with its score,
+its average run, the stages people reached, the problems they reported, reviews with the machine
+each ran on, and the builds the board hosts.
 
 The **Sessions** page is the play reports people chose to share: a port-by-port table with runs,
 average frames, 1% lows, peak and mean memory and VRAM, then each report in full — its chart, the
