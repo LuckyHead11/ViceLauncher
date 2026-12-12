@@ -733,9 +733,8 @@ footer .grad { margin-left: auto; width: 120px; height: 2px; background: var(--g
   content: "";
   position: absolute;
   inset: 0 0 auto;
-  height: 2px;
-  background: linear-gradient(90deg, var(--violet), transparent 75%);
-  opacity: 0.8;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(180, 140, 255, 0.95), rgba(180, 140, 255, 0.25) 55%, transparent);
 }
 .sum-card {
   display: grid;
@@ -781,6 +780,8 @@ footer .grad { margin-left: auto; width: 120px; height: 2px; background: var(--g
   margin: 0 0 4px;
   font-size: 17px;
   letter-spacing: -0.02em;
+  text-transform: none;
+  color: var(--text);
 }
 .section-head .note { margin: 0; }
 .section-note { font: 11px var(--mono); color: var(--dim); }
@@ -803,7 +804,9 @@ footer .grad { margin-left: auto; width: 120px; height: 2px; background: var(--g
   background: transparent;
   color: var(--text);
   text-align: left;
+  font-family: inherit;
   font-size: 12.5px;
+  min-width: 0;
 }
 .port-head {
   border-top: 0;
@@ -845,10 +848,11 @@ button.port-row:hover { background: rgba(123, 92, 255, 0.07); }
 
 .session-feed {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 12px;
   grid-auto-rows: 1fr;
 }
+.session-feed > * { min-width: 0; }
 .run-card {
   display: grid;
   gap: 11px;
@@ -859,6 +863,9 @@ button.port-row:hover { background: rgba(123, 92, 255, 0.07); }
   border-radius: 11px;
   background: var(--panel);
   color: var(--text);
+  font-family: inherit;
+  min-width: 0;
+  overflow: hidden;
   cursor: pointer;
   transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease;
 }
@@ -867,7 +874,7 @@ button.port-row:hover { background: rgba(123, 92, 255, 0.07); }
   background: var(--panel-2);
   transform: translateY(-1px);
 }
-.rc-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rc-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
 .rc-port { font-weight: 600; font-size: 14.5px; letter-spacing: -0.01em; }
 .rc-when { margin-left: auto; font: 10.5px var(--mono); color: var(--dim); }
 .os-chip {
@@ -883,7 +890,7 @@ button.port-row:hover { background: rgba(123, 92, 255, 0.07); }
   border-radius: 99px;
 }
 .os-chip i { width: 4px; height: 4px; border-radius: 50%; background: var(--muted); }
-.rc-figures { display: flex; align-items: baseline; gap: 18px; flex-wrap: wrap; }
+.rc-figures { display: flex; align-items: baseline; gap: 18px; flex-wrap: wrap; min-width: 0; }
 .rc-figures span { display: grid; gap: 1px; }
 .rc-figures b {
   font: 600 23px/1 var(--mono);
@@ -894,9 +901,9 @@ button.port-row:hover { background: rgba(123, 92, 255, 0.07); }
 .rc-figures small { font: 10px/1 var(--mono); color: var(--dim); }
 .rc-avg b { color: var(--fps); }
 .rc-duration b { font-size: 17px; }
-.rc-foot { display: flex; flex-wrap: wrap; gap: 4px 10px; font: 10.5px/1.3 var(--mono); color: var(--dim); }
+.rc-foot { display: flex; flex-wrap: wrap; gap: 4px 10px; font: 10.5px/1.3 var(--mono); color: var(--dim); min-width: 0; }
 .rc-build { color: var(--muted); }
-.rc-machine { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.rc-machine { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 100%; }
 .feed-more { display: flex; justify-content: center; margin-top: 14px; }
 .feed-more .btn[hidden] { display: none; }
 
@@ -936,7 +943,7 @@ button.port-row:hover { background: rgba(123, 92, 255, 0.07); }
   gap: 16px;
   flex-wrap: wrap;
 }
-.detail-title h2 { margin: 5px 0 0; font-size: 21px; letter-spacing: -0.03em; }
+.detail-title h2 { margin: 5px 0 0; font-size: 21px; letter-spacing: -0.03em; text-transform: none; color: var(--text); }
 .detail-meta { display: flex; flex-wrap: wrap; gap: 6px; margin: 13px 0 18px; }
 .meta-chip {
   font: 10.5px/1 var(--mono);
@@ -1047,9 +1054,25 @@ button.port-row:hover { background: rgba(123, 92, 255, 0.07); }
   .port-row > :nth-child(6) { display: none; }
   .port-head > :nth-child(6) { display: none; }
 }
+@media (max-width: 760px) {
+  /* The nav is wider than a phone: let the header grow and the links wrap instead of
+     pushing Download and GitHub off the screen. */
+  header .wrap { height: auto; flex-wrap: wrap; gap: 8px 16px; padding: 10px 0; }
+  nav { margin-left: 0; width: 100%; gap: 8px 14px; flex-wrap: wrap; font-size: 12px; }
+}
 @media (max-width: 680px) {
   .sessions-hero { margin-top: 24px; }
   .sessions-summary { grid-template-columns: 1fr; }
+  .sum-card {
+    grid-template-columns: 1fr auto;
+    align-items: baseline;
+    gap: 0 12px;
+    padding: 12px 16px;
+  }
+  .sum-card .k { grid-column: 1; }
+  .sum-card .v { grid-column: 2; grid-row: 1; font-size: 22px; text-align: right; }
+  .sum-card .n { display: none; }
+  .sys-split { grid-column: 1 / -1; grid-row: 2; }
   .sum-card + .sum-card { border-left: 0; border-top: 1px solid var(--line-soft); }
   .port-head { display: none; }
   .port-row {
