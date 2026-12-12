@@ -282,7 +282,11 @@ public partial class MainWindow : Window
                     var liveRunner = liveId is null ? null : RunnerCatalog.Find(liveId);
                     if (liveRunner is not null)
                     {
-                        if (liveRunner.Percent <= 0) liveRunners[liveRunner.Id] = effort;
+                        // Build Watch decides the rating for a port it carries, even when a recipe
+                        // already exists: its score and measurements are the fresh ones, while a
+                        // runner's own numbers only change with a new app build. (vodka read 90 in
+                        // the recipes after Build Watch put it at 94, so GIMZZY outranked it.)
+                        liveRunners[liveRunner.Id] = effort;
                         continue;
                     }
 

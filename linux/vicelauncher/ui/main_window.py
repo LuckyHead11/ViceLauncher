@@ -1526,8 +1526,11 @@ class MainWindow(Gtk.ApplicationWindow):
                 rid = buildwatch.id_for_repo(effort.repo)
                 runner = runners.find(rid) if rid else None
             if runner is not None:
-                if (runner.percent or 0) <= 0:
-                    live_runners[runner.id] = effort
+                # Build Watch decides the rating for a port it carries, even when a recipe already
+                # exists: its score and measurements are fresh, while a runner's own numbers only
+                # change with a new app build (vodka read 90 in the recipes while Build Watch had
+                # it at 94, so GIMZZY outranked it).
+                live_runners[runner.id] = effort
                 continue
             recipe_id = buildwatch.id_for_repo(effort.repo)
             if recipe_id:
