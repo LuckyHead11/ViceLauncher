@@ -25,6 +25,7 @@ instead of copied.
   - [Installing and updating](#installing-and-updating)
   - [Versions and updates](#versions-and-updates)
   - [Saves and playtime](#saves-and-playtime)
+  - [Mods](#mods)
   - [Session reports](#session-reports)
   - [Steam Deck layout](#steam-deck-layout)
   - [The Vice Board](#the-vice-board)
@@ -53,9 +54,11 @@ instead of copied.
 | *The console: the port's output while it runs, with machine graphs beside it.* | *The Vice Board: what people are playing, how each build runs, and on which hardware.* |
 | ![The Sessions tab](screenshots/sessions.png) | ![A session report](screenshots/session.png) |
 | *The Sessions tab: one card per play, with the whole session's frame-rate line and its median.* | *A report in full: average, median, 5% and 1% lows, a frame-rate chart and a graph per machine series.* |
+| ![The Mods tab](screenshots/mods.png) | ![A mod's page](screenshots/mod.png) |
+| *The Mods tab, filtered to one port: PortWatch's catalogue, with what works here and what is installed.* | *A mod's page: banner, what it does, each port's tester answer, and the install button.* |
 
 The screenshots are the launcher's own windows. The Sessions tab uses example reports so every graph
-has data; the rest show this machine's real library and board.
+has data; the rest show this machine's real library, mods and board.
 
 ## What it is
 
@@ -95,6 +98,9 @@ ViceLauncher turns that into: pick a build, press Install, press Play.
 - **Every play leaves evidence.** A session report records the average, median, 5% and 1% lows, the
   time in each frame-rate band, peak memory and what the build itself reported, with a graph — kept
   on your PC and shared only when you press Share.
+- **Mods that are known to work.** A Mods tab carries PortWatch's community catalogue and only lets
+  a mod into a port the testers have marked as working, so a trainer meant for one fork is never
+  dropped into another. Launch with or without them, per port.
 - **Your game stays yours.** The game folder is only ever read. Ports get hardlinks, and a snapshot
   of the tree is taken at install and checked on every launch, naming any file that changed.
 - **No account, no telemetry.** The optional public board is the only thing that talks back. It asks
@@ -186,6 +192,33 @@ for now.
   button copies it into the port on screen.
 - **Pre-made saves** shipped by a port appear in the same list (Larpcity brings eleven).
 - **Playtime**: per port, on its card and on the Play screen, and on the board if you share.
+
+### Mods
+
+A mod is only useful if it was built for the port it lands in, and the wrong one can crash a build
+that otherwise runs. ViceLauncher asks PortWatch's testers instead of guesswork: every mod in the
+catalogue carries their answer for each port, and only a port marked as working can be a target.
+
+- **A Mods tab on Windows and Linux.** The catalogue with banner images, category and star pills,
+  the author and what each mod does, sorted by most used, stars, newest or name, and filterable to a
+  single port installed on this PC.
+- **Compatibility first.** A mod's page lists every installed port and its tester answer: **Works
+  4 of 4 testers**, **Testing**, **Reported broken**, or **Not listed for this port**. If no port is
+  marked as working, the page says so and offers only the project's GitHub link.
+- **Install, update, remove.** **Download and add** writes into that port's own `mods` folder,
+  strips the release's leading `mods/` or single wrapper folder, and records exactly which files it
+  wrote so **Remove** can take only those away. When the catalogue's build is newer than the
+  installed one, the button reads **Update**.
+- **Your own files.** **Add a mod file** installs a zip, dll, asi or luau into any installed port,
+  going through the same manifest, so it can be removed cleanly too.
+- **A Mods button beside Launch.** It opens the catalogue already filtered to that port — what
+  works there, and what is installed (green card ring) — so there is no second UI to learn.
+- **Launch with or without mods.** Launch shows how many mods the port has; **Launch without mods**
+  starts the same port with its `mods` folder parked for that run and put back afterwards, which
+  works for every core, not only the ones that read `LARP_NO_MODS`.
+- **Suggest a mod** opens the GitHub form with `[Mod Suggestion]` and a template already filled in.
+- **Installed state is shared** with the board's counts and the launcher's own folder layout; a mod
+  installed on one port never shows as installed on another.
 
 ### Session reports
 

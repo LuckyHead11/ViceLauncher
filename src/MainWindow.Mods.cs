@@ -112,7 +112,7 @@ public partial class MainWindow
     private void RefreshMods(bool force = false) => _ = RefreshModsAsync(force);
 
     /// <summary>Draw the Mods tab and the first mod's page to PNG for the README.</summary>
-    public async Task PreviewMods(string folder, string? portId = null)
+    public async Task PreviewMods(string folder, string? portId = null, string? modId = null)
     {
         SelectTab("mods");
         for (var i = 0; i < 60 && (_modsLoading || _mods is null); i++) await Task.Delay(250);
@@ -132,7 +132,16 @@ public partial class MainWindow
         // Let the banner images arrive before the screenshot; in the app they fade in as they load.
         await Task.Delay(2200);
         RenderContent(System.IO.Path.Combine(folder, "mods.png"));
-        var first = _mods?.Mods.FirstOrDefault(m => m.IsInstallable);
+        // Prefer a mod that can actually be installed here: its page carries the install panel.
+        var ports = InstalledPorts();
+        var first = _mods?.Mods.Where(m => m.IsInstallable)
+            .OrderByDescending(m => ports.Count(p => AnswerFor(m, p)?.Works == true))
+            .ThenByDescending(m => m.Stars)
+            .ThenByDescending(m => m.Ports.Sum(p => p.Yes))
+            .FirstOrDefault();
+        if (!string.IsNullOrWhiteSpace(modId))
+            first = _mods?.Mods.FirstOrDefault(m => string.Equals(m.Id, modId, StringComparison.OrdinalIgnoreCase))
+                    ?? first;
         if (first is not null)
         {
             OpenModDetail(first);

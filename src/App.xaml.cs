@@ -294,13 +294,15 @@ public partial class App : Application
                 : Path.Combine(PathService.LocalRoot, "screenshots");
             var previewPort = modsAt + 2 < e.Args.Length && !e.Args[modsAt + 2].StartsWith("--")
                 ? e.Args[modsAt + 2] : null;
+            var previewMod = modsAt + 3 < e.Args.Length && !e.Args[modsAt + 3].StartsWith("--")
+                ? e.Args[modsAt + 3] : null;
             Directory.CreateDirectory(folder);
-            var preview = new MainWindow();
+            var preview = new MainWindow { Height = 1340 };
             MainWindow = preview;
             preview.Loaded += async (_, _) =>
             {
                 await Task.Delay(1600);
-                try { await preview.PreviewMods(folder, previewPort); }
+                try { await preview.PreviewMods(folder, previewPort, previewMod); }
                 catch (Exception ex) { LogCrash(ex); }
                 Shutdown(0);
             };
