@@ -38,7 +38,7 @@ from .console_window import ConsoleWindow
 from .error_report_window import ErrorReportWindow
 from .port_row import AVAILABLE, CHECKING, CURRENT, GoldRank, PortRow
 from .runner_window import RunnerWindow
-from .mods_view import ModsPage
+from .mods_view import ModsPage, PortModsWindow
 from .session_view import build_session_view, duration_text, fps_block, session_when
 
 
@@ -158,6 +158,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.prep: Optional[shaders.ShaderPrep] = None
         self.prep_button: Optional[Gtk.Button] = None
         self.tools_button: Optional[Gtk.Button] = None
+        self.mods_button: Optional[Gtk.Button] = None
         self.install_all_button: Optional[Gtk.Button] = None
         self.runner_button: Optional[Gtk.Button] = None
         self.queued: List[str] = []
@@ -2422,6 +2423,12 @@ class MainWindow(Gtk.ApplicationWindow):
         self.primary = PrimaryButton("", self._primary_clicked, big=True)
         self.primary.button.set_size_request(138, -1)
         row.append(self.primary.widget)
+        # The mods that work on this one port, and what is installed here.
+        self.mods_button = margins(button("Mods", "secondary", self._open_port_mods,
+                                          tooltip="The mods that work on this port, and what is installed"),
+                                   left=8)
+        self.mods_button.set_visible(False)
+        row.append(self.mods_button)
         # A caret beside Launch: start with the port's mods or with none.
         self.no_mods_button = Gtk.MenuButton()
         self.no_mods_button.set_has_frame(True)
@@ -3259,6 +3266,15 @@ class MainWindow(Gtk.ApplicationWindow):
         except Exception as ex:  # noqa: BLE001
             self.set_status("Could not open the save manager: " + str(ex))
 
+    def _open_port_mods(self) -> None:
+        if self.effort is None:
+            return
+        try:
+            dlg = PortModsWindow(self, self.settings, self.effort, on_changed=self._update_actions)
+            dlg.present()
+        except Exception as ex:  # noqa: BLE001
+            self.set_status("Could not open the mods: " + str(ex))
+
     def _open_tools(self) -> None:
         if self.effort is None or self.recipe is None:
             return
@@ -3796,6 +3812,9 @@ class MainWindow(Gtk.ApplicationWindow):
         if no_mods:
             # The larp core's own switch: the port starts with its mods folder ignored.
             flag_env["LARP_NO_MODS"] = "1"
+        # Not every core reads that switch, so the folder itself is moved aside for this run and
+        # put back when it ends. A launcher crash mid-run leaves it as mods.off.
+        self._parked_mods = mods.park(self.settings, effort.id) if no_mods else None
 
         state.runs += 1
         state.last_run_utc = utc_iso(utc_now())
@@ -4006,6 +4025,8 @@ class MainWindow(Gtk.ApplicationWindow):
             self.append_log("Could not back up the saves: " + str(ex))
 
     def _launch_finished(self, effort: Effort, state: PortState, attempt: Optional[LaunchAttempt]) -> None:
+        mods.unpark(getattr(self, "_parked_mods", None))
+        self._parked_mods = None
         plan_label = self.current_plan.label if self.current_plan is not None else "native"
         # The port has written its saves by now: put them in the one folder every port shares.
         try:
@@ -4228,6 +4249,9 @@ class MainWindow(Gtk.ApplicationWindow):
                                          and self.prep is None)
         if self.uninstall_button is not None and self.effort is not None:
             self.uninstall_button.set_visible(port_store.port_exists(self.settings, self.effort.id))
+        if self.mods_button is not None and self.effort is not None:
+            # A mod's page belongs to a port that is here: nothing can be installed into a missing one.
+            self.mods_button.set_visible(port_store.port_exists(self.settings, self.effort.id))
         if this_busy:
             self.primary.set_label("Working…")
             self.primary.set_sensitive(False)
@@ -4253,11 +4277,9 @@ class MainWindow(Gtk.ApplicationWindow):
                      if self.effort is not None and port_store.port_exists(self.settings, self.effort.id)
                      else 0)
             self.primary.set_label("Launch" + (f" ({count} mod{'s' if count != 1 else ''})" if count else ""))
-            supports = bool(self.recipe and any(
-                (getattr(f, "key", "") or "").upper() == "LARP_NO_MODS"
-                for f in (self.recipe.flags or [])))
+            # Not every core reads LARP_NO_MODS, so the folder is parked for the run instead.
             if self.no_mods_button is not None:
-                self.no_mods_button.set_visible(count > 0 and supports)
+                self.no_mods_button.set_visible(count > 0)
             if getattr(self, "_no_mods_with", None) is not None:
                 self._no_mods_with.set_label(
                     f"Launch with mods ({count} mod{'s' if count != 1 else ''})" if count else "Launch with mods")

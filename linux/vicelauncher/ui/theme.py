@@ -258,6 +258,10 @@ window.vl .sessionv.amber {{ color: {p['warn']}; }}
 window.vl .sessionv.dim {{ color: {p['muted']}; }}
 window.vl button.modcard {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 12px; padding: 0; }}
 window.vl button.modcard:hover, window.vl button.modcard:focus {{ border-color: {p['accent']}; background: {p['panel']}; }}
+window.vl button.modcard-installed {{ border-color: {p['success']}; border-width: 2px; }}
+window.vl button.modcard-installed:hover, window.vl button.modcard-installed:focus {{ border-color: {p['success']}; }}
+window.vl .portmodsrow {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 10px; padding: 10px 12px; }}
+window.vl .portmodsrow.installed {{ border-color: {p['success']}; border-width: 2px; }}
 window.vl .modbody {{ padding: 11px 14px 13px; }}
 window.vl .modbanner {{ background-image: linear-gradient(135deg, {p['accent']}, #C93F8C 60%, #F29A6B); }}
 window.vl .modpill {{ background: alpha(#000000, 0.62); color: #fff; border-radius: 99px; padding: 1px 7px; font-size: 9.5px; font-weight: 600; }}

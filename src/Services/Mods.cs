@@ -190,6 +190,26 @@ public static class ModsCatalog
             : "";
 }
 
+/// <summary>Matching a local port to the build names PortWatch testers answered on.</summary>
+public static class ModMatch
+{
+    public static string[] Builds(string portId) => portId switch
+    {
+        // LarpCity's AMD release is its own tag; testers also answer on the main cnf build.
+        "cnf-amd" => new[] { "larp-amd", "cnf" },
+        "gimzzy" => new[] { "gimmzy" },
+        _ => new[] { portId }
+    };
+
+    public static ModAnswer? AnswerFor(ModEntry mod, string portId, string portName)
+    {
+        foreach (var build in Builds(portId))
+            if (mod.ForBuild(build) is { } hit) return hit;
+        var name = (portName ?? "").Trim().ToLowerInvariant();
+        return mod.Ports.FirstOrDefault(p => p.Name.Trim().ToLowerInvariant() == name);
+    }
+}
+
 public sealed class InstalledMod
 {
     public string ModId { get; set; } = "";
@@ -271,6 +291,34 @@ public static class ModInstaller
     }
 
     public sealed record InstallResult(int Files, int Skipped, string Folder, string Version);
+
+    /// <summary>Move the port's mods folder aside for one run. Null when there is nothing to move.</summary>
+    public static string? ParkMods(Settings settings, string portId)
+    {
+        var dir = ModsDir(settings, portId);
+        if (!Directory.Exists(dir)) return null;
+        var parked = dir + ".off";
+        try
+        {
+            if (Directory.Exists(parked)) Directory.Delete(parked, true);
+            Directory.Move(dir, parked);
+            return parked;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Put the folder back after a run started with no mods.</summary>
+    public static void UnparkMods(string? parked)
+    {
+        if (parked is null) return;
+        try
+        {
+            var dir = parked[..^4];
+            if (Directory.Exists(parked) && !Directory.Exists(dir))
+                Directory.Move(parked, dir);
+        }
+        catch { }
+    }
 
     private static void DeleteFiles(string folder, IEnumerable<string> rels)
     {

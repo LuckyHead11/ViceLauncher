@@ -351,3 +351,29 @@ def remove(settings, port_id: str, mod_id: str) -> int:
     _delete_files(folder, entry.get("files") or [])
     _save([m for m in items if m is not entry])
     return before
+
+def park(settings, port_id: str) -> Optional[str]:
+    """Move the port's mods folder aside for one run. None when there is nothing to move."""
+    folder = mods_dir(settings, port_id)
+    if not os.path.isdir(folder):
+        return None
+    parked = folder + ".off"
+    try:
+        if os.path.isdir(parked):
+            shutil.rmtree(parked)
+        os.rename(folder, parked)
+        return parked
+    except OSError:
+        return None
+
+
+def unpark(parked: Optional[str]) -> None:
+    """Put the folder back after a run started with no mods."""
+    if not parked:
+        return
+    folder = parked[:-4]
+    try:
+        if os.path.isdir(parked) and not os.path.exists(folder):
+            os.rename(parked, folder)
+    except OSError:
+        pass

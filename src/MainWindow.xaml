@@ -520,12 +520,25 @@
                 <ComboBox x:Name="ModPortFilter" Width="190" Height="30" Margin="0,5,0,0" SelectedIndex="0"
                           SelectionChanged="ModFilter_Changed"/>
               </StackPanel>
-              <Button x:Name="ModCustom" Style="{StaticResource Secondary}" Content="Add a mod file…"
-                      Margin="0,0,10,0" Padding="12,5" VerticalAlignment="Bottom"
-                      Click="AddCustomMod_Click"/>
-              <Button x:Name="ModRefresh" Style="{StaticResource Ghost}" Content="Refresh"
-                      Margin="0,0,10,0" Padding="10,5" VerticalAlignment="Bottom"
-                      Click="RefreshMods_Click"/>
+              <StackPanel Margin="0,0,10,8">
+                <TextBlock Text=" " Style="{StaticResource ColHead}"/>
+                <Button x:Name="ModCustom" Style="{StaticResource Secondary}" Content="Add a mod file…"
+                        Height="30" Margin="0,5,0,0" Padding="12,0"
+                        Click="AddCustomMod_Click"/>
+              </StackPanel>
+              <StackPanel Margin="0,0,10,8">
+                <TextBlock Text=" " Style="{StaticResource ColHead}"/>
+                <Button x:Name="ModSuggest" Style="{StaticResource Secondary}" Content="Suggest a mod"
+                        Height="30" Margin="0,5,0,0" Padding="12,0"
+                        ToolTip="Open a GitHub issue with the mod you want to see here"
+                        Click="SuggestMod_Click"/>
+              </StackPanel>
+              <StackPanel Margin="0,0,10,8">
+                <TextBlock Text=" " Style="{StaticResource ColHead}"/>
+                <Button x:Name="ModRefresh" Style="{StaticResource Ghost}" Content="Refresh"
+                        Height="30" Margin="0,5,0,0" Padding="10,0"
+                        Click="RefreshMods_Click"/>
+              </StackPanel>
             </WrapPanel>
 
             <Border Style="{StaticResource Divider}" Margin="0,2,0,10"/>

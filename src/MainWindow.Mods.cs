@@ -25,6 +25,7 @@ public partial class MainWindow
     private string _modSort = "used";
     private string _modSearch = "";
     private Button? _noMods;
+    private Button? _modsBtn;
 
     private Button BuildNoModsButton()
     {
@@ -64,10 +65,7 @@ public partial class MainWindow
     {
         if (_noMods is null) return;
         var mods = _effort is null ? 0 : ModInstaller.CountForPort(_effort.Id);
-        // Only the larp core reads LARP_NO_MODS; a port without the switch must not offer the choice.
-        var supports = _recipe?.Flags.Any(f =>
-            string.Equals(f.Key, "LARP_NO_MODS", StringComparison.OrdinalIgnoreCase)) == true;
-        _noMods.Visibility = supports && !_running && !_busy && _state.CanLaunch && mods > 0
+        _noMods.Visibility = !_running && !_busy && _state.CanLaunch && mods > 0
             ? Visibility.Visible
             : Visibility.Collapsed;
         if (_noMods.ContextMenu?.Items.Count >= 2)
@@ -75,21 +73,8 @@ public partial class MainWindow
                 $"Launch with mods ({mods} mod{(mods == 1 ? "" : "s")})";
     }
 
-    private static string[] PortWatchBuilds(Effort effort) => effort.Id switch
-    {
-        // LarpCity's AMD release is its own tag; testers also answer on the main cnf build.
-        "cnf-amd" => new[] { "larp-amd", "cnf" },
-        "gimzzy" => new[] { "gimmzy" },
-        _ => new[] { effort.Id }
-    };
-
-    private static ModAnswer? AnswerFor(ModEntry mod, Effort effort)
-    {
-        foreach (var build in PortWatchBuilds(effort))
-            if (mod.ForBuild(build) is { } hit) return hit;
-        var name = effort.Name.Trim().ToLowerInvariant();
-        return mod.Ports.FirstOrDefault(p => p.Name.Trim().ToLowerInvariant() == name);
-    }
+    private static ModAnswer? AnswerFor(ModEntry mod, Effort effort) =>
+        ModMatch.AnswerFor(mod, effort.Id, effort.Name);
 
     private List<Effort> InstalledPorts()
     {
@@ -445,6 +430,12 @@ public partial class MainWindow
             ToolTip = "Open " + mod.Name
         };
         AutomationProperties.SetName(card, mod.Name + ". Open the mod.");
+        // An installed mod keeps the green ring wherever it is shown, so the grid reads at a glance.
+        if (installedOn.Count > 0)
+        {
+            card.BorderBrush = Brush("SuccessBrush");
+            card.BorderThickness = new Thickness(2);
+        }
         card.MouseLeftButtonUp += (_, _) => OpenModDetail(mod);
         card.KeyDown += (_, e) =>
         {
@@ -699,6 +690,18 @@ public partial class MainWindow
             UpdateActions();
             RenderModCards();
         };
+    }
+
+    private void SuggestMod_Click(object sender, RoutedEventArgs e)
+    {
+        var body = Uri.EscapeDataString(
+            "**Mod name:**\n\n**Port and build it is for:**\n\n" +
+            "**Link** (release page, GitHub, Nexus, Discord upload):\n\n**What it does:**\n");
+        var url = "https://github.com/LuckyHead11/ViceLauncher/issues/new"
+                  + "?title=" + Uri.EscapeDataString("[Mod Suggestion] ")
+                  + "&body=" + body;
+        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
+        catch (Exception ex) { StatusText.Text = "Could not open GitHub: " + ex.Message; }
     }
 
     private void AddCustomMod_Click(object sender, RoutedEventArgs e)

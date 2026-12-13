@@ -1708,6 +1708,25 @@ public partial class MainWindow : Window
     /// <summary>True once the tracker list has drawn at least one row, for the navigation test.</summary>
     public bool HasRows => _rows.Count > 0;
 
+    /// <summary>Development: draw one port's Mods window to a PNG.</summary>
+    public async Task PreviewPortMods(string? path)
+    {
+        var port = _rows.Select(r => r.Effort).FirstOrDefault(e => e is not null)
+                   ?? new Effort { Id = "cnf", Name = "Larpcity" };
+        if (path is null) return;
+        var win = new PortModsWindow(_settings, port)
+        {
+            Owner = this,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = 40,
+            Top = 40
+        };
+        win.Show();
+        await Task.Delay(3000);
+        win.Render(path);
+        win.Close();
+    }
+
     /// <summary>
     /// Drives the pad's keys through the real handlers: A on a port, B back to the list, the stick
     /// moving the selection, and the shoulders changing tabs. Used by `--navtest`.
@@ -3666,6 +3685,23 @@ public partial class MainWindow : Window
         };
         _primary.Click += Primary_Click;
         primaryRow.Children.Add(_primary);
+
+        var portMods = new Button
+        {
+            Style = (Style)FindResource("Secondary"),
+            Content = "Mods",
+            Margin = new Thickness(8, 0, 0, 0),
+            ToolTip = "The mods that work on this port, and what is installed"
+        };
+        portMods.Click += (_, _) =>
+        {
+            if (_effort is null) return;
+            new PortModsWindow(_settings, _effort) { Owner = this }.ShowDialog();
+            UpdateActions();
+        };
+        _modsBtn = portMods;
+        primaryRow.Children.Add(portMods);
+
         primaryRow.Children.Add(BuildNoModsButton());
 
         _cancel = new Button
@@ -5728,6 +5764,9 @@ public partial class MainWindow : Window
             env[pair.Key] = pair.Value;
         // The larp core's own switch: the port starts with its mods folder ignored.
         if (noMods) env["LARP_NO_MODS"] = "1";
+        // Not every core reads that switch, so the folder is moved aside for this run and put back after.
+        var parkedMods = noMods ? ModInstaller.ParkMods(_settings, effort.Id) : null;
+        if (parkedMods is not null) AppendLog("Starting without mods: " + Path.GetFileName(parkedMods) + " is parked for this run.");
 
         var preset = PortTools.ActivePreset(_settings, recipe, effort.Id);
         if (preset is not null)
@@ -5900,6 +5939,7 @@ public partial class MainWindow : Window
         }
         finally
         {
+            ModInstaller.UnparkMods(parkedMods);
             if (attempt is not null) _console?.MarkFinished(attempt.ExitCode);
 
             _running = false;
@@ -6549,6 +6589,9 @@ public partial class MainWindow : Window
 
         if (_uninstall is not null && _effort is not null)
             _uninstall.Visibility = PortStore.PortExists(_settings, _effort.Id) ? Visibility.Visible : Visibility.Collapsed;
+        // A mod's page belongs to a port that is here: nothing can be installed into a missing one.
+        if (_modsBtn is not null && _effort is not null)
+            _modsBtn.Visibility = PortStore.PortExists(_settings, _effort.Id) ? Visibility.Visible : Visibility.Collapsed;
 
         if (thisPortBusy)
         {
