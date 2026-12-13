@@ -422,6 +422,17 @@ def main() -> int:
           later["retention"]["new_today"] + later["retention"]["returning"]
           == later["retention"]["active_today"], str(later["retention"]))
 
+    # The site's own page views: one per view, filed under its UTC day, dense when read back.
+    server.add_view(conn, now)
+    server.add_view(conn, now + 60)
+    server.add_view(conn, next_day)
+    views = server.site_views(conn, next_day, 3)
+    check("a page view lands on its UTC day", views["today"] == 1 and len(views["days"]) == 3,
+          str(views["days"]))
+    check("the day before keeps its own count", views["days"][-2]["views"] == 2, str(views["days"]))
+    check("days with no view are zero, not missing",
+          views["days"][0]["views"] == 0 and views["total"] == 3, str(views["total"]))
+
     print()
     print("ALL PASS" if FAILS == 0 else f"{FAILS} FAILED")
     return 1 if FAILS else 0

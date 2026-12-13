@@ -350,6 +350,12 @@ CREATE TABLE IF NOT EXISTS session_shot (
   still BLOB NOT NULL,
   PRIMARY KEY (sid, idx)
 );
+
+-- The site's own page views, one row per UTC day. No address, no cookie, no path: a count.
+CREATE TABLE IF NOT EXISTS site_view (
+  day   TEXT PRIMARY KEY,
+  views INTEGER NOT NULL DEFAULT 0
+);
 """
 
 
@@ -620,6 +626,36 @@ def _retention(conn: sqlite3.Connection, now: int) -> dict:
         "new_pct": round(new_today * 100 / active_today) if active_today else None,
         "retained_7d": round(kept * 100 / cohort) if cohort else None,
         "cohort_7d": cohort,
+    }
+
+
+# ---------------------------------------------------------------- the site's own views
+
+def add_view(conn: sqlite3.Connection, now: int) -> str:
+    """One page view on the site, filed under the UTC day. Returns the day it landed in."""
+    day = time.strftime("%Y-%m-%d", time.gmtime(now))
+    conn.execute(
+        "INSERT INTO site_view (day, views) VALUES (?, 1) "
+        "ON CONFLICT(day) DO UPDATE SET views = views + 1",
+        (day,),
+    )
+    conn.commit()
+    return day
+
+
+def site_views(conn: sqlite3.Connection, now: int, days: int) -> dict:
+    """A dense run of days, oldest first, so the site draws today even before its first view."""
+    days = max(1, min(days, 180))
+    counts = {row["day"]: int(row["views"]) for row in conn.execute("SELECT day, views FROM site_view")}
+    out = []
+    for back in range(days - 1, -1, -1):
+        day = time.strftime("%Y-%m-%d", time.gmtime(now - back * 86400))
+        out.append({"day": day, "views": counts.get(day, 0)})
+    return {
+        "generated_at": now,
+        "today": out[-1]["views"],
+        "total": sum(counts.values()),
+        "days": out,
     }
 
 
@@ -1806,6 +1842,12 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(200, self.board_cached(conn))
                 if url.path == "/api/hardware":
                     return self.send(200, self.hardware_cached(conn))
+                if url.path == "/api/views":
+                    try:
+                        days = int((parse_qs(url.query).get("days") or ["30"])[0])
+                    except ValueError:
+                        days = 30
+                    return self.send(200, site_views(conn, int(time.time()), days))
                 if url.path == "/api/history":
                     query = parse_qs(url.query)
                     try:
@@ -1855,6 +1897,9 @@ class Handler(BaseHTTPRequestHandler):
                 now = int(time.time())
                 if url.path == "/api/heartbeat":
                     heartbeat(conn, body, now)
+                    return self.send(204)
+                if url.path == "/api/view":
+                    add_view(conn, now)
                     return self.send(204)
                 if url.path == "/api/review":
                     answer = review(conn, body, now)

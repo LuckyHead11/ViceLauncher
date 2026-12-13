@@ -482,6 +482,26 @@ function offline() {
   document.getElementById("chart").replaceChildren();
 }
 
+/* The site's own daily views, a count of pages opened — not people, not launchers. */
+async function drawViews() {
+  const host = document.getElementById("stat-views");
+  if (!host) return;
+  try {
+    const data = await get("/api/views?days=14");
+    const days = data.days || [];
+    const today = Number(data.today ?? (days.length ? days[days.length - 1].views : 0));
+    const yesterday = days.length > 1 ? Number(days[days.length - 2].views) : 0;
+    host.textContent = today.toLocaleString();
+    const sub = document.getElementById("stat-views-sub");
+    if (sub) {
+      sub.textContent = "pages opened on this site today"
+        + (yesterday ? ` · ${yesterday.toLocaleString()} yesterday` : "");
+    }
+  } catch {
+    host.textContent = "–";
+  }
+}
+
 async function boardPage() {
   readState();
 
@@ -546,7 +566,9 @@ async function boardPage() {
   });
 
   await load();
+  drawViews();
   setInterval(load, 30000);
+  setInterval(drawViews, 60000);
 }
 
 /* ---------------------------------------------------------------- port page */
