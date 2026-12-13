@@ -1057,6 +1057,22 @@ public static class SelfTest
             host?.Close();
         }
 
+        // A failed update must leave a working install playable: its downloads and checksums fail
+        // before anything on disk changes, so Play cannot disappear with the old build still there.
+        var exe = Path.Combine(Path.GetTempPath(), "vl-failinstall-" + Guid.NewGuid().ToString("N") + ".exe");
+        File.WriteAllText(exe, "stub");
+        var worked = new PortState { Phase = "Ready", Exe = exe, InstalledAt = DateTime.UtcNow };
+        worked.FailInstall("checksum mismatch", "Ready");
+        Check("a failed update keeps the working build playable",
+              worked.IsReady && worked.CanLaunch && worked.LastError == "checksum mismatch", worked.Phase);
+        var missing = new PortState { Phase = "Ready", Exe = exe + ".gone" };
+        missing.FailInstall("checksum mismatch", "Ready");
+        Check("a failure with no build behind it is a failed install", missing.Phase == "Failed", missing.Phase);
+        var fresh = new PortState { Phase = "NotInstalled" };
+        fresh.FailInstall("no game folder", "NotInstalled");
+        Check("a failed first install stays failed", fresh.Phase == "Failed", fresh.Phase);
+        try { File.Delete(exe); } catch { }
+
         lines.Add("");
         lines.Add(failures == 0 ? "ALL PASS" : failures + " FAILED");
         Directory.CreateDirectory(PathService.LocalRoot);

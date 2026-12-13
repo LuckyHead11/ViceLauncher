@@ -204,6 +204,14 @@ class PortState(JsonModel):
     def can_launch(self) -> bool:
         return self.is_ready and bool(self.exe) and os.path.isfile(self.exe)
 
+    def fail_install(self, error: str, previous_phase: str) -> None:
+        """A failed update must not take Play away from a port that still has a runnable build."""
+        self.last_error = error
+        self.phase = previous_phase
+        if self.can_launch:
+            return
+        self.phase = "Failed"
+
     def installed_at_dt(self) -> Optional[_dt.datetime]:
         return parse_utc(self.installed_at)
 

@@ -192,4 +192,17 @@ public sealed class PortState
 
     public bool IsReady => Phase is "Ready" or "Running" or "Stopped";
     public bool CanLaunch => IsReady && !string.IsNullOrEmpty(Exe) && System.IO.File.Exists(Exe);
+
+    /// <summary>
+    /// A failed install or update of a port that already works must not take Play away: the old build
+    /// is still on disk, and its downloads and checksums fail before anything is written. Only a
+    /// failure with nothing runnable behind it is a failed install.
+    /// </summary>
+    public void FailInstall(string error, string previousPhase)
+    {
+        LastError = error;
+        Phase = previousPhase;
+        if (CanLaunch) return;
+        Phase = "Failed";
+    }
 }

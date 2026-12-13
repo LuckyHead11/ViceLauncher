@@ -2102,6 +2102,22 @@ def run() -> int:
 
     guard("build path", build_path)
 
+    # A failed update must leave a working install playable: its downloads and checksums fail
+    # before anything on disk changes, so Play cannot disappear with the old build still there.
+    stub = os.path.join(tmp, "failinstall-stub.exe")
+    with open(stub, "w", encoding="utf-8") as f:
+        f.write("stub")
+    worked = PortState(phase="Ready", exe=stub, installed_at="2026-12-13T00:00:00Z")
+    worked.fail_install("checksum mismatch", "Ready")
+    check("a failed update keeps the working build playable",
+          worked.is_ready and worked.can_launch and worked.last_error == "checksum mismatch", worked.phase)
+    missing = PortState(phase="Ready", exe=stub + ".gone")
+    missing.fail_install("checksum mismatch", "Ready")
+    check("a failure with no build behind it is a failed install", missing.phase == "Failed", missing.phase)
+    fresh = PortState(phase="NotInstalled")
+    fresh.fail_install("no game folder", "NotInstalled")
+    check("a failed first install stays failed", fresh.phase == "Failed", fresh.phase)
+
     shutil.rmtree(root, ignore_errors=True)
     shutil.rmtree(tmp, ignore_errors=True)
 

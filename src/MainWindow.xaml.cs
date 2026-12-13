@@ -5139,6 +5139,7 @@ public partial class MainWindow : Window
 
         // Work on a copy of the state: the user may select another port while this runs.
         var state = PortStore.LoadState(_settings, effort.Id);
+        var phaseBefore = state.Phase;
         state.Phase = "Fetching";
         PortStore.SaveState(_settings, effort.Id, state);
 
@@ -5198,8 +5199,7 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException)
         {
-            state.Phase = "Cancelled";
-            state.LastError = "Cancelled.";
+            state.FailInstall("Cancelled.", phaseBefore);
             PortStore.SaveState(_settings, effort.Id, state);
             row?.Update(state, effort);
             _logVisible = true;
@@ -5207,13 +5207,15 @@ public partial class MainWindow : Window
             if (ReferenceEquals(_effort, effort))
             {
                 _state = state;
-                UpdateProgress(new InstallProgress(Phase.Cancelled, null, "Cancelled."));
+                UpdateProgress(new InstallProgress(Phase.Cancelled, null,
+                    state.IsReady ? "Cancelled. The installed build still runs." : "Cancelled."));
+                if (state.IsReady)
+                    StatusText.Text = "Update cancelled. The installed build still runs.";
             }
         }
         catch (Exception ex)
         {
-            state.Phase = "Failed";
-            state.LastError = ex.Message;
+            state.FailInstall(ex.Message, phaseBefore);
             PortStore.SaveState(_settings, effort.Id, state);
             row?.Update(state, effort);
             _logVisible = true;
@@ -5222,7 +5224,10 @@ public partial class MainWindow : Window
             {
                 _state = state;
                 UpdateProgress(new InstallProgress(Phase.Failed, null, ex.Message));
-                StatusText.Text = "Install failed: " + ex.Message;
+                // An update that fails leaves the build that was already working in place.
+                StatusText.Text = state.IsReady
+                    ? "Update failed: " + ex.Message + " The installed build still runs."
+                    : "Install failed: " + ex.Message;
 
                 var failure = FailureClassifier.ClassifyInstall(ex.Message);
                 if (failure.OfferIssue) OfferIssue("Install failed", effort, ex.Message);

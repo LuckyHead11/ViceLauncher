@@ -3341,6 +3341,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
         # Work on a copy of the state: the user may select another port while this runs.
         state = port_store.load_state(self.settings, effort.id)
+        phase_before = state.phase
         state.phase = "Fetching"
         port_store.save_state(self.settings, effort.id, state)
 
@@ -3415,8 +3416,7 @@ class MainWindow(Gtk.ApplicationWindow):
         def failed(ex: BaseException):
             self._flush_queue()
             cancelled = isinstance(ex, OperationCancelled)
-            state.phase = "Cancelled" if cancelled else "Failed"
-            state.last_error = "Cancelled." if cancelled else str(ex)
+            state.fail_install("Cancelled." if cancelled else str(ex), phase_before)
             port_store.save_state(self.settings, effort.id, state)
             current = self._row_for(effort) or row
             if current is not None:
@@ -3426,9 +3426,13 @@ class MainWindow(Gtk.ApplicationWindow):
             if self._is_current(effort):
                 self.state = state
                 self._update_progress(InstallProgress(state.phase, None, state.last_error or ""))
-                if not cancelled:
+                if cancelled:
+                    if state.is_ready:
+                        self.set_status("Update cancelled. The installed build still runs.")
+                else:
                     failure = failure_classifier.install(str(ex))
-                    self.set_status("Install failed: " + failure.reason)
+                    self.set_status(("Update failed - the installed build still runs: " + failure.reason)
+                                    if state.is_ready else "Install failed: " + failure.reason)
                     self.append_log("Why: " + failure.explanation)
                     self.append_log("Fix: " + failure.advice)
                     if failure.offer_issue:
