@@ -404,12 +404,16 @@
 
       <!-- ============================== SESSIONS ============================== -->
       <Grid x:Name="SessionsPage" Visibility="Collapsed">
+        <Rectangle IsHitTestVisible="False" Fill="{DynamicResource SessionsGlowBrush}"/>
+        <Rectangle IsHitTestVisible="False" Fill="{DynamicResource SessionsGlowPinkBrush}"/>
         <!-- The cards: one per report, a brief overview with its own graph. -->
         <ScrollViewer x:Name="SessionsHome" VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled">
-          <StackPanel Margin="28,16,16,14">
+          <StackPanel Margin="28,18,16,14">
             <StackPanel>
-              <TextBlock Text="SESSION REPORTS" Style="{StaticResource ColHead}"/>
+              <TextBlock Text="PLAY HISTORY" Style="{StaticResource ColHead}"/>
+              <TextBlock Text="Sessions" FontSize="26" FontWeight="SemiBold"
+                         Margin="0,4,0,0"/>
               <TextBlock x:Name="SessionsHint" Style="{StaticResource Meta}"
                          Margin="0,5,0,0" TextWrapping="Wrap"
                          Text="Every play is kept here: frame times, the time in each band, memory and what the build reported."/>
@@ -446,7 +450,8 @@
 
             <!-- The numbers the filters select, not a note about them. -->
             <Border x:Name="SessionSummaryBorder" Style="{StaticResource SessionCard}"
-                    Margin="0,2,12,10" Padding="18,14,18,14">
+                    BorderBrush="{DynamicResource SessionAccentBrush}" BorderThickness="1"
+                    CornerRadius="14" Margin="0,2,12,10" Padding="18,14,18,14">
               <UniformGrid x:Name="SessionSummary" Columns="5"/>
             </Border>
 
@@ -472,10 +477,13 @@
 
       <!-- ============================== MODS ============================== -->
       <Grid x:Name="ModsPage" Visibility="Collapsed" SizeChanged="ModsPage_SizeChanged">
+        <Rectangle IsHitTestVisible="False" Fill="{DynamicResource SessionsGlowBrush}"/>
+        <Rectangle IsHitTestVisible="False" Fill="{DynamicResource SessionsGlowPinkBrush}"/>
         <ScrollViewer x:Name="ModsHome" VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled">
-          <StackPanel Margin="28,16,16,14">
-            <TextBlock Text="MODS" Style="{StaticResource ColHead}"/>
+          <StackPanel Margin="28,18,16,14">
+            <TextBlock Text="PORTWATCH · COMMUNITY MODS" Style="{StaticResource ColHead}"/>
+            <TextBlock Text="Mods" FontSize="26" FontWeight="SemiBold" Margin="0,4,0,0"/>
             <TextBlock x:Name="ModsHint" Style="{StaticResource Meta}" Margin="0,5,0,0"
                        TextWrapping="Wrap"
                        Text="Mods tried on the PC builds, from PortWatch. Add one to an installed port and it lands in that port's mods folder."/>

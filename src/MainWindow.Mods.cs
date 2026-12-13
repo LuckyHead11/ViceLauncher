@@ -1,12 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
+using System.Net.Http;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 using ViceLauncher.Model;
 using ViceLauncher.Services;
@@ -25,18 +28,34 @@ public partial class MainWindow
 
     private Button BuildNoModsButton()
     {
-        _noMods = new Button
-        {
-            Style = (Style)FindResource("Secondary"),
-            Content = "Launch without mods",
-            Margin = new Thickness(8, 0, 0, 0),
-            Visibility = Visibility.Collapsed,
-            ToolTip = "Start this port with its mods folder ignored"
-        };
-        _noMods.Click += async (_, _) =>
+        var menu = new ContextMenu();
+        var withMods = new MenuItem { Header = "Launch with mods" };
+        withMods.Click += (_, _) => _ = PrimaryInstallOrLaunch();
+        var without = new MenuItem { Header = "Launch without mods" };
+        without.Click += async (_, _) =>
         {
             if (_running || _busy) return;
             await LaunchAsync(noMods: true);
+        };
+        menu.Items.Add(withMods);
+        menu.Items.Add(without);
+
+        _noMods = new Button
+        {
+            Style = (Style)FindResource("Secondary"),
+            Content = "▾",
+            Width = 30,
+            Padding = new Thickness(0),
+            Margin = new Thickness(4, 0, 0, 0),
+            Visibility = Visibility.Collapsed,
+            ContextMenu = menu,
+            ToolTip = "Start this port with or without its mods"
+        };
+        _noMods.Click += (_, _) =>
+        {
+            menu.PlacementTarget = _noMods;
+            menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+            menu.IsOpen = true;
         };
         return _noMods;
     }
@@ -51,6 +70,9 @@ public partial class MainWindow
         _noMods.Visibility = supports && !_running && !_busy && _state.CanLaunch && mods > 0
             ? Visibility.Visible
             : Visibility.Collapsed;
+        if (_noMods.ContextMenu?.Items.Count >= 2)
+            ((MenuItem)_noMods.ContextMenu.Items[0]).Header =
+                $"Launch with mods ({mods} mod{(mods == 1 ? "" : "s")})";
     }
 
     private static string[] PortWatchBuilds(Effort effort) => effort.Id switch
@@ -111,6 +133,8 @@ public partial class MainWindow
     {
         SelectTab("mods");
         for (var i = 0; i < 60 && (_modsLoading || _mods is null); i++) await Task.Delay(250);
+        // Let the banner images arrive before the screenshot; in the app they fade in as they load.
+        await Task.Delay(2200);
         RenderContent(System.IO.Path.Combine(folder, "mods.png"));
         var first = _mods?.Mods.FirstOrDefault(m => m.IsInstallable);
         if (first is not null)
@@ -203,23 +227,124 @@ public partial class MainWindow
 
     private void ModsPage_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateModColumns();
 
+    private static readonly HttpClient ModImageHttp = new() { Timeout = TimeSpan.FromSeconds(20) };
+    private static readonly Dictionary<string, BitmapImage?> ModImageCache = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The banner every card gets: the mod's own image when the catalogue has one.</summary>
+    private static LinearGradientBrush BannerGradient() => new()
+    {
+        StartPoint = new Point(0, 0),
+        EndPoint = new Point(1, 1),
+        GradientStops =
+        {
+            new GradientStop(Color.FromRgb(0x5B, 0x3F, 0xE0), 0),
+            new GradientStop(Color.FromRgb(0xC9, 0x3F, 0x8C), 0.6),
+            new GradientStop(Color.FromRgb(0xF2, 0x9A, 0x6B), 1)
+        }
+    };
+
+    private static void ApplyModImage(Border target, string url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return;
+        if (ModImageCache.TryGetValue(url, out var cached))
+        {
+            if (cached is not null)
+                target.Background = new ImageBrush(cached) { Stretch = Stretch.UniformToFill };
+            return;
+        }
+        _ = LoadModImageAsync(target, url);
+    }
+
+    private static async Task LoadModImageAsync(Border target, string url)
+    {
+        try
+        {
+            var bytes = await ModImageHttp.GetByteArrayAsync(url);
+            var image = new BitmapImage();
+            using (var stream = new MemoryStream(bytes))
+            {
+                image.BeginInit();
+                image.CacheOption = BitmapCacheOption.OnLoad;
+                image.StreamSource = stream;
+                image.EndInit();
+                image.Freeze();
+            }
+            ModImageCache[url] = image;
+            target.Background = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
+        }
+        catch
+        {
+            ModImageCache[url] = null;
+        }
+    }
+
+    private static Border Pill(string text)
+    {
+        return new Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(0xB3, 0, 0, 0)),
+            CornerRadius = new CornerRadius(99),
+            Padding = new Thickness(8, 2, 8, 2),
+            Child = new TextBlock
+            {
+                Text = text,
+                Foreground = Brushes.White,
+                FontSize = 9,
+                FontWeight = FontWeights.SemiBold,
+                FontFamily = new FontFamily("Consolas")
+            }
+        };
+    }
+
     private UIElement ModCard(ModEntry mod, List<Effort> ports)
     {
-        var stack = new StackPanel();
-        stack.Children.Add(new TextBlock
+        var banner = new Border
+        {
+            Height = 112,
+            CornerRadius = new CornerRadius(14, 14, 0, 0),
+            Background = BannerGradient()
+        };
+        ApplyModImage(banner, mod.Image);
+
+        var pills = new Grid { Margin = new Thickness(10, 9, 10, 0), VerticalAlignment = VerticalAlignment.Top };
+        var category = Pill(Nice(mod.Category));
+        category.HorizontalAlignment = HorizontalAlignment.Left;
+        var stars = Pill("★ " + mod.Stars);
+        stars.HorizontalAlignment = HorizontalAlignment.Right;
+        pills.Children.Add(category);
+        pills.Children.Add(stars);
+
+        var shade = new Border
+        {
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Height = 50,
+            Background = new LinearGradientBrush(
+                Color.FromArgb(0, 0x17, 0x1A, 0x1E),
+                Color.FromArgb(0xE8, 0x17, 0x1A, 0x1E), 90)
+        };
+
+        var bannerGrid = new Grid();
+        bannerGrid.Children.Add(banner);
+        bannerGrid.Children.Add(shade);
+        bannerGrid.Children.Add(pills);
+
+        var body = new StackPanel { Margin = new Thickness(15, 11, 15, 14) };
+        body.Children.Add(new TextBlock
         {
             Text = mod.Name,
-            FontSize = 14,
+            FontSize = 15.5,
             FontWeight = FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis
         });
-        stack.Children.Add(new TextBlock
+        var owner = mod.Repo.Contains('/') ? mod.Repo.Split('/')[0] : mod.Repo;
+        body.Children.Add(new TextBlock
         {
-            Text = $"{Nice(mod.Category)} · {mod.Stars} stars",
-            Style = (Style)FindResource("ColHead"),
-            Margin = new Thickness(0, 3, 0, 0)
+            Text = "by " + owner,
+            Style = (Style)FindResource("Meta"),
+            FontSize = 10.5,
+            Margin = new Thickness(0, 2, 0, 0)
         });
-        stack.Children.Add(new TextBlock
+        body.Children.Add(new TextBlock
         {
             Text = mod.Blurb,
             Style = (Style)FindResource("Meta"),
@@ -229,8 +354,9 @@ public partial class MainWindow
 
         var works = ports.Where(p => AnswerFor(mod, p)?.Works == true).Select(p => p.Name).ToList();
         var broken = ports.Where(p => AnswerFor(mod, p)?.Broken == true).Select(p => p.Name).ToList();
+        var installedOn = ports.Where(p => ModInstaller.IsInstalled(p.Id, mod.Id)).Select(p => p.Name).ToList();
         if (works.Count > 0)
-            stack.Children.Add(new TextBlock
+            body.Children.Add(new TextBlock
             {
                 Text = "Works on " + string.Join(", ", works.Take(4)),
                 Style = (Style)FindResource("Meta"),
@@ -238,7 +364,7 @@ public partial class MainWindow
                 Margin = new Thickness(0, 8, 0, 0)
             });
         else if (broken.Count > 0)
-            stack.Children.Add(new TextBlock
+            body.Children.Add(new TextBlock
             {
                 Text = "Reported broken on " + string.Join(", ", broken.Take(3)),
                 Style = (Style)FindResource("Meta"),
@@ -246,30 +372,34 @@ public partial class MainWindow
                 Margin = new Thickness(0, 8, 0, 0)
             });
         else
-            stack.Children.Add(new TextBlock
+            body.Children.Add(new TextBlock
             {
                 Text = "No installed port has a tester answer yet",
                 Style = (Style)FindResource("Meta"),
                 Margin = new Thickness(0, 8, 0, 0)
             });
-
-        var installedOn = ports.Where(p => ModInstaller.IsInstalled(p.Id, mod.Id)).Select(p => p.Name).ToList();
         if (installedOn.Count > 0)
-            stack.Children.Add(new TextBlock
+            body.Children.Add(new TextBlock
             {
                 Text = "Installed on " + string.Join(", ", installedOn),
                 Style = (Style)FindResource("Meta"),
-                Foreground = Brush("AccentBrush"),
-                Margin = new Thickness(0, 6, 0, 0)
+                Foreground = Brush("Chart2"),
+                Margin = new Thickness(0, 5, 0, 0)
             });
+
+        var content = new StackPanel();
+        content.Children.Add(bannerGrid);
+        content.Children.Add(body);
 
         var card = new Border
         {
             Style = (Style)FindResource("SessionCard"),
+            CornerRadius = new CornerRadius(14),
+            Padding = new Thickness(0),
             Margin = new Thickness(0, 0, 12, 12),
             Focusable = true,
             Cursor = System.Windows.Input.Cursors.Hand,
-            Child = stack,
+            Child = content,
             ToolTip = "Open " + mod.Name
         };
         AutomationProperties.SetName(card, mod.Name + ". Open the mod.");
@@ -306,6 +436,16 @@ public partial class MainWindow
             ModsHome.Visibility = Visibility.Visible;
         };
         ModDetail.Children.Add(back);
+
+        var banner = new Border
+        {
+            Height = 190,
+            CornerRadius = new CornerRadius(14),
+            Background = BannerGradient(),
+            Margin = new Thickness(0, 0, 0, 16)
+        };
+        ApplyModImage(banner, mod.Image);
+        ModDetail.Children.Add(banner);
 
         ModDetail.Children.Add(new TextBlock
         {

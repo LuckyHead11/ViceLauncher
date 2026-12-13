@@ -245,6 +245,21 @@ window.vl button.sessioncard {{
   padding: 11px 13px 12px 13px;
 }}
 window.vl button.sessioncard:hover, window.vl button.sessioncard:focus {{ border-color: {p['accent']}; background: {p['panel2']}; }}
+window.vl .sessionspage, window.vl .modspage {{
+  background-image: linear-gradient(180deg, alpha({p['accent']}, 0.13), alpha({p['accent']}, 0.0) 280px);
+}}
+window.vl .sessionstrip {{
+  min-height: 3px; border-radius: 2px; margin-bottom: 8px;
+  background-image: linear-gradient(90deg, {p['accent']}, #F2508C 55%, #F6C67C);
+}}
+window.vl .sessionv.blue {{ color: {p['chart2']}; }}
+window.vl .sessionv.amber {{ color: {p['warn']}; }}
+window.vl .sessionv.dim {{ color: {p['muted']}; }}
+window.vl button.modcard {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 12px; padding: 0; }}
+window.vl button.modcard:hover, window.vl button.modcard:focus {{ border-color: {p['accent']}; background: {p['panel']}; }}
+window.vl .modbody {{ padding: 11px 14px 13px; }}
+window.vl .modbanner {{ background-image: linear-gradient(135deg, {p['accent']}, #C93F8C 60%, #F29A6B); }}
+window.vl .modpill {{ background: alpha(#000000, 0.62); color: #fff; border-radius: 99px; padding: 1px 7px; font-size: 9.5px; font-weight: 600; }}
 window.vl .sessionv {{ font-family: {MONO}; font-size: 24px; font-weight: 600; color: {p['text']}; }}
 window.vl .sessionfact {{ font-family: {MONO}; font-size: 13px; color: {p['text']}; }}
 window.vl .sessionstat {{ font-family: {MONO}; font-size: 12.5px; font-weight: 600; color: {p['text']}; }}

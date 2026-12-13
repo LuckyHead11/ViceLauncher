@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 from typing import Dict, List, Optional
 
 from gi.repository import Gio, Gtk
 
-from ..services import mods, port_store, runners
+from ..services import http, mods, paths, port_store, runners
 from .widgets import background, box, button, divider, label, margins
 
 SORTS = ("Most used", "Most stars", "Newest", "A to Z")
@@ -20,6 +21,7 @@ class ModsPage(Gtk.Stack):
         self.on_changed = on_changed
         self.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
         self.set_transition_duration(140)
+        self.add_css_class("modspage")
         self.all_mods: List[mods.Mod] = []
         self.ports = []
         self.loading = False
@@ -34,7 +36,8 @@ class ModsPage(Gtk.Stack):
         self.list_page.set_child(inner)
         self.add_named(self.list_page, "list")
 
-        inner.append(label("MODS", "h2"))
+        inner.append(label("PORTWATCH · COMMUNITY MODS", "colhead"))
+        inner.append(margins(label("Mods", "sessiontitle"), top=4))
         self.hint = label("Reading the catalogue…", "meta", wrap=True)
         inner.append(margins(self.hint, top=5))
 
@@ -176,23 +179,75 @@ class ModsPage(Gtk.Stack):
         if not shown and self.all_mods:
             self.cards.append(label("No mods match this search and port.", "meta"))
 
+    def _load_image(self, url: str, picture: Gtk.Picture) -> None:
+        if not url:
+            return
+
+        def work():
+            key = hashlib.sha1(url.encode("utf-8")).hexdigest()
+            dest = os.path.join(paths.local_root(), "cache", "mod-images", key)
+            if not os.path.isfile(dest):
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                http.download(url, dest, timeout=30)
+            return dest
+
+        def done(path):
+            try:
+                picture.set_filename(path)
+            except Exception:  # noqa: BLE001 - a broken image keeps the gradient
+                pass
+
+        background(work, done, lambda _ex: None)
+
+    def _banner(self, mod: mods.Mod, height: int = 96) -> Gtk.Widget:
+        overlay = Gtk.Overlay()
+        overlay.set_overflow(Gtk.Overflow.HIDDEN)
+        fallback = box(False, 0, "modbanner")
+        fallback.set_size_request(-1, height)
+        overlay.set_child(fallback)
+
+        picture = Gtk.Picture()
+        picture.set_content_fit(Gtk.ContentFit.COVER)
+        picture.set_size_request(-1, height)
+        picture.set_can_shrink(True)
+        overlay.add_overlay(picture)
+        self._load_image(mod.image, picture)
+
+        pills = box(False, 6, "modpills")
+        pills.set_hexpand(True)
+        pills.set_valign(Gtk.Align.START)
+        margins(pills, top=8, left=10, right=10)
+        category = mod.category[:1].upper() + mod.category[1:] if mod.category else ""
+        pills.append(label(category, "modpill"))
+        spacer = Gtk.Box()
+        spacer.set_hexpand(True)
+        pills.append(spacer)
+        pills.append(label(f"★ {mod.stars}", "modpill"))
+        overlay.add_overlay(pills)
+        return overlay
+
     def _card(self, mod: mods.Mod) -> Gtk.Widget:
         card = Gtk.Button()
-        card.add_css_class("sessioncard")
+        card.add_css_class("modcard")
         card.set_hexpand(True)
         card.set_valign(Gtk.Align.START)
+        card.set_overflow(Gtk.Overflow.HIDDEN)
         card.connect("clicked", lambda *_: self._open(mod))
 
         content = box(True, 0)
-        content.append(label(mod.name, "cardtitle", ellipsize=True))
-        category = mod.category[:1].upper() + mod.category[1:] if mod.category else ""
-        content.append(margins(label(f"{category} · {mod.stars} stars", "colhead"), top=2))
-        content.append(margins(label(mod.blurb, "meta", wrap=True, max_chars=240), top=6))
+        content.append(self._banner(mod, 104))
+
+        body = box(True, 0, "modbody")
+        body.append(label(mod.name, "cardtitle", ellipsize=True))
+        owner = mod.repo.split("/")[0] if "/" in mod.repo else mod.repo
+        body.append(margins(label("by " + owner, "meta", ellipsize=True), top=2))
+        body.append(margins(label(mod.blurb, "meta", wrap=True, max_chars=240), top=7))
 
         works = [p.name or p.id for p in self.ports
                  if (self._answer(mod, p.id, p.name) or mods.ModAnswer()).works]
         broken = [p.name or p.id for p in self.ports
                   if (self._answer(mod, p.id, p.name) or mods.ModAnswer()).broken]
+        installed = [p.name or p.id for p in self.ports if mods.is_installed(p.id, mod.id)]
         if works:
             line = label("Works on " + ", ".join(works[:4]), "meta")
             line.add_css_class("success-text")
@@ -201,7 +256,10 @@ class ModsPage(Gtk.Stack):
             line.add_css_class("danger-text")
         else:
             line = label("No installed port has a tester answer yet", "meta")
-        content.append(margins(line, top=8))
+        body.append(margins(line, top=8))
+        if installed:
+            body.append(margins(label("Installed on " + ", ".join(installed), "meta"), top=4))
+        content.append(body)
         card.set_child(content)
         return card
 

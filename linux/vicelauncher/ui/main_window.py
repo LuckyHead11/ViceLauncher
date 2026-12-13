@@ -1138,10 +1138,11 @@ class MainWindow(Gtk.ApplicationWindow):
         home.set_child(inner)
 
         head = box(False, 10)
-        title = label("SESSION REPORTS", "h2")
+        title = label("PLAY HISTORY", "colhead")
         title.set_hexpand(True)
         head.append(title)
         inner.append(head)
+        inner.append(margins(label("Sessions", "sessiontitle"), top=4))
         self.session_hint = label("Reading the sessions…", "meta", wrap=True)
         inner.append(margins(self.session_hint, top=5))
 
@@ -1219,10 +1220,11 @@ class MainWindow(Gtk.ApplicationWindow):
         """Runs, time, weighted fps and 1% low, and ports: the figures the filters select."""
         card = box(False, 26, "card")
         self._session_summary_labels: Dict[str, Gtk.Label] = {}
-        for key, title in (("runs", "RUNS"), ("time", "TIME PLAYED"), ("avg", "AVERAGE FPS"),
-                           ("low", "WEIGHTED 1% LOW"), ("ports", "PORTS")):
+        for key, title, cls in (("runs", "RUNS", "accent"), ("time", "TIME PLAYED", "blue"),
+                                ("avg", "AVERAGE FPS", "accent"), ("low", "WEIGHTED 1% LOW", "amber"),
+                                ("ports", "PORTS", "dim")):
             cell = box(True, 2)
-            value = label("—", "sessionv")
+            value = label("-", "sessionv", cls)
             cell.append(value)
             cell.append(label(title, "colhead"))
             card.append(cell)
@@ -1397,6 +1399,10 @@ class MainWindow(Gtk.ApplicationWindow):
         card.set_hexpand(True)
         card.set_valign(Gtk.Align.START)
         content = box(True, 0)
+
+        strip = box(False, 0, "sessionstrip")
+        strip.set_size_request(-1, 3)
+        content.append(strip)
 
         top = box(False, 8)
         name = label(report.port_name, "cardtitle", ellipsize=True)

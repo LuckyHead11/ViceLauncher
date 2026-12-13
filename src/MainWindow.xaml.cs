@@ -1564,6 +1564,7 @@ public partial class MainWindow : Window
                     label.FontWeight = FontWeights.SemiBold;
                     label.FontSize = 12.5;
                 }
+                if (!header && index == 2) label.Foreground = Brush("AccentBrush");
                 Grid.SetColumn(label, index++);
                 grid.Children.Add(label);
             }
@@ -1634,7 +1635,7 @@ public partial class MainWindow : Window
         var low = Weighted(framed, r => r.Low1Fps);
         var ports = rows.Select(r => r.PortId).Distinct().Count();
 
-        void Cell(string value, string label)
+        void Cell(string value, string label, string color)
         {
             var cell = new StackPanel { Margin = new Thickness(0, 0, 10, 0) };
             cell.Children.Add(new TextBlock
@@ -1642,7 +1643,8 @@ public partial class MainWindow : Window
                 Text = value,
                 Style = (Style)FindResource("Mono"),
                 FontSize = 23,
-                FontWeight = FontWeights.SemiBold
+                FontWeight = FontWeights.SemiBold,
+                Foreground = Brush(color)
             });
             cell.Children.Add(new TextBlock
             {
@@ -1653,11 +1655,11 @@ public partial class MainWindow : Window
             SessionSummary.Children.Add(cell);
         }
 
-        Cell(rows.Count.ToString(), "RUNS");
-        Cell(SessionFormat.Duration(rows.Sum(r => r.Seconds)), "TIME PLAYED");
-        Cell(avg > 0 ? $"{avg:0.0} fps" : "—", "AVERAGE FPS");
-        Cell(low > 0 ? $"{low:0.0} fps" : "—", "WEIGHTED 1% LOW");
-        Cell(ports.ToString(), ports == 1 ? "PORT" : "PORTS");
+        Cell(rows.Count.ToString(), "RUNS", "Chart3");
+        Cell(SessionFormat.Duration(rows.Sum(r => r.Seconds)), "TIME PLAYED", "Chart2");
+        Cell(avg > 0 ? $"{avg:0.0} fps" : "—", "AVERAGE FPS", "AccentBrush");
+        Cell(low > 0 ? $"{low:0.0} fps" : "—", "WEIGHTED 1% LOW", "WarnBrush");
+        Cell(ports.ToString(), ports == 1 ? "PORT" : "PORTS", "MutedBrush");
     }
 
     /// <summary>Draw the Sessions tab, and the first report, to PNG for the README.</summary>
@@ -1860,6 +1862,15 @@ public partial class MainWindow : Window
     private UIElement SessionCard(SessionReport report)
     {
         var stack = new StackPanel();
+        // A thin gradient edge gives every run the same lively cue as the summary.
+        stack.Children.Add(new Border
+        {
+            Height = 3,
+            CornerRadius = new CornerRadius(2),
+            Background = (Brush)FindResource("SessionAccentBrush"),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Margin = new Thickness(0, 0, 0, 9)
+        });
 
         var top = new DockPanel { LastChildFill = true };
         if (report.Shots.Count > 0)

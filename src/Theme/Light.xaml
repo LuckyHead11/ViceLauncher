@@ -18,6 +18,21 @@
   <SolidColorBrush x:Key="Chart3" Color="#7A3FD1"/>
   <SolidColorBrush x:Key="Chart4" Color="#0E7C86"/>
 
+  <!-- The Sessions and Mods tabs: one accent edge and a faint wash behind the content. -->
+  <LinearGradientBrush x:Key="SessionAccentBrush" StartPoint="0,0" EndPoint="1,0">
+    <GradientStop Color="#5B3FE0" Offset="0"/>
+    <GradientStop Color="#C92A63" Offset="0.55"/>
+    <GradientStop Color="#D08A35" Offset="1"/>
+  </LinearGradientBrush>
+  <RadialGradientBrush x:Key="SessionsGlowBrush" Center="0.12,0.0" GradientOrigin="0.12,0.0" RadiusX="0.7" RadiusY="0.55">
+    <GradientStop Color="#1F5B3FE0" Offset="0"/>
+    <GradientStop Color="#005B3FE0" Offset="1"/>
+  </RadialGradientBrush>
+  <RadialGradientBrush x:Key="SessionsGlowPinkBrush" Center="0.9,0.12" GradientOrigin="0.9,0.12" RadiusX="0.5" RadiusY="0.5">
+    <GradientStop Color="#12E82E70" Offset="0"/>
+    <GradientStop Color="#00E82E70" Offset="1"/>
+  </RadialGradientBrush>
+
   <SolidColorBrush x:Key="PlayCardBrush" Color="#FFFFFF"/>
   <SolidColorBrush x:Key="PlayStatBrush" Color="#F0F0ED"/>
   <SolidColorBrush x:Key="ChartGridBrush" Color="#E7E7E1"/>
