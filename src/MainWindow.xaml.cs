@@ -974,6 +974,7 @@ public partial class MainWindow : Window
         switch (key)
         {
             case "ports": TabPorts.IsChecked = true; break;
+            case "mods": TabMods.IsChecked = true; break;
             case "sessions": TabSessions.IsChecked = true; break;
             case "settings": TabSettings.IsChecked = true; break;
             default: TabPlay.IsChecked = true; break;
@@ -984,6 +985,7 @@ public partial class MainWindow : Window
     {
         PlayPage.Visibility = key == "play" ? Visibility.Visible : Visibility.Collapsed;
         PortsPage.Visibility = key == "ports" ? Visibility.Visible : Visibility.Collapsed;
+        ModsPage.Visibility = key == "mods" ? Visibility.Visible : Visibility.Collapsed;
         SessionsPage.Visibility = key == "sessions" ? Visibility.Visible : Visibility.Collapsed;
         SettingsPage.Visibility = key == "settings" ? Visibility.Visible : Visibility.Collapsed;
 
@@ -994,6 +996,7 @@ public partial class MainWindow : Window
         }
 
         if (key == "play") RefreshPlay();
+        else if (key == "mods") RefreshMods();
         else if (key == "sessions") RefreshSessions();
         else if (key == "settings") ShowSettingsPage();
         if (GamePad.InUse && IsLoaded) FocusPage(key);
@@ -1030,6 +1033,7 @@ public partial class MainWindow : Window
         if (Keyboard.FocusedElement is UIElement focused && focused.IsVisible) return;
         FocusPage(PlayPage.Visibility == Visibility.Visible ? "play"
             : PortsPage.Visibility == Visibility.Visible ? "ports"
+            : ModsPage.Visibility == Visibility.Visible ? "mods"
             : SessionsPage.Visibility == Visibility.Visible ? "sessions" : "settings");
     }
 
@@ -1137,6 +1141,7 @@ public partial class MainWindow : Window
                 else if (key is Key.Left) CycleTab(-1);
                 else if (key is Key.Down) FocusPage(PlayPage.Visibility == Visibility.Visible ? "play"
                     : PortsPage.Visibility == Visibility.Visible ? "ports"
+                    : ModsPage.Visibility == Visibility.Visible ? "mods"
                     : SessionsPage.Visibility == Visibility.Visible ? "sessions" : "settings");
                 else return;
                 e.Handled = true;
@@ -1256,9 +1261,10 @@ public partial class MainWindow : Window
 
     private void CycleTab(int step)
     {
-        var keys = new[] { "play", "ports", "sessions", "settings" };
+        var keys = new[] { "play", "ports", "mods", "sessions", "settings" };
         var current = PlayPage.Visibility == Visibility.Visible ? "play"
             : PortsPage.Visibility == Visibility.Visible ? "ports"
+            : ModsPage.Visibility == Visibility.Visible ? "mods"
             : SessionsPage.Visibility == Visibility.Visible ? "sessions" : "settings";
         var index = Array.IndexOf(keys, current);
         SelectTab(keys[(index + step + keys.Length) % keys.Length]);
@@ -1309,6 +1315,7 @@ public partial class MainWindow : Window
     private DependencyObject CurrentPage() =>
         PlayPage.Visibility == Visibility.Visible ? PlayPage
         : PortsPage.Visibility == Visibility.Visible ? PortsPage
+        : ModsPage.Visibility == Visibility.Visible ? ModsPage
         : SessionsPage.Visibility == Visibility.Visible ? SessionsPage : SettingsPage;
 
     private Rect Bounds(UIElement element)
@@ -1791,6 +1798,7 @@ public partial class MainWindow : Window
     private string CurrentPageKey() =>
         PlayPage.Visibility == Visibility.Visible ? "play"
         : PortsPage.Visibility == Visibility.Visible ? "ports"
+        : ModsPage.Visibility == Visibility.Visible ? "mods"
         : SessionsPage.Visibility == Visibility.Visible ? "sessions" : "settings";
 
     private void RenderContent(string path)
@@ -3616,6 +3624,7 @@ public partial class MainWindow : Window
         };
         _primary.Click += Primary_Click;
         primaryRow.Children.Add(_primary);
+        primaryRow.Children.Add(BuildNoModsButton());
 
         _cancel = new Button
         {
@@ -5624,7 +5633,7 @@ public partial class MainWindow : Window
         try { _currentProcess?.Kill(true); } catch { }
     }
 
-    private async Task LaunchAsync()
+    private async Task LaunchAsync(bool noMods = false)
     {
         var effort = _effort;
         var recipe = _recipe;
@@ -5675,6 +5684,8 @@ public partial class MainWindow : Window
         var env = Runner.BuildEnv(_flags);
         foreach (var pair in PortTools.LaunchEnv(_settings, effort.Id, recipe))
             env[pair.Key] = pair.Value;
+        // The larp core's own switch: the port starts with its mods folder ignored.
+        if (noMods) env["LARP_NO_MODS"] = "1";
 
         var preset = PortTools.ActivePreset(_settings, recipe, effort.Id);
         if (preset is not null)
@@ -6487,6 +6498,7 @@ public partial class MainWindow : Window
     private void UpdateActions()
     {
         if (_primary is null) return;
+        UpdateNoModsButton();
 
         var thisPortBusy = _busy && string.Equals(_installingId, _effort?.Id, StringComparison.Ordinal);
 
@@ -6540,7 +6552,8 @@ public partial class MainWindow : Window
 
         if (_state.CanLaunch)
         {
-            _primary.Content = "Launch";
+            var mods = _effort is null ? 0 : ModInstaller.CountForPort(_effort.Id);
+            _primary.Content = "Launch" + (mods > 0 ? $" ({mods} mod{(mods == 1 ? "" : "s")})" : "");
             _primary.ToolTip = null;
             return;
         }
@@ -6548,7 +6561,8 @@ public partial class MainWindow : Window
         if (_state.IsReady)
         {
             // A release can move its exe; launching re-resolves it instead of stranding the port.
-            _primary.Content = "Launch";
+            var mods = _effort is null ? 0 : ModInstaller.CountForPort(_effort.Id);
+            _primary.Content = "Launch" + (mods > 0 ? $" ({mods} mod{(mods == 1 ? "" : "s")})" : "");
             _primary.ToolTip = null;
             return;
         }

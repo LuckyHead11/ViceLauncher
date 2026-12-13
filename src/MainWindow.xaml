@@ -46,6 +46,8 @@
                        GroupName="tabs" IsChecked="True" Checked="Tab_Checked" Tag="play"/>
           <RadioButton x:Name="TabPorts" Style="{StaticResource Tab}" Content="Ports"
                        GroupName="tabs" Checked="Tab_Checked" Tag="ports"/>
+          <RadioButton x:Name="TabMods" Style="{StaticResource Tab}" Content="Mods"
+                       GroupName="tabs" Checked="Tab_Checked" Tag="mods"/>
           <RadioButton x:Name="TabSessions" Style="{StaticResource Tab}" Content="Sessions"
                        GroupName="tabs" Checked="Tab_Checked" Tag="sessions"/>
           <RadioButton x:Name="TabSettings" Style="{StaticResource Tab}" Content="Settings"
@@ -465,6 +467,58 @@
         <ScrollViewer x:Name="SessionDetailScroll" Visibility="Collapsed"
                       VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <StackPanel x:Name="SessionDetail" Margin="28,16,28,26"/>
+        </ScrollViewer>
+      </Grid>
+
+      <!-- ============================== MODS ============================== -->
+      <Grid x:Name="ModsPage" Visibility="Collapsed" SizeChanged="ModsPage_SizeChanged">
+        <ScrollViewer x:Name="ModsHome" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="28,16,16,14">
+            <TextBlock Text="MODS" Style="{StaticResource ColHead}"/>
+            <TextBlock x:Name="ModsHint" Style="{StaticResource Meta}" Margin="0,5,0,0"
+                       TextWrapping="Wrap"
+                       Text="Mods tried on the PC builds, from PortWatch. Add one to an installed port and it lands in that port's mods folder."/>
+
+            <WrapPanel Margin="0,12,0,0">
+              <StackPanel Margin="0,0,10,8">
+                <TextBlock Text="SEARCH" Style="{StaticResource ColHead}"/>
+                <TextBox x:Name="ModSearch" Width="250" Height="30" Margin="0,5,0,0"
+                         Padding="8,4" VerticalContentAlignment="Center"
+                         ToolTip="Search a mod, its author or what it does"
+                         TextChanged="ModFilter_Changed"/>
+              </StackPanel>
+              <StackPanel Margin="0,0,10,8">
+                <TextBlock Text="SORT" Style="{StaticResource ColHead}"/>
+                <ComboBox x:Name="ModSort" Width="150" Height="30" Margin="0,5,0,0" SelectedIndex="0"
+                          SelectionChanged="ModFilter_Changed">
+                  <ComboBoxItem Content="Most used" Tag="used"/>
+                  <ComboBoxItem Content="Most stars" Tag="stars"/>
+                  <ComboBoxItem Content="Newest" Tag="new"/>
+                  <ComboBoxItem Content="A to Z" Tag="name"/>
+                </ComboBox>
+              </StackPanel>
+              <StackPanel Margin="0,0,10,8">
+                <TextBlock Text="SHOW" Style="{StaticResource ColHead}"/>
+                <ComboBox x:Name="ModPortFilter" Width="190" Height="30" Margin="0,5,0,0" SelectedIndex="0"
+                          SelectionChanged="ModFilter_Changed"/>
+              </StackPanel>
+              <Button x:Name="ModCustom" Style="{StaticResource Secondary}" Content="Add a mod file…"
+                      Margin="0,0,10,0" Padding="12,5" VerticalAlignment="Bottom"
+                      Click="AddCustomMod_Click"/>
+              <Button x:Name="ModRefresh" Style="{StaticResource Ghost}" Content="Refresh"
+                      Margin="0,0,10,0" Padding="10,5" VerticalAlignment="Bottom"
+                      Click="RefreshMods_Click"/>
+            </WrapPanel>
+
+            <Border Style="{StaticResource Divider}" Margin="0,2,0,10"/>
+            <UniformGrid x:Name="ModCards" Columns="3"/>
+          </StackPanel>
+        </ScrollViewer>
+
+        <ScrollViewer x:Name="ModDetailScroll" Visibility="Collapsed"
+                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel x:Name="ModDetail" Margin="28,16,28,26"/>
         </ScrollViewer>
       </Grid>
 

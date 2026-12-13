@@ -40,6 +40,9 @@
     <None Include="..\Data\tracker-fallback.json" Link="Data\tracker-fallback.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+    <None Include="..\Data\mods-fallback.json" Link="Data\mods-fallback.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
     <None Include="..\game-builds.json" Link="game-builds.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>

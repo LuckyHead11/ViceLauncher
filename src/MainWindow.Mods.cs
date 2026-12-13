@@ -1,0 +1,533 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using Microsoft.Win32;
+using ViceLauncher.Model;
+using ViceLauncher.Services;
+
+namespace ViceLauncher;
+
+/// <summary>The Mods tab: PortWatch's catalogue, compatibility per installed port, and install/remove.</summary>
+public partial class MainWindow
+{
+    private ModsResult? _mods;
+    private bool _modsLoading;
+    private string _modPort = "";
+    private string _modSort = "used";
+    private string _modSearch = "";
+    private Button? _noMods;
+
+    private Button BuildNoModsButton()
+    {
+        _noMods = new Button
+        {
+            Style = (Style)FindResource("Secondary"),
+            Content = "Launch without mods",
+            Margin = new Thickness(8, 0, 0, 0),
+            Visibility = Visibility.Collapsed,
+            ToolTip = "Start this port with its mods folder ignored"
+        };
+        _noMods.Click += async (_, _) =>
+        {
+            if (_running || _busy) return;
+            await LaunchAsync(noMods: true);
+        };
+        return _noMods;
+    }
+
+    private void UpdateNoModsButton()
+    {
+        if (_noMods is null) return;
+        var mods = _effort is null ? 0 : ModInstaller.CountForPort(_effort.Id);
+        _noMods.Visibility = !_running && !_busy && _state.CanLaunch && mods > 0
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    private static string PortWatchBuild(Effort effort) => effort.Id switch
+    {
+        "cnf-amd" => "larp-amd",
+        "gimzzy" => "gimmzy",
+        _ => effort.Id
+    };
+
+    private static ModAnswer? AnswerFor(ModEntry mod, Effort effort)
+    {
+        var direct = mod.ForBuild(PortWatchBuild(effort));
+        if (direct is not null) return direct;
+        var name = effort.Name.Trim().ToLowerInvariant();
+        return mod.Ports.FirstOrDefault(p =>
+            p.Name.Trim().ToLowerInvariant() == name
+            || (name.Length > 3 && p.Name.ToLowerInvariant().Contains(name)));
+    }
+
+    private List<Effort> InstalledPorts()
+    {
+        var list = _rows.Select(r => r.Effort)
+            .Where(e => e is not null && PortStore.PortExists(_settings, e.Id))
+            .ToList();
+        // The list is built at startup, but the Mods tab can be the first page shown: fall back to
+        // the recipes so an installed port is never invisible here.
+        foreach (var runner in RunnerCatalog.All())
+        {
+            if (!PortStore.PortExists(_settings, runner.Id)) continue;
+            if (list.Any(e => string.Equals(e.Id, runner.Id, StringComparison.OrdinalIgnoreCase))) continue;
+            list.Add(new Effort { Id = runner.Id, Name = runner.Name });
+        }
+        return list;
+    }
+
+    private static string Nice(string text) =>
+        text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
+
+    private void RefreshMods_Click(object sender, RoutedEventArgs e) => RefreshMods(force: true);
+
+    private void ModFilter_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_uiReady) return;
+        _modSearch = (ModSearch.Text ?? "").Trim();
+        _modPort = (ModPortFilter.SelectedItem as ModPortChoice)?.Id ?? "";
+        _modSort = (ModSort.SelectedItem as ComboBoxItem)?.Tag as string ?? "used";
+        RenderModCards();
+    }
+
+    private sealed record ModPortChoice(string Id, string Label)
+    {
+        public override string ToString() => Label;
+    }
+
+    private void RefreshMods(bool force = false) => _ = RefreshModsAsync(force);
+
+    /// <summary>Draw the Mods tab and the first mod's page to PNG for the README.</summary>
+    public async Task PreviewMods(string folder)
+    {
+        SelectTab("mods");
+        for (var i = 0; i < 60 && (_modsLoading || _mods is null); i++) await Task.Delay(250);
+        RenderContent(System.IO.Path.Combine(folder, "mods.png"));
+        var first = _mods?.Mods.FirstOrDefault(m => m.IsInstallable);
+        if (first is not null)
+        {
+            OpenModDetail(first);
+            await Task.Delay(400);
+            RenderContent(System.IO.Path.Combine(folder, "mod.png"));
+        }
+    }
+
+    private async Task RefreshModsAsync(bool force = false)
+    {
+        if (ModCards is null || _modsLoading) return;
+        _modsLoading = true;
+        try
+        {
+            ModsHint.Text = "Reading the catalogue…";
+            _mods = await ModsCatalog.LoadAsync(force);
+            BuildModPortChoices();
+            RenderModCards();
+            if (_mods.Mods.Count == 0)
+                ModsHint.Text = "The mod catalogue could not be read. Check the connection and press Refresh.";
+            else if (_mods.Offline)
+                ModsHint.Text = $"{_mods.Mods.Count} mods, from the copy saved with the launcher (the live one could not be read).";
+            else
+                ModsHint.Text = $"{_mods.Mods.Count} mods from PortWatch · add one to an installed port and it lands in that port's mods folder.";
+        }
+        finally
+        {
+            _modsLoading = false;
+        }
+    }
+
+    private void BuildModPortChoices()
+    {
+        var ports = InstalledPorts();
+        var keep = _modPort;
+        ModPortFilter.Items.Clear();
+        ModPortFilter.Items.Add(new ModPortChoice("", "All mods"));
+        foreach (var port in ports.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
+            ModPortFilter.Items.Add(new ModPortChoice(port.Id, "Works on " + port.Name));
+        var index = 0;
+        for (var i = 1; i < ModPortFilter.Items.Count; i++)
+            if ((ModPortFilter.Items[i] as ModPortChoice)?.Id == keep) index = i;
+        ModPortFilter.SelectedIndex = index;
+        _modPort = keep;
+    }
+
+    private void RenderModCards()
+    {
+        if (ModCards is null || _mods is null) return;
+        ModCards.Children.Clear();
+        var ports = InstalledPorts();
+        var query = _modSearch.ToLowerInvariant();
+
+        var list = _mods.Mods
+            .Where(m => m.IsInstallable)
+            .Where(m => query.Length == 0
+                        || m.Name.ToLowerInvariant().Contains(query)
+                        || m.Blurb.ToLowerInvariant().Contains(query)
+                        || m.Repo.ToLowerInvariant().Contains(query))
+            .Where(m => _modPort.Length == 0
+                        || ports.Any(p => AnswerFor(m, p)?.Works == true))
+            .Where(m => _modPort.Length == 0
+                        || ports.FirstOrDefault(p => p.Id == _modPort) is { } chosen && AnswerFor(m, chosen)?.Works == true)
+            .ToList();
+
+        list.Sort((a, b) => _modSort switch
+        {
+            "stars" => b.Stars.CompareTo(a.Stars),
+            "name" => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase),
+            _ => b.Ports.Sum(p => p.Yes).CompareTo(a.Ports.Sum(p => p.Yes))
+        });
+
+        foreach (var mod in list) ModCards.Children.Add(ModCard(mod, ports));
+        UpdateModColumns();
+        if (list.Count == 0)
+            ModCards.Children.Add(new TextBlock
+            {
+                Text = "No mods match this search and port.",
+                Style = (Style)FindResource("Meta"),
+                Margin = new Thickness(4)
+            });
+    }
+
+    private void UpdateModColumns()
+    {
+        if (ModCards is null || ModsPage is null) return;
+        var width = ModsPage.ActualWidth;
+        ModCards.Columns = width >= 900 ? 3 : width >= 560 ? 2 : 1;
+    }
+
+    private void ModsPage_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateModColumns();
+
+    private UIElement ModCard(ModEntry mod, List<Effort> ports)
+    {
+        var stack = new StackPanel();
+        stack.Children.Add(new TextBlock
+        {
+            Text = mod.Name,
+            FontSize = 14,
+            FontWeight = FontWeights.SemiBold,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        });
+        stack.Children.Add(new TextBlock
+        {
+            Text = $"{Nice(mod.Category)} · {mod.Stars} stars",
+            Style = (Style)FindResource("ColHead"),
+            Margin = new Thickness(0, 3, 0, 0)
+        });
+        stack.Children.Add(new TextBlock
+        {
+            Text = mod.Blurb,
+            Style = (Style)FindResource("Meta"),
+            TextWrapping = TextWrapping.Wrap,
+            MaxHeight = 58,
+            Margin = new Thickness(0, 7, 0, 0)
+        });
+
+        var works = ports.Where(p => AnswerFor(mod, p)?.Works == true).Select(p => p.Name).ToList();
+        var broken = ports.Where(p => AnswerFor(mod, p)?.Broken == true).Select(p => p.Name).ToList();
+        if (works.Count > 0)
+            stack.Children.Add(new TextBlock
+            {
+                Text = "Works on " + string.Join(", ", works.Take(4)),
+                Style = (Style)FindResource("Meta"),
+                Foreground = Brush("SuccessBrush"),
+                Margin = new Thickness(0, 8, 0, 0)
+            });
+        else if (broken.Count > 0)
+            stack.Children.Add(new TextBlock
+            {
+                Text = "Reported broken on " + string.Join(", ", broken.Take(3)),
+                Style = (Style)FindResource("Meta"),
+                Foreground = Brush("DangerBrush"),
+                Margin = new Thickness(0, 8, 0, 0)
+            });
+        else
+            stack.Children.Add(new TextBlock
+            {
+                Text = "No installed port has a tester answer yet",
+                Style = (Style)FindResource("Meta"),
+                Margin = new Thickness(0, 8, 0, 0)
+            });
+
+        var card = new Button
+        {
+            Style = (Style)FindResource("Ghost"),
+            Background = Brush("PanelBrush"),
+            BorderBrush = Brush("LineBrush"),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(14),
+            Margin = new Thickness(0, 0, 12, 12),
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Top,
+            Content = stack,
+            ToolTip = "Open " + mod.Name
+        };
+        card.Click += (_, _) => OpenModDetail(mod);
+        return card;
+    }
+
+    private void OpenModDetail(ModEntry mod)
+    {
+        ModDetail.Children.Clear();
+        ModsHome.Visibility = Visibility.Collapsed;
+        ModDetailScroll.Visibility = Visibility.Visible;
+        ModDetailScroll.ScrollToTop();
+
+        var back = new Button
+        {
+            Style = (Style)FindResource("Ghost"),
+            Content = "All mods",
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Padding = new Thickness(8, 4, 8, 4),
+            Margin = new Thickness(0, 0, 0, 10)
+        };
+        back.Click += (_, _) =>
+        {
+            ModDetailScroll.Visibility = Visibility.Collapsed;
+            ModsHome.Visibility = Visibility.Visible;
+        };
+        ModDetail.Children.Add(back);
+
+        ModDetail.Children.Add(new TextBlock
+        {
+            Text = mod.Name,
+            FontSize = 30,
+            FontWeight = FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap
+        });
+        ModDetail.Children.Add(new TextBlock
+        {
+            Text = $"{Nice(mod.Category)} · {mod.Stars} stars · {mod.Licence}",
+            Style = (Style)FindResource("Meta"),
+            Margin = new Thickness(0, 6, 0, 0)
+        });
+        ModDetail.Children.Add(new TextBlock
+        {
+            Text = mod.Lead.Length > 0 ? mod.Lead : mod.Blurb,
+            Style = (Style)FindResource("Meta"),
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 13,
+            Margin = new Thickness(0, 12, 0, 0)
+        });
+        if (mod.Summary.Length > 0 && mod.Summary != mod.Lead)
+            ModDetail.Children.Add(new TextBlock
+            {
+                Text = mod.Summary,
+                Style = (Style)FindResource("Meta"),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 10, 0, 0)
+            });
+
+        var link = new Button
+        {
+            Style = (Style)FindResource("Secondary"),
+            Content = "Open on GitHub",
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Padding = new Thickness(12, 5, 12, 5),
+            Margin = new Thickness(0, 14, 0, 0)
+        };
+        link.Click += (_, _) => Process.Start(new ProcessStartInfo
+        {
+            FileName = "https://github.com/" + mod.Repo,
+            UseShellExecute = true
+        });
+        ModDetail.Children.Add(link);
+
+        if (!mod.IsInstallable)
+        {
+            ModDetail.Children.Add(new TextBlock
+            {
+                Text = "This is a launcher or tool, not a mod that drops into a port, so it is opened from its repository.",
+                Style = (Style)FindResource("Meta"),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 14, 0, 0)
+            });
+            return;
+        }
+
+        var ports = InstalledPorts();
+        ModDetail.Children.Add(new TextBlock
+        {
+            Text = "COMPATIBILITY",
+            Style = (Style)FindResource("ColHead"),
+            Margin = new Thickness(0, 20, 0, 6)
+        });
+        if (ports.Count == 0)
+            ModDetail.Children.Add(new TextBlock
+            {
+                Text = "No port is installed yet. Install one, then come back.",
+                Style = (Style)FindResource("Meta")
+            });
+
+        var targets = new List<Effort>();
+        foreach (var port in ports.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            var answer = AnswerFor(mod, port);
+            var works = answer?.Works == true;
+            if (works) targets.Add(port);
+            var line = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
+            line.Children.Add(new TextBlock
+            {
+                Text = port.Name,
+                Style = (Style)FindResource("Mono"),
+                FontSize = 12,
+                Width = 190
+            });
+            line.Children.Add(new TextBlock
+            {
+                Text = answer is null
+                    ? "Not listed for this port"
+                    : works
+                        ? $"Works · {answer.Yes} of {answer.N} testers" + (answer.Confirmed ? "" : " (early)")
+                        : answer.Broken
+                            ? $"Reported broken · {answer.Yes} of {answer.N}"
+                            : $"Testing · {answer.Yes} of {answer.N}",
+                Style = (Style)FindResource("Meta"),
+                Foreground = answer is null
+                    ? Brush("MutedBrush")
+                    : works ? Brush("SuccessBrush")
+                    : answer.Broken ? Brush("DangerBrush") : Brush("MutedBrush")
+            });
+            ModDetail.Children.Add(line);
+        }
+
+        var picker = new ComboBox { Width = 260, Margin = new Thickness(0, 14, 0, 0) };
+        foreach (var target in targets) picker.Items.Add(new ComboBoxItem { Content = target.Name, Tag = target.Id });
+        if (picker.Items.Count > 0) picker.SelectedIndex = 0;
+        else picker.Items.Add(new ComboBoxItem { Content = "No installed port is listed as working", Tag = "" });
+        picker.SelectedIndex = 0;
+        picker.HorizontalAlignment = HorizontalAlignment.Left;
+        picker.IsEnabled = targets.Count > 0;
+        ModDetail.Children.Add(picker);
+
+        var status = new TextBlock
+        {
+            Style = (Style)FindResource("Meta"),
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 8, 0, 0)
+        };
+        ModDetail.Children.Add(status);
+
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
+        var install = new Button
+        {
+            Style = (Style)FindResource("Secondary"),
+            Content = "Download and add",
+            Padding = new Thickness(14, 7, 14, 7),
+            Background = Brush("SuccessBrush"),
+            Foreground = Brushes.White,
+            BorderBrush = Brush("SuccessBrush"),
+            IsEnabled = targets.Count > 0
+        };
+        var remove = new Button
+        {
+            Style = (Style)FindResource("Ghost"),
+            Content = "Remove",
+            Padding = new Thickness(10, 7, 10, 7),
+            Margin = new Thickness(8, 0, 0, 0),
+            IsEnabled = false
+        };
+        actions.Children.Add(install);
+        actions.Children.Add(remove);
+        ModDetail.Children.Add(actions);
+
+        void SyncButtons()
+        {
+            var id = (picker.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
+            var installed = id.Length > 0 && ModInstaller.IsInstalled(id, mod.Id);
+            install.Content = installed ? "Reinstall" : "Download and add";
+            remove.IsEnabled = installed;
+            status.Text = installed ? $"Installed on {picker.Text}." : "";
+        }
+        picker.SelectionChanged += (_, _) => SyncButtons();
+        SyncButtons();
+
+        install.Click += async (_, _) =>
+        {
+            var id = (picker.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
+            if (id.Length == 0) return;
+            install.IsEnabled = false;
+            install.Content = "Downloading…";
+            status.Text = "";
+            try
+            {
+                var result = await ModInstaller.InstallAsync(_settings, mod, id);
+                status.Foreground = Brush("MutedBrush");
+                status.Text = $"{result.Files} file(s) added to {result.Folder} ({result.Version}).";
+                SyncButtons();
+                UpdateActions();
+                RenderModCards();
+            }
+            catch (Exception ex)
+            {
+                status.Foreground = Brush("DangerBrush");
+                status.Text = "Could not install: " + ex.Message;
+            }
+            finally
+            {
+                install.IsEnabled = true;
+                install.Content = "Download and add";
+                SyncButtons();
+            }
+        };
+        remove.Click += (_, _) =>
+        {
+            var id = (picker.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
+            if (id.Length == 0) return;
+            var removed = ModInstaller.Remove(_settings, id, mod.Id);
+            status.Foreground = Brush("MutedBrush");
+            status.Text = $"Removed {removed} file(s).";
+            SyncButtons();
+            UpdateActions();
+            RenderModCards();
+        };
+    }
+
+    private void AddCustomMod_Click(object sender, RoutedEventArgs e)
+    {
+        var ports = InstalledPorts();
+        if (ports.Count == 0)
+        {
+            MessageBox.Show("Install a port first, then add a mod to it.", "ViceLauncher",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var dialog = new OpenFileDialog
+        {
+            Title = "Choose a mod file or zip",
+            Filter = "Mods (*.zip;*.dll;*.asi;*.luau)|*.zip;*.dll;*.asi;*.luau|All files (*.*)|*.*"
+        };
+        if (dialog.ShowDialog(this) != true) return;
+
+        var choices = ports
+            .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(p => new DialogChoice(p.Name, p.Id))
+            .Append(new DialogChoice("Cancel", "cancel", Cancel: true))
+            .ToArray();
+        var ask = new QuestionWindow("Add to which port?",
+            System.IO.Path.GetFileName(dialog.FileName),
+            "The file is copied into that port's mods folder. Only do this with a mod you trust.",
+            choices) { Owner = this };
+        ask.ShowDialog();
+        var id = ask.Result;
+        if (string.IsNullOrEmpty(id) || id == "cancel") return;
+        try
+        {
+            var result = ModInstaller.InstallCustom(_settings, id, dialog.FileName,
+                System.IO.Path.GetFileNameWithoutExtension(dialog.FileName));
+            MessageBox.Show($"{result.Files} file(s) added to {result.Folder}.", "ViceLauncher",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            UpdateActions();
+            RenderModCards();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("Could not add that file: " + ex.Message, "ViceLauncher",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+}

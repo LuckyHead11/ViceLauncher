@@ -284,6 +284,28 @@ public partial class App : Application
             return;
         }
 
+        // Development: draw the Mods tab (and the first mod's page) to PNG for the README.
+        var modsAt = Array.FindIndex(e.Args,
+            a => string.Equals(a, "--mods-preview", StringComparison.OrdinalIgnoreCase));
+        if (modsAt >= 0)
+        {
+            ApplyTheme(SystemDark());
+            var folder = modsAt + 1 < e.Args.Length ? e.Args[modsAt + 1]
+                : Path.Combine(PathService.LocalRoot, "screenshots");
+            Directory.CreateDirectory(folder);
+            var preview = new MainWindow();
+            MainWindow = preview;
+            preview.Loaded += async (_, _) =>
+            {
+                await Task.Delay(1600);
+                try { await preview.PreviewMods(folder); }
+                catch (Exception ex) { LogCrash(ex); }
+                Shutdown(0);
+            };
+            preview.Show();
+            return;
+        }
+
         // Development: draw the port detail (its VERSION picker) to a PNG.
         var portAt = Array.FindIndex(e.Args,
             a => string.Equals(a, "--port-preview", StringComparison.OrdinalIgnoreCase));

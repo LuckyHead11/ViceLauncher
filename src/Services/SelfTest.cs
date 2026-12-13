@@ -482,6 +482,20 @@ public static class SelfTest
             && InstallEngine.AssetKind("larp-v1.3.2-amd-windows-amd-FULL.zip")
                != InstallEngine.AssetKind("larp-v1.3.1-windows-FULL.zip"));
 
+        // The mods catalogue ships with the launcher, so the tab works before the first fetch.
+        var modsFile = Path.Combine(AppContext.BaseDirectory, "Data", "mods-fallback.json");
+        if (File.Exists(modsFile))
+        {
+            var catalogue = ModsCatalog.Parse(File.ReadAllText(modsFile), null);
+            Check("the mods catalogue ships with enough mods to browse", catalogue.Mods.Count > 50,
+                catalogue.Mods.Count + " mods");
+            var kerosene = catalogue.Mods.FirstOrDefault(m => m.Id == "kerosene");
+            Check("a mod carries the builds testers ran it on",
+                kerosene is not null && kerosene.ForBuild("vodka") is not null
+                && kerosene.ForBuild("cnf") is not null,
+                kerosene is null ? "no kerosene" : string.Join(",", kerosene.Ports.Select(p => p.Build)));
+        }
+
         // VODKA refuses to start without the Direct3D 12 redist beside it, and its switch has to pick
         // the console profile; both are easy to lose in a recipe edit.
         var vodka = RunnerCatalog.Find("vodka");
