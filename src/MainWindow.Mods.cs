@@ -184,11 +184,49 @@ public partial class MainWindow
         _modPort = index == 0 ? "" : keep;
     }
 
+    /// <summary>The catalogue at a glance: how many mods, how many work here, what is installed.</summary>
+    private void RenderModSummary(List<Effort> ports)
+    {
+        if (ModSummary is null || _mods is null) return;
+        ModSummary.Children.Clear();
+        var all = _mods.Mods.Where(m => m.IsInstallable).ToList();
+        var works = all.Count(m => ports.Any(p => AnswerFor(m, p)?.Works == true));
+        var installed = ModInstaller.Installed();
+        var withMods = installed.Select(m => m.PortId)
+            .Distinct(StringComparer.OrdinalIgnoreCase).Count();
+
+        void Cell(string value, string label, string color)
+        {
+            var cell = new StackPanel { Margin = new Thickness(0, 0, 10, 0) };
+            cell.Children.Add(new TextBlock
+            {
+                Text = value,
+                Style = (Style)FindResource("Mono"),
+                FontSize = 23,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = Brush(color)
+            });
+            cell.Children.Add(new TextBlock
+            {
+                Text = label,
+                Style = (Style)FindResource("ColHead"),
+                Margin = new Thickness(0, 2, 0, 0)
+            });
+            ModSummary.Children.Add(cell);
+        }
+
+        Cell(all.Count.ToString(), "INSTALLABLE MODS", "AccentBrush");
+        Cell(works.ToString(), "WORK ON YOUR PC", "SuccessBrush");
+        Cell(installed.Count.ToString(), "INSTALLED", "Chart2");
+        Cell(withMods.ToString(), withMods == 1 ? "PORT WITH MODS" : "PORTS WITH MODS", "MutedBrush");
+    }
+
     private void RenderModCards()
     {
         if (ModCards is null || _mods is null) return;
-        ModCards.Children.Clear();
         var ports = InstalledPorts();
+        RenderModSummary(ports);
+        ModCards.Children.Clear();
         var query = _modSearch.ToLowerInvariant();
 
         var list = _mods.Mods
@@ -210,6 +248,9 @@ public partial class MainWindow
             "new" => b.ListedAt.CompareTo(a.ListedAt),
             _ => b.Ports.Sum(p => p.Yes).CompareTo(a.Ports.Sum(p => p.Yes))
         });
+
+        if (ModListNote is not null)
+            ModListNote.Text = $"ALL MODS · {list.Count} SHOWN";
 
         foreach (var mod in list) ModCards.Children.Add(ModCard(mod, ports));
         UpdateModColumns();
@@ -398,6 +439,7 @@ public partial class MainWindow
             Padding = new Thickness(0),
             Margin = new Thickness(0, 0, 12, 12),
             Focusable = true,
+            VerticalAlignment = VerticalAlignment.Top,
             Cursor = System.Windows.Input.Cursors.Hand,
             Child = content,
             ToolTip = "Open " + mod.Name
@@ -424,11 +466,12 @@ public partial class MainWindow
 
         var back = new Button
         {
-            Style = (Style)FindResource("Ghost"),
-            Content = "All mods",
+            Style = (Style)FindResource("Secondary"),
+            Content = "←  All mods",
             HorizontalAlignment = HorizontalAlignment.Left,
-            Padding = new Thickness(8, 4, 8, 4),
-            Margin = new Thickness(0, 0, 0, 10)
+            Padding = new Thickness(12, 6, 14, 6),
+            FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, 0, 0, 12)
         };
         back.Click += (_, _) =>
         {

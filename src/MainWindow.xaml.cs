@@ -1057,6 +1057,15 @@ public partial class MainWindow : Window
             PlayNowButton.Focus();
             return;
         }
+        if (key == "mods")
+        {
+            var first = ModCards.Children.OfType<FrameworkElement>().FirstOrDefault(c => c.Focusable);
+            if (first is not null)
+            {
+                first.Focus();
+                return;
+            }
+        }
         if (key == "sessions")
         {
             var first = FocusableControls(SessionsPage).FirstOrDefault();
@@ -1112,6 +1121,15 @@ public partial class MainWindow : Window
                 && SessionDetailScroll.Visibility == Visibility.Visible)
             {
                 RefreshSessions();
+                e.Handled = true;
+                return;
+            }
+            // B in a mod's page goes back to the catalogue.
+            if (ModsPage.Visibility == Visibility.Visible
+                && ModDetailScroll.Visibility == Visibility.Visible)
+            {
+                ModDetailScroll.Visibility = Visibility.Collapsed;
+                ModsHome.Visibility = Visibility.Visible;
                 e.Handled = true;
                 return;
             }
@@ -1565,6 +1583,7 @@ public partial class MainWindow : Window
                     label.FontSize = 12.5;
                 }
                 if (!header && index == 2) label.Foreground = Brush("AccentBrush");
+                else if (!header) label.Foreground = Brush("TextBrush");
                 Grid.SetColumn(label, index++);
                 grid.Children.Add(label);
             }
@@ -1585,6 +1604,7 @@ public partial class MainWindow : Window
                 Background = System.Windows.Media.Brushes.Transparent,
                 BorderThickness = new Thickness(0),
                 Padding = new Thickness(0),
+                Foreground = Brush("TextBrush"),
                 HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 ToolTip = "Show only " + group.Name,
                 Content = Row(new[]
@@ -1744,6 +1764,16 @@ public partial class MainWindow : Window
         Check("RB cycles to the next tab", next != page, page + " -> " + next);
         GamePad.Simulate(Key.PageUp);
         Check("LB cycles back", CurrentPageKey() == page, page + " -> " + CurrentPageKey());
+
+        SelectTab("mods");
+        UpdateLayout();
+        Check("the Mods tab opens", ModsPage.Visibility == Visibility.Visible);
+        ModsHome.Visibility = Visibility.Collapsed;
+        ModDetailScroll.Visibility = Visibility.Visible;
+        GamePad.Simulate(Key.Escape);
+        Check("B leaves a mod page", ModsHome.Visibility == Visibility.Visible
+            && ModDetailScroll.Visibility == Visibility.Collapsed);
+        SelectTab("ports");
 
         RefreshPlay();
         Check("the front screen is cached for the next start", PlayCache.Load() is not null, "cache/play.json");
@@ -2055,11 +2085,12 @@ public partial class MainWindow : Window
 
         var back = new Button
         {
-            Style = (Style)FindResource("Ghost"),
-            Content = "All sessions",
+            Style = (Style)FindResource("Secondary"),
+            Content = "←  All sessions",
             HorizontalAlignment = HorizontalAlignment.Left,
-            Padding = new Thickness(8, 4, 8, 4),
-            Margin = new Thickness(0, 0, 0, 10)
+            Padding = new Thickness(12, 6, 14, 6),
+            FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, 0, 0, 12)
         };
         back.Click += (_, _) => RefreshSessions();
         SessionDetail.Children.Add(back);

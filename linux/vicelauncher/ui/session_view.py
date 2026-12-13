@@ -288,7 +288,7 @@ def build_session_view(host: Gtk.Box, parent: Gtk.Window, settings, report: sess
     _clear(host)
     has = report.has_frames
 
-    back = button("All sessions", "ghost", on_back)
+    back = button("←  All sessions", "secondary", on_back, tooltip="Back to the session list")
     back.set_halign(Gtk.Align.START)
     host.append(margins(back, bottom=10))
 

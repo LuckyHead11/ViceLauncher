@@ -205,15 +205,16 @@ window.vl .dot.warn {{ background: {p['warn']}; }}
 window.vl .dot.muted {{ background: {p['muted']}; }}
 
 /* tabs */
-window.vl stackswitcher.tabs {{ margin: 0; }}
+window.vl stackswitcher.tabs {{ margin: 0; background: {p['panel']}; border: 1px solid {p['line']};
+  border-radius: 11px; padding: 3px; }}
 window.vl stackswitcher.tabs button {{
-  background: transparent; color: {p['muted']}; border: none; border-radius: 7px;
-  padding: 6px 11px; font-size: 12.5px; font-weight: 500; box-shadow: none; min-height: 0; min-width: 0;
+  background: transparent; color: {p['muted']}; border: 1px solid transparent; border-radius: 8px;
+  padding: 5px 11px; font-size: 12.5px; font-weight: 500; box-shadow: none; min-height: 0; min-width: 0;
 }}
-window.vl stackswitcher.tabs button:hover {{ background: {p['panel2']}; }}
+window.vl stackswitcher.tabs button:hover {{ background: {p['panel2']}; border-color: {p['line']}; }}
 window.vl stackswitcher.tabs button:checked {{ background: {p['panel2']}; color: {p['text']}; font-weight: 600;
-  box-shadow: inset 0 -2px 0 {p['accent']}; }}
-window.vl stackswitcher.tabs underline {{ background-image: linear-gradient(90deg, {prog}); }}
+  border-color: {p['line']}; box-shadow: none; }}
+window.vl stackswitcher.tabs underline {{ background-image: none; }}
 
 /* play screen */
 window.vl .playpage {{

@@ -292,7 +292,8 @@ class ModsPage(Gtk.Stack):
             self.detail.remove(child)
         self.set_visible_child_name("detail")
 
-        back = button("All mods", "ghost", lambda: self.set_visible_child_name("list"))
+        back = button("←  All mods", "secondary", lambda: self.set_visible_child_name("list"),
+                      tooltip="Back to the mod catalogue")
         back.set_halign(Gtk.Align.START)
         self.detail.append(margins(back, bottom=10))
         self.detail.append(margins(self._banner(mod, 190), bottom=14))
