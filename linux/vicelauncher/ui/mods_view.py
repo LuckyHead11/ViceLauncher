@@ -10,7 +10,7 @@ from urllib.parse import quote
 from gi.repository import Gdk, GdkPixbuf, Gio, Gtk
 
 from ..services import http, mods, paths, port_store, runners
-from .widgets import background, box, button, confirm, divider, label, margins, open_uri, scrolled, style_window
+from .widgets import background, box, button, divider, label, margins, open_uri
 
 SORTS = ("Most used", "Most stars", "Newest", "A to Z")
 
@@ -89,7 +89,10 @@ class ModsPage(Gtk.Stack):
         self.cards.set_column_spacing(12)
         self.cards.set_row_spacing(12)
         self.cards.set_valign(Gtk.Align.START)
-        inner.append(margins(self.cards, top=14))
+        self.count_label = label("", "colhead")
+        self.count_label.set_visible(False)
+        inner.append(margins(self.count_label, top=14))
+        inner.append(self.cards)
 
         self.detail_scroll = Gtk.ScrolledWindow()
         self.detail_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
@@ -132,6 +135,16 @@ class ModsPage(Gtk.Stack):
         for entry in runners.all_entries():
             if port_store.port_exists(self.settings, entry.id):
                 self.ports.append(entry)
+        # A port with a recipe but no tracker or runner entry still lives in the ports folder.
+        known = {(p.id or "").lower() for p in self.ports}
+        try:
+            for name in os.listdir(paths.workspace(self.settings)):
+                if name.lower() in known or not port_store.port_exists(self.settings, name):
+                    continue
+                entry = runners.find(name)
+                self.ports.append(runners.RunnerEntry(id=name, name=entry.name if entry else name))
+        except OSError:
+            pass
         self.ports.sort(key=lambda r: (r.name or r.id).lower())
 
     def _fill_ports(self) -> None:
@@ -148,6 +161,15 @@ class ModsPage(Gtk.Stack):
 
     def _port_id(self, index: int) -> str:
         return self.ports[index - 1].id if 1 <= index <= len(self.ports) else ""
+
+    def show_port(self, port_id: str) -> None:
+        """Open the catalogue already limited to one port's working mods."""
+        self.port_key = port_id
+        self.search_entry.set_text("")
+        self._load_ports()
+        self._fill_ports()
+        self._sort_changed()
+        self.list_page.get_vadjustment().set_value(0)
 
     @staticmethod
     def _build_ids(port_id: str) -> List[str]:
@@ -188,8 +210,12 @@ class ModsPage(Gtk.Stack):
         }[self.sort_key])
         for mod in shown:
             self.cards.append(self._card(mod))
+        self.count_label.set_visible(bool(shown) or bool(chosen))
+        self.count_label.set_text(f"MODS FOR {chosen.name or chosen.id} \u00b7 {len(shown)} SHOWN".upper()
+                                  if chosen is not None else f"ALL MODS \u00b7 {len(shown)} SHOWN")
         if not shown and self.all_mods:
-            self.cards.append(label("No mods match this search and port.", "meta"))
+            self.cards.append(label(f"No mod works on {chosen.name or chosen.id} yet."
+                                    if chosen is not None else "No mods match this search and port.", "meta"))
 
     def _load_image(self, url: str, area: Gtk.DrawingArea) -> None:
         if not url:
@@ -481,141 +507,3 @@ class ModsPage(Gtk.Stack):
         except Exception as ex:  # noqa: BLE001
             self.hint.set_text("Could not add that file: " + str(ex))
 
-
-class PortModsWindow(Gtk.Window):
-    """The mods for one port: what is installed here, and what testers say works on it."""
-
-    def __init__(self, parent, settings, port, on_changed=None):
-        super().__init__(transient_for=parent, modal=False, title="Mods - " + (port.name or port.id))
-        style_window(self)
-        self.add_css_class("vl")
-        self.settings = settings
-        self.port = port
-        self.on_changed = on_changed
-        self.set_default_size(720, 640)
-
-        root = margins(box(True, 0), 20, 22, 18, 22)
-        root.append(label("MODS FOR", "colhead"))
-        root.append(margins(label(port.name or port.id, "sessiontitle"), top=4))
-        self.hint = label("Only mods the PortWatch testers say work on this port, plus everything "
-                          "already installed here. Green rows are installed.", "meta", wrap=True)
-        root.append(margins(self.hint, top=5))
-
-        self.list = box(True, 0)
-        self.list.set_valign(Gtk.Align.START)
-        self.list_page = scrolled(self.list)
-        self.list_page.set_vexpand(True)
-        root.append(margins(self.list_page, top=12))
-
-        foot = box(False, 8)
-        spacer = Gtk.Box()
-        spacer.set_hexpand(True)
-        foot.append(spacer)
-        foot.append(button("Close", "secondary", lambda: self.close()))
-        root.append(margins(foot, top=10))
-        self.set_child(root)
-        self._fill()
-
-    def _fill(self) -> None:
-        while self.list.get_first_child() is not None:
-            self.list.remove(self.list.get_first_child())
-        self.hint.set_text("Reading the catalogue...")
-        catalogue, _offline, error = mods.load()
-        if not catalogue:
-            self.hint.set_text("The mod catalogue could not be read: " + (error or "no answer"))
-            return
-
-        port = self.port
-        installed = [m for m in mods.installed()
-                     if str(m.get("port", "")).lower() == port.id.lower()]
-        installed_ids = {str(m.get("mod", "")).lower() for m in installed}
-        works = [m for m in catalogue
-                 if m.installable and getattr(answer_for(m, port.id, port.name or ""), "works", False)]
-
-        self.list.append(self._section("INSTALLED ON THIS PORT", len(installed)))
-        if not installed:
-            self.list.append(label("Nothing installed on this port yet. Add one below.", "meta"))
-        for entry in installed:
-            self.list.append(self._installed_row(entry))
-
-        self.list.append(margins(self._section("WORKS ON THIS PORT", len(works)), top=14))
-        if not works:
-            self.list.append(label("No mod in the catalogue has a working tester answer for this port yet.",
-                                   "meta"))
-        for mod in works:
-            self.list.append(self._mod_row(mod, mod.id.lower() in installed_ids))
-
-        self.hint.set_text(f"{len(installed)} installed - {len(works)} work here")
-
-    def _section(self, text: str, count: int) -> Gtk.Widget:
-        row = box(False, 0)
-        spacer = Gtk.Box()
-        spacer.set_hexpand(True)
-        row.append(label(text, "colhead"))
-        row.append(spacer)
-        row.append(label(str(count), "meta"))
-        return margins(row, top=4, bottom=6)
-
-    def _row(self, title: str, subtitle: str, installed: bool) -> Gtk.Box:
-        art = box(False, 10, "portmodsrow", *(["installed"] if installed else []))
-        text = box(True, 0)
-        text.set_hexpand(True)
-        text.append(label(title, "semibold", ellipsize=True))
-        text.append(margins(label(subtitle, "meta", ellipsize=True), top=2))
-        art.append(text)
-        return art
-
-    def _installed_row(self, entry: dict) -> Gtk.Widget:
-        name = str(entry.get("name") or entry.get("mod") or "Mod")
-        version = str(entry.get("version") or "")
-        mod_id = str(entry.get("mod") or "")
-        row = self._row(name, "Installed" + (" - " + version if version else ""), True)
-        remove = button("Uninstall", "secondary")
-        remove.set_valign(Gtk.Align.CENTER)
-
-        def asked(ok: bool) -> None:
-            if not ok:
-                return
-            mods.remove(self.settings, self.port.id, mod_id)
-            self._changed()
-
-        remove.connect("clicked", lambda _b: confirm(
-            self, "Uninstall " + name + "?",
-            "Its files are deleted from this port's mods folder.", "Uninstall", asked))
-        row.append(remove)
-        return margins(row, bottom=6)
-
-    def _mod_row(self, mod: mods.Mod, installed: bool) -> Gtk.Widget:
-        category = mod.category[:1].upper() + mod.category[1:] if mod.category else "Mod"
-        row = self._row(mod.name, category + (" - installed here" if installed else " - works here"), installed)
-        action = button("Reinstall" if installed else "Add", "success")
-        action.set_valign(Gtk.Align.CENTER)
-
-        def clicked(_b) -> None:
-            action.set_sensitive(False)
-            action.set_label("Adding...")
-
-            def work():
-                return mods.install(self.settings, mod, self.port.id)
-
-            def done(result):
-                files, skipped, folder, _version = result
-                self.hint.set_text(f"{files} file(s) added to {folder}."
-                                   + (f" {skipped} already belonged to another mod." if skipped else ""))
-                self._changed()
-
-            def failed(ex):
-                action.set_sensitive(True)
-                action.set_label("Reinstall" if installed else "Add")
-                self.hint.set_text("Could not add " + mod.name + ": " + str(ex))
-
-            background(work, done, failed)
-
-        action.connect("clicked", clicked)
-        row.append(action)
-        return margins(row, bottom=6)
-
-    def _changed(self) -> None:
-        self._fill()
-        if self.on_changed is not None:
-            self.on_changed()

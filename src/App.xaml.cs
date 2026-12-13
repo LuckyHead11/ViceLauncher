@@ -292,13 +292,15 @@ public partial class App : Application
             ApplyTheme(SystemDark());
             var folder = modsAt + 1 < e.Args.Length ? e.Args[modsAt + 1]
                 : Path.Combine(PathService.LocalRoot, "screenshots");
+            var previewPort = modsAt + 2 < e.Args.Length && !e.Args[modsAt + 2].StartsWith("--")
+                ? e.Args[modsAt + 2] : null;
             Directory.CreateDirectory(folder);
             var preview = new MainWindow();
             MainWindow = preview;
             preview.Loaded += async (_, _) =>
             {
                 await Task.Delay(1600);
-                try { await preview.PreviewMods(folder); }
+                try { await preview.PreviewMods(folder, previewPort); }
                 catch (Exception ex) { LogCrash(ex); }
                 Shutdown(0);
             };
@@ -317,7 +319,7 @@ public partial class App : Application
             MainWindow = preview;
             preview.Loaded += async (_, _) =>
             {
-                await Task.Delay(12000);
+                await Task.Delay(26000);
                 try
                 {
                     if (outPath is not null) preview.PreviewPort(outPath);
@@ -328,26 +330,6 @@ public partial class App : Application
             preview.Show();
             return;
         }
-        // Development: draw one port's Mods window to a PNG.
-        var portModsAt = Array.FindIndex(e.Args,
-            a => string.Equals(a, "--portmods-preview", StringComparison.OrdinalIgnoreCase));
-        if (portModsAt >= 0)
-        {
-            ApplyTheme(SystemDark());
-            var outPath = portModsAt + 1 < e.Args.Length ? e.Args[portModsAt + 1] : null;
-            var preview = new MainWindow();
-            MainWindow = preview;
-            preview.Loaded += async (_, _) =>
-            {
-                await Task.Delay(9000);
-                try { await preview.PreviewPortMods(outPath); }
-                catch (Exception ex) { LogCrash(ex); }
-                Shutdown(0);
-            };
-            preview.Show();
-            return;
-        }
-
         // Development: drive the pad through the real navigation handlers and report what moved.
         if (e.Args.Any(a => string.Equals(a, "--navtest", StringComparison.OrdinalIgnoreCase)))
         {

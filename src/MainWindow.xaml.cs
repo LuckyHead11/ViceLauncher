@@ -1704,23 +1704,21 @@ public partial class MainWindow : Window
     /// <summary>True once the tracker list has drawn at least one row, for the navigation test.</summary>
     public bool HasRows => _rows.Count > 0;
 
-    /// <summary>Development: draw one port's Mods window to a PNG.</summary>
-    public async Task PreviewPortMods(string? path)
+    /// <summary>Open the Mods tab already filtered to one port, so its cards are what you see.</summary>
+    private void ShowModsForPort(Effort? effort)
     {
-        var port = _rows.Select(r => r.Effort).FirstOrDefault(e => e is not null)
-                   ?? new Effort { Id = "cnf", Name = "Larpcity" };
-        if (path is null) return;
-        var win = new PortModsWindow(_settings, port)
+        if (effort is null) return;
+        SelectTab("mods");
+        if (ModSearch is not null) ModSearch.Text = "";
+        if (ModPortFilter is not null)
         {
-            Owner = this,
-            WindowStartupLocation = WindowStartupLocation.Manual,
-            Left = 40,
-            Top = 40
-        };
-        win.Show();
-        await Task.Delay(3000);
-        win.Render(path);
-        win.Close();
+            var choice = ModPortFilter.Items.OfType<ModPortChoice>()
+                .FirstOrDefault(c => string.Equals(c.Id, effort.Id, StringComparison.OrdinalIgnoreCase));
+            if (choice is not null) ModPortFilter.SelectedItem = choice;
+            // The catalogue may still be loading: remember the port so its choices start here.
+            else _modPort = effort.Id;
+        }
+        ModsHome?.ScrollToTop();
     }
 
     /// <summary>
@@ -3689,12 +3687,7 @@ public partial class MainWindow : Window
             Margin = new Thickness(8, 0, 0, 0),
             ToolTip = "The mods that work on this port, and what is installed"
         };
-        portMods.Click += (_, _) =>
-        {
-            if (_effort is null) return;
-            new PortModsWindow(_settings, _effort) { Owner = this }.ShowDialog();
-            UpdateActions();
-        };
+        portMods.Click += (_, _) => ShowModsForPort(_effort);
         _modsBtn = portMods;
         primaryRow.Children.Add(portMods);
 

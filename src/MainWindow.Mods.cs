@@ -29,34 +29,18 @@ public partial class MainWindow
 
     private Button BuildNoModsButton()
     {
-        var menu = new ContextMenu();
-        var withMods = new MenuItem { Header = "Launch with mods" };
-        withMods.Click += (_, _) => _ = PrimaryInstallOrLaunch();
-        var without = new MenuItem { Header = "Launch without mods" };
-        without.Click += async (_, _) =>
-        {
-            if (_running || _busy) return;
-            await LaunchAsync(noMods: true);
-        };
-        menu.Items.Add(withMods);
-        menu.Items.Add(without);
-
         _noMods = new Button
         {
             Style = (Style)FindResource("Secondary"),
-            Content = "▾",
-            Width = 30,
-            Padding = new Thickness(0),
-            Margin = new Thickness(4, 0, 0, 0),
+            Content = "Launch without mods",
+            Margin = new Thickness(8, 0, 0, 0),
             Visibility = Visibility.Collapsed,
-            ContextMenu = menu,
-            ToolTip = "Start this port with or without its mods"
+            ToolTip = "Start this port with its mods folder ignored for this run"
         };
-        _noMods.Click += (_, _) =>
+        _noMods.Click += async (_, _) =>
         {
-            menu.PlacementTarget = _noMods;
-            menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
-            menu.IsOpen = true;
+            if (_running || _busy) return;
+            await LaunchAsync(noMods: true);
         };
         return _noMods;
     }
@@ -64,13 +48,10 @@ public partial class MainWindow
     private void UpdateNoModsButton()
     {
         if (_noMods is null) return;
-        var mods = _effort is null ? 0 : ModInstaller.CountForPort(_effort.Id);
-        _noMods.Visibility = !_running && !_busy && _state.CanLaunch && mods > 0
+        // Always here beside Launch on a port that can start: the mods folder is parked for the run.
+        _noMods.Visibility = !_running && !_busy && _state.CanLaunch
             ? Visibility.Visible
             : Visibility.Collapsed;
-        if (_noMods.ContextMenu?.Items.Count >= 2)
-            ((MenuItem)_noMods.ContextMenu.Items[0]).Header =
-                $"Launch with mods ({mods} mod{(mods == 1 ? "" : "s")})";
     }
 
     private static ModAnswer? AnswerFor(ModEntry mod, Effort effort) =>
@@ -89,6 +70,23 @@ public partial class MainWindow
             if (list.Any(e => string.Equals(e.Id, runner.Id, StringComparison.OrdinalIgnoreCase))) continue;
             list.Add(new Effort { Id = runner.Id, Name = runner.Name });
         }
+        // A port with a recipe but no tracker or runner entry still lives in the ports folder.
+        try
+        {
+            foreach (var dir in Directory.EnumerateDirectories(PathService.Workspace(_settings)))
+            {
+                var id = Path.GetFileName(dir);
+                if (!PortStore.PortExists(_settings, id)) continue;
+                if (list.Any(e => string.Equals(e.Id, id, StringComparison.OrdinalIgnoreCase))) continue;
+                var display = RecipeStore.TryLoad(id)?.Display;
+                list.Add(new Effort
+                {
+                    Id = id,
+                    Name = string.IsNullOrWhiteSpace(display) ? RunnerCatalog.Find(id)?.Name ?? id : display!
+                });
+            }
+        }
+        catch { }
         return list;
     }
 
@@ -114,10 +112,23 @@ public partial class MainWindow
     private void RefreshMods(bool force = false) => _ = RefreshModsAsync(force);
 
     /// <summary>Draw the Mods tab and the first mod's page to PNG for the README.</summary>
-    public async Task PreviewMods(string folder)
+    public async Task PreviewMods(string folder, string? portId = null)
     {
         SelectTab("mods");
         for (var i = 0; i < 60 && (_modsLoading || _mods is null); i++) await Task.Delay(250);
+        // A port id, or "first" for whichever installed port the filter lists first.
+        if (!string.IsNullOrWhiteSpace(portId))
+        {
+            var id = string.Equals(portId, "first", StringComparison.OrdinalIgnoreCase)
+                ? ModPortFilter.Items.OfType<ModPortChoice>().FirstOrDefault(c => c.Id.Length > 0)?.Id
+                : portId;
+            var effort = _rows.Select(r => r.Effort)
+                .FirstOrDefault(e => e is not null &&
+                    string.Equals(e.Id, id, StringComparison.OrdinalIgnoreCase))
+                // The tracker rows can still be empty; the installed ports are what the filter uses.
+                ?? (string.IsNullOrWhiteSpace(id) ? null : new Effort { Id = id!, Name = id! });
+            if (effort is not null) ShowModsForPort(effort);
+        }
         // Let the banner images arrive before the screenshot; in the app they fade in as they load.
         await Task.Delay(2200);
         RenderContent(System.IO.Path.Combine(folder, "mods.png"));
@@ -221,8 +232,6 @@ public partial class MainWindow
                         || m.Blurb.ToLowerInvariant().Contains(query)
                         || m.Repo.ToLowerInvariant().Contains(query))
             .Where(m => _modPort.Length == 0
-                        || ports.Any(p => AnswerFor(m, p)?.Works == true))
-            .Where(m => _modPort.Length == 0
                         || ports.FirstOrDefault(p => p.Id == _modPort) is { } chosen && AnswerFor(m, chosen)?.Works == true)
             .ToList();
 
@@ -234,14 +243,20 @@ public partial class MainWindow
             _ => b.Ports.Sum(p => p.Yes).CompareTo(a.Ports.Sum(p => p.Yes))
         });
 
+        var chosenPort = ports.FirstOrDefault(p => p.Id == _modPort);
         if (ModListNote is not null)
-            ModListNote.Text = $"ALL MODS · {list.Count} SHOWN";
+            ModListNote.Text = chosenPort is not null
+                ? $"MODS FOR {chosenPort.Name.ToUpperInvariant()} · {list.Count} SHOWN"
+                : $"ALL MODS · {list.Count} SHOWN";
 
         foreach (var mod in list) ModCards.Children.Add(ModCard(mod, ports));
         UpdateModColumns();
         if (list.Count == 0)
-            ModCards.Children.Add(EmptySessionCard("No mods match this view",
-                "Change the search or the SHOW port, or press Refresh to read the catalogue again."));
+            ModCards.Children.Add(chosenPort is not null
+                ? EmptySessionCard($"Nothing works on {chosenPort.Name} yet",
+                    "No mod in the PortWatch catalogue has a working tester answer for this port. Change SHOW to see the rest.")
+                : EmptySessionCard("No mods match this view",
+                    "Change the search or the SHOW port, or press Refresh to read the catalogue again."));
     }
 
     private void UpdateModColumns()

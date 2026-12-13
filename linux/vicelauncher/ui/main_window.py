@@ -38,7 +38,7 @@ from .console_window import ConsoleWindow
 from .error_report_window import ErrorReportWindow
 from .port_row import AVAILABLE, CHECKING, CURRENT, GoldRank, PortRow
 from .runner_window import RunnerWindow
-from .mods_view import ModsPage, PortModsWindow
+from .mods_view import ModsPage
 from .session_view import build_session_view, duration_text, fps_block, session_when
 
 
@@ -2429,23 +2429,12 @@ class MainWindow(Gtk.ApplicationWindow):
                                    left=8)
         self.mods_button.set_visible(False)
         row.append(self.mods_button)
-        # A caret beside Launch: start with the port's mods or with none.
-        self.no_mods_button = Gtk.MenuButton()
-        self.no_mods_button.set_has_frame(True)
-        self.no_mods_button.set_child(label("▾", "semibold"))
-        self.no_mods_button.set_size_request(32, -1)
-        self.no_mods_button.set_tooltip_text("Start this port with or without its mods")
-        popover = Gtk.Popover()
-        popbox = box(True, 2)
-        with_mods = button("Launch with mods", "ghost", self._primary_clicked)
-        without = button("Launch without mods", "ghost", self._launch_no_mods)
-        popbox.append(with_mods)
-        popbox.append(without)
-        popover.set_child(margins(popbox, 6))
-        self.no_mods_button.set_popover(popover)
-        self._no_mods_with = with_mods
+        # Beside Launch: start the port with its mods folder parked for this run.
+        self.no_mods_button = margins(button("Launch without mods", "secondary", self._launch_no_mods,
+                                             tooltip="Start this port with its mods folder ignored for this run"),
+                                      left=8)
         self.no_mods_button.set_visible(False)
-        row.append(margins(self.no_mods_button, left=4))
+        row.append(self.no_mods_button)
         self.cancel_button = margins(button("Cancel", "secondary", self._cancel_install), left=8)
         self.cancel_button.set_visible(False)
         row.append(self.cancel_button)
@@ -3269,11 +3258,9 @@ class MainWindow(Gtk.ApplicationWindow):
     def _open_port_mods(self) -> None:
         if self.effort is None:
             return
-        try:
-            dlg = PortModsWindow(self, self.settings, self.effort, on_changed=self._update_actions)
-            dlg.present()
-        except Exception as ex:  # noqa: BLE001
-            self.set_status("Could not open the mods: " + str(ex))
+        # The Mods tab's own cards, already limited to this port.
+        self.stack.set_visible_child_name("mods")
+        self.mods_page.show_port(self.effort.id)
 
     def _open_tools(self) -> None:
         if self.effort is None or self.recipe is None:
@@ -4277,12 +4264,9 @@ class MainWindow(Gtk.ApplicationWindow):
                      if self.effort is not None and port_store.port_exists(self.settings, self.effort.id)
                      else 0)
             self.primary.set_label("Launch" + (f" ({count} mod{'s' if count != 1 else ''})" if count else ""))
-            # Not every core reads LARP_NO_MODS, so the folder is parked for the run instead.
+            # Always here beside Launch: the folder is parked for the run, whatever the core reads.
             if self.no_mods_button is not None:
-                self.no_mods_button.set_visible(count > 0)
-            if getattr(self, "_no_mods_with", None) is not None:
-                self._no_mods_with.set_label(
-                    f"Launch with mods ({count} mod{'s' if count != 1 else ''})" if count else "Launch with mods")
+                self.no_mods_button.set_visible(True)
             return
         if (self.effort is not None and not port_store.port_exists(self.settings, self.effort.id)
                 and (self.recipe is None or (self.recipe.source.type or "") == "manual"
