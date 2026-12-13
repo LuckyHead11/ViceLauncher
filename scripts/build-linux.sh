@@ -61,6 +61,9 @@ copy_payload() {
     cp -a "$HERE/vicelauncher" "$HERE/install-linux.sh" "$HERE/uninstall-linux.sh" "$HERE/src/logo.png" "$HERE/github.svg" "$HERE/LICENSE" "$HERE/README.md" "$dest/"
     # The runner catalogue and the known-build list come from the repository root.
     cp -a "$HERE/runners.json" "$HERE/game-builds.json" "$dest/"
+    # Shipped fallbacks (tracker, mods) so the first start and the Mods tab work offline.
+    mkdir -p "$dest/Data"
+    cp -a "$HERE/Data/." "$dest/Data/"
     cp -a "$HERE/Recipes/"*.json "$dest/Recipes/"
     # Pre-made saves that ship with a port keep the same layout as the repository.
     if [ -d "$HERE/Saves" ]; then

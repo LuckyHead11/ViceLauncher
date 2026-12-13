@@ -1,0 +1,365 @@
+"""The Mods tab: PortWatch's catalogue, compatibility per installed port, and install/remove."""
+
+from __future__ import annotations
+
+import os
+from typing import Dict, List, Optional
+
+from gi.repository import Gio, Gtk
+
+from ..services import mods, port_store, runners
+from .widgets import background, box, button, divider, label, margins
+
+SORTS = ("Most used", "Most stars", "Newest", "A to Z")
+
+
+class ModsPage(Gtk.Stack):
+    def __init__(self, settings):
+        super().__init__()
+        self.settings = settings
+        self.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        self.set_transition_duration(140)
+        self.all_mods: List[mods.Mod] = []
+        self.ports = []
+        self.loading = False
+        self.sort_key = "used"
+        self.port_key = ""
+        self.search = ""
+        self.open_detail: Optional[mods.Mod] = None
+
+        self.list_page = Gtk.ScrolledWindow()
+        self.list_page.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        inner = margins(box(True, 0), 26, 30, 30, 26)
+        self.list_page.set_child(inner)
+        self.add_named(self.list_page, "list")
+
+        inner.append(label("MODS", "h2"))
+        self.hint = label("Reading the catalogue…", "meta", wrap=True)
+        inner.append(margins(self.hint, top=5))
+
+        toolbar = box(False, 10)
+        self.search_entry = Gtk.SearchEntry()
+        self.search_entry.set_placeholder_text("Search mods")
+        self.search_entry.set_size_request(240, -1)
+        self.search_entry.connect("search-changed", lambda *_: self._typed())
+        toolbar.append(self.search_entry)
+
+        self.sort_dd = Gtk.DropDown.new_from_strings(SORTS)
+        self.sort_dd.connect("notify::selected", lambda *_: self._sort_changed())
+        toolbar.append(self.sort_dd)
+
+        self.port_dd = Gtk.DropDown.new_from_strings(["All mods"])
+        self.port_dd.connect("notify::selected", lambda *_: self._sort_changed())
+        toolbar.append(self.port_dd)
+
+        custom = button("Add a mod file…", "secondary", self._custom_clicked)
+        toolbar.append(custom)
+        refresh = button("Refresh", "ghost", lambda: self.refresh(force=True))
+        toolbar.append(refresh)
+        inner.append(margins(toolbar, top=12))
+
+        self.cards = Gtk.FlowBox()
+        self.cards.set_selection_mode(Gtk.SelectionMode.NONE)
+        self.cards.set_min_children_per_line(1)
+        self.cards.set_max_children_per_line(3)
+        self.cards.set_homogeneous(True)
+        self.cards.set_column_spacing(12)
+        self.cards.set_row_spacing(12)
+        self.cards.set_valign(Gtk.Align.START)
+        inner.append(margins(self.cards, top=14))
+
+        self.detail_scroll = Gtk.ScrolledWindow()
+        self.detail_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.detail = margins(box(True, 0), 26, 30, 30, 26)
+        self.detail_scroll.set_child(self.detail)
+        self.add_named(self.detail_scroll, "detail")
+
+    # ------------------------------------------------------------------ load
+
+    def refresh(self, force: bool = False) -> None:
+        if self.loading:
+            return
+        self.loading = True
+        self.hint.set_text("Reading the catalogue…")
+        self._load_ports()
+
+        def work():
+            return mods.load(force)
+
+        def done(result):
+            self.loading = False
+            self.all_mods, offline, error = result
+            if not self.all_mods:
+                self.hint.set_text("The mod catalogue could not be read. Check the connection and press Refresh.")
+            elif offline:
+                self.hint.set_text(f"{len(self.all_mods)} mods, from the copy saved with the launcher.")
+            else:
+                self.hint.set_text(f"{len(self.all_mods)} mods from PortWatch · add one to an installed port.")
+            self._fill_ports()
+            self._render()
+
+        def failed(ex):
+            self.loading = False
+            self.hint.set_text("The mod catalogue could not be read: " + str(ex))
+
+        background(work, done, failed)
+
+    def _load_ports(self) -> None:
+        self.ports = []
+        for entry in runners.all_entries():
+            if port_store.port_exists(self.settings, entry.id):
+                self.ports.append(entry)
+        self.ports.sort(key=lambda r: (r.name or r.id).lower())
+
+    def _fill_ports(self) -> None:
+        keep = self.port_key
+        names = ["All mods"] + ["Works on " + (p.name or p.id) for p in self.ports]
+        self.port_dd.set_model(Gtk.StringList.new(names))
+        index = 0
+        for i, port in enumerate(self.ports, start=1):
+            if port.id == keep:
+                index = i
+        self.port_dd.set_selected(index)
+
+    # --------------------------------------------------------------- render
+
+    def _port_id(self, index: int) -> str:
+        return self.ports[index - 1].id if 1 <= index <= len(self.ports) else ""
+
+    @staticmethod
+    def _build_id(port_id: str) -> str:
+        return {"cnf-amd": "larp-amd", "gimzzy": "gimmzy"}.get(port_id, port_id)
+
+    def _answer(self, mod: mods.Mod, port_id: str, name: str = ""):
+        direct = mod.for_build(self._build_id(port_id))
+        if direct is not None:
+            return direct
+        lowered = (name or "").strip().lower()
+        for answer in mod.ports:
+            if lowered and (answer.name.strip().lower() == lowered
+                            or (len(lowered) > 3 and lowered in answer.name.lower())):
+                return answer
+        return None
+
+    def _typed(self) -> None:
+        self.search = (self.search_entry.get_text() or "").strip().lower()
+        self._render()
+
+    def _sort_changed(self) -> None:
+        self.sort_key = ("used", "stars", "new", "name")[max(0, min(3, self.sort_dd.get_selected()))]
+        self.port_key = self._port_id(self.port_dd.get_selected())
+        self._render()
+
+    def _render(self) -> None:
+        while self.cards.get_first_child() is not None:
+            self.cards.remove(self.cards.get_first_child())
+        chosen = next((p for p in self.ports if p.id == self.port_key), None)
+        shown = []
+        for mod in self.all_mods:
+            if not mod.installable:
+                continue
+            if self.search and self.search not in mod.name.lower() \
+                    and self.search not in mod.blurb.lower() \
+                    and self.search not in mod.repo.lower():
+                continue
+            if chosen is not None and not (self._answer(mod, chosen.id, chosen.name) or mods.ModAnswer()).works:
+                continue
+            shown.append(mod)
+        shown.sort(key={
+            "stars": lambda m: -m.stars,
+            "name": lambda m: m.name.lower(),
+            "new": lambda m: -m.stars,
+            "used": lambda m: -sum(p.yes for p in m.ports),
+        }[self.sort_key])
+        for mod in shown:
+            self.cards.append(self._card(mod))
+        if not shown and self.all_mods:
+            self.cards.append(label("No mods match this search and port.", "meta"))
+
+    def _card(self, mod: mods.Mod) -> Gtk.Widget:
+        card = Gtk.Button()
+        card.add_css_class("sessioncard")
+        card.set_hexpand(True)
+        card.set_valign(Gtk.Align.START)
+        card.connect("clicked", lambda *_: self._open(mod))
+
+        content = box(True, 0)
+        content.append(label(mod.name, "cardtitle", ellipsize=True))
+        category = mod.category[:1].upper() + mod.category[1:] if mod.category else ""
+        content.append(margins(label(f"{category} · {mod.stars} stars", "colhead"), top=2))
+        content.append(margins(label(mod.blurb, "meta", wrap=True, max_chars=240), top=6))
+
+        works = [p.name or p.id for p in self.ports
+                 if (self._answer(mod, p.id, p.name) or mods.ModAnswer()).works]
+        broken = [p.name or p.id for p in self.ports
+                  if (self._answer(mod, p.id, p.name) or mods.ModAnswer()).broken]
+        if works:
+            line = label("Works on " + ", ".join(works[:4]), "meta")
+            line.add_css_class("success-text")
+        elif broken:
+            line = label("Reported broken on " + ", ".join(broken[:3]), "meta")
+            line.add_css_class("danger-text")
+        else:
+            line = label("No installed port has a tester answer yet", "meta")
+        content.append(margins(line, top=8))
+        card.set_child(content)
+        return card
+
+    # --------------------------------------------------------------- detail
+
+    def _open(self, mod: mods.Mod) -> None:
+        self.open_detail = mod
+        for child in list(self.detail):
+            self.detail.remove(child)
+        self.set_visible_child_name("detail")
+
+        back = button("All mods", "ghost", lambda: self.set_visible_child_name("list"))
+        back.set_halign(Gtk.Align.START)
+        self.detail.append(margins(back, bottom=10))
+        self.detail.append(label(mod.name, "sessiontitle", wrap=True))
+        category = mod.category[:1].upper() + mod.category[1:] if mod.category else ""
+        self.detail.append(margins(label(f"{category} · {mod.stars} stars · {mod.licence}", "meta"), top=6))
+        self.detail.append(margins(label(mod.lead or mod.blurb, "meta", wrap=True), top=10))
+        if mod.summary and mod.summary != mod.lead:
+            self.detail.append(margins(label(mod.summary, "meta", wrap=True), top=8))
+
+        link = button("Open on GitHub", "secondary",
+                      lambda: Gio.AppInfo.launch_default_for_uri("https://github.com/" + mod.repo, None))
+        link.set_halign(Gtk.Align.START)
+        self.detail.append(margins(link, top=12))
+
+        if not mod.installable:
+            self.detail.append(margins(label(
+                "This is a launcher or tool, not a mod that drops into a port, so it is opened from its repository.",
+                "meta", wrap=True), top=14))
+            return
+
+        self.detail.append(margins(label("COMPATIBILITY", "colhead"), top=20))
+        positions: Dict[str, int] = {}
+        grid = Gtk.Grid(column_spacing=12, row_spacing=5)
+        row = 0
+        for port in self.ports:
+            answer = self._answer(mod, port.id, port.name)
+            grid.attach(margins(label(port.name or port.id, "sessionfact"), right=10), 0, row, 1, 1)
+            if answer is None:
+                text, cls = "Not listed for this port", "meta"
+            elif answer.works:
+                text = f"Works · {answer.yes} of {answer.n} testers" + ("" if answer.confirmed else " (early)")
+                cls = "meta success-text"
+            elif answer.broken:
+                text, cls = f"Reported broken · {answer.yes} of {answer.n}", "meta danger-text"
+            else:
+                text, cls = f"Testing · {answer.yes} of {answer.n}", "meta"
+            grid.attach(label(text, cls), 1, row, 1, 1)
+            if answer is not None and answer.works:
+                positions[port.id] = row
+            row += 1
+        if not self.ports:
+            self.detail.append(label("No port is installed yet. Install one, then come back.", "meta"))
+        self.detail.append(margins(grid, top=8))
+
+        targets = [p for p in self.ports if p.id in positions]
+        chosen = Gtk.DropDown.new_from_strings([p.name or p.id for p in targets] or
+                                               ["No installed port is listed as working"])
+        chosen.set_sensitive(bool(targets))
+        chosen.set_hexpand(False)
+        chosen.set_size_request(260, -1)
+        if targets:
+            chosen.set_selected(0)
+        self.detail.append(margins(chosen, top=14))
+
+        status = label("", "meta", wrap=True)
+        self.detail.append(margins(status, top=8))
+
+        actions = box(False, 8)
+        install = Gtk.Button(label="Download and add")
+        install.add_css_class("success")
+        install.set_sensitive(bool(targets))
+        remove = button("Remove", "ghost")
+        remove.set_sensitive(False)
+        actions.append(install)
+        actions.append(remove)
+        self.detail.append(margins(actions, top=10))
+
+        def target_id() -> str:
+            index = chosen.get_selected()
+            return targets[index].id if 0 <= index < len(targets) else ""
+
+        def sync() -> None:
+            port_id = target_id()
+            installed = bool(port_id) and mods.is_installed(port_id, mod.id)
+            install.set_label("Reinstall" if installed else "Download and add")
+            remove.set_sensitive(installed)
+            status.set_text("Installed on this port." if installed else "")
+
+        def install_clicked(_b) -> None:
+            port_id = target_id()
+            if not port_id:
+                return
+            install.set_sensitive(False)
+            install.set_label("Downloading…")
+            status.set_text("")
+
+            def work():
+                return mods.install(self.settings, mod, port_id)
+
+            def done(result):
+                files, folder, version = result
+                status.set_text(f"{files} file(s) added to {folder} ({version}).")
+                sync()
+                self._render()
+
+            def failed(ex):
+                status.set_text("Could not install: " + str(ex))
+
+            background(work, done, failed)
+
+        def remove_clicked(_b) -> None:
+            port_id = target_id()
+            if not port_id:
+                return
+            removed = mods.remove(self.settings, port_id, mod.id)
+            status.set_text(f"Removed {removed} file(s).")
+            sync()
+            self._render()
+
+        chosen.connect("notify::selected", lambda *_: sync())
+        install.connect("clicked", install_clicked)
+        remove.connect("clicked", remove_clicked)
+        sync()
+
+    # --------------------------------------------------------------- custom
+
+    def _custom_clicked(self) -> None:
+        if not self.ports:
+            self.hint.set_text("Install a port first, then add a mod to it.")
+            return
+        dialog = Gtk.FileDialog(title="Choose a mod file or zip")
+        filters = Gtk.FileFilter()
+        filters.set_name("Mods")
+        for pattern in ("*.zip", "*.dll", "*.asi", "*.luau"):
+            filters.add_pattern(pattern)
+        store = Gtk.FileFilterStore()
+        store.append(filters)
+        dialog.set_filters(store)
+        dialog.open(self.get_root(), None, self._file_chosen)
+
+    def _file_chosen(self, dialog, result) -> None:
+        try:
+            file = dialog.open_finish(result)
+        except Exception:  # noqa: BLE001 - the user closed the dialog
+            return
+        path = file.get_path() if file is not None else None
+        if not path:
+            return
+        port_id = self._port_id(self.port_dd.get_selected())
+        if not port_id:
+            self.hint.set_text("Pick a port under SHOW first, then add the file to it.")
+            return
+        name = os.path.splitext(os.path.basename(path))[0]
+        try:
+            files, folder, _version = mods.install_custom(self.settings, port_id, path, name)
+            self.hint.set_text(f"{files} file(s) added to {folder}.")
+            self._render()
+        except Exception as ex:  # noqa: BLE001
+            self.hint.set_text("Could not add that file: " + str(ex))

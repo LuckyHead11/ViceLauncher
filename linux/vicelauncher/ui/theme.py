@@ -107,6 +107,9 @@ window.vl button.secondary {{ background: {p['panel2']}; color: {p['text']}; bor
 window.vl button.secondary:hover {{ background: {p['line']}; }}
 window.vl button.ghost {{ background: transparent; color: {p['muted']}; border: none; padding: 5px 8px; }}
 window.vl button.ghost:hover {{ color: {p['text']}; background: {p['panel']}; }}
+/* The mods tab's one action: green, like the site's install button. */
+window.vl button.success {{ background: {p['success']}; border: 1px solid {p['success']}; color: #ffffff; font-weight: 600; }}
+window.vl button.success:hover {{ color: #ffffff; background: {p['success']}; }}
 window.vl button.star {{ background: transparent; color: {p['accent']}; border: none; padding: 5px 8px; font-weight: 600; }}
 window.vl button.star:hover {{ background: {p['panel']}; }}
 window.vl button.ghost.sortable {{ padding: 0; font-size: 9.5px; font-weight: 600; background: transparent; }}

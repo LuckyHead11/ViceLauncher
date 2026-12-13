@@ -23,7 +23,7 @@ from ..model import (Effort, FlagOption, GameFolderScan, PortState, Recipe, Rig,
 from ..services import (app_updater, board, buildwatch, daily_trend, debug_log, diagnostics, error_reporter,
                         gamepad, repo_check, failure_classifier, flag_scanner, stars, fs_util, gamecheck, hails,
                         hardlinker, history,
-                        install_engine, launcher, paths, pending_notes, play_cache, port_store, prefs, proton,
+                        install_engine, launcher, mods, paths, pending_notes, play_cache, port_store, prefs, proton,
                         recipe_store, reports, runners,
                         save_manager, saves, score, session_reports, shaders, star, steam_deck, system_info, toolchain,
                         tracker_client, update_checker)
@@ -38,6 +38,7 @@ from .console_window import ConsoleWindow
 from .error_report_window import ErrorReportWindow
 from .port_row import AVAILABLE, CHECKING, CURRENT, GoldRank, PortRow
 from .runner_window import RunnerWindow
+from .mods_view import ModsPage
 from .session_view import build_session_view, duration_text, fps_block, session_when
 
 
@@ -334,7 +335,7 @@ class MainWindow(Gtk.ApplicationWindow):
         return False
 
     def _cycle_tab(self, step: int) -> None:
-        names = ["play", "ports", "sessions", "settings"]
+        names = ["play", "ports", "mods", "sessions", "settings"]
         current = self.stack.get_visible_child_name()
         index = names.index(current) if current in names else 0
         self.stack.set_visible_child_name(names[(index + step) % len(names)])
@@ -487,6 +488,8 @@ class MainWindow(Gtk.ApplicationWindow):
         self.stack.set_transition_duration(140)
         self.stack.add_titled(self._build_play_page(), "play", "Play")
         self.stack.add_titled(self.paned, "ports", "Ports")
+        self.mods_page = ModsPage(self.settings)
+        self.stack.add_titled(self.mods_page, "mods", "Mods")
         self.stack.add_titled(self._build_sessions_page(), "sessions", "Sessions")
         self.stack.add_titled(self._build_settings_page(), "settings", "Settings")
 
@@ -537,12 +540,14 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _tab_changed(self, stack, _p) -> None:
         name = stack.get_visible_child_name() or "play"
-        if name not in ("play", "ports", "sessions", "settings"):
+        if name not in ("play", "ports", "mods", "sessions", "settings"):
             return
         self.settings.last_tab = name
         port_store.save_settings(self.settings)
         if name == "play":
             self._refresh_play()
+        elif name == "mods":
+            self.mods_page.refresh()
         elif name == "sessions":
             self.refresh_sessions()
 
@@ -2411,6 +2416,10 @@ class MainWindow(Gtk.ApplicationWindow):
         self.primary = PrimaryButton("", self._primary_clicked, big=True)
         self.primary.button.set_size_request(138, -1)
         row.append(self.primary.widget)
+        self.no_mods_button = button("Launch without mods", "secondary", self._launch_no_mods,
+                                     tooltip="Start this port with its mods folder ignored")
+        self.no_mods_button.set_visible(False)
+        row.append(margins(self.no_mods_button, left=8))
         self.cancel_button = margins(button("Cancel", "secondary", self._cancel_install), left=8)
         self.cancel_button.set_visible(False)
         row.append(self.cancel_button)
@@ -3697,6 +3706,15 @@ class MainWindow(Gtk.ApplicationWindow):
         vendor = (self.rig.gpu_vendor or "").strip().upper()
         return bool(targets and vendor and vendor not in ("", "UNKNOWN") and vendor not in targets)
 
+    def _launch_no_mods(self) -> None:
+        if self.running or self.busy or self.state is None or not self.state.can_launch:
+            return
+        self._no_mods_launch = True
+        try:
+            self.launch()
+        finally:
+            self._no_mods_launch = False
+
     def launch(self) -> None:
         effort, recipe, state = self.effort, self.recipe, self.state
         if effort is None or recipe is None:
@@ -3760,6 +3778,9 @@ class MainWindow(Gtk.ApplicationWindow):
             self.append_log("Cannot launch: " + str(ex))
             return
         flag_env = launcher.build_env(self.flags)
+        if getattr(self, "_no_mods_launch", False):
+            # The larp core's own switch: the port starts with its mods folder ignored.
+            flag_env["LARP_NO_MODS"] = "1"
 
         state.runs += 1
         state.last_run_utc = utc_iso(utc_now())
@@ -4182,6 +4203,8 @@ class MainWindow(Gtk.ApplicationWindow):
     def _update_actions(self) -> None:
         if self.primary is None:
             return
+        if self.no_mods_button is not None:
+            self.no_mods_button.set_visible(False)
         this_busy = self.busy and self.effort is not None and self.installing_id == self.effort.id
         self.primary.set_sensitive(True)
         self.cancel_button.set_visible(this_busy)
@@ -4211,7 +4234,12 @@ class MainWindow(Gtk.ApplicationWindow):
             self.primary.set_tooltip_text(f"Install {pinned}")
             return
         if self.state.can_launch or self.state.is_ready:
-            self.primary.set_label("Launch")
+            count = (mods.count_for_port(self.effort.id)
+                     if self.effort is not None and port_store.port_exists(self.settings, self.effort.id)
+                     else 0)
+            self.primary.set_label("Launch" + (f" ({count} mod{'s' if count != 1 else ''})" if count else ""))
+            if self.no_mods_button is not None:
+                self.no_mods_button.set_visible(count > 0)
             return
         if (self.effort is not None and not port_store.port_exists(self.settings, self.effort.id)
                 and (self.recipe is None or (self.recipe.source.type or "") == "manual"

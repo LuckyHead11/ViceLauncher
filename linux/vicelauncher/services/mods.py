@@ -1,0 +1,309 @@
+"""Mods: PortWatch's catalogue, per-port compatibility, and install into a port's mods folder.
+
+The catalogue (portwatch-vi.xyz/data/mods.json) lists every mod with the builds testers ran it on.
+A mod's release is downloaded from its own repository; a zip is unpacked with a leading "mods/" or
+one wrapper folder stripped, and a single dll/asi/luau is copied in. The files written are recorded
+so Remove can take exactly those away.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import tempfile
+import time
+import urllib.request
+import zipfile
+from dataclasses import dataclass, field
+from typing import List, Optional, Tuple
+
+from .. import resource
+from . import http, paths
+
+URL = "https://portwatch-vi.xyz/data/mods.json"
+CACHE_SECONDS = 1800
+
+
+@dataclass
+class ModAnswer:
+    build: str = ""
+    name: str = ""
+    yes: int = 0
+    n: int = 0
+    dev: bool = False
+
+    @property
+    def share(self) -> float:
+        return self.yes / self.n if self.n else 0.0
+
+    @property
+    def works(self) -> bool:
+        return self.n > 0 and self.share >= 0.75
+
+    @property
+    def broken(self) -> bool:
+        return self.n > 0 and self.share <= 0.5
+
+    @property
+    def confirmed(self) -> bool:
+        return self.n >= 3
+
+
+@dataclass
+class Mod:
+    id: str = ""
+    name: str = ""
+    repo: str = ""
+    category: str = ""
+    summary: str = ""
+    lead: str = ""
+    image: str = ""
+    licence: str = ""
+    language: str = ""
+    stars: int = 0
+    release: str = ""
+    ports: List[ModAnswer] = field(default_factory=list)
+
+    @property
+    def blurb(self) -> str:
+        return self.summary or self.lead
+
+    @property
+    def installable(self) -> bool:
+        return self.category in ("menus", "fun", "hooks", "graphics", "fixes", "multiplayer", "other")
+
+    def for_build(self, build: str) -> Optional[ModAnswer]:
+        return next((p for p in self.ports if p.build.lower() == (build or "").lower()), None)
+
+
+def _cache_path() -> str:
+    return os.path.join(paths.local_root(), "cache", "mods.json")
+
+
+def _parse(text: str) -> List[Mod]:
+    data = json.loads(text.lstrip("\ufeff"))
+    mods = []
+    for item in data.get("mods") or []:
+        if not isinstance(item, dict) or item.get("hidden"):
+            continue
+        gh = item.get("gh") or {}
+        release = (gh.get("release") or {}).get("tag") or ""
+        if not release and item.get("releases"):
+            first = (item["releases"] or [{}])[0]
+            release = first.get("version") or ""
+        works = []
+        for work in item.get("works") or []:
+            if not isinstance(work, dict) or not work.get("build"):
+                continue
+            works.append(ModAnswer(build=str(work.get("build")), name=str(work.get("name") or ""),
+                                   yes=int(work.get("yes") or 0), n=int(work.get("n") or 0),
+                                   dev=bool(work.get("dev"))))
+        mods.append(Mod(
+            id=str(item.get("id") or ""), name=str(item.get("name") or ""),
+            repo=str(item.get("repo") or ""), category=str(item.get("category") or ""),
+            summary=str(gh.get("description") or ""), lead=str(gh.get("lead") or ""),
+            image=str(gh.get("image") or ""), licence=str(gh.get("licence") or ""),
+            language=str(gh.get("language") or ""), stars=int(gh.get("stars") or 0),
+            release=str(release), ports=works))
+    return [m for m in mods if m.id]
+
+
+def load(force: bool = False) -> Tuple[List[Mod], bool, str]:
+    """(mods, offline, error). Live first, then the cache, then the copy shipped in the app."""
+    cache = _cache_path()
+    fresh = os.path.isfile(cache) and time.time() - os.path.getmtime(cache) < CACHE_SECONDS
+    if not force and fresh:
+        try:
+            mods = _parse(open(cache, encoding="utf-8").read())
+            if mods:
+                return mods, False, ""
+        except (OSError, ValueError):
+            pass
+    try:
+        text = http.get_text(URL, timeout=30)
+        mods = _parse(text)
+        if not mods:
+            raise RuntimeError("the catalogue carried no mods")
+        os.makedirs(os.path.dirname(cache), exist_ok=True)
+        open(cache, "w", encoding="utf-8").write(text)
+        return mods, False, ""
+    except Exception as ex:  # noqa: BLE001 - any failure falls back to a saved copy
+        for path in (cache, resource("Data", "mods-fallback.json")):
+            try:
+                mods = _parse(open(path, encoding="utf-8").read())
+                if mods:
+                    return mods, True, str(ex)
+            except (OSError, ValueError):
+                continue
+        return [], True, str(ex)
+
+
+# ---------------------------------------------------------------- installed
+
+def _manifest() -> str:
+    return os.path.join(paths.local_root(), "mods", "installed.json")
+
+
+def installed() -> List[dict]:
+    try:
+        items = json.load(open(_manifest(), encoding="utf-8"))
+        return items if isinstance(items, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def _save(items: List[dict]) -> None:
+    path = _manifest()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(items, f, indent=2)
+
+
+def count_for_port(port_id: str) -> int:
+    return sum(1 for m in installed() if str(m.get("port", "")).lower() == port_id.lower())
+
+
+def is_installed(port_id: str, mod_id: str) -> bool:
+    return any(str(m.get("port", "")).lower() == port_id.lower()
+               and str(m.get("mod", "")).lower() == mod_id.lower() for m in installed())
+
+
+def mods_dir(settings, port_id: str) -> str:
+    app = paths.app_dir(settings, port_id)
+    for folder in (os.path.join(app, "bin"), app, os.path.join(app, "game")):
+        if not os.path.isdir(folder):
+            continue
+        try:
+            names = [n.lower() for n in os.listdir(folder) if n.lower().endswith(".exe")]
+        except OSError:
+            names = []
+        if any(n in ("larp.exe", "vodka.exe", "victory.exe", "dilih-stable.exe")
+               or n.startswith("larp") or n.startswith("vise") for n in names):
+            return os.path.join(folder, "mods")
+    for folder in (os.path.join(app, "bin"), app, os.path.join(app, "game")):
+        if os.path.isdir(os.path.join(folder, "mods")):
+            return os.path.join(folder, "mods")
+    return os.path.join(app, "mods")
+
+
+# ---------------------------------------------------------------- download
+
+def _asset(mod: Mod) -> Tuple[str, str, str]:
+    if not mod.repo:
+        raise RuntimeError("This mod has no repository to download from.")
+    req = urllib.request.Request(
+        f"https://api.github.com/repos/{mod.repo}/releases/latest",
+        headers={"User-Agent": "ViceLauncher/2.4", "Accept": "application/vnd.github+json"})
+    with urllib.request.urlopen(req, timeout=30) as res:
+        data = json.loads(res.read().decode("utf-8"))
+    tag = data.get("tag_name") or ""
+    assets = [a for a in data.get("assets") or []
+              if isinstance(a, dict) and a.get("name") and a.get("browser_download_url")]
+    zips = [a for a in assets if a["name"].lower().endswith(".zip")]
+    zips.sort(key=lambda a: (("mod" in a["name"].lower()), int(a.get("size") or 0)), reverse=True)
+    singles = [a for a in assets if a["name"].lower().endswith((".dll", ".asi", ".luau"))]
+    pick = (zips or singles or [None])[0]
+    if pick is None:
+        raise RuntimeError("That release has no zip, dll, asi or luau file.")
+    return pick["name"], pick["browser_download_url"], tag
+
+
+def _extract(zip_path: str, folder: str) -> List[str]:
+    temp = tempfile.mkdtemp(prefix="vice-mod-")
+    saved: List[str] = []
+    try:
+        with zipfile.ZipFile(zip_path) as z:
+            z.extractall(temp)
+        root = temp
+        entries = [os.path.join(temp, n) for n in os.listdir(temp)]
+        if len(entries) == 1 and os.path.isdir(entries[0]):
+            root = entries[0]
+            inner = [os.path.join(root, n) for n in os.listdir(root)]
+            if len(inner) == 1 and os.path.isdir(inner[0]) and os.path.basename(inner[0]).lower() == "mods":
+                root = inner[0]
+        else:
+            mods = next((e for e in entries if os.path.isdir(e) and os.path.basename(e).lower() == "mods"), None)
+            if mods:
+                root = mods
+        for name in os.listdir(root):
+            _copy_tree(os.path.join(root, name), folder, "", saved)
+        return saved
+    finally:
+        shutil.rmtree(temp, ignore_errors=True)
+
+
+def _copy_tree(source: str, folder: str, prefix: str, saved: List[str]) -> None:
+    rel = os.path.join(prefix, os.path.basename(source))
+    target = os.path.join(folder, rel)
+    if os.path.isdir(source):
+        for name in os.listdir(source):
+            _copy_tree(os.path.join(source, name), folder, rel, saved)
+        return
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    shutil.copy2(source, target)
+    saved.append(rel)
+
+
+def install(settings, mod: Mod, port_id: str) -> Tuple[int, str, str]:
+    folder = mods_dir(settings, port_id)
+    os.makedirs(folder, exist_ok=True)
+    name, url, tag = _asset(mod)
+    temp = tempfile.mkdtemp(prefix="vice-mod-")
+    try:
+        file = os.path.join(temp, name)
+        http.download(url, file, timeout=180)
+        files = _extract(file, folder) if name.lower().endswith(".zip") else []
+        if not name.lower().endswith(".zip"):
+            target = os.path.join(folder, os.path.basename(file))
+            shutil.copy2(file, target)
+            files = [os.path.basename(target)]
+        items = [m for m in installed() if not (str(m.get("port", "")).lower() == port_id.lower()
+                                                 and str(m.get("mod", "")).lower() == mod.id.lower())]
+        items.append({"mod": mod.id, "name": mod.name, "version": tag, "port": port_id,
+                      "source": mod.repo, "files": files, "installed": int(time.time())})
+        _save(items)
+        return len(files), folder, tag
+    finally:
+        shutil.rmtree(temp, ignore_errors=True)
+
+
+def install_custom(settings, port_id: str, source: str, name: str) -> Tuple[int, str, str]:
+    folder = mods_dir(settings, port_id)
+    os.makedirs(folder, exist_ok=True)
+    if source.lower().endswith(".zip"):
+        files = _extract(source, folder)
+    else:
+        target = os.path.join(folder, os.path.basename(source))
+        if os.path.abspath(source) != os.path.abspath(target):
+            shutil.copy2(source, target)
+        files = [os.path.basename(target)]
+    mod_id = "custom-" + os.path.splitext(os.path.basename(source))[0].lower()
+    items = [m for m in installed() if not (str(m.get("port", "")).lower() == port_id.lower()
+                                             and str(m.get("mod", "")).lower() == mod_id)]
+    items.append({"mod": mod_id, "name": name, "version": "custom", "port": port_id,
+                  "source": source, "files": files, "installed": int(time.time())})
+    _save(items)
+    return len(files), folder, "custom"
+
+
+def remove(settings, port_id: str, mod_id: str) -> int:
+    items = installed()
+    entry = next((m for m in items if str(m.get("port", "")).lower() == port_id.lower()
+                  and str(m.get("mod", "")).lower() == mod_id.lower()), None)
+    if entry is None:
+        return 0
+    folder = mods_dir(settings, port_id)
+    removed = 0
+    for rel in entry.get("files") or []:
+        full = os.path.abspath(os.path.join(folder, rel))
+        if not full.startswith(os.path.abspath(folder)):
+            continue
+        try:
+            if os.path.isfile(full):
+                os.remove(full)
+                removed += 1
+        except OSError:
+            pass
+    _save([m for m in items if m is not entry])
+    return removed
