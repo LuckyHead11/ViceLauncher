@@ -129,6 +129,52 @@ def fps_block(report: session_reports.SessionReport, compact: bool) -> Gtk.Widge
     return block
 
 
+def _compare_band(report: session_reports.SessionReport) -> Optional[Gtk.Widget]:
+    """This run against the port's own runs, so a figure has context."""
+    if not report.has_frames:
+        return None
+    runs = [r for r in session_reports.list_reports()
+            if r.port_id == report.port_id and r.has_frames]
+    if len(runs) < 2:
+        return None
+
+    def weighted(pick: Callable[[session_reports.SessionReport], float]) -> float:
+        total = weight = 0.0
+        for row in runs:
+            value = pick(row)
+            if not value or value <= 0:
+                continue
+            w = row.measured_seconds if row.measured_seconds > 0 else row.seconds
+            if w <= 0:
+                continue
+            total += value * w
+            weight += w
+        return total / weight if weight else 0.0
+
+    avg = weighted(lambda r: r.avg_fps)
+    low = weighted(lambda r: r.low1_fps)
+    median = weighted(lambda r: r.median_fps)
+
+    card = box(True, 0, "card")
+    card.append(label(f"THIS RUN VS {report.port_name.upper()} \u00b7 {len(runs)} RUNS", "colhead"))
+    card.append(margins(label("The port's own runs, weighted by how long each lasted.", "meta"), top=2))
+
+    grid = Gtk.Grid(column_homogeneous=True, column_spacing=12)
+    for index, (title, value, base) in enumerate(
+            (("AVERAGE", report.avg_fps, avg), ("1% LOW", report.low1_fps, low),
+             ("MEDIAN", report.median_fps, median))):
+        cell = box(True, 1)
+        delta = value - base
+        text = label(f"{delta:+.1f} fps", "sessionv", ellipsize=True)
+        text.add_css_class("success-text" if delta >= 0 else "danger-text")
+        cell.append(text)
+        cell.append(label(title, "colhead"))
+        cell.append(label(f"run {value:.1f} \u00b7 port {base:.1f}", "meta"))
+        grid.attach(cell, index, 0, 1, 1)
+    card.append(margins(grid, top=10))
+    return card
+
+
 def _section(host: Gtk.Box, title: str, sub: str, content: Gtk.Widget) -> None:
     outer = box(True, 0)
     outer.set_margin_top(20)
@@ -261,6 +307,9 @@ def build_session_view(host: Gtk.Box, parent: Gtk.Window, settings, report: sess
     host.append(margins(status, top=6))
 
     host.append(margins(_stat_band(report), top=16))
+    compare = _compare_band(report)
+    if compare is not None:
+        host.append(margins(compare, top=10))
 
     if report.whole_session:
         host.append(margins(label("This session was shorter than the two-minute warm-up, "

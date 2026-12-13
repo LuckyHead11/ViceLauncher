@@ -53,6 +53,8 @@ public partial class MainWindow : Window
     private List<SessionReport> _sessions = new();
     private string? _sessionSelected;
     private string? _sessionPort;
+    private int _sessionRange;          // days back, 0 = all time
+    private string _sessionSort = "new"; // new, avg, low, long
     private bool _sessionFilterReady;
     private bool _sessionFilterBusy;
     /// <summary>True while the list shows a message instead of cards: one column, not three.</summary>
@@ -1391,11 +1393,264 @@ public partial class MainWindow : Window
 
     private string SessionKey(SessionReport report) => report.PortId + "/" + report.Id;
 
-    private void SessionPortFilter_Changed(object sender, SelectionChangedEventArgs e)
+    private void SessionFilter_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (!_uiReady || _sessionFilterBusy) return;
         _sessionPort = (SessionPortFilter.SelectedItem as SessionPortChoice)?.Id;
+        _sessionRange = int.TryParse((SessionRangeFilter.SelectedItem as ComboBoxItem)?.Tag as string, out var days)
+            ? days : 0;
+        _sessionSort = (SessionSortFilter.SelectedItem as ComboBoxItem)?.Tag as string ?? "new";
         RefreshSessions(keepSelection: false);
+    }
+
+    /// <summary>The sessions the filters select, in the chosen order.</summary>
+    private List<SessionReport> SelectedSessions()
+    {
+        var cutoff = _sessionRange > 0 ? DateTimeOffset.Now.AddDays(-_sessionRange) : (DateTimeOffset?)null;
+        var rows = _sessions
+            .Where(s => (_sessionPort is null || s.PortId == _sessionPort)
+                        && (cutoff is null || s.Started >= cutoff.Value))
+            .ToList();
+        rows.Sort((a, b) => _sessionSort switch
+        {
+            "avg" => b.AvgFps.CompareTo(a.AvgFps),
+            "low" => b.Low1Fps.CompareTo(a.Low1Fps),
+            "long" => b.Seconds.CompareTo(a.Seconds),
+            _ => b.Started.CompareTo(a.Started)
+        });
+        return rows;
+    }
+
+    /// <summary>The length-weighted average of one figure over the runs that measured it.</summary>
+    private static double Weighted(IEnumerable<SessionReport> rows, Func<SessionReport, double> value)
+    {
+        double total = 0, weight = 0;
+        foreach (var row in rows)
+        {
+            var v = value(row);
+            if (!(v > 0)) continue;
+            var w = row.MeasuredSeconds > 0 ? row.MeasuredSeconds : row.Seconds;
+            if (!(w > 0)) continue;
+            total += v * w;
+            weight += w;
+        }
+        return weight > 0 ? total / weight : 0;
+    }
+
+    /// <summary>The cards: one per session, a brief report with its own frame-rate graph.</summary>
+    private void RefreshSessions(bool keepSelection = true)
+    {
+        if (SessionCards is null) return;
+        _sessions = SessionStore.List(_settings);
+
+        var ports = _sessions.Select(s => (s.PortId, s.PortName))
+            .DistinctBy(p => p.PortId)
+            .OrderBy(p => p.PortName, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var wanted = ports.Count + 1;
+        if (!_sessionFilterReady || SessionPortFilter.Items.Count != wanted)
+        {
+            _sessionFilterReady = true;
+            _sessionFilterBusy = true;
+            try
+            {
+                var keep = _sessionPort;
+                SessionPortFilter.Items.Clear();
+                SessionPortFilter.Items.Add(new SessionPortChoice(null, "All ports"));
+                foreach (var (id, name) in ports) SessionPortFilter.Items.Add(new SessionPortChoice(id, name));
+                SessionPortFilter.SelectedIndex = Math.Max(0, ports.FindIndex(p => p.PortId == keep) + 1);
+                _sessionPort = (SessionPortFilter.SelectedItem as SessionPortChoice)?.Id;
+            }
+            finally
+            {
+                _sessionFilterBusy = false;
+            }
+        }
+        else if (SessionPortFilter.SelectedIndex < 0) SessionPortFilter.SelectedIndex = 0;
+
+        SessionCards.Children.Clear();
+        _metricGrid = null;
+        _sessionGridFixed = false;
+        SessionsHome.Visibility = Visibility.Visible;
+        SessionDetailScroll.Visibility = Visibility.Collapsed;
+
+        var shown = SelectedSessions();
+        RenderSessionSummary(shown);
+        RenderSessionPorts(shown);
+
+        if (_sessions.Count == 0)
+        {
+            _sessionGridFixed = true;
+            SessionCards.Columns = 1;
+            SessionsHint.Text = "Nothing kept yet. Play a port and its report lands here.";
+            SessionCards.Children.Add(EmptySessionCard(
+                "No sessions yet",
+                "Press Play on any port. When it closes, its frame times, the time in each band, its " +
+                "memory and the build's own notes are kept here."));
+            return;
+        }
+
+        if (shown.Count == 0)
+        {
+            _sessionGridFixed = true;
+            SessionCards.Columns = 1;
+            SessionsHint.Text = $"{_sessions.Count} kept. Nothing matches these filters.";
+            SessionCards.Children.Add(EmptySessionCard("No sessions for this view",
+                "Change the port, range or sort above, or play a port with reports on."));
+            return;
+        }
+
+        var frames = shown.Count(s => s.HasFrames);
+        SessionsHint.Text = $"{shown.Count} {(shown.Count == 1 ? "session" : "sessions")} · "
+                            + $"{SessionFormat.Duration(shown.Sum(s => s.Seconds))} played"
+                            + (frames < shown.Count ? $" · {frames} with frame times" : "")
+                            + (_sessionPort is null && _sessionRange == 0 ? " · the last 20 per port" : "")
+                            + ". Open a card for the full report.";
+        foreach (var report in shown) SessionCards.Children.Add(SessionCard(report));
+        UpdateSessionColumns();
+    }
+
+    /// <summary>Which port runs best on this PC, from the runs in range; a row filters to it.</summary>
+    private void RenderSessionPorts(IReadOnlyList<SessionReport> rows)
+    {
+        if (SessionPortRows is null || SessionPortOverview is null) return;
+        SessionPortRows.Children.Clear();
+        var groups = rows.GroupBy(r => (r.PortId, r.PortName))
+            .Select(g => new
+            {
+                Id = g.Key.PortId,
+                Name = g.Key.PortName,
+                Runs = g.ToList()
+            })
+            .ToList();
+        if (groups.Count < 2)
+        {
+            SessionPortOverview.Visibility = Visibility.Collapsed;
+            return;
+        }
+        SessionPortOverview.Visibility = Visibility.Visible;
+
+        Grid Row(IEnumerable<string> cells, bool header)
+        {
+            var grid = new Grid { Margin = new Thickness(10, 6, 10, 6) };
+            var widths = new[] { 0.0, 58, 74, 74, 104, 92 };
+            for (var i = 0; i < widths.Length; i++)
+                grid.ColumnDefinitions.Add(new ColumnDefinition
+                {
+                    Width = i == 0
+                        ? new GridLength(2, GridUnitType.Star)
+                        : new GridLength(widths[i])
+                });
+            var index = 0;
+            foreach (var text in cells)
+            {
+                var label = new TextBlock
+                {
+                    Text = text,
+                    Style = (Style)FindResource(header ? "ColHead" : "Mono"),
+                    FontSize = header ? 9.5 : 11.5,
+                    TextAlignment = index == 0 ? TextAlignment.Left : TextAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                if (!header && index == 0)
+                {
+                    label.FontWeight = FontWeights.SemiBold;
+                    label.FontSize = 12.5;
+                }
+                Grid.SetColumn(label, index++);
+                grid.Children.Add(label);
+            }
+            return grid;
+        }
+
+        SessionPortRows.Children.Add(Row(
+            new[] { "PORT", "RUNS", "AVG FPS", "1% LOW", "PLAYED", "LAST RUN" }, true));
+        foreach (var group in groups.OrderByDescending(g =>
+                     Weighted(g.Runs.Where(r => r.HasFrames), r => r.AvgFps)))
+        {
+            var framed = group.Runs.Where(r => r.HasFrames).ToList();
+            var avg = Weighted(framed, r => r.AvgFps);
+            var low = Weighted(framed, r => r.Low1Fps);
+            var last = group.Runs.Max(r => r.Started);
+            var row = new Button
+            {
+                Background = System.Windows.Media.Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(0),
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                ToolTip = "Show only " + group.Name,
+                Content = Row(new[]
+                {
+                    group.Name,
+                    group.Runs.Count.ToString(),
+                    avg > 0 ? $"{avg:0.0}" : "—",
+                    low > 0 ? $"{low:0.0}" : "—",
+                    SessionFormat.Duration(group.Runs.Sum(r => r.Seconds)),
+                    last.LocalDateTime.ToString("d MMM")
+                }, false)
+            };
+            var id = group.Id;
+            row.Click += (_, _) =>
+            {
+                _sessionPort = id;
+                _sessionFilterBusy = true;
+                try
+                {
+                    var choice = SessionPortFilter.Items.OfType<SessionPortChoice>()
+                        .FirstOrDefault(c => c.Id == id);
+                    if (choice is not null) SessionPortFilter.SelectedItem = choice;
+                }
+                finally
+                {
+                    _sessionFilterBusy = false;
+                }
+                RefreshSessions(keepSelection: false);
+            };
+            SessionPortRows.Children.Add(row);
+        }
+    }
+
+    /// <summary>Runs, time, weighted fps and 1% low, and ports: the figures the filters select.</summary>
+    private void RenderSessionSummary(IReadOnlyList<SessionReport> rows)
+    {
+        if (SessionSummary is null || SessionSummaryBorder is null) return;
+        SessionSummary.Children.Clear();
+        if (rows.Count == 0)
+        {
+            SessionSummaryBorder.Visibility = Visibility.Collapsed;
+            return;
+        }
+        SessionSummaryBorder.Visibility = Visibility.Visible;
+
+        var framed = rows.Where(r => r.HasFrames).ToList();
+        var avg = Weighted(framed, r => r.AvgFps);
+        var low = Weighted(framed, r => r.Low1Fps);
+        var ports = rows.Select(r => r.PortId).Distinct().Count();
+
+        void Cell(string value, string label)
+        {
+            var cell = new StackPanel { Margin = new Thickness(0, 0, 10, 0) };
+            cell.Children.Add(new TextBlock
+            {
+                Text = value,
+                Style = (Style)FindResource("Mono"),
+                FontSize = 23,
+                FontWeight = FontWeights.SemiBold
+            });
+            cell.Children.Add(new TextBlock
+            {
+                Text = label,
+                Style = (Style)FindResource("ColHead"),
+                Margin = new Thickness(0, 2, 0, 0)
+            });
+            SessionSummary.Children.Add(cell);
+        }
+
+        Cell(rows.Count.ToString(), "RUNS");
+        Cell(SessionFormat.Duration(rows.Sum(r => r.Seconds)), "TIME PLAYED");
+        Cell(avg > 0 ? $"{avg:0.0} fps" : "—", "AVERAGE FPS");
+        Cell(low > 0 ? $"{low:0.0} fps" : "—", "WEIGHTED 1% LOW");
+        Cell(ports.ToString(), ports == 1 ? "PORT" : "PORTS");
     }
 
     /// <summary>Draw the Sessions tab, and the first report, to PNG for the README.</summary>
@@ -1572,77 +1827,6 @@ public partial class MainWindow : Window
             var columns = width >= 900 ? 3 : width >= 560 ? 2 : 1;
             if (_metricGrid.Columns != columns) _metricGrid.Columns = columns;
         }
-    }
-
-    /// <summary>The cards: one per session, a brief report with its own frame-rate graph.</summary>
-    private void RefreshSessions(bool keepSelection = true)
-    {
-        if (SessionCards is null) return;
-        _sessions = SessionStore.List(_settings);
-
-        var ports = _sessions.Select(s => (s.PortId, s.PortName))
-            .DistinctBy(p => p.PortId)
-            .OrderBy(p => p.PortName, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        var wanted = ports.Count + 1;
-        if (!_sessionFilterReady || SessionPortFilter.Items.Count != wanted)
-        {
-            _sessionFilterReady = true;
-            _sessionFilterBusy = true;
-            try
-            {
-                SessionPortFilter.Items.Clear();
-                SessionPortFilter.Items.Add(new SessionPortChoice(null, "All ports"));
-                foreach (var (id, name) in ports) SessionPortFilter.Items.Add(new SessionPortChoice(id, name));
-                SessionPortFilter.SelectedIndex = 0;
-                _sessionPort = null;
-            }
-            finally
-            {
-                _sessionFilterBusy = false;
-            }
-        }
-        else if (SessionPortFilter.SelectedIndex < 0) SessionPortFilter.SelectedIndex = 0;
-
-        SessionCards.Children.Clear();
-        _metricGrid = null;
-        _sessionGridFixed = false;
-        SessionsHome.Visibility = Visibility.Visible;
-        SessionDetailScroll.Visibility = Visibility.Collapsed;
-        SessionsHint.Text = _sessions.Count == 0
-            ? "Nothing kept yet. Play a port and its report lands here."
-            : $"{_sessions.Count} kept · the last 20 per port. Open a card for the full report.";
-
-        if (_sessions.Count == 0)
-        {
-            _sessionGridFixed = true;
-            SessionCards.Columns = 1;
-            SessionCards.Children.Add(EmptySessionCard(
-                "No sessions yet",
-                "Press Play on any port. When it closes, its frame times, the time in each band, its " +
-                "memory and the build's own notes are kept here."));
-            return;
-        }
-
-        var shown = _sessions.Where(s => _sessionPort is null || s.PortId == _sessionPort).ToList();
-        if (shown.Count == 0)
-        {
-            _sessionGridFixed = true;
-            SessionCards.Columns = 1;
-            SessionsHint.Text = $"{_sessions.Count} kept · the last 20 per port.";
-            SessionCards.Children.Add(EmptySessionCard("No sessions for this port yet",
-                "Play it once, or pick another port above."));
-            return;
-        }
-
-        var played = SessionFormat.Duration(shown.Sum(s => s.Seconds));
-        var frames = shown.Count(s => s.HasFrames);
-        SessionsHint.Text = $"{shown.Count} {(shown.Count == 1 ? "session" : "sessions")} · {played} played"
-                            + (frames < shown.Count ? $" · {frames} with frame times" : "")
-                            + (_sessionPort is null ? " · the last 20 per port" : "")
-                            + ". Open a card for the full report.";
-        foreach (var report in shown) SessionCards.Children.Add(SessionCard(report));
-        UpdateSessionColumns();
     }
 
     private UIElement EmptySessionCard(string title, string text)
@@ -1894,6 +2078,8 @@ public partial class MainWindow : Window
         SessionDetail.Children.Add(status);
 
         SessionDetail.Children.Add(StatBand(report));
+        var compare = SessionCompareBand(report);
+        if (compare is not null) SessionDetail.Children.Add(compare);
 
         // What the figures above do and do not cover, in one block under them.
         var caveats = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
@@ -2037,8 +2223,61 @@ public partial class MainWindow : Window
     }
 
     /// <summary>The report's headline figures, with the median among them rather than below them.</summary>
-    private UIElement StatBand(SessionReport report)
+    /// <summary>This run against the port's own runs, so each figure has context.</summary>
+    private UIElement? SessionCompareBand(SessionReport report)
     {
+        if (!report.HasFrames) return null;
+        var runs = _sessions.Where(s => s.PortId == report.PortId && s.HasFrames).ToList();
+        if (runs.Count < 2) return null;
+        var avg = Weighted(runs, r => r.AvgFps);
+        var low = Weighted(runs, r => r.Low1Fps);
+        var median = Weighted(runs, r => r.MedianFps);
+
+        var stack = new StackPanel();
+        stack.Children.Add(new TextBlock
+        {
+            Text = $"THIS RUN VS {report.PortName.ToUpperInvariant()} · {runs.Count} RUNS",
+            Style = (Style)FindResource("ColHead")
+        });
+        stack.Children.Add(Muted("The port's own runs, weighted by how long each lasted."));
+
+        var grid = new UniformGrid { Columns = 3, Margin = new Thickness(0, 10, 0, 0) };
+        void Cell(string label, double value, double baseValue)
+        {
+            var delta = value - baseValue;
+            var box = new StackPanel { Margin = new Thickness(0, 0, 10, 0) };
+            box.Children.Add(new TextBlock
+            {
+                Text = (delta >= 0 ? "+" : "") + delta.ToString("0.0") + " fps",
+                Style = (Style)FindResource("Mono"),
+                FontSize = 19,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = Brush(delta >= 0 ? "SuccessBrush" : "DangerBrush")
+            });
+            box.Children.Add(new TextBlock
+            {
+                Text = label,
+                Style = (Style)FindResource("ColHead"),
+                Margin = new Thickness(0, 2, 0, 0)
+            });
+            box.Children.Add(Muted($"run {value:0.0} · port {baseValue:0.0}"));
+            grid.Children.Add(box);
+        }
+        Cell("AVERAGE", report.AvgFps, avg);
+        Cell("1% LOW", report.Low1Fps, low);
+        Cell("MEDIAN", report.MedianFps, median);
+        stack.Children.Add(grid);
+
+        return new Border
+        {
+            Style = (Style)FindResource("SessionCard"),
+            Padding = new Thickness(14),
+            Margin = new Thickness(0, 8, 0, 0),
+            Child = stack
+        };
+    }
+
+    private UIElement StatBand(SessionReport report)    {
         var big = new UniformGrid { Columns = 5 };
         big.Children.Add(StatCell(report.HasFrames ? $"{report.AvgFps:0.0} fps" : "—", "AVERAGE"));
         big.Children.Add(StatCell(report.HasFrames ? $"{report.MedianFps:0.0} fps" : "—", "MEDIAN", accent: true));

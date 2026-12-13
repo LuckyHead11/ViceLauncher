@@ -406,18 +406,57 @@
         <ScrollViewer x:Name="SessionsHome" VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled">
           <StackPanel Margin="28,16,16,14">
-            <DockPanel LastChildFill="False">
-              <StackPanel>
-                <TextBlock Text="SESSION REPORTS" Style="{StaticResource ColHead}"/>
-                <TextBlock x:Name="SessionsHint" Style="{StaticResource Meta}"
-                           Margin="0,5,0,0" TextWrapping="Wrap"
-                           Text="Every play is kept here: frame times, the time in each band, memory and what the build reported."/>
+            <StackPanel>
+              <TextBlock Text="SESSION REPORTS" Style="{StaticResource ColHead}"/>
+              <TextBlock x:Name="SessionsHint" Style="{StaticResource Meta}"
+                         Margin="0,5,0,0" TextWrapping="Wrap"
+                         Text="Every play is kept here: frame times, the time in each band, memory and what the build reported."/>
+            </StackPanel>
+
+            <!-- One row of filters drives the summary and the cards together. -->
+            <WrapPanel Margin="0,12,0,0">
+              <StackPanel Margin="0,0,12,8">
+                <TextBlock Text="PORT" Style="{StaticResource ColHead}"/>
+                <ComboBox x:Name="SessionPortFilter" Width="190" Margin="0,5,0,0"
+                          SelectionChanged="SessionFilter_Changed"/>
               </StackPanel>
-              <ComboBox x:Name="SessionPortFilter" DockPanel.Dock="Right" Width="200"
-                        VerticalAlignment="Top" Margin="16,2,0,0"
-                        SelectionChanged="SessionPortFilter_Changed"/>
-            </DockPanel>
-            <Border Style="{StaticResource Divider}" Margin="0,14,0,10"/>
+              <StackPanel Margin="0,0,12,8">
+                <TextBlock Text="RANGE" Style="{StaticResource ColHead}"/>
+                <ComboBox x:Name="SessionRangeFilter" Width="130" Margin="0,5,0,0" SelectedIndex="0"
+                          SelectionChanged="SessionFilter_Changed">
+                  <ComboBoxItem Content="All time" Tag="0"/>
+                  <ComboBoxItem Content="Last 90 days" Tag="90"/>
+                  <ComboBoxItem Content="Last 30 days" Tag="30"/>
+                  <ComboBoxItem Content="Last 7 days" Tag="7"/>
+                </ComboBox>
+              </StackPanel>
+              <StackPanel Margin="0,0,12,8">
+                <TextBlock Text="SORT" Style="{StaticResource ColHead}"/>
+                <ComboBox x:Name="SessionSortFilter" Width="150" Margin="0,5,0,0" SelectedIndex="0"
+                          SelectionChanged="SessionFilter_Changed">
+                  <ComboBoxItem Content="Newest first" Tag="new"/>
+                  <ComboBoxItem Content="Best average" Tag="avg"/>
+                  <ComboBoxItem Content="Best 1% low" Tag="low"/>
+                  <ComboBoxItem Content="Longest run" Tag="long"/>
+                </ComboBox>
+              </StackPanel>
+            </WrapPanel>
+
+            <!-- The numbers the filters select, not a note about them. -->
+            <Border x:Name="SessionSummaryBorder" Style="{StaticResource SessionCard}"
+                    Margin="0,2,12,10" Padding="18,14,18,14">
+              <UniformGrid x:Name="SessionSummary" Columns="5"/>
+            </Border>
+
+            <!-- Which port actually runs best on this PC, from the runs in range. -->
+            <StackPanel x:Name="SessionPortOverview" Margin="0,2,12,10">
+              <TextBlock Text="PORTS ON THIS PC" Style="{StaticResource ColHead}" Margin="0,0,0,6"/>
+              <Border Style="{StaticResource SessionCard}" Padding="4,4,4,4">
+                <StackPanel x:Name="SessionPortRows"/>
+              </Border>
+            </StackPanel>
+
+            <Border Style="{StaticResource Divider}" Margin="0,0,0,10"/>
             <UniformGrid x:Name="SessionCards" Columns="3"/>
           </StackPanel>
         </ScrollViewer>

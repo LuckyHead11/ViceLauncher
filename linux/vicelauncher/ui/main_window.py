@@ -39,6 +39,21 @@ from .error_report_window import ErrorReportWindow
 from .port_row import AVAILABLE, CHECKING, CURRENT, GoldRank, PortRow
 from .runner_window import RunnerWindow
 from .session_view import build_session_view, duration_text, fps_block, session_when
+
+
+def _session_weighted(rows, pick) -> float:
+    """A length-weighted average, so a short run cannot outvote a long one."""
+    total = weight = 0.0
+    for row in rows:
+        value = pick(row)
+        if not value or value <= 0:
+            continue
+        w = row.measured_seconds if row.measured_seconds > 0 else row.seconds
+        if w <= 0:
+            continue
+        total += value * w
+        weight += w
+    return total / weight if weight else 0.0
 from .settings_window import SettingsWindow
 from .tools_window import ToolsWindow
 from .whats_new_window import WhatsNewWindow
@@ -1121,15 +1136,44 @@ class MainWindow(Gtk.ApplicationWindow):
         title = label("SESSION REPORTS", "h2")
         title.set_hexpand(True)
         head.append(title)
-        self._session_ports: List[Optional[str]] = [None]
-        self._session_filter_busy = False
-        self.session_filter = Gtk.DropDown.new_from_strings(["All ports"])
-        self.session_filter.connect("notify::selected", lambda *_: self._session_filter_changed())
-        head.append(self.session_filter)
         inner.append(head)
         self.session_hint = label("Reading the sessions…", "meta", wrap=True)
         inner.append(margins(self.session_hint, top=5))
-        inner.append(margins(divider(), top=14, bottom=2))
+
+        # One row of filters drives the summary and the cards together.
+        filters = box(False, 12)
+        self._session_ports: List[Optional[str]] = [None]
+        self._session_filter_busy = False
+        port_field = box(True, 4)
+        port_field.append(label("PORT", "colhead"))
+        self.session_filter = Gtk.DropDown.new_from_strings(["All ports"])
+        self.session_filter.connect("notify::selected", lambda *_: self._session_filter_changed())
+        port_field.append(self.session_filter)
+        filters.append(port_field)
+
+        range_field = box(True, 4)
+        range_field.append(label("RANGE", "colhead"))
+        self.session_range = Gtk.DropDown.new_from_strings(
+            ["All time", "Last 90 days", "Last 30 days", "Last 7 days"])
+        self.session_range.set_selected(0)
+        self.session_range.connect("notify::selected", lambda *_: self._session_filter_changed())
+        range_field.append(self.session_range)
+        filters.append(range_field)
+
+        sort_field = box(True, 4)
+        sort_field.append(label("SORT", "colhead"))
+        self.session_sort = Gtk.DropDown.new_from_strings(
+            ["Newest first", "Best average", "Best 1% low", "Longest run"])
+        self.session_sort.set_selected(0)
+        self.session_sort.connect("notify::selected", lambda *_: self._session_filter_changed())
+        sort_field.append(self.session_sort)
+        filters.append(sort_field)
+        inner.append(margins(filters, top=12))
+
+        inner.append(self._session_summary_widget())
+        self.session_ports_box = box(True, 0)
+        inner.append(margins(self.session_ports_box, top=10, bottom=6))
+        inner.append(margins(divider(), top=12, bottom=2))
 
         self.session_list = Gtk.FlowBox()
         self.session_list.set_selection_mode(Gtk.SelectionMode.NONE)
@@ -1165,6 +1209,83 @@ class MainWindow(Gtk.ApplicationWindow):
         self._session_card_focus: Optional[Gtk.Widget] = None
         self._apply_session_columns()
         return page
+
+    def _session_summary_widget(self) -> Gtk.Widget:
+        """Runs, time, weighted fps and 1% low, and ports: the figures the filters select."""
+        card = box(False, 26, "card")
+        self._session_summary_labels: Dict[str, Gtk.Label] = {}
+        for key, title in (("runs", "RUNS"), ("time", "TIME PLAYED"), ("avg", "AVERAGE FPS"),
+                           ("low", "WEIGHTED 1% LOW"), ("ports", "PORTS")):
+            cell = box(True, 2)
+            value = label("—", "sessionv")
+            cell.append(value)
+            cell.append(label(title, "colhead"))
+            card.append(cell)
+            self._session_summary_labels[key] = value
+        self.session_summary_card = margins(card, top=12, bottom=2)
+        return self.session_summary_card
+
+    def _render_session_ports(self, shown) -> None:
+        """Which port runs best on this PC, from the runs in range; a row filters to it."""
+        if not hasattr(self, "session_ports_box"):
+            return
+        _clear(self.session_ports_box)
+        groups: Dict[str, list] = {}
+        for report in shown:
+            groups.setdefault(report.port_id, []).append(report)
+        if len(groups) < 2:
+            self.session_ports_box.set_visible(False)
+            return
+        self.session_ports_box.set_visible(True)
+        self.session_ports_box.append(label("PORTS ON THIS PC", "colhead"))
+        table = box(True, 0, "card")
+        self.session_ports_box.append(margins(table, top=6))
+
+        def row(cells, on_click=None, header=False) -> Gtk.Widget:
+            if on_click is not None:
+                host = Gtk.Button()
+                host.add_css_class("ghost")
+                host.connect("clicked", lambda *_: on_click())
+            else:
+                host = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+            inner = box(False, 8)
+            inner.set_hexpand(True)
+            widths = (0, 48, 66, 66, 92, 66)
+            for index, text in enumerate(cells):
+                text_label = label(text, "colhead" if header else "sessionfact", ellipsize=True)
+                text_label.set_xalign(0.0 if index == 0 else 1.0)
+                if index == 0:
+                    text_label.set_hexpand(True)
+                    text_label.set_halign(Gtk.Align.START)
+                else:
+                    text_label.set_size_request(widths[index], -1)
+                inner.append(text_label)
+            if on_click is not None:
+                host.set_child(inner)
+                return host
+            return inner
+
+        table.append(margins(row(["PORT", "RUNS", "AVG FPS", "1% LOW", "PLAYED", "LAST RUN"], header=True),
+                             bottom=4))
+        ordered = sorted(groups.items(),
+                         key=lambda kv: -_session_weighted([r for r in kv[1] if r.has_frames],
+                                                           lambda r: r.avg_fps))
+        for port_id, runs in ordered:
+            framed = [r for r in runs if r.has_frames]
+            avg = _session_weighted(framed, lambda r: r.avg_fps)
+            low = _session_weighted(framed, lambda r: r.low1_fps)
+            last = _dt.datetime.fromtimestamp(max(r.started for r in runs))
+            name = runs[0].port_name
+
+            def pick(target=port_id) -> None:
+                if target in self._session_ports:
+                    self.session_filter.set_selected(self._session_ports.index(target))
+
+            table.append(row([
+                name, str(len(runs)), f"{avg:.1f}" if avg else "\u2014",
+                f"{low:.1f}" if low else "\u2014",
+                duration_text(sum(r.seconds for r in runs)), last.strftime("%d %b"),
+            ], pick))
 
     def _apply_session_columns(self) -> None:
         """Three cards across where the window affords it, two below, one in the Deck layout."""
@@ -1216,20 +1337,49 @@ class MainWindow(Gtk.ApplicationWindow):
             finally:
                 self._session_filter_busy = False
 
-        shown = [r for r in reports if selected is None or r.port_id == selected]
+        days = (0, 90, 30, 7)[self.session_range.get_selected()] \
+            if 0 <= self.session_range.get_selected() < 4 else 0
+        cutoff = time.time() - days * 86400 if days else None
+        shown = [r for r in reports
+                 if (selected is None or r.port_id == selected)
+                 and (cutoff is None or r.started >= cutoff)]
+        sort_index = self.session_sort.get_selected()
+        sort_key = ("new", "avg", "low", "long")[sort_index] if 0 <= sort_index < 4 else "new"
+        shown.sort(key={
+            "avg": lambda r: r.avg_fps,
+            "low": lambda r: r.low1_fps,
+            "long": lambda r: r.seconds,
+        }.get(sort_key, lambda r: r.started), reverse=True)
+
+        # The figures the filters select, not a note about them.
+        self.session_summary_card.set_visible(bool(shown))
+        if shown:
+            framed = [r for r in shown if r.has_frames]
+            avg = _session_weighted(framed, lambda r: r.avg_fps)
+            low = _session_weighted(framed, lambda r: r.low1_fps)
+            ports_shown = len({r.port_id for r in shown})
+            labels = self._session_summary_labels
+            labels["runs"].set_text(str(len(shown)))
+            labels["time"].set_text(duration_text(sum(r.seconds for r in shown)))
+            labels["avg"].set_text(f"{avg:.1f} fps" if avg else "\u2014")
+            labels["low"].set_text(f"{low:.1f} fps" if low else "\u2014")
+            labels["ports"].set_text(str(ports_shown))
+
+        self._render_session_ports(shown)
         _clear(self.session_list)
         self._session_card_focus = None
+        filtered = selected is not None or days > 0
         if not reports:
             self.session_hint.set_text("Nothing kept yet. Play a port and its report lands here.")
         elif not shown:
-            self.session_hint.set_text(f"{len(reports)} kept · the last 20 per port.")
+            self.session_hint.set_text(f"{len(reports)} kept. Nothing matches these filters.")
         else:
             frames = sum(1 for r in shown if r.has_frames)
             self.session_hint.set_text(
-                f"{len(shown)} {'session' if len(shown) == 1 else 'sessions'} · "
+                f"{len(shown)} {'session' if len(shown) == 1 else 'sessions'} \u00b7 "
                 f"{duration_text(sum(r.seconds for r in shown))} played"
-                + (f" · {frames} with frame times" if frames < len(shown) else "")
-                + (" · the last 20 per port" if selected is None else "")
+                + (f" \u00b7 {frames} with frame times" if frames < len(shown) else "")
+                + (" \u00b7 the last 20 per port" if not filtered else "")
                 + ". Open a card for the full report.")
         self._session_empty.set_visible(not reports)
         self._session_empty_port.set_visible(bool(reports) and not shown)
