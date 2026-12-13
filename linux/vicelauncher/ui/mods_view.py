@@ -168,7 +168,7 @@ class ModsPage(Gtk.Stack):
         shown.sort(key={
             "stars": lambda m: -m.stars,
             "name": lambda m: m.name.lower(),
-            "new": lambda m: -m.stars,
+            "new": lambda m: -m.listed,
             "used": lambda m: -sum(p.yes for p in m.ports),
         }[self.sort_key])
         for mod in shown:

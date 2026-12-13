@@ -41,6 +41,7 @@ public sealed class ModEntry
     public string Language { get; set; } = "";
     public int Stars { get; set; }
     public string ReleaseTag { get; set; } = "";
+    public DateTime ListedAt { get; set; }
     public List<ModAnswer> Ports { get; set; } = new();
 
     public string Blurb => string.IsNullOrWhiteSpace(Summary) ? Lead : Summary;
@@ -139,6 +140,10 @@ public static class ModsCatalog
                     Lead = "",
                     Summary = ""
                 };
+                if (item.TryGetProperty("listedAt", out var listed)
+                    && listed.ValueKind == JsonValueKind.String
+                    && DateTime.TryParse(listed.GetString(), out var listedAt))
+                    entry.ListedAt = listedAt;
                 if (item.TryGetProperty("gh", out var gh) && gh.ValueKind == JsonValueKind.Object)
                 {
                     entry.Summary = Str(gh, "description");

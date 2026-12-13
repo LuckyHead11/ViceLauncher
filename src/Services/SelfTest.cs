@@ -496,6 +496,35 @@ public static class SelfTest
                 kerosene is null ? "no kerosene" : string.Join(",", kerosene.Ports.Select(p => p.Build)));
         }
 
+        // A custom zip installs into the port's mods folder and Remove takes exactly those files
+        // away again. Runs in a temp workspace, so no real port is touched.
+        var modRoot = Path.Combine(Path.GetTempPath(), "vice-mod-test-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var app = Path.Combine(modRoot, "modtest", "app", "bin");
+            Directory.CreateDirectory(app);
+            File.WriteAllText(Path.Combine(app, "larp.exe"), "");
+            var source = Path.Combine(modRoot, "src");
+            Directory.CreateDirectory(Path.Combine(source, "mods", "data"));
+            File.WriteAllText(Path.Combine(source, "mods", "test.asi"), "asi");
+            File.WriteAllText(Path.Combine(source, "mods", "data", "note.txt"), "note");
+            var zip = Path.Combine(modRoot, "testmod.zip");
+            System.IO.Compression.ZipFile.CreateFromDirectory(source, zip);
+            var modSettings = new Settings { WorkspaceRoot = modRoot };
+            var installed = ModInstaller.InstallCustom(modSettings, "modtest", zip, "Test mod");
+            Check("a custom mod zip lands in the port's mods folder",
+                installed.Files >= 2 && File.Exists(Path.Combine(app, "mods", "test.asi"))
+                && File.Exists(Path.Combine(app, "mods", "data", "note.txt")),
+                installed.Folder);
+            var removed = ModInstaller.Remove(modSettings, "modtest", "custom-testmod");
+            Check("removing a mod deletes the files it wrote",
+                removed >= 2 && !File.Exists(Path.Combine(app, "mods", "test.asi")), removed + " removed");
+        }
+        finally
+        {
+            try { Directory.Delete(modRoot, true); } catch { }
+        }
+
         // VODKA refuses to start without the Direct3D 12 redist beside it, and its switch has to pick
         // the console profile; both are easy to lose in a recipe edit.
         var vodka = RunnerCatalog.Find("vodka");

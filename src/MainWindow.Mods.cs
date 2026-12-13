@@ -179,6 +179,7 @@ public partial class MainWindow
         {
             "stars" => b.Stars.CompareTo(a.Stars),
             "name" => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase),
+            "new" => b.ListedAt.CompareTo(a.ListedAt),
             _ => b.Ports.Sum(p => p.Yes).CompareTo(a.Ports.Sum(p => p.Yes))
         });
 

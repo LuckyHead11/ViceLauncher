@@ -8,6 +8,7 @@ so Remove can take exactly those away.
 
 from __future__ import annotations
 
+import datetime as _dt
 import json
 import os
 import shutil
@@ -63,6 +64,7 @@ class Mod:
     language: str = ""
     stars: int = 0
     release: str = ""
+    listed: float = 0.0
     ports: List[ModAnswer] = field(default_factory=list)
 
     @property
@@ -79,6 +81,15 @@ class Mod:
 
 def _cache_path() -> str:
     return os.path.join(paths.local_root(), "cache", "mods.json")
+
+
+def _listed(value) -> float:
+    """The catalogue's ISO listedAt as a timestamp, for the Newest sort."""
+    try:
+        text = str(value or "").replace("Z", "+00:00")
+        return _dt.datetime.fromisoformat(text).timestamp() if text else 0.0
+    except ValueError:
+        return 0.0
 
 
 def _parse(text: str) -> List[Mod]:
@@ -105,7 +116,7 @@ def _parse(text: str) -> List[Mod]:
             summary=str(gh.get("description") or ""), lead=str(gh.get("lead") or ""),
             image=str(gh.get("image") or ""), licence=str(gh.get("licence") or ""),
             language=str(gh.get("language") or ""), stars=int(gh.get("stars") or 0),
-            release=str(release), ports=works))
+            release=str(release), listed=_listed(item.get("listedAt")), ports=works))
     return [m for m in mods if m.id]
 
 
