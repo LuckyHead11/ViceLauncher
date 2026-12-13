@@ -719,10 +719,27 @@ footer .grad { margin-left: auto; width: 120px; height: 2px; background: var(--g
 }
 .sessions-filter .select { width: 100%; }
 
+/* Four controls in one row: the filters act on the summary, the table and the feed together. */
+.sessions-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: end;
+  margin: 0 0 18px;
+}
+.sessions-toolbar .field { display: grid; gap: 6px; min-width: 158px; }
+.sessions-toolbar .field > span {
+  font: 600 9.5px/1 var(--mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.sessions-toolbar .select { width: 100%; }
+
 .sessions-summary {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   background: var(--panel);
   border: 1px solid var(--line-soft);
   border-radius: 12px;
@@ -739,7 +756,7 @@ footer .grad { margin-left: auto; width: 120px; height: 2px; background: var(--g
 .sum-card {
   display: grid;
   gap: 6px;
-  align-content: start;
+  align-content: space-between;
   padding: 20px 22px 18px;
 }
 .sum-card + .sum-card { border-left: 1px solid var(--line-soft); }
@@ -754,7 +771,9 @@ footer .grad { margin-left: auto; width: 120px; height: 2px; background: var(--g
   letter-spacing: -0.05em;
   font-variant-numeric: tabular-nums;
   color: var(--text);
+  white-space: nowrap;
 }
+.sum-card:last-child .v { font-size: 25px; }
 .sum-card .n { font-size: 11px; line-height: 1.35; color: var(--dim); }
 .sys-split {
   display: flex;
@@ -794,7 +813,7 @@ footer .grad { margin-left: auto; width: 120px; height: 2px; background: var(--g
 }
 .port-row {
   display: grid;
-  grid-template-columns: minmax(180px, 2fr) repeat(4, minmax(74px, 1fr)) minmax(108px, 1.2fr);
+  grid-template-columns: minmax(170px, 1.7fr) 84px 84px 62px 112px 100px 92px;
   gap: 10px;
   align-items: center;
   width: 100%;
@@ -844,6 +863,8 @@ button.port-row:hover { background: rgba(123, 92, 255, 0.07); }
 }
 .pr-stat.accent { color: var(--fps); font-weight: 600; font-size: 14px; }
 .pr-stat.muted { color: var(--dim); font-size: 11px; }
+.pr-spark { display: inline-flex; color: var(--fps); opacity: 0.85; }
+.pr-stat.trend { justify-self: end; min-width: 0; }
 .port-list .empty-card { margin: 16px; }
 
 .session-feed {
@@ -980,6 +1001,31 @@ button.port-row:hover { background: rgba(123, 92, 255, 0.07); }
   text-transform: uppercase;
   color: var(--dim);
 }
+.delta {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  margin-top: 3px;
+  font: 10px/1.2 var(--mono);
+  color: var(--dim);
+}
+.delta b { font-size: 11.5px; font-weight: 600; }
+.delta.up b { color: var(--fps); }
+.delta small { color: var(--dim); }
+.detail-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.chart-wrap { position: relative; margin-top: 10px; }
+.chart-tip {
+  position: absolute;
+  top: 8px;
+  padding: 4px 7px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  font: 10.5px/1.3 var(--mono);
+  pointer-events: none;
+  white-space: nowrap;
+}
 .detail-chart-card, .detail-band-card {
   background: var(--panel-2);
   border: 1px solid var(--line);
@@ -1047,12 +1093,12 @@ button.port-row:hover { background: rgba(123, 92, 255, 0.07); }
 
 @media (max-width: 900px) {
   .sessions-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .sum-card:nth-child(3) { border-left: 0; border-top: 1px solid var(--line-soft); }
-  .sum-card:nth-child(4) { border-top: 1px solid var(--line-soft); }
+  .sum-card:nth-child(odd) { border-left: 0; }
+  .sum-card:nth-child(n+3) { border-top: 1px solid var(--line-soft); }
   .detail-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .port-row { grid-template-columns: minmax(160px, 2fr) repeat(4, minmax(70px, 1fr)); }
-  .port-row > :nth-child(6) { display: none; }
-  .port-head > :nth-child(6) { display: none; }
+  .sessions-toolbar .field { flex: 1 1 150px; min-width: 0; }
+  .port-row { grid-template-columns: minmax(150px, 2fr) 78px 78px 56px 100px 96px; }
+  .port-row > :nth-child(7), .port-head > :nth-child(7) { display: none; }
 }
 @media (max-width: 760px) {
   /* The nav is wider than a phone: let the header grow and the links wrap instead of
@@ -1089,9 +1135,10 @@ button.port-row:hover { background: rgba(123, 92, 255, 0.07); }
     text-transform: uppercase;
     color: var(--dim);
   }
-  .port-row > :nth-child(6) { display: flex; }
+  .port-row > :nth-child(7) { display: flex; grid-column: 1 / -1; justify-content: space-between; align-items: center; }
   .session-feed { grid-template-columns: 1fr; }
   .detail-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .detail-actions { width: 100%; }
   .session-detail { padding: 18px; }
   .rc-when { margin-left: 0; }
 }
