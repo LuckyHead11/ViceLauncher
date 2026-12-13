@@ -302,5 +302,15 @@
     "repo": "TaynanGT/Vice-Tay",
     "score": null,
     "verified": false
+  },
+  {
+    "id": "whiskey",
+    "name": "Whiskey",
+    "buildwatch": "whiskey",
+    "gpu": "NVIDIA",
+    "repo": "nerofrizzy/Whiskey",
+    "score": 94,
+    "verified": true,
+    "source": "buildwatch"
   }
 ]
