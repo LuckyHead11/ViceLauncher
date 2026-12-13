@@ -1,0 +1,66 @@
+name: Comment guard
+
+# Hides comments that are almost certainly spam: a link to a domain this project never uses,
+# posted by an account made days ago. It never touches maintainers or established accounts, and
+# any link to a known host (GitHub, YouTube, the trackers) passes. Minimised as spam rather than
+# deleted, so a maintainer can still read it and GitHub's own filter learns from it.
+
+on:
+  issue_comment:
+    types: [created, edited]
+
+permissions:
+  issues: write
+
+concurrency:
+  group: comment-guard-${{ github.event.comment.id }}
+  cancel-in-progress: true
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const comment = context.payload.comment;
+            if (!comment || comment.user?.type === "Bot") return;
+
+            const trusted = ["OWNER", "MEMBER", "COLLABORATOR", "CONTRIBUTOR"];
+            if (trusted.includes(comment.author_association)) return;
+
+            const body = comment.body || "";
+            const urls = [...body.matchAll(/https?:\/\/[^\s<>()\[\]"']+/gi)].map((m) => m[0]);
+            if (urls.length === 0) return;
+
+            // Every host this project links to in normal conversation.
+            const allowed = [
+              "github.com", "githubusercontent.com", "githubassets.com",
+              "youtube.com", "youtu.be", "imgur.com", "reddit.com",
+              "discord.com", "discord.gg", "nexusmods.com",
+              "gitlab.com", "codeberg.org", "git.gtahub.st", "larpcity.xyz",
+              "portwatch-vi.xyz", "buildwatch.online", "hails.app",
+              "prnt.sc", "ibb.co", "postimg.cc", "catbox.moe", "streamable.com",
+            ];
+            const hostOf = (url) => {
+              try { return new URL(url).hostname.replace(/^www\./i, "").toLowerCase(); } catch { return ""; }
+            };
+            const unknown = urls.filter((url) => {
+              const host = hostOf(url);
+              return host && !allowed.some((ok) => host === ok || host.endsWith("." + ok));
+            });
+            if (unknown.length === 0) return;
+
+            const author = await github.rest.users.getByUsername({ username: comment.user.login });
+            const ageDays = (Date.now() - new Date(author.data.created_at).getTime()) / 86400000;
+            if (ageDays >= 14) return;
+
+            await github.graphql(
+              `mutation($id: ID!) {
+                 minimizeComment(input: { subjectId: $id, classifier: SPAM }) {
+                   minimizedComment { isMinimized }
+                 }
+               }`,
+              { id: comment.node_id }
+            );
+            core.info(`Hidden as spam: ${comment.user.login} (${ageDays.toFixed(1)} days old) linked ${unknown.join(", ")}`);
