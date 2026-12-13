@@ -319,6 +319,20 @@ function renderFeed(rows) {
     const card = el("button", "run-card " + os);
     card.type = "button";
 
+    if (session.has_shot) {
+      // A shared screenshot is the best preview of the run: show the first one, lazily.
+      const thumb = el("span", "rc-thumb");
+      const img = el("img");
+      img.loading = "lazy";
+      img.decoding = "async";
+      img.alt = "";
+      img.src = API + "/api/session/" + encodeURIComponent(session.sid)
+        + (session.shot_count ? "/shot/0" : "/shot");
+      img.onerror = () => thumb.remove();
+      thumb.append(img);
+      card.append(thumb);
+    }
+
     const head = el("div", "rc-head");
     head.append(el("span", "rc-port", session.name), osChip(os),
       el("time", "rc-when", when(session.started)));
