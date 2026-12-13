@@ -260,6 +260,14 @@ class InstallEngine:
             raise RuntimeError(
                 "This port's repository has been taken down, so it cannot be installed. An "
                 "install already on disk still runs.")
+        # A private build, or one hosted without a repository, has nothing to fetch. Refusing here
+        # stops the install before thousands of game files are linked into a port folder that can
+        # never be finished (#193).
+        if ((self.recipe.source.type or "") in ("git", "release")
+                and not (self.recipe.repo or "").strip()):
+            raise RuntimeError(
+                "This build is private: its author publishes no repository or download, so the "
+                "launcher cannot install it. Open its page for a link the author offers.")
 
         paths.ensure_port_dirs(self.settings, pid)
         game_dir = paths.game_dir(self.settings, pid)

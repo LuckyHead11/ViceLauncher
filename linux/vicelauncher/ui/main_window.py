@@ -1416,7 +1416,13 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _loaded(self):
         def detect():
-            return system_info.detect(), proton.discover_protons()
+            # One source failing must not blank the other: a Proton scan that raises used to take
+            # the CPU and GPU with it, leaving "Unknown GPU / Unknown CPU" on the settings page (#188).
+            try:
+                protons = proton.discover_protons()
+            except Exception:  # noqa: BLE001 - the rig is still worth having
+                protons = []
+            return system_info.detect(), protons
 
         def done(result):
             self.rig, self.protons = result
@@ -1427,7 +1433,16 @@ class MainWindow(Gtk.ApplicationWindow):
             self._apply_check_timer()
             self.tracker_text.set_text("")
             self.load_ports(self.settings.check_on_start, True, self._scan_game_folder)
-        background(detect, done, lambda ex: done((Rig(), [])))
+
+        def failed(ex):
+            debug_log.write("system", f"detection failed: {ex}")
+            try:
+                rig = system_info.detect()
+            except Exception:  # noqa: BLE001
+                rig = Rig()
+            done((rig, []))
+
+        background(detect, done, failed)
         return False
 
     def _scan_game_folder(self) -> None:
@@ -3451,9 +3466,32 @@ class MainWindow(Gtk.ApplicationWindow):
         if self.run_cancel is not None:
             self.run_cancel.cancel()
 
+    def _wrong_vendor(self, effort: Effort) -> bool:
+        """A build whose GPU list does not include this PC's card."""
+        targets = [str(g).upper() for g in (effort.gpu or [])]
+        vendor = (self.rig.gpu_vendor or "").strip().upper()
+        return bool(targets and vendor and vendor not in ("", "UNKNOWN") and vendor not in targets)
+
     def launch(self) -> None:
         effort, recipe, state = self.effort, self.recipe, self.state
         if effort is None or recipe is None:
+            return
+        # A vendor-only build on the other card fails deep inside the port ("Wine exited with code
+        # 5"), which reads as a launcher fault. Ask first, once, instead (#184).
+        if not getattr(self, "_vendor_override", False) and self._wrong_vendor(effort):
+            def answer(yes: bool) -> None:
+                if not yes:
+                    return
+                self._vendor_override = True
+                try:
+                    self.launch()
+                finally:
+                    self._vendor_override = False
+
+            confirm(self, f"{effort.name} is built for {'/'.join(effort.gpu)}.",
+                    f"Your {self.rig.gpu_vendor} card is not what this build targets, so it may not start. "
+                    "If another build for your card is listed, use that one.",
+                    "Launch anyway", answer)
             return
         exe = install_engine.resolve_path(self.settings, effort.id, recipe.run.exe)
         if not exe or not os.path.isfile(exe):
@@ -3538,6 +3576,17 @@ class MainWindow(Gtk.ApplicationWindow):
             if plan.setup_argv:
                 self.enqueue(f"Preparing the Proton prefix with {plan.proton.name} (once per Proton version)…")
                 code = launcher.run(plan.setup_argv, work, plan.env, lambda l: self.enqueue(l, True), cancel)
+                if code != 0 and plan.compatdata:
+                    # A prefix half-made by another Proton cannot be upgraded: Proton stops while
+                    # copying its DLLs into system32 (#191). Saves live outside the prefix for every
+                    # port that has one, so building it again from empty is safe.
+                    pfx = os.path.join(plan.compatdata, "pfx")
+                    if os.path.isdir(pfx):
+                        self.enqueue("The Proton prefix could not be upgraded; resetting it and trying once more…",
+                                     True)
+                        fs_util.delete_tree(pfx)
+                        code = launcher.run(plan.setup_argv, work, plan.env,
+                                            lambda l: self.enqueue(l, True), cancel)
                 if code != 0:
                     raise RuntimeError(f"Proton could not prepare the prefix (exit code {code}). See the log.")
                 if not proton.mark_prefix_ready(plan) and plan.classic_argv:
@@ -3546,6 +3595,9 @@ class MainWindow(Gtk.ApplicationWindow):
                     plan.argv = plan.classic_argv
             if plan.uses_proton and plan.compatdata:
                 proton.ensure_dxc_in_prefix(plan.compatdata, log=lambda l: self.enqueue(l, True))
+            # One save folder for every port: the previous port's saves have to be here before
+            # the game starts, not only when the Saves window opens.
+            saves.pull_shared(settings, effort.id, recipe, lambda l: self.enqueue(l, True))
             self.enqueue(f"> [{plan.label}] " + launcher.display(plan.target_argv))
             runner = launcher.Runner(plan.argv, work, plan.env, stdin)
             cancel.throw_if_cancelled()
@@ -3694,6 +3746,12 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _launch_finished(self, effort: Effort, state: PortState, attempt: Optional[LaunchAttempt]) -> None:
         plan_label = self.current_plan.label if self.current_plan is not None else "native"
+        # The port has written its saves by now: put them in the one folder every port shares.
+        try:
+            shared_recipe = self.recipe if self.effort is effort else recipe_store.load(effort.id)
+        except Exception:  # noqa: BLE001 - a port without a recipe has nothing to share
+            shared_recipe = None
+        saves.push_shared(self.settings, effort.id, shared_recipe, lambda l: self.append_log(l))
         self.running = False
         board.set_playing(None)
         self.launch_owner = None

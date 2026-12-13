@@ -68,6 +68,58 @@ def _stamp() -> str:
     return _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
 
 
+def _copy_newer(source: str, target: str) -> None:
+    """Copies files the target does not have or has older, as PortTools does on Windows."""
+    for base, _dirs, files in os.walk(source):
+        for name in files:
+            full = os.path.join(base, name)
+            if not os.path.isfile(full) or os.path.islink(full):
+                continue
+            rel = os.path.relpath(full, source)
+            dest = os.path.join(target, rel)
+            if os.path.isfile(dest) and os.path.getmtime(dest) >= os.path.getmtime(full):
+                continue
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            shutil.copy2(full, dest)
+
+
+def pull_shared(s: Settings, pid: str, recipe: Optional[Recipe],
+                log: Callable[[str], None] = lambda _l: None) -> None:
+    """With one save folder for every port on, brings its files into this port before a run.
+
+    Windows has done this in PortTools.PullSharedSaves since shared saves existed; on Linux the
+    switch only changed where the Saves window looked, so a port that wrote into its own prefix
+    never reached the shared folder (#192).
+    """
+    if not s.shared_saves:
+        return
+    shared = paths.shared_saves_dir(s)
+    if not os.path.isdir(shared):
+        return
+    try:
+        _copy_newer(shared, saves_root(s, pid, recipe))
+        log("Shared saves copied in.")
+    except OSError as ex:
+        log("Could not copy shared saves in: " + str(ex))
+
+
+def push_shared(s: Settings, pid: str, recipe: Optional[Recipe],
+                log: Callable[[str], None] = lambda _l: None) -> None:
+    """Writes the port's saves back into the shared folder after a run."""
+    if not s.shared_saves:
+        return
+    local = saves_root(s, pid, recipe)
+    if not os.path.isdir(local):
+        return
+    try:
+        shared = paths.shared_saves_dir(s)
+        os.makedirs(shared, exist_ok=True)
+        _copy_newer(local, shared)
+        log("Shared saves updated.")
+    except OSError as ex:
+        log("Could not copy shared saves back: " + str(ex))
+
+
 def export_zip(s: Settings, pid: str, name: str, recipe: Optional[Recipe],
                log: Callable[[str], None] = lambda _l: None) -> str:
     """Zips the port's saves and returns the archive path."""

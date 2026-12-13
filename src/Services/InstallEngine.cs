@@ -65,6 +65,14 @@ public sealed class InstallEngine
             throw new InvalidOperationException(
                 "This build is native to Linux, so it cannot be installed or run from Windows. " +
                 "Use ViceLauncher on Linux for it.");
+        // A private build, or one hosted without a repository, has nothing to fetch. Refusing here
+        // stops the install before thousands of game files are linked into a port folder that can
+        // never be finished (#193).
+        if (_recipe.Source.Type is "git" or "release" &&
+            string.IsNullOrWhiteSpace(_recipe.Repo))
+            throw new InvalidOperationException(
+                "This build is private: its author publishes no repository or download, so the launcher " +
+                "cannot install it. Open its page for a link the author offers.");
         var gameRoot = _settings.GameFolder;
         if (string.IsNullOrWhiteSpace(gameRoot) || !Directory.Exists(gameRoot))
             throw new InvalidOperationException("No GTA VI folder selected.");

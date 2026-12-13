@@ -10,6 +10,7 @@ from typing import List, Optional, Tuple
 
 from ..model import GameFolderScan, Rig
 from .hardlinker import is_protected
+from .launcher import tool_path
 
 PCI_VENDORS = {"0x10de": "NVIDIA", "0x1002": "AMD", "0x1022": "AMD", "0x8086": "Intel"}
 KNOWN_GAME_EXES = ("game_scarlett_master.exe", "gta6.exe", "default.exe")
@@ -24,12 +25,15 @@ def _read(path: str) -> Optional[str]:
 
 
 def _cmd(argv: List[str], timeout: float = 4) -> Optional[str]:
-    exe = shutil.which(argv[0])
+    # lspci lives in sbin on Fedora and nvidia-smi in /usr/bin; a desktop-started AppImage has
+    # neither on its PATH, which made detection fall back to "Unknown GPU" (#188).
+    exe = shutil.which(argv[0], path=tool_path())
     if exe is None:
         return None
     try:
         p = subprocess.run([exe, *argv[1:]], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                           stderr=subprocess.DEVNULL, timeout=timeout)
+                           stderr=subprocess.DEVNULL, timeout=timeout,
+                           env={**os.environ, "PATH": tool_path()})
         return p.stdout.decode("utf-8", errors="replace") if p.returncode == 0 else None
     except (OSError, subprocess.TimeoutExpired):
         return None

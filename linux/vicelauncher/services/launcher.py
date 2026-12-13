@@ -110,16 +110,22 @@ def build_env(flags: Iterable[FlagOption]) -> Dict[str, str]:
 
 # ------------------------------------------------------------------------------- tools
 
-def tool_path() -> str:
-    """PATH plus the places user-installed toolchains live but non-login shells often miss."""
+def tool_path(base: Optional[str] = None) -> str:
+    """PATH plus the places user-installed toolchains live but non-login shells often miss.
+
+    `base` is the PATH to extend, defaulting to this process's. A desktop-started launcher usually
+    has neither ~/.local/bin nor /usr/local/bin, which is where umu-run and Steam's helpers land,
+    and a port's own run.sh inherits what it is given (#185).
+    """
     home = os.path.expanduser("~")
     extra = [os.path.join(os.environ.get("CARGO_HOME", os.path.join(home, ".cargo")), "bin"),
              # Homebrew is preinstalled on Bazzite and Bluefin and needs no root; the app is started
              # from the desktop, where its bin folder is not on PATH.
              "/home/linuxbrew/.linuxbrew/bin",
              os.path.join(home, ".linuxbrew", "bin"),
-             os.path.join(home, ".local", "bin"), "/usr/local/bin", "/usr/bin", "/bin"]
-    parts = [p for p in os.environ.get("PATH", "").split(os.pathsep) if p]
+             os.path.join(home, ".local", "bin"), "/usr/local/bin",
+             "/usr/local/sbin", "/usr/sbin", "/usr/bin", "/sbin", "/bin"]
+    parts = [p for p in (os.environ.get("PATH", "") if base is None else base).split(os.pathsep) if p]
     for e in extra:
         if e not in parts:
             parts.append(e)
@@ -200,7 +206,7 @@ class Runner:
     def start(self) -> subprocess.Popen:
         os.makedirs(self.workdir, exist_ok=True)
         full_env = dict(os.environ if self.env is None else self.env)
-        full_env["PATH"] = full_env.get("PATH") or tool_path()
+        full_env["PATH"] = tool_path(full_env.get("PATH"))
         exe = self.argv[0]
         if not os.path.isabs(exe) and os.sep not in exe:
             found = which(exe)
