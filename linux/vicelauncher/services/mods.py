@@ -167,8 +167,11 @@ def installed() -> List[dict]:
 def _save(items: List[dict]) -> None:
     path = _manifest()
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
+    # Written beside and moved over: a crash mid-write must not lose every installed record.
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
         json.dump(items, f, indent=2)
+    os.replace(tmp, path)
 
 
 def count_for_port(port_id: str) -> int:
@@ -220,9 +223,23 @@ def _asset(mod: Mod) -> Tuple[str, str, str]:
     return pick["name"], pick["browser_download_url"], tag
 
 
-def _extract(zip_path: str, folder: str) -> List[str]:
+def _delete_files(folder: str, rels) -> None:
+    root = os.path.abspath(folder)
+    for rel in rels or []:
+        full = os.path.abspath(os.path.join(folder, rel))
+        if not full.startswith(root):
+            continue
+        try:
+            if os.path.isfile(full):
+                os.remove(full)
+        except OSError:
+            pass
+
+
+def _extract(zip_path: str, folder: str, claimed) -> Tuple[List[str], List[str]]:
     temp = tempfile.mkdtemp(prefix="vice-mod-")
     saved: List[str] = []
+    skipped: List[str] = []
     try:
         with zipfile.ZipFile(zip_path) as z:
             z.extractall(temp)
@@ -238,25 +255,30 @@ def _extract(zip_path: str, folder: str) -> List[str]:
             if mods:
                 root = mods
         for name in os.listdir(root):
-            _copy_tree(os.path.join(root, name), folder, "", saved)
-        return saved
+            _copy_tree(os.path.join(root, name), folder, "", saved, skipped, claimed)
+        return saved, skipped
     finally:
         shutil.rmtree(temp, ignore_errors=True)
 
 
-def _copy_tree(source: str, folder: str, prefix: str, saved: List[str]) -> None:
+def _copy_tree(source: str, folder: str, prefix: str, saved: List[str],
+               skipped: List[str], claimed) -> None:
     rel = os.path.join(prefix, os.path.basename(source))
     target = os.path.join(folder, rel)
     if os.path.isdir(source):
         for name in os.listdir(source):
-            _copy_tree(os.path.join(source, name), folder, rel, saved)
+            _copy_tree(os.path.join(source, name), folder, rel, saved, skipped, claimed)
+        return
+    if rel in claimed:
+        skipped.append(rel)
         return
     os.makedirs(os.path.dirname(target), exist_ok=True)
     shutil.copy2(source, target)
     saved.append(rel)
 
 
-def install(settings, mod: Mod, port_id: str) -> Tuple[int, str, str]:
+def install(settings, mod: Mod, port_id: str) -> Tuple[int, int, str, str]:
+    """(files added, files skipped because another mod owns them, folder, version)."""
     folder = mods_dir(settings, port_id)
     os.makedirs(folder, exist_ok=True)
     name, url, tag = _asset(mod)
@@ -264,38 +286,57 @@ def install(settings, mod: Mod, port_id: str) -> Tuple[int, str, str]:
     try:
         file = os.path.join(temp, name)
         http.download(url, file, timeout=180)
-        files = _extract(file, folder) if name.lower().endswith(".zip") else []
-        if not name.lower().endswith(".zip"):
-            target = os.path.join(folder, os.path.basename(file))
-            shutil.copy2(file, target)
-            files = [os.path.basename(target)]
-        items = [m for m in installed() if not (str(m.get("port", "")).lower() == port_id.lower()
-                                                 and str(m.get("mod", "")).lower() == mod.id.lower())]
+        items = installed()
+        previous = next((m for m in items if str(m.get("port", "")).lower() == port_id.lower()
+                         and str(m.get("mod", "")).lower() == mod.id.lower()), None)
+        claimed = {rel for m in items if m is not previous for rel in (m.get("files") or [])}
+        if name.lower().endswith(".zip"):
+            files, skipped = _extract(file, folder, claimed)
+        else:
+            base = os.path.basename(file)
+            if base in claimed:
+                files, skipped = [], [base]
+            else:
+                shutil.copy2(file, os.path.join(folder, base))
+                files, skipped = [base], []
+        # A new version may not ship every file the old one did; those would otherwise be orphaned.
+        if previous is not None:
+            _delete_files(folder, [f for f in previous.get("files") or [] if f not in files])
+            items.remove(previous)
         items.append({"mod": mod.id, "name": mod.name, "version": tag, "port": port_id,
                       "source": mod.repo, "files": files, "installed": int(time.time())})
         _save(items)
-        return len(files), folder, tag
+        return len(files), len(skipped), folder, tag
     finally:
         shutil.rmtree(temp, ignore_errors=True)
 
 
-def install_custom(settings, port_id: str, source: str, name: str) -> Tuple[int, str, str]:
+def install_custom(settings, port_id: str, source: str, name: str) -> Tuple[int, int, str, str]:
     folder = mods_dir(settings, port_id)
     os.makedirs(folder, exist_ok=True)
-    if source.lower().endswith(".zip"):
-        files = _extract(source, folder)
-    else:
-        target = os.path.join(folder, os.path.basename(source))
-        if os.path.abspath(source) != os.path.abspath(target):
-            shutil.copy2(source, target)
-        files = [os.path.basename(target)]
     mod_id = "custom-" + os.path.splitext(os.path.basename(source))[0].lower()
-    items = [m for m in installed() if not (str(m.get("port", "")).lower() == port_id.lower()
-                                             and str(m.get("mod", "")).lower() == mod_id)]
+    items = installed()
+    previous = next((m for m in items if str(m.get("port", "")).lower() == port_id.lower()
+                     and str(m.get("mod", "")).lower() == mod_id), None)
+    claimed = {rel for m in items if m is not previous for rel in (m.get("files") or [])}
+    if source.lower().endswith(".zip"):
+        files, skipped = _extract(source, folder, claimed)
+    else:
+        base = os.path.basename(source)
+        if base in claimed:
+            files, skipped = [], [base]
+        else:
+            target = os.path.join(folder, base)
+            if os.path.abspath(source) != os.path.abspath(target):
+                shutil.copy2(source, target)
+            files, skipped = [base], []
+    if previous is not None:
+        _delete_files(folder, [f for f in previous.get("files") or [] if f not in files])
+        items.remove(previous)
     items.append({"mod": mod_id, "name": name, "version": "custom", "port": port_id,
                   "source": source, "files": files, "installed": int(time.time())})
     _save(items)
-    return len(files), folder, "custom"
+    return len(files), len(skipped), folder, "custom"
 
 
 def remove(settings, port_id: str, mod_id: str) -> int:
@@ -305,16 +346,8 @@ def remove(settings, port_id: str, mod_id: str) -> int:
     if entry is None:
         return 0
     folder = mods_dir(settings, port_id)
-    removed = 0
-    for rel in entry.get("files") or []:
-        full = os.path.abspath(os.path.join(folder, rel))
-        if not full.startswith(os.path.abspath(folder)):
-            continue
-        try:
-            if os.path.isfile(full):
-                os.remove(full)
-                removed += 1
-        except OSError:
-            pass
+    before = sum(1 for rel in entry.get("files") or []
+                 if os.path.isfile(os.path.join(folder, rel)))
+    _delete_files(folder, entry.get("files") or [])
     _save([m for m in items if m is not entry])
-    return removed
+    return before

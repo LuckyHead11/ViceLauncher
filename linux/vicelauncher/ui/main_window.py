@@ -488,7 +488,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.stack.set_transition_duration(140)
         self.stack.add_titled(self._build_play_page(), "play", "Play")
         self.stack.add_titled(self.paned, "ports", "Ports")
-        self.mods_page = ModsPage(self.settings)
+        self.mods_page = ModsPage(self.settings, on_changed=self._update_actions)
         self.stack.add_titled(self.mods_page, "mods", "Mods")
         self.stack.add_titled(self._build_sessions_page(), "sessions", "Sessions")
         self.stack.add_titled(self._build_settings_page(), "settings", "Settings")
@@ -3709,13 +3709,9 @@ class MainWindow(Gtk.ApplicationWindow):
     def _launch_no_mods(self) -> None:
         if self.running or self.busy or self.state is None or not self.state.can_launch:
             return
-        self._no_mods_launch = True
-        try:
-            self.launch()
-        finally:
-            self._no_mods_launch = False
+        self.launch(no_mods=True)
 
-    def launch(self) -> None:
+    def launch(self, no_mods: bool = False) -> None:
         effort, recipe, state = self.effort, self.recipe, self.state
         if effort is None or recipe is None:
             return
@@ -3727,7 +3723,7 @@ class MainWindow(Gtk.ApplicationWindow):
                     return
                 self._vendor_override = True
                 try:
-                    self.launch()
+                    self.launch(no_mods=no_mods)
                 finally:
                     self._vendor_override = False
 
@@ -3778,7 +3774,7 @@ class MainWindow(Gtk.ApplicationWindow):
             self.append_log("Cannot launch: " + str(ex))
             return
         flag_env = launcher.build_env(self.flags)
-        if getattr(self, "_no_mods_launch", False):
+        if no_mods:
             # The larp core's own switch: the port starts with its mods folder ignored.
             flag_env["LARP_NO_MODS"] = "1"
 
@@ -4238,8 +4234,11 @@ class MainWindow(Gtk.ApplicationWindow):
                      if self.effort is not None and port_store.port_exists(self.settings, self.effort.id)
                      else 0)
             self.primary.set_label("Launch" + (f" ({count} mod{'s' if count != 1 else ''})" if count else ""))
+            supports = bool(self.recipe and any(
+                (getattr(f, "key", "") or "").upper() == "LARP_NO_MODS"
+                for f in (self.recipe.flags or [])))
             if self.no_mods_button is not None:
-                self.no_mods_button.set_visible(count > 0)
+                self.no_mods_button.set_visible(count > 0 and supports)
             return
         if (self.effort is not None and not port_store.port_exists(self.settings, self.effort.id)
                 and (self.recipe is None or (self.recipe.source.type or "") == "manual"

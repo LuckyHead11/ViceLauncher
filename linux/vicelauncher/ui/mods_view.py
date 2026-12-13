@@ -14,9 +14,10 @@ SORTS = ("Most used", "Most stars", "Newest", "A to Z")
 
 
 class ModsPage(Gtk.Stack):
-    def __init__(self, settings):
+    def __init__(self, settings, on_changed=None):
         super().__init__()
         self.settings = settings
+        self.on_changed = on_changed
         self.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
         self.set_transition_duration(140)
         self.all_mods: List[mods.Mod] = []
@@ -127,19 +128,18 @@ class ModsPage(Gtk.Stack):
         return self.ports[index - 1].id if 1 <= index <= len(self.ports) else ""
 
     @staticmethod
-    def _build_id(port_id: str) -> str:
-        return {"cnf-amd": "larp-amd", "gimzzy": "gimmzy"}.get(port_id, port_id)
+    def _build_ids(port_id: str) -> List[str]:
+        # LarpCity's AMD release is its own tag; testers also answer on the main cnf build.
+        return {"cnf-amd": ["larp-amd", "cnf"], "gimzzy": ["gimmzy"]}.get(port_id, [port_id])
 
     def _answer(self, mod: mods.Mod, port_id: str, name: str = ""):
-        direct = mod.for_build(self._build_id(port_id))
-        if direct is not None:
-            return direct
+        for build in self._build_ids(port_id):
+            direct = mod.for_build(build)
+            if direct is not None:
+                return direct
         lowered = (name or "").strip().lower()
-        for answer in mod.ports:
-            if lowered and (answer.name.strip().lower() == lowered
-                            or (len(lowered) > 3 and lowered in answer.name.lower())):
-                return answer
-        return None
+        return next((answer for answer in mod.ports
+                     if lowered and answer.name.strip().lower() == lowered), None)
 
     def _typed(self) -> None:
         self.search = (self.search_entry.get_text() or "").strip().lower()
@@ -259,6 +259,7 @@ class ModsPage(Gtk.Stack):
         self.detail.append(margins(grid, top=8))
 
         targets = [p for p in self.ports if p.id in positions]
+        self.detail.append(margins(label("INSTALL INTO", "colhead"), top=14))
         chosen = Gtk.DropDown.new_from_strings([p.name or p.id for p in targets] or
                                                ["No installed port is listed as working"])
         chosen.set_sensitive(bool(targets))
@@ -309,12 +310,18 @@ class ModsPage(Gtk.Stack):
                 return mods.install(self.settings, mod, port_id)
 
             def done(result):
-                files, folder, version = result
-                status.set_text(f"{files} file(s) added to {folder} ({version}).")
+                files, skipped, folder, version = result
+                install.set_sensitive(True)
+                status.set_text(f"{files} file(s) added to {folder} ({version})."
+                                + (f" {skipped} file(s) already belonged to another mod." if skipped else ""))
                 sync()
                 self._render()
+                if self.on_changed is not None:
+                    self.on_changed()
 
             def failed(ex):
+                install.set_sensitive(True)
+                sync()
                 status.set_text("Could not install: " + str(ex))
 
             background(work, done, failed)
@@ -327,6 +334,8 @@ class ModsPage(Gtk.Stack):
             status.set_text(f"Removed {removed} file(s).")
             sync()
             self._render()
+            if self.on_changed is not None:
+                self.on_changed()
 
         chosen.connect("notify::selected", lambda *_: sync())
         install.connect("clicked", install_clicked)
@@ -363,8 +372,9 @@ class ModsPage(Gtk.Stack):
             return
         name = os.path.splitext(os.path.basename(path))[0]
         try:
-            files, folder, _version = mods.install_custom(self.settings, port_id, path, name)
-            self.hint.set_text(f"{files} file(s) added to {folder}.")
+            files, skipped, folder, _version = mods.install_custom(self.settings, port_id, path, name)
+            self.hint.set_text(f"{files} file(s) added to {folder}."
+                               + (f" {skipped} already belonged to another mod." if skipped else ""))
             self._render()
         except Exception as ex:  # noqa: BLE001
             self.hint.set_text("Could not add that file: " + str(ex))

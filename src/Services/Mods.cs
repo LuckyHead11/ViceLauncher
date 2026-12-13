@@ -226,7 +226,10 @@ public static class ModInstaller
     private static void Save(List<InstalledMod> mods)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(ManifestPath)!);
-        File.WriteAllText(ManifestPath, JsonSerializer.Serialize(mods, new JsonSerializerOptions { WriteIndented = true }));
+        // Written beside and moved over: a crash mid-write must not lose every installed record.
+        var tmp = ManifestPath + ".tmp";
+        File.WriteAllText(tmp, JsonSerializer.Serialize(mods, new JsonSerializerOptions { WriteIndented = true }));
+        File.Move(tmp, ManifestPath, true);
     }
 
     public static int CountForPort(string portId) =>
@@ -267,7 +270,22 @@ public static class ModInstaller
         return Path.Combine(app, "mods");
     }
 
-    public sealed record InstallResult(int Files, string Folder, string Version);
+    public sealed record InstallResult(int Files, int Skipped, string Folder, string Version);
+
+    private static void DeleteFiles(string folder, IEnumerable<string> rels)
+    {
+        var root = Path.GetFullPath(folder);
+        foreach (var rel in rels)
+        {
+            try
+            {
+                var full = Path.GetFullPath(Path.Combine(folder, rel));
+                if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase)) continue;
+                if (File.Exists(full)) File.Delete(full);
+            }
+            catch { }
+        }
+    }
 
     public static async Task<InstallResult> InstallAsync(Settings settings, ModEntry mod, string portId,
                                                          CancellationToken ct = default)
@@ -288,19 +306,41 @@ public static class ModInstaller
                 await input.CopyToAsync(output, ct);
             }
 
+            var installed = Installed();
+            var previous = installed.FirstOrDefault(m =>
+                m.PortId.Equals(portId, StringComparison.OrdinalIgnoreCase)
+                && m.ModId.Equals(mod.Id, StringComparison.OrdinalIgnoreCase));
+            // A file another mod already owns is not overwritten: removing one mod must not gut the other.
+            var claimed = installed
+                .Where(m => !ReferenceEquals(m, previous))
+                .SelectMany(m => m.Files)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
             var files = new List<string>();
+            var skipped = new List<string>();
             if (file.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
-                files.AddRange(ExtractInto(file, folder));
+            {
+                // Unpacking a large mod off the UI thread keeps the window responsive.
+                var unpacked = await Task.Run(() => ExtractInto(file, folder, claimed), ct);
+                files.AddRange(unpacked.Files);
+                skipped.AddRange(unpacked.Skipped);
+            }
             else
             {
-                var target = Path.Combine(folder, Path.GetFileName(file));
-                File.Copy(file, target, true);
-                files.Add(Path.GetFileName(target));
+                var name = Path.GetFileName(file);
+                if (claimed.Contains(name)) skipped.Add(name);
+                else
+                {
+                    File.Copy(file, Path.Combine(folder, name), true);
+                    files.Add(name);
+                }
             }
 
-            var installed = Installed();
-            installed.RemoveAll(m => m.PortId.Equals(portId, StringComparison.OrdinalIgnoreCase)
-                                     && m.ModId.Equals(mod.Id, StringComparison.OrdinalIgnoreCase));
+            // A new version may not ship every file the old one did; those would otherwise be orphaned.
+            if (previous is not null)
+                DeleteFiles(folder, previous.Files.Where(rel => !files.Contains(rel, StringComparer.OrdinalIgnoreCase)));
+            if (previous is not null) installed.Remove(previous);
+
             installed.Add(new InstalledMod
             {
                 ModId = mod.Id,
@@ -311,7 +351,7 @@ public static class ModInstaller
                 Files = files
             });
             Save(installed);
-            return new InstallResult(files.Count, folder, asset.Tag);
+            return new InstallResult(files.Count, skipped.Count, folder, asset.Tag);
         }
         finally
         {
@@ -324,19 +364,40 @@ public static class ModInstaller
     {
         var folder = ModsDir(settings, portId);
         Directory.CreateDirectory(folder);
-        var files = new List<string>();
-        if (sourcePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) files.AddRange(ExtractInto(sourcePath, folder));
-        else
-        {
-            var target = Path.Combine(folder, Path.GetFileName(sourcePath));
-            if (!Path.GetFullPath(sourcePath).Equals(Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase))
-                File.Copy(sourcePath, target, true);
-            files.Add(Path.GetFileName(target));
-        }
         var id = "custom-" + Path.GetFileNameWithoutExtension(sourcePath).ToLowerInvariant();
         var installed = Installed();
-        installed.RemoveAll(m => m.PortId.Equals(portId, StringComparison.OrdinalIgnoreCase)
-                                 && m.ModId.Equals(id, StringComparison.OrdinalIgnoreCase));
+        var previous = installed.FirstOrDefault(m =>
+            m.PortId.Equals(portId, StringComparison.OrdinalIgnoreCase)
+            && m.ModId.Equals(id, StringComparison.OrdinalIgnoreCase));
+        var claimed = installed
+            .Where(m => !ReferenceEquals(m, previous))
+            .SelectMany(m => m.Files)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var files = new List<string>();
+        var skipped = new List<string>();
+        if (sourcePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+        {
+            var unpacked = ExtractInto(sourcePath, folder, claimed);
+            files.AddRange(unpacked.Files);
+            skipped.AddRange(unpacked.Skipped);
+        }
+        else
+        {
+            var fileName = Path.GetFileName(sourcePath);
+            if (claimed.Contains(fileName)) skipped.Add(fileName);
+            else
+            {
+                var target = Path.Combine(folder, fileName);
+                if (!Path.GetFullPath(sourcePath).Equals(Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase))
+                    File.Copy(sourcePath, target, true);
+                files.Add(fileName);
+            }
+        }
+
+        if (previous is not null)
+            DeleteFiles(folder, previous.Files.Where(rel => !files.Contains(rel, StringComparer.OrdinalIgnoreCase)));
+        if (previous is not null) installed.Remove(previous);
         installed.Add(new InstalledMod
         {
             ModId = id,
@@ -347,7 +408,7 @@ public static class ModInstaller
             Files = files
         });
         Save(installed);
-        return new InstallResult(files.Count, folder, "custom");
+        return new InstallResult(files.Count, skipped.Count, folder, "custom");
     }
 
     public static int Remove(Settings settings, string portId, string modId)
@@ -412,7 +473,8 @@ public static class ModInstaller
     }
 
     /// <summary>Unpacks a zip into the port's mods folder, stripping a leading "mods/" or one wrapper folder.</summary>
-    private static List<string> ExtractInto(string zip, string folder)
+    private static (List<string> Files, List<string> Skipped) ExtractInto(string zip, string folder,
+                                                                          HashSet<string> claimed)
     {
         var temp = Path.Combine(Path.GetTempPath(), "vice-mod-x-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temp);
@@ -437,9 +499,10 @@ public static class ModInstaller
             }
 
             var saved = new List<string>();
+            var skipped = new List<string>();
             foreach (var source in Directory.EnumerateFileSystemEntries(root))
-                CopyEntry(source, folder, saved, root);
-            return saved;
+                CopyEntry(source, folder, saved, skipped, claimed, "", root);
+            return (saved, skipped);
         }
         finally
         {
@@ -447,16 +510,22 @@ public static class ModInstaller
         }
     }
 
-    private static void CopyEntry(string source, string folder, List<string> saved, string root, string prefix = "")
+    private static void CopyEntry(string source, string folder, List<string> saved, List<string> skipped,
+                                  HashSet<string> claimed, string prefix, string root)
     {
         var name = Path.GetFileName(source);
         if (Directory.Exists(source))
         {
             foreach (var child in Directory.EnumerateFileSystemEntries(source))
-                CopyEntry(child, folder, saved, root, Path.Combine(prefix, name));
+                CopyEntry(child, folder, saved, skipped, claimed, Path.Combine(prefix, name), root);
             return;
         }
         var rel = Path.Combine(prefix, name);
+        if (claimed.Contains(rel))
+        {
+            skipped.Add(rel);
+            return;
+        }
         var target = Path.Combine(folder, rel);
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         File.Copy(source, target, true);
