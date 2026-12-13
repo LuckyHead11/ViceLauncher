@@ -41,6 +41,8 @@ jobs:
               "gitlab.com", "codeberg.org", "git.gtahub.st", "larpcity.xyz",
               "portwatch-vi.xyz", "buildwatch.online", "hails.app",
               "prnt.sc", "ibb.co", "postimg.cc", "catbox.moe", "streamable.com",
+              // GitHub's own footer when someone replies to a notification by email.
+              "apps.apple.com", "play.google.com",
             ];
             const hostOf = (url) => {
               try { return new URL(url).hostname.replace(/^www\./i, "").toLowerCase(); } catch { return ""; }
