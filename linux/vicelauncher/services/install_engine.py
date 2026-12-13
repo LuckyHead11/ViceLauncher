@@ -140,12 +140,42 @@ def _release_parts(repo: str):
     return "", False
 
 
-def resolve_release(repo: str, pattern: str, tag_glob: str = "") -> ReleaseAsset:
+def asset_affinity(name: str, preferred: str) -> int:
+    """How many words two asset names share, ignoring version numbers."""
+    def words(value: str) -> set:
+        return {w for w in re.split(r"[-_. ()+\[\]]+", value.lower())
+                if len(w) > 1 and not w.isdigit()}
+    return len(words(name) & words(preferred))
+
+
+def asset_kind(name: str) -> str:
+    """The vendor and OS an asset names: "amd|windows", "|windows" for the generic build.
+
+    Picking a build keeps this kind from one release to the next, so the AMD variant stays the
+    AMD variant when the version number in the file name changes.
+    """
+    n = (name or "").lower()
+    vendor = ("nvidia" if "nvidia" in n
+              else "amd" if "amd" in n and "amd64" not in n
+              else "intel-arc" if "arc" in n
+              else "intel" if "intel" in n
+              else "")
+    system = ("linux" if "linux" in n
+              else "windows" if ("windows" in n or "win64" in n or "win32" in n)
+              else "")
+    return vendor + "|" + system
+
+
+def resolve_release(repo: str, pattern: str, tag_glob: str = "", preferred: str = "") -> ReleaseAsset:
     """The release asset a recipe names.
 
     ``tag_glob`` selects a channel that ships on its own prerelease tag (e.g. ``*-linux``),
     which GitHub's "latest" endpoint never returns; empty means the latest stable release.
     A Forgejo/Gitea host (git.gtahub.st) has no /latest endpoint, so its list is walked too.
+
+    ``preferred`` is the asset the user picked when a release carries several builds (AMD/NVIDIA,
+    Windows/Linux). The candidate sharing the most words with it wins, so a newer release with a
+    different version number still resolves to the same variant.
     """
     wanted = (tag_glob or "").strip()
     list_url, gitea = _release_parts(repo)
@@ -235,6 +265,16 @@ def resolve_release(repo: str, pattern: str, tag_glob: str = "") -> ReleaseAsset
     if match is None:
         raise RuntimeError(f'Release {tag} of {repo} has no asset matching "{pattern}". It has: '
                            + ", ".join(c.name for c in candidates) + ".")
+    # A release can carry several builds (AMD/NVIDIA, Windows/Linux). Keep the user's variant: the
+    # asset sharing the most words with it, ignoring version numbers.
+    wanted_asset = (preferred or "").strip()
+    if wanted_asset:
+        same = [c for c in candidates if hardlinker.glob_match(c.name, pattern)]
+        if len(same) > 1:
+            kind = asset_kind(wanted_asset)
+            match = sorted(same, key=lambda c: (-(asset_kind(c.name) == kind),
+                                                -asset_affinity(c.name, wanted_asset),
+                                                c.name.lower()))[0]
     return match
 
 
@@ -429,8 +469,9 @@ class InstallEngine:
         # own -linux tags; a Windows tag here would replace the Linux install with a Windows zip.
         if pinned and self.recipe.source.tag and not hardlinker.glob_match(pinned, self.recipe.source.tag):
             pinned = ""
+        preferred = str((self.settings.port_assets or {}).get(self.effort.id, "")).strip()
         asset = resolve_release(self.recipe.repo, self.recipe.source.asset,
-                                pinned or self.recipe.source.tag)
+                                pinned or self.recipe.source.tag, preferred)
         log(f"Release asset: {asset.name} ({megabytes(asset.size)})")
         archive = paths.archive_dir(self.settings, self.effort.id)
         os.makedirs(archive, exist_ok=True)

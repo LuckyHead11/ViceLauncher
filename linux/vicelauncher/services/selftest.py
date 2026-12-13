@@ -867,6 +867,16 @@ def run() -> int:
                 message = str(ex)
             check("a recipe whose asset is gone says so instead of taking another zip",
                   "no asset matching" in message, message)
+            check("the chosen AMD build outranks the NVIDIA build of the same release",
+                  install_engine.asset_affinity("larpcity-amd-windows-1.4.zip",
+                                                "larpcity-amd-windows-1.3.zip")
+                  > install_engine.asset_affinity("larpcity-nvidia-windows-1.4.zip",
+                                                  "larpcity-amd-windows-1.3.zip"))
+            check("a generic Windows build stays generic when the release moves on",
+                  install_engine.asset_kind("larp-v1.3.2-windows-FULL.zip")
+                  == install_engine.asset_kind("larp-v1.3.1-windows-FULL.zip")
+                  and install_engine.asset_kind("larp-v1.3.2-amd-windows-amd-FULL.zip")
+                  != install_engine.asset_kind("larp-v1.3.1-windows-FULL.zip"))
         finally:
             install_engine.http.request = saved
 

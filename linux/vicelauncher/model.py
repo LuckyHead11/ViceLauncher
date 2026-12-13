@@ -136,6 +136,10 @@ class Settings(JsonModel):
     # A release tag the user chose for a port; empty means the recipe's newest/stable rule.
     port_versions: dict = field(default_factory=dict)
 
+    # The asset the user chose for a port (AMD/NVIDIA, Windows/Linux), by file name. A release can
+    # carry several builds; installs keep picking this one. Empty means the recipe's own rule.
+    port_assets: dict = field(default_factory=dict)
+
     share_data: Optional[bool] = None     # None = never asked, True = sharing, False = refused
     share_asked_version: Optional[str] = None   # the version that last asked, so it asks once per update
     appimage_notice_version: Optional[str] = None  # the AppImage update note was shown for this version

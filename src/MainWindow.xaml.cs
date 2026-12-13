@@ -4180,7 +4180,12 @@ public partial class MainWindow : Window
         stack.Children.Add(VersionLine("Latest",
             string.IsNullOrWhiteSpace(latest) ? "not checked yet" : UpdateChecker.Short(latest)));
         var pinned = PinnedTag(e.Id);
-        if (pinned.Length > 0) stack.Children.Add(VersionLine("Pinned", pinned));
+        if (pinned.Length > 0)
+        {
+            var variant = PinnedAsset(e.Id);
+            stack.Children.Add(VersionLine("Pinned",
+                pinned + (variant.Length > 0 ? " · " + VariantLabel(variant) : "")));
+        }
         return stack;
     }
 
@@ -4214,12 +4219,52 @@ public partial class MainWindow : Window
     private string PinnedTag(string id) =>
         _settings.PortVersions.TryGetValue(id, out var tag) ? (tag ?? "").Trim() : "";
 
+    private string PinnedAsset(string id) =>
+        _settings.PortAssets.TryGetValue(id, out var asset) ? (asset ?? "").Trim() : "";
+
     private void SetPinnedTag(string id, string tag)
     {
         tag = (tag ?? "").Trim();
         if (tag.Length == 0) _settings.PortVersions.Remove(id);
         else _settings.PortVersions[id] = tag;
         PortStore.SaveSettings(_settings);
+    }
+
+    private void SetPinnedAsset(string id, string asset)
+    {
+        asset = (asset ?? "").Trim();
+        if (asset.Length == 0) _settings.PortAssets.Remove(id);
+        else _settings.PortAssets[id] = asset;
+        PortStore.SaveSettings(_settings);
+    }
+
+    /// <summary>One entry in the version list: a release and, when it carries several, the build.</summary>
+    private sealed record VersionChoice(string Tag, string Asset, string Label)
+    {
+        public override string ToString() => Label;
+    }
+
+    /// <summary>"AMD · Windows" for larpcity-amd-windows-1.4.zip, so a variant is readable.</summary>
+    private static string VariantLabel(string asset)
+    {
+        var name = System.IO.Path.GetFileNameWithoutExtension(asset).ToLowerInvariant();
+        var parts = new List<string>();
+        if (name.Contains("amd")) parts.Add("AMD");
+        if (name.Contains("nvidia")) parts.Add("NVIDIA");
+        if (name.Contains("arc")) parts.Add("Intel Arc");
+        else if (name.Contains("intel")) parts.Add("Intel");
+        if (name.Contains("linux")) parts.Add("Linux");
+        else if (name.Contains("windows") || name.Contains("win64") || name.Contains("win32")) parts.Add("Windows");
+        if (name.Contains("arm64") || name.Contains("aarch64")) parts.Add("ARM64");
+        else if (name.Contains("x64") || name.Contains("x86_64") || name.Contains("amd64")) parts.Add("x64");
+        if (name.Contains("full")) parts.Add("Full");
+        if (name.Contains("update") && !name.Contains("full")) parts.Add("Update");
+        if (parts.Count == 0)
+        {
+            var plain = System.IO.Path.GetFileNameWithoutExtension(asset);
+            return plain.Length > 30 ? plain[..30] + "…" : plain;
+        }
+        return string.Join(" · ", parts);
     }
 
     /// <summary>The release this port installs: Latest, then every release, pre-releases included.</summary>
@@ -4231,9 +4276,10 @@ public partial class MainWindow : Window
         {
             FontSize = 12,
             Padding = new Thickness(8, 3, 8, 3),
-            ToolTip = "Which release this port installs. Pre-releases are listed too."
+            ToolTip = "Which release and build this port installs. Pre-releases and their AMD/NVIDIA, " +
+                      "Windows/Linux variants are listed too."
         };
-        combo.Items.Add(new ComboBoxItem { Content = "Latest", Tag = "" });
+        combo.Items.Add(new VersionChoice("", "", "Latest"));
         combo.SelectedIndex = 0;
         _versionCombo = combo;
         stack.Children.Add(combo);
@@ -4249,14 +4295,19 @@ public partial class MainWindow : Window
 
         void Sync()
         {
-            var tag = (combo.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
+            var choice = combo.SelectedItem as VersionChoice;
+            var tag = choice?.Tag ?? "";
+            var variant = string.IsNullOrWhiteSpace(choice?.Asset) ? "" : " · " + VariantLabel(choice!.Asset);
             var installed = _state.InstalledRef ?? "";
             if (tag.Length == 0)
-                hint.Text = "The next install takes the newest stable release. Changing versions can break saves or settings.";
+                hint.Text = "The next install takes the newest stable release and its default build. " +
+                            "Changing versions can break saves or settings.";
             else if (string.Equals(tag, installed, StringComparison.OrdinalIgnoreCase))
-                hint.Text = $"{tag} is installed. Pick another release to update to it; changing versions can break saves or settings.";
+                hint.Text = $"{tag}{variant} is installed. Pick another release to update to it; " +
+                            "changing versions can break saves or settings.";
             else
-                hint.Text = $"Pinned to {tag}. Launch becomes Update: it installs this release. Changing versions can break saves or settings; a backup is taken first.";
+                hint.Text = $"Pinned to {tag}{variant}. Launch becomes Update: it installs this build. " +
+                            "Changing versions can break saves or settings; a backup is taken first.";
             // The Launch button turns into Update for the chosen release.
             UpdateActions();
         }
@@ -4264,18 +4315,20 @@ public partial class MainWindow : Window
         combo.SelectionChanged += (_, _) =>
         {
             if (_fillingVersions) return;
-            var tag = (combo.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
-            SetPinnedTag(e.Id, tag);
+            var choice = combo.SelectedItem as VersionChoice;
+            SetPinnedTag(e.Id, choice?.Tag ?? "");
+            // Latest means the recipe decides the build again; a release keeps the chosen variant.
+            SetPinnedAsset(e.Id, (choice?.Tag ?? "").Length > 0 ? (choice?.Asset ?? "") : "");
             Sync();
         };
 
         var pinned = PinnedTag(e.Id);
         Sync();
-        _ = FillVersionChoicesAsync(combo, e.Id, pinned, Sync);
+        _ = FillVersionChoicesAsync(combo, e.Id, pinned, PinnedAsset(e.Id), Sync);
         return stack;
     }
 
-    private async Task FillVersionChoicesAsync(ComboBox combo, string id, string pinned, Action after)
+    private async Task FillVersionChoicesAsync(ComboBox combo, string id, string pinned, string pinnedAsset, Action after)
     {
         var repo = _recipe?.Repo ?? "";
         List<PortRelease> releases;
@@ -4295,25 +4348,42 @@ public partial class MainWindow : Window
         _fillingVersions = true;
         try
         {
-            // A release without a file this recipe can install is not offered, but a build that
-            // renamed its single zip still is (#211).
+            // Every build a release carries is its own entry: a pre-release can ship AMD and NVIDIA,
+            // Windows and Linux zips, and they are different downloads.
+            var pattern = _recipe?.Source.Asset ?? "*";
             foreach (var release in releases)
             {
                 if (_recipe is not { } currentRecipe || !UpdateChecker.CarriesBuild(release, currentRecipe)) continue;
-                var label = release.Tag
-                            + (release.PreRelease ? " · pre-release" : "")
-                            + (release.Published is { } at ? " · " + at.ToLocalTime().ToString("d MMM yyyy") : "");
-                combo.Items.Add(new ComboBoxItem { Content = label, Tag = release.Tag });
+                var assets = release.Assets
+                    .Where(a => Hardlinker.GlobMatch(a, pattern))
+                    .ToList();
+                if (assets.Count == 0)
+                    assets = release.Assets.Where(a => a.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)).ToList();
+                if (assets.Count == 0) continue;
+
+                foreach (var asset in assets)
+                {
+                    var label = release.Tag
+                                + (assets.Count > 1 ? " · " + VariantLabel(asset) : "")
+                                + (release.PreRelease ? " · pre-release" : "")
+                                + (release.Published is { } at ? " · " + at.ToLocalTime().ToString("d MMM yyyy") : "");
+                    combo.Items.Add(new VersionChoice(release.Tag, asset, label));
+                }
             }
 
             if (pinned.Length > 0)
             {
-                var item = combo.Items.OfType<ComboBoxItem>()
-                    .FirstOrDefault(i => string.Equals(i.Tag as string, pinned, StringComparison.OrdinalIgnoreCase));
+                var item = combo.Items.OfType<VersionChoice>()
+                    .FirstOrDefault(i => string.Equals(i.Tag, pinned, StringComparison.OrdinalIgnoreCase)
+                                         && (pinnedAsset.Length == 0
+                                             || string.Equals(i.Asset, pinnedAsset, StringComparison.OrdinalIgnoreCase)))
+                    ?? combo.Items.OfType<VersionChoice>()
+                        .FirstOrDefault(i => string.Equals(i.Tag, pinned, StringComparison.OrdinalIgnoreCase));
                 if (item is null)
                 {
                     // A release GitHub no longer lists still has to show as the chosen one.
-                    item = new ComboBoxItem { Content = pinned + " · pinned", Tag = pinned };
+                    item = new VersionChoice(pinned, pinnedAsset,
+                        pinned + (pinnedAsset.Length > 0 ? " · " + VariantLabel(pinnedAsset) : "") + " · pinned");
                     combo.Items.Add(item);
                 }
                 combo.SelectedItem = item;

@@ -107,7 +107,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._session: Optional[session_reports.SessionRecorder] = None
         self._auto_minimised = False
         self._version_dropdown: Optional[Gtk.DropDown] = None
-        self._version_tags: List[str] = []
+        self._version_choices: List[tuple] = []
         self._version_filling = False
         self._notes_shown = False
         self.ports_checking = False
@@ -2518,7 +2518,9 @@ class MainWindow(Gtk.ApplicationWindow):
                            else "Latest: not checked yet", "meta", "tiny"))
         pinned = self._pinned_tag()
         if pinned:
-            stack.append(label(f"Pinned: {pinned}", "meta", "tiny"))
+            variant = self._pinned_asset()
+            suffix = f" · {self._variant_label(variant)}" if variant else ""
+            stack.append(label(f"Pinned: {pinned}{suffix}", "meta", "tiny"))
         return stack
 
     def _update_text(self) -> str:
@@ -2527,7 +2529,9 @@ class MainWindow(Gtk.ApplicationWindow):
             return "No update information yet."
         pinned = self._pinned_tag()
         if pinned:
-            return f"Pinned to {pinned} · Latest follows releases"
+            variant = self._pinned_asset()
+            suffix = f" · {self._variant_label(variant)}" if variant else ""
+            return f"Pinned to {pinned}{suffix} · Latest follows releases"
         if r.update_state == CHECKING:
             return "Checking this port's repository…"
         if r.update_state == CURRENT:
@@ -2544,6 +2548,12 @@ class MainWindow(Gtk.ApplicationWindow):
         versions = self.settings.port_versions or {}
         return str(versions.get(self.effort.id, "") or "").strip()
 
+    def _pinned_asset(self) -> str:
+        if self.effort is None:
+            return ""
+        assets = self.settings.port_assets or {}
+        return str(assets.get(self.effort.id, "") or "").strip()
+
     def _set_pinned_tag(self, tag: str) -> None:
         if self.effort is None:
             return
@@ -2557,6 +2567,49 @@ class MainWindow(Gtk.ApplicationWindow):
             versions.pop(self.effort.id, None)
         port_store.save_settings(self.settings)
 
+    def _set_pinned_asset(self, asset: str) -> None:
+        if self.effort is None:
+            return
+        assets = self.settings.port_assets
+        if not isinstance(assets, dict):
+            assets = self.settings.port_assets = {}
+        asset = (asset or "").strip()
+        if asset:
+            assets[self.effort.id] = asset
+        else:
+            assets.pop(self.effort.id, None)
+        port_store.save_settings(self.settings)
+
+    @staticmethod
+    def _variant_label(asset: str) -> str:
+        """\"AMD · Windows\" for larpcity-amd-windows-1.4.zip, so a variant is readable."""
+        name = os.path.splitext(os.path.basename(asset or ""))[0].lower()
+        parts = []
+        if "amd" in name:
+            parts.append("AMD")
+        if "nvidia" in name:
+            parts.append("NVIDIA")
+        if "arc" in name:
+            parts.append("Intel Arc")
+        elif "intel" in name:
+            parts.append("Intel")
+        if "linux" in name:
+            parts.append("Linux")
+        elif "windows" in name or "win64" in name or "win32" in name:
+            parts.append("Windows")
+        if "arm64" in name or "aarch64" in name:
+            parts.append("ARM64")
+        elif "x64" in name or "x86_64" in name or "amd64" in name:
+            parts.append("x64")
+        if "full" in name:
+            parts.append("Full")
+        if "update" in name and "full" not in name:
+            parts.append("Update")
+        if not parts:
+            plain = os.path.splitext(os.path.basename(asset or ""))[0]
+            return plain[:30] + "…" if len(plain) > 30 else plain
+        return " · ".join(parts)
+
     def _version_picker_applies(self) -> bool:
         r = self.recipe
         return (r is not None and (r.source.type or "").strip().lower() == "release"
@@ -2565,44 +2618,53 @@ class MainWindow(Gtk.ApplicationWindow):
     def _build_version_picker(self) -> Gtk.Widget:
         stack = box(True, 0)
         pinned = self._pinned_tag()
+        pinned_asset = self._pinned_asset()
         dropdown = Gtk.DropDown.new_from_strings(["Latest"])
-        dropdown.set_tooltip_text("Which release this port installs. Pre-releases are listed too.")
+        dropdown.set_tooltip_text("Which release and build this port installs. Pre-releases and "
+                                  "their AMD/NVIDIA, Windows/Linux variants are listed too.")
         dropdown.set_hexpand(True)
         stack.append(dropdown)
 
-        hint = label("The next install takes the newest stable release. Changing versions can break "
-                     "saves or settings.", "meta", "tiny", wrap=True)
+        hint = label("The next install takes the newest stable release and its default build. "
+                     "Changing versions can break saves or settings.", "meta", "tiny", wrap=True)
         stack.append(margins(hint, top=6))
 
         self._version_dropdown = dropdown
-        self._version_tags = [""]
+        self._version_choices = [("", "")]
         channel = (self.recipe.source.tag or "").strip() if self.recipe is not None else ""
         newest = ("the newest release on this port's channel" if channel
                   else "the newest stable release")
 
-        def selected_tag() -> str:
+        def selected() -> tuple:
             idx = dropdown.get_selected()
-            return self._version_tags[idx] if 0 <= idx < len(self._version_tags) else ""
+            if 0 <= idx < len(self._version_choices):
+                return self._version_choices[idx]
+            return ("", "")
 
         def sync() -> None:
-            tag = selected_tag()
+            tag, asset = selected()
+            variant = f" · {self._variant_label(asset)}" if asset else ""
             installed = (self.state.installed_ref or "") if self.state is not None else ""
             if not tag:
-                hint.set_text(f"The next install takes {newest}. Changing versions can break saves "
-                              "or settings.")
-            elif installed and tag.lower() == installed.lower():
-                hint.set_text(f"{tag} is installed. Pick another release to update to it; changing "
+                hint.set_text(f"The next install takes {newest} and its default build. Changing "
                               "versions can break saves or settings.")
+            elif installed and tag.lower() == installed.lower():
+                hint.set_text(f"{tag}{variant} is installed. Pick another release to update to it; "
+                              "changing versions can break saves or settings.")
             else:
-                hint.set_text(f"Pinned to {tag}. Launch becomes Update: it installs this release. "
-                              "Changing versions can break saves or settings; a backup is taken first.")
+                hint.set_text(f"Pinned to {tag}{variant}. Launch becomes Update: it installs this "
+                              "build. Changing versions can break saves or settings; a backup is "
+                              "taken first.")
             # The Launch button turns into Update for the chosen release.
             self._update_actions()
 
         def changed(_dd, _param):
             if self._version_filling:
                 return
-            self._set_pinned_tag(selected_tag())
+            tag, asset = selected()
+            self._set_pinned_tag(tag)
+            # Latest means the recipe decides the build again; a release keeps the chosen variant.
+            self._set_pinned_asset(asset if tag else "")
             sync()
 
         dropdown.connect("notify::selected", changed)
@@ -2627,11 +2689,13 @@ class MainWindow(Gtk.ApplicationWindow):
                     # Windows tag would otherwise put a Windows build over the Linux install.
                     if channel and not hardlinker.glob_match(item["tag"], channel):
                         continue
-                    # A release without a file this recipe can install is not offered, but a build
-                    # that renamed its single zip still is (#211).
                     names = [str(n) for n in item.get("assets") or []]
-                    if not (any(hardlinker.glob_match(name, pattern) for name in names)
-                            or len([n for n in names if n.lower().endswith(".zip")]) == 1):
+                    assets = [n for n in names if hardlinker.glob_match(n, pattern)]
+                    if not assets:
+                        # A single renamed zip is still the build (#211).
+                        zips = [n for n in names if n.lower().endswith(".zip")]
+                        assets = zips if len(zips) == 1 else []
+                    if not assets:
                         continue
                     when = ""
                     if item.get("published"):
@@ -2640,18 +2704,26 @@ class MainWindow(Gtk.ApplicationWindow):
                                 item["published"].replace("Z", "+00:00")).astimezone().strftime("%d %b %Y")
                         except ValueError:
                             when = ""
-                    labels.append(item["tag"] + (" · pre-release" if item.get("prerelease") else "") + when)
-                    self._version_tags.append(item["tag"])
+                    for asset in assets:
+                        variant = f" · {self._variant_label(asset)}" if len(assets) > 1 else ""
+                        labels.append(item["tag"] + variant
+                                      + (" · pre-release" if item.get("prerelease") else "") + when)
+                        self._version_choices.append((item["tag"], asset))
                 if labels:
                     model.splice(model.get_n_items(), 0, labels)
                 if pinned:
-                    match = next((i for i, t in enumerate(self._version_tags)
-                                  if t.lower() == pinned.lower()), None)
+                    match = next((i for i, (t, a) in enumerate(self._version_choices)
+                                  if t.lower() == pinned.lower()
+                                  and (not pinned_asset or a.lower() == pinned_asset.lower())), None)
+                    if match is None:
+                        match = next((i for i, (t, _a) in enumerate(self._version_choices)
+                                      if t.lower() == pinned.lower()), None)
                     if match is None:
                         # A release GitHub no longer lists still has to show as the chosen one.
-                        self._version_tags.append(pinned)
-                        model.splice(model.get_n_items(), 0, [pinned + " · pinned"])
-                        match = len(self._version_tags) - 1
+                        variant = f" · {self._variant_label(pinned_asset)}" if pinned_asset else ""
+                        self._version_choices.append((pinned, pinned_asset))
+                        model.splice(model.get_n_items(), 0, [pinned + variant + " · pinned"])
+                        match = len(self._version_choices) - 1
                     dropdown.set_selected(match)
             finally:
                 self._version_filling = False

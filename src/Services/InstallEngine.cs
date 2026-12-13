@@ -226,8 +226,12 @@ public sealed class InstallEngine
         var pinned = _settings.PortVersions.TryGetValue(_effort.Id, out var chosen)
             ? (chosen ?? "").Trim()
             : "";
+        var preferred = _settings.PortAssets.TryGetValue(_effort.Id, out var pickedAsset)
+            ? (pickedAsset ?? "").Trim()
+            : "";
         var asset = await ResolveReleaseAsync(_recipe.Repo, _recipe.Source.Asset,
-                                              pinned.Length > 0 ? pinned : _recipe.Source.Tag, ct);
+                                              pinned.Length > 0 ? pinned : _recipe.Source.Tag, ct,
+                                              preferred);
         log($"Release asset: {asset.Name} ({Megabytes(asset.Size)})");
 
         var archive = PathService.ArchiveDir(_settings, _effort.Id);
@@ -620,7 +624,7 @@ public sealed class InstallEngine
     private sealed record ReleaseAsset(string Name, string Url, long Size, string Tag, string? Digest);
 
     private static async Task<ReleaseAsset> ResolveReleaseAsync(string repo, string glob, string tagGlob,
-                                                                CancellationToken ct)
+                                                                CancellationToken ct, string preferred = "")
     {
         if (PortReleases.IsGitea(repo))
             return await ResolveGiteaReleaseAsync(repo, glob, tagGlob, ct);
@@ -713,7 +717,51 @@ public sealed class InstallEngine
         if (match is null)
             throw new InvalidOperationException($"Release {tag} of {repo} has no asset matching \"{glob}\". It has: "
                                                 + string.Join(", ", candidates.Select(a => a.Name)) + ".");
+        // A release can carry several builds (AMD/NVIDIA, Windows/Linux). Keep the one the user
+        // picked: first the asset with the same variant kind (vendor + OS), then the one whose name
+        // shares the most words, so a newer release with a changed version number still matches.
+        if (preferred.Length > 0)
+        {
+            var same = candidates.Where(a => Hardlinker.GlobMatch(a.Name, glob)).ToList();
+            if (same.Count > 1)
+            {
+                var kind = AssetKind(preferred);
+                match = same.OrderByDescending(a => AssetKind(a.Name) == kind ? 1 : 0)
+                            .ThenByDescending(a => AssetAffinity(a.Name, preferred))
+                            .ThenBy(a => a.Name, StringComparer.OrdinalIgnoreCase)
+                            .First();
+            }
+        }
         return match;
+    }
+
+    /// <summary>The vendor and OS an asset name names, e.g. "amd|windows" or "|windows" for the
+    /// generic Windows build. Picking a build keeps this kind from release to release.</summary>
+    internal static string AssetKind(string asset)
+    {
+        var name = asset.ToLowerInvariant();
+        var vendor = name.Contains("nvidia") ? "nvidia"
+            : name.Contains("amd") && !name.Contains("amd64") ? "amd"
+            : name.Contains("arc") ? "intel-arc"
+            : name.Contains("intel") ? "intel"
+            : "";
+        var os = name.Contains("linux") ? "linux"
+            : name.Contains("windows") || name.Contains("win64") || name.Contains("win32") ? "windows"
+            : "";
+        return vendor + "|" + os;
+    }
+
+    /// <summary>How many words two asset names share, ignoring version numbers.</summary>
+    internal static int AssetAffinity(string candidate, string preferred)
+    {
+        static HashSet<string> Words(string name) =>
+            name.ToLowerInvariant()
+                .Split(new[] { '-', '_', '.', ' ', '(', ')', '+', '[', ']' }, StringSplitOptions.RemoveEmptyEntries)
+                .Where(w => w.Length > 1 && !w.All(char.IsDigit))
+                .ToHashSet();
+        var a = Words(candidate);
+        var b = Words(preferred);
+        return a.Intersect(b).Count();
     }
 
     private static bool IsZip(string name) =>

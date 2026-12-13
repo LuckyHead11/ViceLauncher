@@ -468,6 +468,20 @@ public static class SelfTest
             !UpdateChecker.CarriesBuild(ambiguous, renamedRecipe)
             && PortReleases.PickRelease(new[] { ambiguous }, renamedRecipe) is null);
 
+        // A release can ship AMD and NVIDIA, Windows and Linux builds. The chosen build keeps its
+        // variant when a newer release changes the version number.
+        Check("the chosen AMD build wins over the NVIDIA build of the same release",
+            InstallEngine.AssetAffinity("larpcity-amd-windows-1.4.zip", "larpcity-amd-windows-1.3.zip")
+            > InstallEngine.AssetAffinity("larpcity-nvidia-windows-1.4.zip", "larpcity-amd-windows-1.3.zip"));
+        Check("and the version number does not decide it",
+            InstallEngine.AssetAffinity("larpcity-amd-windows-1.4.zip", "larpcity-amd-windows-1.3.zip")
+            == InstallEngine.AssetAffinity("larpcity-amd-windows-9.9.zip", "larpcity-amd-windows-1.3.zip"));
+        Check("a generic Windows build stays generic when the release moves on",
+            InstallEngine.AssetKind("larp-v1.3.2-windows-FULL.zip")
+            == InstallEngine.AssetKind("larp-v1.3.1-windows-FULL.zip")
+            && InstallEngine.AssetKind("larp-v1.3.2-amd-windows-amd-FULL.zip")
+               != InstallEngine.AssetKind("larp-v1.3.1-windows-FULL.zip"));
+
         // VODKA refuses to start without the Direct3D 12 redist beside it, and its switch has to pick
         // the console profile; both are easy to lose in a recipe edit.
         var vodka = RunnerCatalog.Find("vodka");

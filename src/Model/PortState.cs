@@ -109,6 +109,11 @@ public sealed class Settings
     /// Empty means follow the recipe.</summary>
     public Dictionary<string, string> PortVersions { get; set; } = new();
 
+    /// <summary>The asset the user chose for a port (AMD/NVIDIA, Windows/Linux), by file name. A
+    /// release can carry several builds; installs and updates keep picking this one. Empty means the
+    /// recipe's own asset rule.</summary>
+    public Dictionary<string, string> PortAssets { get; set; } = new();
+
     /// <summary>Share anonymous counts and reviews with the public board. Null means nobody has asked yet.</summary>
     public bool? ShareData { get; set; }
 
