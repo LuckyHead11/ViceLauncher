@@ -287,10 +287,15 @@ class ModsPage(Gtk.Stack):
 
         def sync() -> None:
             port_id = target_id()
-            installed = bool(port_id) and mods.is_installed(port_id, mod.id)
-            install.set_label("Reinstall" if installed else "Download and add")
-            remove.set_sensitive(installed)
-            status.set_text("Installed on this port." if installed else "")
+            entry = next((m for m in mods.installed()
+                          if str(m.get("port", "")).lower() == port_id.lower()
+                          and str(m.get("mod", "")).lower() == mod.id.lower()), None)
+            current = str((entry or {}).get("version") or "")
+            update = bool(entry) and bool(mod.release) and current.lower() != mod.release.lower()
+            install.set_label("Update" if update else ("Reinstall" if entry else "Download and add"))
+            remove.set_sensitive(bool(entry))
+            status.set_text(f"Installed ({current})" + (f" · {mod.release} available" if update else "")
+                            if entry else "")
 
         def install_clicked(_b) -> None:
             port_id = target_id()

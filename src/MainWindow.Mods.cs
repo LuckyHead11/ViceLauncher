@@ -439,10 +439,16 @@ public partial class MainWindow
         void SyncButtons()
         {
             var id = (picker.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
-            var installed = id.Length > 0 && ModInstaller.IsInstalled(id, mod.Id);
-            install.Content = installed ? "Reinstall" : "Download and add";
-            remove.IsEnabled = installed;
-            status.Text = installed ? $"Installed on {picker.Text}." : "";
+            var entry = id.Length == 0 ? null : ModInstaller.Installed().FirstOrDefault(m =>
+                m.PortId.Equals(id, StringComparison.OrdinalIgnoreCase)
+                && m.ModId.Equals(mod.Id, StringComparison.OrdinalIgnoreCase));
+            var update = entry is not null && mod.ReleaseTag.Length > 0
+                         && !entry.Version.Equals(mod.ReleaseTag, StringComparison.OrdinalIgnoreCase);
+            install.Content = update ? "Update" : entry is not null ? "Reinstall" : "Download and add";
+            remove.IsEnabled = entry is not null;
+            status.Text = entry is null
+                ? ""
+                : $"Installed ({entry.Version})" + (update ? $" · {mod.ReleaseTag} available" : "");
         }
         picker.SelectionChanged += (_, _) => SyncButtons();
         SyncButtons();
