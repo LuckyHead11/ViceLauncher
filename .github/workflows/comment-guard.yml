@@ -1,9 +1,10 @@
 name: Comment guard
 
 # Hides comments that are almost certainly spam: a link to a domain this project never uses,
-# posted by an account made days ago. It never touches maintainers or established accounts, and
-# any link to a known host (GitHub, YouTube, the trackers) passes. Minimised as spam rather than
-# deleted, so a maintainer can still read it and GitHub's own filter learns from it.
+# posted by an account made days ago, or the "iem" comment that carries a PowerShell one-liner.
+# It never touches maintainers or contributors, and any link to a known host (GitHub, YouTube,
+# the trackers) passes. Minimised as spam rather than deleted, so a maintainer can still read it
+# and GitHub's own filter learns from it.
 
 on:
   issue_comment:
@@ -30,6 +31,31 @@ jobs:
             if (trusted.includes(comment.author_association)) return;
 
             const body = comment.body || "";
+            const lower = body.toLowerCase();
+
+            // The payload these bots paste is a PowerShell one-liner, and "iem" is the marker they
+            // leave in the text. It is hidden on its own; the spelled-out commands are only a
+            // second signal, so a user quoting a real fix is not silenced for saying "powershell".
+            const scripty = /\biem\b/.test(lower) || /\b(iex|powershell|pwsh)\b/.test(lower)
+              || lower.includes("invoke-expression") || lower.includes("set-executionpolicy");
+
+            const hide = async (why) => {
+              await github.graphql(
+                `mutation($id: ID!) {
+                   minimizeComment(input: { subjectId: $id, classifier: SPAM }) {
+                     minimizedComment { isMinimized }
+                   }
+                 }`,
+                { id: comment.node_id }
+              );
+              core.info(`Hidden as spam: ${comment.user.login} - ${why}`);
+            };
+
+            if (/\biem\b/.test(lower)) {
+              await hide("said iem");
+              return;
+            }
+
             const urls = [...body.matchAll(/https?:\/\/[^\s<>()\[\]"']+/gi)].map((m) => m[0]);
             if (urls.length === 0) return;
 
@@ -53,16 +79,14 @@ jobs:
             });
             if (unknown.length === 0) return;
 
+            // A script and a link to a host nobody here uses is the pattern, whatever the age.
+            if (scripty) {
+              await hide("script and " + unknown.join(", "));
+              return;
+            }
+
             const author = await github.rest.users.getByUsername({ username: comment.user.login });
             const ageDays = (Date.now() - new Date(author.data.created_at).getTime()) / 86400000;
             if (ageDays >= 14) return;
 
-            await github.graphql(
-              `mutation($id: ID!) {
-                 minimizeComment(input: { subjectId: $id, classifier: SPAM }) {
-                   minimizedComment { isMinimized }
-                 }
-               }`,
-              { id: comment.node_id }
-            );
-            core.info(`Hidden as spam: ${comment.user.login} (${ageDays.toFixed(1)} days old) linked ${unknown.join(", ")}`);
+            await hide(`${ageDays.toFixed(1)} days old, linked ${unknown.join(", ")}`);
