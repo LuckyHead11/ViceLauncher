@@ -183,18 +183,16 @@ def relative(when: Optional[_dt.datetime]) -> str:
 
 
 def _has_asset(item: dict, asset_glob: str) -> bool:
-    names = []
     for asset in item.get("assets") or []:
         name = asset.get("name") if isinstance(asset, dict) else asset
-        if not name:
-            continue
-        names.append(str(name))
-        if hardlinker.glob_match(str(name), asset_glob):
+        if name and hardlinker.glob_match(str(name), asset_glob):
             return True
-    # A build that renamed its zip (larp-dilih's Larp-dilih-*.zip became dilih-stable-*.zip)
-    # leaves the pattern matching nothing; one zip in the release is that build (#211).
-    zips = [n for n in names if n.lower().endswith(".zip")]
-    return len(zips) == 1
+    return False
+
+
+def _single_zip(item: dict) -> bool:
+    names = [str(a.get("name") if isinstance(a, dict) else a) for a in item.get("assets") or []]
+    return len([n for n in names if n.lower().endswith(".zip")]) == 1
 
 
 def channel_release(items: list, tag_glob: str, asset_glob: str) -> Optional[dict]:
@@ -203,21 +201,30 @@ def channel_release(items: list, tag_glob: str, asset_glob: str) -> Optional[dic
     Larpcity's Linux build ships as a pre-release on its own tags, which GitHub's
     ``releases/latest`` never returns: the update check has to walk the list the install does,
     or every update installs the same build and the "update available" box comes back.
+
+    A release with a renamed single zip only counts when no release matches the recipe by name:
+    otherwise a test package with one zip would win over the real channel build (#211).
     """
+    candidates = []
     for item in items or []:
         if not isinstance(item, dict) or item.get("draft"):
             continue
         if not hardlinker.glob_match(item.get("tag_name") or item.get("tag") or "", tag_glob):
             continue
+        candidates.append(item)
+    for item in candidates:
         if _has_asset(item, asset_glob):
             return item
-    return None
+    return next((item for item in candidates if _single_zip(item)), None)
 
 
 def stable_release(items: list, asset_glob: str) -> Optional[dict]:
     """The newest stable release that carries a file the recipe can install."""
-    carrying = [item for item in items or []
-                if isinstance(item, dict) and not item.get("draft") and _has_asset(item, asset_glob)]
+    candidates = [item for item in items or []
+                  if isinstance(item, dict) and not item.get("draft")]
+    carrying = [item for item in candidates if _has_asset(item, asset_glob)]
+    if not carrying:
+        carrying = [item for item in candidates if _single_zip(item)]
     return next((item for item in carrying if not item.get("prerelease")),
                 carrying[0] if carrying else None)
 

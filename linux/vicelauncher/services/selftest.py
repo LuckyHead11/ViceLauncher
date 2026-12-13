@@ -288,7 +288,7 @@ def run() -> int:
         # installs and save backups are keyed by, so neither may move with the name.
         for pid, display, expected in (
                 ("cnf", "Larpcity", "~/.local/share/larp/data/7952987A/saves"),
-                ("larp-dilih", "larp-dilih", "app/data/7952987A/saves")):
+                ("larp-dilih", "larp-dilih", "%LOCALAPPDATA%/dilih-stable/data/7952987A/saves")):
             larp = recipe_store.load(pid)
             path = (larp.saves or "").replace("\\", "/").rstrip("/")
             check(f"{display} keeps its id and save folder",
@@ -862,11 +862,12 @@ def run() -> int:
                   str(parsed))
             message = ""
             try:
-                install_engine.resolve_release("x/y", "gone-*.zip")
+                got = install_engine.resolve_release("x/y", "gone-*.zip")
+                check("a renamed single zip is taken instead of refusing (#211)",
+                      got.name == "larp-v1.2.5-windows-FULL.zip", got.name)
             except RuntimeError as ex:
                 message = str(ex)
-            check("a recipe whose asset is gone says so instead of taking another zip",
-                  "no asset matching" in message, message)
+                check("a renamed single zip is taken instead of refusing (#211)", False, message)
             check("the chosen AMD build outranks the NVIDIA build of the same release",
                   install_engine.asset_affinity("larpcity-amd-windows-1.4.zip",
                                                 "larpcity-amd-windows-1.3.zip")

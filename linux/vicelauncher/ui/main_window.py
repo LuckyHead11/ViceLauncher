@@ -2422,10 +2422,23 @@ class MainWindow(Gtk.ApplicationWindow):
         self.primary = PrimaryButton("", self._primary_clicked, big=True)
         self.primary.button.set_size_request(138, -1)
         row.append(self.primary.widget)
-        self.no_mods_button = button("Launch without mods", "secondary", self._launch_no_mods,
-                                     tooltip="Start this port with its mods folder ignored")
+        # A caret beside Launch: start with the port's mods or with none.
+        self.no_mods_button = Gtk.MenuButton()
+        self.no_mods_button.set_has_frame(True)
+        self.no_mods_button.set_child(label("▾", "semibold"))
+        self.no_mods_button.set_size_request(32, -1)
+        self.no_mods_button.set_tooltip_text("Start this port with or without its mods")
+        popover = Gtk.Popover()
+        popbox = box(True, 2)
+        with_mods = button("Launch with mods", "ghost", self._primary_clicked)
+        without = button("Launch without mods", "ghost", self._launch_no_mods)
+        popbox.append(with_mods)
+        popbox.append(without)
+        popover.set_child(margins(popbox, 6))
+        self.no_mods_button.set_popover(popover)
+        self._no_mods_with = with_mods
         self.no_mods_button.set_visible(False)
-        row.append(margins(self.no_mods_button, left=8))
+        row.append(margins(self.no_mods_button, left=4))
         self.cancel_button = margins(button("Cancel", "secondary", self._cancel_install), left=8)
         self.cancel_button.set_visible(False)
         row.append(self.cancel_button)
@@ -4245,6 +4258,9 @@ class MainWindow(Gtk.ApplicationWindow):
                 for f in (self.recipe.flags or [])))
             if self.no_mods_button is not None:
                 self.no_mods_button.set_visible(count > 0 and supports)
+            if getattr(self, "_no_mods_with", None) is not None:
+                self._no_mods_with.set_label(
+                    f"Launch with mods ({count} mod{'s' if count != 1 else ''})" if count else "Launch with mods")
             return
         if (self.effort is not None and not port_store.port_exists(self.settings, self.effort.id)
                 and (self.recipe is None or (self.recipe.source.type or "") == "manual"

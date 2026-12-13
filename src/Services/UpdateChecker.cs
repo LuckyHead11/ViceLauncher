@@ -116,10 +116,19 @@ public static class UpdateChecker
         || release.Assets.Count(a => a.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) == 1;
 
     /// <summary>The newest release on a recipe's channel that carries a file it can install.</summary>
-    public static PortRelease? ChannelRelease(IEnumerable<PortRelease> releases, Recipe recipe) =>
-        releases.FirstOrDefault(r =>
+    public static PortRelease? ChannelRelease(IEnumerable<PortRelease> releases, Recipe recipe)
+    {
+        var list = releases.ToList();
+        var exact = list.FirstOrDefault(r =>
             Hardlinker.GlobMatch(r.Tag, recipe.Source.Tag)
-            && CarriesBuild(r, recipe));
+            && r.Assets.Any(a => Hardlinker.GlobMatch(a, recipe.Source.Asset)));
+        if (exact is not null) return exact;
+        // A renamed single zip only counts when nothing matches by name, so a test package with
+        // one zip cannot win over the real channel build (#211).
+        return list.FirstOrDefault(r =>
+            Hardlinker.GlobMatch(r.Tag, recipe.Source.Tag)
+            && r.Assets.Count(a => a.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) == 1);
+    }
 
     public static async Task<UpdateStatus?> CheckAsync(Effort effort, Recipe recipe, PortState state, string portDir, CancellationToken ct)
     {

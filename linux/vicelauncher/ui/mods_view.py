@@ -6,7 +6,7 @@ import hashlib
 import os
 from typing import Dict, List, Optional
 
-from gi.repository import Gio, Gtk
+from gi.repository import Gdk, GdkPixbuf, Gio, Gtk
 
 from ..services import http, mods, paths, port_store, runners
 from .widgets import background, box, button, divider, label, margins
@@ -66,7 +66,7 @@ class ModsPage(Gtk.Stack):
         self.cards.set_selection_mode(Gtk.SelectionMode.NONE)
         self.cards.set_min_children_per_line(1)
         self.cards.set_max_children_per_line(3)
-        self.cards.set_homogeneous(True)
+        self.cards.set_homogeneous(False)
         self.cards.set_column_spacing(12)
         self.cards.set_row_spacing(12)
         self.cards.set_valign(Gtk.Align.START)
@@ -179,7 +179,7 @@ class ModsPage(Gtk.Stack):
         if not shown and self.all_mods:
             self.cards.append(label("No mods match this search and port.", "meta"))
 
-    def _load_image(self, url: str, picture: Gtk.Picture) -> None:
+    def _load_image(self, url: str, area: Gtk.DrawingArea) -> None:
         if not url:
             return
 
@@ -193,7 +193,8 @@ class ModsPage(Gtk.Stack):
 
         def done(path):
             try:
-                picture.set_filename(path)
+                area._pixbuf = GdkPixbuf.Pixbuf.new_from_file(path)
+                area.queue_draw()
             except Exception:  # noqa: BLE001 - a broken image keeps the gradient
                 pass
 
@@ -202,16 +203,35 @@ class ModsPage(Gtk.Stack):
     def _banner(self, mod: mods.Mod, height: int = 96) -> Gtk.Widget:
         overlay = Gtk.Overlay()
         overlay.set_overflow(Gtk.Overflow.HIDDEN)
-        fallback = box(False, 0, "modbanner")
-        fallback.set_size_request(-1, height)
-        overlay.set_child(fallback)
+        overlay.set_size_request(1, height)
 
-        picture = Gtk.Picture()
-        picture.set_content_fit(Gtk.ContentFit.COVER)
-        picture.set_size_request(-1, height)
-        picture.set_can_shrink(True)
-        overlay.add_overlay(picture)
-        self._load_image(mod.image, picture)
+        area = Gtk.DrawingArea()
+        area.add_css_class("modbanner")
+        area.set_size_request(1, height)
+        area.set_hexpand(True)
+        area.set_valign(Gtk.Align.FILL)
+
+        def draw(widget, cr, width, height_, _data=None):
+            pix = getattr(widget, "_pixbuf", None)
+            if pix is None:
+                return
+            tw, th = pix.get_width(), pix.get_height()
+            if not tw or not th:
+                return
+            scale = max(width / tw, height_ / th)
+            dw, dh = tw * scale, th * scale
+            cr.save()
+            cr.rectangle(0, 0, width, height_)
+            cr.clip()
+            cr.translate((width - dw) / 2, (height_ - dh) / 2)
+            cr.scale(scale, scale)
+            Gdk.cairo_set_source_pixbuf(cr, pix, 0, 0)
+            cr.paint()
+            cr.restore()
+
+        area.set_draw_func(draw)
+        self._load_image(mod.image, area)
+        overlay.set_child(area)
 
         pills = box(False, 6, "modpills")
         pills.set_hexpand(True)
@@ -230,6 +250,7 @@ class ModsPage(Gtk.Stack):
         card = Gtk.Button()
         card.add_css_class("modcard")
         card.set_hexpand(True)
+        card.set_size_request(340, -1)
         card.set_valign(Gtk.Align.START)
         card.set_overflow(Gtk.Overflow.HIDDEN)
         card.connect("clicked", lambda *_: self._open(mod))
@@ -238,10 +259,10 @@ class ModsPage(Gtk.Stack):
         content.append(self._banner(mod, 104))
 
         body = box(True, 0, "modbody")
-        body.append(label(mod.name, "cardtitle", ellipsize=True))
+        body.append(label(mod.name, "cardtitle", ellipsize=True, max_chars=24))
         owner = mod.repo.split("/")[0] if "/" in mod.repo else mod.repo
         body.append(margins(label("by " + owner, "meta", ellipsize=True), top=2))
-        body.append(margins(label(mod.blurb, "meta", wrap=True, max_chars=240), top=7))
+        body.append(margins(label(mod.blurb, "meta", wrap=True, max_chars=40), top=7))
 
         works = [p.name or p.id for p in self.ports
                  if (self._answer(mod, p.id, p.name) or mods.ModAnswer()).works]
@@ -274,6 +295,7 @@ class ModsPage(Gtk.Stack):
         back = button("All mods", "ghost", lambda: self.set_visible_child_name("list"))
         back.set_halign(Gtk.Align.START)
         self.detail.append(margins(back, bottom=10))
+        self.detail.append(margins(self._banner(mod, 190), bottom=14))
         self.detail.append(label(mod.name, "sessiontitle", wrap=True))
         category = mod.category[:1].upper() + mod.category[1:] if mod.category else ""
         self.detail.append(margins(label(f"{category} · {mod.stars} stars · {mod.licence}", "meta"), top=6))
