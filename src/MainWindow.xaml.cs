@@ -1601,11 +1601,7 @@ public partial class MainWindow : Window
             var last = group.Runs.Max(r => r.Started);
             var row = new Button
             {
-                Background = System.Windows.Media.Brushes.Transparent,
-                BorderThickness = new Thickness(0),
-                Padding = new Thickness(0),
-                Foreground = Brush("TextBrush"),
-                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Style = (Style)FindResource("TableRow"),
                 ToolTip = "Show only " + group.Name,
                 Content = Row(new[]
                 {
