@@ -632,6 +632,9 @@ class InstallEngine:
             rel = paths.normalize_rel(spec.path)
             if not rel or os.path.isabs(rel) or not spec.url:
                 continue
+            # A file the port's docs call Windows-only is skipped here (VODKA's Agility runtime).
+            if getattr(spec, "windows_only", False):
+                continue
             target = os.path.normpath(os.path.join(app, rel))
             if not paths.is_inside(target, app):
                 continue

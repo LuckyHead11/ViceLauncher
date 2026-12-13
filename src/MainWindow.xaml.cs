@@ -255,6 +255,25 @@ public partial class MainWindow : Window
             void Consider(Effort effort)
             {
                 if (string.IsNullOrWhiteSpace(effort.Id) || usedIds.Contains(effort.Id)) return;
+                // A tracker that drops the repository of a build this launcher ships (VODKA, a
+                // private build) still lets the recipe install it; use that repository instead.
+                if (string.IsNullOrWhiteSpace(effort.Repo))
+                {
+                    try
+                    {
+                        var known = RecipeStore.TryLoad(effort.Id);
+                        if (!string.IsNullOrWhiteSpace(known?.Repo)) effort.Repo = known!.Repo;
+                    }
+                    catch
+                    {
+                    }
+                }
+                // "kelvaroq (private)" is a build with nothing published: no install, no Play.
+                if (Effort.LooksPrivate(effort.Name)) effort.Private = true;
+                // VODKA 0.7.0 also runs on Radeon, so the badge must not claim NVIDIA only.
+                if (string.Equals(effort.Id, "vodka", StringComparison.OrdinalIgnoreCase)
+                    && !effort.Gpu.Any(g => g.Contains("AMD", StringComparison.OrdinalIgnoreCase)))
+                    effort.Gpu = effort.Gpu.Append("AMD").ToArray();
                 if (effort.Repo.Length > 0 && usedRepos.Contains(effort.Repo)) return;
                 usedIds.Add(effort.Id);
                 if (effort.Repo.Length > 0) usedRepos.Add(effort.Repo);
@@ -1692,10 +1711,13 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Draw the port detail (the VERSION picker at the top) for a preview.</summary>
-    public void PreviewPort(string path)
+    public void PreviewPort(string path, string? portId = null)
     {
         SelectTab("ports");
-        var row = _rows.FirstOrDefault(r => string.Equals(r.Effort.Id, "cnf", StringComparison.OrdinalIgnoreCase))
+        var row = (portId is null ? null : _rows.FirstOrDefault(r =>
+                      string.Equals(r.Effort.Id, portId, StringComparison.OrdinalIgnoreCase)
+                      || r.Effort.Name.Contains(portId, StringComparison.OrdinalIgnoreCase)))
+                  ?? _rows.FirstOrDefault(r => string.Equals(r.Effort.Id, "cnf", StringComparison.OrdinalIgnoreCase))
                   ?? _rows.FirstOrDefault();
         if (row is not null) PortList.SelectedItem = row;
         RenderContent(path);
@@ -2638,10 +2660,20 @@ public partial class MainWindow : Window
         PlayStatus.Text = string.Join("   \u00b7   ", facts);
 
         var canRun = _playRow.IsInstalled;
-        SetButtonText(PlayNowButton, e.RepoGone ? "Open project" : canRun ? "Play " + e.Name : "Install " + e.Name);
-        PlayHint.Text = canRun
-            ? "Starts with the flags the port's own documentation gives. Settings and saves stay put."
-            : "Installs into your ports folder and links the game files, never copies them.";
+        SetButtonText(PlayNowButton, e.RepoGone ? "Open project" : e.Private ? "Private build"
+            : canRun ? "Play " + e.Name : "Install " + e.Name);
+        if (e.Private)
+        {
+            PlayNowButton.IsEnabled = false;
+            PlayHint.Text = "This build is private: the author has not published it, so there is nothing "
+                            + "to install or launch.";
+        }
+        else
+        {
+            PlayHint.Text = canRun
+                ? "Starts with the flags the port's own documentation gives. Settings and saves stay put."
+                : "Installs into your ports folder and links the game files, never copies them.";
+        }
 
         PlayStatFit.Text = e.Fit > 0 ? e.Fit + " / 100" : "\u2014";
         PlayStatBoard.Text = e.BoardVerdict > 0 ? $"{e.BoardVerdict:0.0} / 5" : "\u2014";
@@ -3408,13 +3440,14 @@ public partial class MainWindow : Window
         var e = _effort;
 
         DetailPanel.Children.Add(BuildHeader(e));
-        if (e.RepoGone) DetailPanel.Children.Add(BuildNukedNotice(e));
+        if (e.Private) DetailPanel.Children.Add(BuildPrivateNotice(e));
+        else if (e.RepoGone) DetailPanel.Children.Add(BuildNukedNotice(e));
         if (string.Equals(e.Platform, "linux", StringComparison.OrdinalIgnoreCase) && OperatingSystem.IsWindows())
             DetailPanel.Children.Add(BuildLinuxOnlyNotice());
 
         if (e.FromHails)
             DetailPanel.Children.Add(BuildHailsNotice());
-        else if (!RecipeStore.HasRecipe(e.Id))
+        else if (!e.Private && !RecipeStore.HasRecipe(e.Id))
             DetailPanel.Children.Add(BuildUnsupportedNotice());
 
         if (RunnerCatalog.IsUserEntry(e.Id))
@@ -3633,6 +3666,13 @@ public partial class MainWindow : Window
             }
         };
     }
+
+    /// <summary>A build its author has not published: say so, instead of failing an install.</summary>
+    private UIElement BuildPrivateNotice(Effort e) =>
+        BuildNotice("This build is private",
+            $"{e.Name} is not published. The author's repository is not public, or GitHub has "
+            + "blocked it, so there is nothing to download. ViceLauncher cannot install or launch "
+            + "it. Nothing on your PC is changed, and an existing copy from elsewhere is untouched.");
 
     private UIElement BuildNukedNotice(Effort effort)
     {
@@ -5711,6 +5751,11 @@ public partial class MainWindow : Window
         var recipe = _recipe;
         var state = _state;
         if (effort is null || recipe is null) return;
+        if (effort.Private)
+        {
+            StatusText.Text = "This build is private: there is nothing to install or launch.";
+            return;
+        }
         if (LinuxOnlyHere(effort))
         {
             StatusText.Text = "This build is native to Linux; install and run it with ViceLauncher on Linux.";
@@ -6598,6 +6643,16 @@ public partial class MainWindow : Window
         {
             _primary.Content = "Installing…";
             _primary.IsEnabled = false;
+            return;
+        }
+
+        // A private build has nothing to download: no Install, no Launch, and the notice says why.
+        if (_effort is { Private: true })
+        {
+            _primary.Content = "Private build";
+            _primary.IsEnabled = false;
+            _primary.ToolTip = "The author has not published this build, or GitHub has blocked it. " +
+                               "There is nothing to download and nothing to launch.";
             return;
         }
 

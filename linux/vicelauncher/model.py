@@ -175,6 +175,11 @@ class FileStamp(JsonModel):
 READY_PHASES = ("Ready", "Running", "Stopped")
 
 
+def looks_private(name: str) -> bool:
+    """A build its author has not published. The tracker marks it "kelvaroq (private)"."""
+    return "(private)" in (name or "").lower()
+
+
 @dataclass
 class PortState(JsonModel):
     phase: str = "NotInstalled"
@@ -265,6 +270,7 @@ class PrepFile(JsonModel):
     path: str = ""
     url: str = ""
     sha256: str = ""
+    windows_only: bool = False   # VODKA's Agility runtime: Linux uses vkd3d-proton instead
     _extra: dict = field(default_factory=dict, repr=False)
 
 

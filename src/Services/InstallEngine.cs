@@ -490,6 +490,8 @@ public sealed class InstallEngine
         foreach (var file in _recipe.Prep.Files)
         {
             if (string.IsNullOrWhiteSpace(file.Path) || string.IsNullOrWhiteSpace(file.Url)) continue;
+            // A file the port's docs call Windows-only is skipped elsewhere (VODKA's Agility runtime).
+            if (file.WindowsOnly && !OperatingSystem.IsWindows()) continue;
 
             var target = Path.Combine(app, file.Path.Replace('/', '\\'));
             var digest = string.IsNullOrWhiteSpace(file.Sha256) ? "" : "sha256:" + file.Sha256.Trim();

@@ -14,7 +14,7 @@ import tempfile
 import time
 from typing import List
 
-from ..model import Effort, FlagOption, PortState, Recipe, Rig, RunSpec, Settings
+from ..model import Effort, FlagOption, PortState, Recipe, Rig, RunSpec, Settings, looks_private
 from . import (error_reporter, failure_classifier, flag_scanner, hardlinker, install_engine, launcher, paths,
                port_store, proton, recipe_store, score, shaders, system_info, system_monitor, tracker_client)
 
@@ -2104,6 +2104,8 @@ def run() -> int:
 
     # A failed update must leave a working install playable: its downloads and checksums fail
     # before anything on disk changes, so Play cannot disappear with the old build still there.
+    check("a tracker's private build is named as one",
+          looks_private("kelvaroq (private)") and not looks_private("VODKA"), "kelvaroq (private)")
     stub = os.path.join(tmp, "failinstall-stub.exe")
     with open(stub, "w", encoding="utf-8") as f:
         f.write("stub")

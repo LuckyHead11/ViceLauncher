@@ -317,6 +317,8 @@ public partial class App : Application
         {
             ApplyTheme(SystemDark());
             var outPath = portAt + 1 < e.Args.Length ? e.Args[portAt + 1] : null;
+            var previewId = portAt + 2 < e.Args.Length && !e.Args[portAt + 2].StartsWith("--")
+                ? e.Args[portAt + 2] : null;
             var preview = new MainWindow();
             MainWindow = preview;
             preview.Loaded += async (_, _) =>
@@ -324,7 +326,7 @@ public partial class App : Application
                 await Task.Delay(26000);
                 try
                 {
-                    if (outPath is not null) preview.PreviewPort(outPath);
+                    if (outPath is not null) preview.PreviewPort(outPath, previewId);
                 }
                 catch (Exception ex) { LogCrash(ex); }
                 Shutdown(0);

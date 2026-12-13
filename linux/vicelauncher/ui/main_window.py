@@ -18,7 +18,7 @@ from gi.repository import Gdk, GLib, Gtk
 
 from .. import VERSION, resource
 from ..model import (Effort, FlagOption, GameFolderScan, PortState, Recipe, Rig, ago, fmt0, fmt1,
-                    fmt_playtime, parse_utc, utc_iso,
+                    fmt_playtime, looks_private, parse_utc, utc_iso,
                      utc_now)
 from ..services import (app_updater, board, buildwatch, daily_trend, debug_log, diagnostics, error_reporter,
                         gamepad, repo_check, failure_classifier, flag_scanner, stars, fs_util, gamecheck, hails,
@@ -67,6 +67,10 @@ RUNTIME_CHOICES = (("auto", "Auto"), ("proton", "Proton"), ("native", "Native"))
 # Ports this launcher no longer supports. They are never removed from a PC.
 RETIRED_PORTS = (("belobug-amd", "Belobug VIctory (AMD)"),)
 QUESTION_RX = re.compile(r"\[[Yy]/[Nn]\]|\([yYnN]/[yYnN]\)|press any key|continue\?", re.I)
+
+
+# Builds whose own documentation covers more cards than the tracker's original list.
+WIDENED_VENDORS = {"vodka"}
 
 
 @dataclass
@@ -2237,7 +2241,9 @@ class MainWindow(Gtk.ApplicationWindow):
         self.detail.append(self._build_header(e))
         if (self.recipe.notice.title or "").strip():
             self.detail.append(self._build_recipe_notice())
-        if e.repo_gone:
+        if looks_private(e.name):
+            self.detail.append(self._build_private_notice(e))
+        elif e.repo_gone:
             self.detail.append(self._build_nuked_notice(e))
         if e.platform == "linux" and sys.platform.startswith("win"):
             self.detail.append(margins(label(
@@ -2251,7 +2257,7 @@ class MainWindow(Gtk.ApplicationWindow):
         threading.Thread(target=self._load_live, args=(e.id,), daemon=True).start()
         if e.from_hails:
             self.detail.append(self._build_hails_notice())
-        elif not recipe_store.has_recipe(e.id):
+        elif not looks_private(e.name) and not recipe_store.has_recipe(e.id):
             self.detail.append(self._build_unsupported())
         if runners.is_user_entry(e.id):
             self.detail.append(self._build_custom_notice())
@@ -2389,6 +2395,12 @@ class MainWindow(Gtk.ApplicationWindow):
                          "trust where it came from.", "meta", wrap=True))
         card.append(col)
         return card
+
+    def _build_private_notice(self, effort) -> Gtk.Widget:
+        return margins(label(
+            f"{effort.name} is not published. The author's repository is not public, or GitHub has "
+            "blocked it, so there is nothing to download. It cannot be installed or launched here, "
+            "and nothing on your PC is changed.", "danger-text", wrap=True), bottom=10)
 
     def _build_nuked_notice(self, effort) -> Gtk.Widget:
         installed = port_store.port_exists(self.settings, effort.id)
@@ -3728,7 +3740,10 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _wrong_vendor(self, effort: Effort) -> bool:
         """A build whose GPU list does not include this PC's card."""
+        # VODKA 0.7.0 and newer also run on Radeon (experimental), whatever the tracker says.
         targets = [str(g).upper() for g in (effort.gpu or [])]
+        if (effort.id or "").lower() in WIDENED_VENDORS:
+            targets += ["AMD"]
         vendor = (self.rig.gpu_vendor or "").strip().upper()
         return bool(targets and vendor and vendor not in ("", "UNKNOWN") and vendor not in targets)
 
@@ -3740,6 +3755,9 @@ class MainWindow(Gtk.ApplicationWindow):
     def launch(self, no_mods: bool = False) -> None:
         effort, recipe, state = self.effort, self.recipe, self.state
         if effort is None or recipe is None:
+            return
+        if looks_private(effort.name):
+            self.set_status("This build is private: there is nothing to install or launch.")
             return
         # A vendor-only build on the other card fails deep inside the port ("Wine exited with code
         # 5"), which reads as a launcher fault. Ask first, once, instead (#184).
@@ -4229,6 +4247,15 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _update_actions(self) -> None:
         if self.primary is None:
+            return
+        if self.effort is not None and looks_private(self.effort.name):
+            self.primary.set_label("Private build")
+            self.primary.set_sensitive(False)
+            self.primary.set_tooltip_text(
+                "The author has not published this build, so there is nothing to install or launch.")
+            if self.no_mods_button is not None:
+                self.no_mods_button.set_visible(False)
+            self.cancel_button.set_visible(False)
             return
         if self.no_mods_button is not None:
             self.no_mods_button.set_visible(False)

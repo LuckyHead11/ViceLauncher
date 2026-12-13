@@ -54,6 +54,16 @@ public sealed class Effort
     /// <summary>The repository is gone (404, DMCA'd or blocked): the build is NUKED.</summary>
     public bool RepoGone { get; set; }
 
+    /// <summary>
+    /// A build its author has not published (the tracker calls it "kelvaroq (private)", or GitHub
+    /// answers 451). There is nothing to download, so the card offers neither Install nor Launch.
+    /// </summary>
+    public bool Private { get; set; }
+
+    /// <summary>True when a tracker name marks the build as private.</summary>
+    public static bool LooksPrivate(string name) =>
+        (name ?? "").Contains("(private)", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>How many reviews the Vice Board carries for this port.</summary>
     public int BoardReviews { get; set; }
 

@@ -315,7 +315,9 @@ public static partial class BoardClient
                     : $"Shared with {chosen.Count} screenshot{(chosen.Count == 1 ? "" : "s")}. " +
                       "It is on the Vice Board's Sessions page.", null);
             if ((int)res.StatusCode == 413)
-                return new ReviewAnswer(false, "A screenshot was too large for the board. Try sharing fewer.", null);
+                return new ReviewAnswer(false, chosen.Count == 0
+                    ? "The board refused the report as too large. Try again in a moment, or update ViceLauncher."
+                    : "The board refused the report as too large. Try sharing fewer screenshots.", null);
             return new ReviewAnswer(false, ServerSays(text) ?? $"The board refused the report ({(int)res.StatusCode}).", null);
         }
         catch (Exception ex)

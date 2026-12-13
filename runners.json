@@ -676,7 +676,8 @@
     "branch": "main",
     "approach": "D3D12",
     "gpu": [
-      "NVIDIA"
+      "NVIDIA",
+      "AMD"
     ],
     "fps": 30,
     "render": 0.9,
@@ -684,7 +685,7 @@
     "stability": 0.85,
     "percent": 90,
     "verified": true,
-    "notes": "VODKA by skuza: a Windows x64 fork of Larpcity tuned for NVIDIA RTX cards, with its own shader work, native mouse and keyboard, DLSS frame generation through MFG-Unlocker, ultrawide support and a PC Setup page. Its author measured 30.4 fps median in the city on an RTX 3070 with the Series S preset. AMD and Intel cards are not supported. On Linux it runs through Proton; the launcher fetches the Direct3D 12 Agility runtime the port needs.",
+    "notes": "VODKA by skuza: a Windows x64 fork of Larpcity with its own shader work, native mouse and keyboard, DLSS frame generation through MFG-Unlocker, ultrawide support and a PC Setup page. Since 0.7.0 it also runs on Radeon RDNA 2 and newer, experimental: start with FSR, frame generation off and the NVIDIA features off. Its author measured 30.4 fps median in the city on an RTX 3070 with the Series S preset. On Linux it runs through Proton, which uses vkd3d-proton, so the Windows Agility runtime is not fetched there.",
     "recipe": {
       "id": "vodka",
       "repo": "skuza-oss/vodka",
@@ -701,12 +702,14 @@
           {
             "path": "D3D12/D3D12Core.dll",
             "url": "https://vice.kirbybirdies.com/downloads/runtimes/D3D12Core-1.620.2.dll",
-            "sha256": "70a6d47d335b4a15180544c01a35b84474522a369dc582d85fe057313a3aeaa0"
+            "sha256": "70a6d47d335b4a15180544c01a35b84474522a369dc582d85fe057313a3aeaa0",
+            "windowsOnly": true
           },
           {
             "path": "D3D12/LICENSE.txt",
             "url": "https://vice.kirbybirdies.com/downloads/runtimes/D3D12-LICENSE-1.620.2.txt",
-            "sha256": "c30b054818f141f016901bbb6260069bed3bdb0ee30bbad52f389258ec1a50af"
+            "sha256": "c30b054818f141f016901bbb6260069bed3bdb0ee30bbad52f389258ec1a50af",
+            "windowsOnly": true
           }
         ]
       },
@@ -767,8 +770,8 @@
         }
       ],
       "notice": {
-        "title": "NVIDIA RTX required",
-        "text": "VODKA is built and tested on NVIDIA RTX cards. AMD and Intel cards are not supported by this build; on AMD use Larpcity AMD instead.",
+        "title": "Experimental Radeon support",
+        "text": "VODKA 0.7.0 and newer run on Radeon RDNA 2 and newer, experimentally: start with FSR on and frame generation off. On Linux it runs through Proton with vkd3d-proton. Intel cards are not supported.",
         "url": "https://github.com/skuza-oss/vodka#requirements",
         "link": "VODKA requirements"
       }

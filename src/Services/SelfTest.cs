@@ -1057,6 +1057,11 @@ public static class SelfTest
             host?.Close();
         }
 
+        // A tracker names a build it cannot host: the card must say private, not offer an install.
+        Check("a tracker's private build is named as one",
+              Effort.LooksPrivate("kelvaroq (private)") && !Effort.LooksPrivate("VODKA"),
+              "kelvaroq (private)");
+
         // A failed update must leave a working install playable: its downloads and checksums fail
         // before anything on disk changes, so Play cannot disappear with the old build still there.
         var exe = Path.Combine(Path.GetTempPath(), "vl-failinstall-" + Guid.NewGuid().ToString("N") + ".exe");

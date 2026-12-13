@@ -72,6 +72,12 @@ public sealed class PrepFile
     public string Url { get; set; } = "";
     /// <summary>Expected SHA-256, lower-case hex. A download that does not match is deleted.</summary>
     public string Sha256 { get; set; } = "";
+
+    /// <summary>
+    /// The port's own docs say this file is Windows-only (VODKA's Agility runtime), so a Linux
+    /// install skips it: Proton uses vkd3d-proton instead.
+    /// </summary>
+    public bool WindowsOnly { get; set; }
 }
 
 public sealed class PrepSpec
