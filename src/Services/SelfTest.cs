@@ -454,6 +454,20 @@ public static class SelfTest
         Check("Larpcity AMD starts the package's bin\\launch.ps1",
             amdRun.Contains("bin\\launch.ps1") && !amdRun.Contains("series-x.cmd"), amdRun);
 
+        // A build can rename its zip (larp-dilih 1.4: Larp-dilih-*.zip became dilih-stable-*.zip).
+        // One zip in the release is that build; two stay ambiguous.
+        var renamedRecipe = new Recipe { Source = new SourceSpec { Type = "release", Asset = "Larp-dilih-*.zip" } };
+        var renamed = new PortRelease("v1.4", "1.4", false, null, new List<string> { "dilih-stable-1.4.zip" });
+        var ambiguous = new PortRelease("v9", "9", false, null,
+            new List<string> { "one.zip", "two.zip" });
+        Check("a renamed single zip still counts as the build (#211)",
+            UpdateChecker.CarriesBuild(renamed, renamedRecipe)
+            && PortReleases.PickRelease(new[] { renamed }, renamedRecipe)?.Tag == "v1.4",
+            PortReleases.PickRelease(new[] { renamed }, renamedRecipe)?.Tag ?? "none");
+        Check("two zips are not guessed between (#211)",
+            !UpdateChecker.CarriesBuild(ambiguous, renamedRecipe)
+            && PortReleases.PickRelease(new[] { ambiguous }, renamedRecipe) is null);
+
         // VODKA refuses to start without the Direct3D 12 redist beside it, and its switch has to pick
         // the console profile; both are easy to lose in a recipe edit.
         var vodka = RunnerCatalog.Find("vodka");

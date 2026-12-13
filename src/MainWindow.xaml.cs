@@ -4295,11 +4295,11 @@ public partial class MainWindow : Window
         _fillingVersions = true;
         try
         {
-            // A release without a file this recipe can install is not offered.
-            var pattern = _recipe?.Source.Asset ?? "*";
+            // A release without a file this recipe can install is not offered, but a build that
+            // renamed its single zip still is (#211).
             foreach (var release in releases)
             {
-                if (!release.Assets.Any(a => Hardlinker.GlobMatch(a, pattern))) continue;
+                if (_recipe is not { } currentRecipe || !UpdateChecker.CarriesBuild(release, currentRecipe)) continue;
                 var label = release.Tag
                             + (release.PreRelease ? " · pre-release" : "")
                             + (release.Published is { } at ? " · " + at.ToLocalTime().ToString("d MMM yyyy") : "");

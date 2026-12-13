@@ -700,14 +700,24 @@ public sealed class InstallEngine
 
         if (candidates.Count == 0) throw new InvalidOperationException("This release has no downloadable files.");
 
-        // Never fall back to "some zip": a release that changed its asset names must say so
-        // instead of quietly installing another build (CNF's Linux package, #114).
         var match = candidates.FirstOrDefault(a => Hardlinker.GlobMatch(a.Name, glob));
+        if (match is null)
+        {
+            // A build that renames its zip (larp-dilih's Larp-dilih-*.zip became dilih-stable-*.zip)
+            // leaves the pattern matching nothing. One zip in the release is that build: install it
+            // rather than refusing, so updates keep working (#211). Several zips stay ambiguous and
+            // still refuse, since picking one could install a different build (CNF's Linux package).
+            var zips = candidates.Where(a => IsZip(a.Name)).ToList();
+            if (zips.Count == 1) match = zips[0];
+        }
         if (match is null)
             throw new InvalidOperationException($"Release {tag} of {repo} has no asset matching \"{glob}\". It has: "
                                                 + string.Join(", ", candidates.Select(a => a.Name)) + ".");
         return match;
     }
+
+    private static bool IsZip(string name) =>
+        name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>A release on a Forgejo/Gitea host (git.gtahub.st): its API lists the same names
     /// under /api/v1/repos, but there is no /latest and no published digest.</summary>
@@ -731,6 +741,8 @@ public sealed class InstallEngine
         var tags = new List<string>();
         ReleaseAsset? stable = null;
         ReleaseAsset? fallback = null;
+        ReleaseAsset? zipStable = null;
+        ReleaseAsset? zipFallback = null;
         foreach (var item in doc.RootElement.EnumerateArray())
         {
             if (item.TryGetProperty("draft", out var draft) && draft.ValueKind == JsonValueKind.True) continue;
@@ -742,22 +754,34 @@ public sealed class InstallEngine
 
             if (!item.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array)
                 continue;
+            var zips = new List<ReleaseAsset>();
+            var matched = false;
             foreach (var asset in assets.EnumerateArray())
             {
                 var name = asset.TryGetProperty("name", out var an) ? an.GetString() ?? "" : "";
                 var address = asset.TryGetProperty("browser_download_url", out var au) ? au.GetString() ?? "" : "";
-                if (name.Length == 0 || address.Length == 0 || !Hardlinker.GlobMatch(name, glob)) continue;
+                if (name.Length == 0 || address.Length == 0) continue;
                 var found = new ReleaseAsset(name, address,
                     asset.TryGetProperty("size", out var s) ? s.GetInt64() : 0, tag, null);
+                if (IsZip(name)) zips.Add(found);
+                if (!Hardlinker.GlobMatch(name, glob)) continue;
+                matched = true;
                 if (wanted.Length > 0) return found;
                 if (!pre && stable is null) stable = found;
                 fallback ??= found;
                 break;
             }
+            // A renamed zip: one zip in the release is the build (#211), kept only if nothing
+            // matches the recipe's pattern by name.
+            if (!matched && zips.Count == 1)
+            {
+                if (!pre && zipStable is null) zipStable = zips[0];
+                zipFallback ??= zips[0];
+            }
             if (wanted.Length == 0 && stable is not null) break;
         }
 
-        var chosen = stable ?? fallback;
+        var chosen = stable ?? fallback ?? zipStable ?? zipFallback;
         if (chosen is null)
             throw new InvalidOperationException(tags.Count == 0
                 ? $"This host returned no releases for {repo}. Try again in a moment."

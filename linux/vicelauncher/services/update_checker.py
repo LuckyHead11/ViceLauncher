@@ -183,11 +183,18 @@ def relative(when: Optional[_dt.datetime]) -> str:
 
 
 def _has_asset(item: dict, asset_glob: str) -> bool:
+    names = []
     for asset in item.get("assets") or []:
         name = asset.get("name") if isinstance(asset, dict) else asset
-        if name and hardlinker.glob_match(str(name), asset_glob):
+        if not name:
+            continue
+        names.append(str(name))
+        if hardlinker.glob_match(str(name), asset_glob):
             return True
-    return False
+    # A build that renamed its zip (larp-dilih's Larp-dilih-*.zip became dilih-stable-*.zip)
+    # leaves the pattern matching nothing; one zip in the release is that build (#211).
+    zips = [n for n in names if n.lower().endswith(".zip")]
+    return len(zips) == 1
 
 
 def channel_release(items: list, tag_glob: str, asset_glob: str) -> Optional[dict]:

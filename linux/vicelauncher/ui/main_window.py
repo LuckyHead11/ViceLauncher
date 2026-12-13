@@ -2627,8 +2627,11 @@ class MainWindow(Gtk.ApplicationWindow):
                     # Windows tag would otherwise put a Windows build over the Linux install.
                     if channel and not hardlinker.glob_match(item["tag"], channel):
                         continue
-                    # A release without a file this recipe can install is not offered.
-                    if not any(hardlinker.glob_match(name, pattern) for name in item.get("assets") or []):
+                    # A release without a file this recipe can install is not offered, but a build
+                    # that renamed its single zip still is (#211).
+                    names = [str(n) for n in item.get("assets") or []]
+                    if not (any(hardlinker.glob_match(name, pattern) for name in names)
+                            or len([n for n in names if n.lower().endswith(".zip")]) == 1):
                         continue
                     when = ""
                     if item.get("published"):

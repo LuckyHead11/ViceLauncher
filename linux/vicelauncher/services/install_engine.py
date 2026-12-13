@@ -172,6 +172,11 @@ def resolve_release(repo: str, pattern: str, tag_glob: str = "") -> ReleaseAsset
         release = None
         stable = None
         fallback = None
+        # A build that renamed its zip (larp-dilih's Larp-dilih-*.zip became dilih-stable-*.zip)
+        # no longer matches the recipe's pattern. A release with exactly one zip is still the build
+        # (#211); keep it in reserve in case nothing matches by name.
+        zip_stable = None
+        zip_fallback = None
         for item in root:
             if not isinstance(item, dict) or item.get("draft"):
                 continue
@@ -181,12 +186,17 @@ def resolve_release(repo: str, pattern: str, tag_glob: str = "") -> ReleaseAsset
             tags.append(name)
             if wanted and not hardlinker.glob_match(name, wanted):
                 continue
+            assets = [a for a in (item.get("assets") or [])
+                      if isinstance(a, dict) and a.get("name") and a.get("browser_download_url")]
             # A release only counts if it carries the file this recipe installs: the newest
             # Larpcity build is an UPDATE-only release with no FULL package, and the channel
             # has to fall through to the newest release that does have one.
-            if not any(isinstance(a, dict) and a.get("name") and a.get("browser_download_url")
-                       and hardlinker.glob_match(a["name"], pattern)
-                       for a in (item.get("assets") or [])):
+            carries = any(hardlinker.glob_match(a["name"], pattern) for a in assets)
+            if not carries:
+                if len([a for a in assets if a["name"].lower().endswith(".zip")]) == 1:
+                    if not item.get("prerelease") and zip_stable is None:
+                        zip_stable = item
+                    zip_fallback = zip_fallback or item
                 continue
             if wanted:
                 release = item
@@ -199,7 +209,7 @@ def resolve_release(repo: str, pattern: str, tag_glob: str = "") -> ReleaseAsset
                 break
         if not tags:
             raise RuntimeError(f"The release host returned no releases for {repo}. Try again in a moment.")
-        release = release or stable or fallback
+        release = release or stable or fallback or zip_stable or zip_fallback
         if release is None:
             raise RuntimeError(f'No release of {repo} has a file matching "{pattern}"'
                                + (f' on "{wanted}"' if wanted else "")
@@ -215,9 +225,13 @@ def resolve_release(repo: str, pattern: str, tag_glob: str = "") -> ReleaseAsset
     candidates = [c for c in candidates if c.name and c.url]
     if not candidates:
         raise RuntimeError("This release has no downloadable files.")
-    # Never fall back to "some zip": a release that changed its asset names must say so instead
-    # of quietly installing another build (CNF's Linux package, #114).
     match = next((c for c in candidates if hardlinker.glob_match(c.name, pattern)), None)
+    if match is None:
+        # The single zip is the renamed build; several zips stay ambiguous and still refuse, since
+        # picking one could install a different build (CNF's Linux package, #114).
+        zips = [c for c in candidates if c.name.lower().endswith(".zip")]
+        if len(zips) == 1:
+            match = zips[0]
     if match is None:
         raise RuntimeError(f'Release {tag} of {repo} has no asset matching "{pattern}". It has: '
                            + ", ".join(c.name for c in candidates) + ".")

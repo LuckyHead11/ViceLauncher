@@ -108,11 +108,18 @@ public static class GitHubApi
 /// <summary>Asks the project's own repository whether the installed copy is behind.</summary>
 public static class UpdateChecker
 {
+    /// <summary>Whether a release carries the file the recipe installs. A build that renamed its
+    /// zip leaves the recipe's pattern matching nothing; one zip in the release is still the build
+    /// (#211), which is what the install falls back to as well.</summary>
+    public static bool CarriesBuild(PortRelease release, Recipe recipe) =>
+        release.Assets.Any(a => Hardlinker.GlobMatch(a, recipe.Source.Asset))
+        || release.Assets.Count(a => a.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) == 1;
+
     /// <summary>The newest release on a recipe's channel that carries a file it can install.</summary>
     public static PortRelease? ChannelRelease(IEnumerable<PortRelease> releases, Recipe recipe) =>
         releases.FirstOrDefault(r =>
             Hardlinker.GlobMatch(r.Tag, recipe.Source.Tag)
-            && r.Assets.Any(a => Hardlinker.GlobMatch(a, recipe.Source.Asset)));
+            && CarriesBuild(r, recipe));
 
     public static async Task<UpdateStatus?> CheckAsync(Effort effort, Recipe recipe, PortState state, string portDir, CancellationToken ct)
     {

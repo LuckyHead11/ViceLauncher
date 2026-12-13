@@ -57,9 +57,18 @@ public static class PortReleases
     /// newest stable that carries a file the recipe can install.</summary>
     public static PortRelease? PickRelease(IEnumerable<PortRelease> releases, Recipe recipe)
     {
-        var carrying = releases
+        var all = releases.ToList();
+        var carrying = all
             .Where(r => r.Assets.Any(a => Hardlinker.GlobMatch(a, recipe.Source.Asset)))
             .ToList();
+        if (carrying.Count == 0)
+        {
+            // The build renamed its zip (larp-dilih's Larp-dilih-*.zip became dilih-stable-*.zip):
+            // a release carrying one zip is still the build, and the install falls back to it too
+            // (#211). Several zips stay ambiguous.
+            carrying = all.Where(r => r.Assets.Count(a =>
+                a.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) == 1).ToList();
+        }
         var channel = (recipe.Source.Tag ?? "").Trim();
         if (channel.Length > 0)
             return carrying.FirstOrDefault(r => Hardlinker.GlobMatch(r.Tag, channel));
