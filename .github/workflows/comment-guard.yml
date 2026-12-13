@@ -1,7 +1,7 @@
 name: Comment guard
 
 # Hides comments that are almost certainly spam: a link to a domain this project never uses,
-# posted by an account made days ago, or the "iem" comment that carries a PowerShell one-liner.
+# posted by an account made days ago, or a PowerShell downloader ("iem", "iex (irm ...)").
 # It never touches maintainers or contributors, and any link to a known host (GitHub, YouTube,
 # the trackers) passes. Minimised as spam rather than deleted, so a maintainer can still read it
 # and GitHub's own filter learns from it.
@@ -33,11 +33,19 @@ jobs:
             const body = comment.body || "";
             const lower = body.toLowerCase();
 
-            // The payload these bots paste is a PowerShell one-liner, and "iem" is the marker they
-            // leave in the text. It is hidden on its own; the spelled-out commands are only a
-            // second signal, so a user quoting a real fix is not silenced for saying "powershell".
-            const scripty = /\biem\b/.test(lower) || /\b(iex|powershell|pwsh)\b/.test(lower)
-              || lower.includes("invoke-expression") || lower.includes("set-executionpolicy");
+            // The payload these bots paste is a PowerShell downloader, usually obfuscated and with
+            // no literal URL: "iex (irm ("sy{0}lab.s{1}" -f "s","bs"))". These words have no other
+            // reason to appear on an issue, so the comment is hidden on sight. Plain "powershell"
+            // is only a signal when it also links somewhere this project never uses.
+            const downloader = /\b(iem|iex|irm|iwr)\b/.test(lower)
+              || lower.includes("invoke-expression") || lower.includes("invoke-restmethod")
+              || lower.includes("invoke-webrequest") || lower.includes("downloadstring")
+              || lower.includes("downloadfile") || lower.includes("frombase64string")
+              || lower.includes("system.net.webclient") || lower.includes("encodedcommand")
+              || lower.includes("set-executionpolicy") || lower.includes("start-bitstransfer")
+              || lower.includes("bitsadmin") || lower.includes("mshta");
+
+            const scripty = downloader || /\b(powershell|pwsh)\b/.test(lower);
 
             const hide = async (why) => {
               await github.graphql(
@@ -51,8 +59,8 @@ jobs:
               core.info(`Hidden as spam: ${comment.user.login} - ${why}`);
             };
 
-            if (/\biem\b/.test(lower)) {
-              await hide("said iem");
+            if (downloader) {
+              await hide("PowerShell downloader");
               return;
             }
 
