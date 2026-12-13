@@ -108,7 +108,7 @@ public static class RecipeStore
         if (string.IsNullOrWhiteSpace(repo)) return null;
         if (_byRepo is null) _byRepo = BuildRepoMap();
 
-        var key = repo.Trim().ToLowerInvariant();
+        var key = Key(repo);
         if (_byRepo.TryGetValue(key, out var id)) return id;
 
         // host/owner/name from a known forge matches the recipe's bare owner/name.
@@ -119,6 +119,15 @@ public static class RecipeStore
         return null;
     }
 
+    /// <summary>One key for a repository or homepage: no scheme, no www, no trailing slash.</summary>
+    private static string Key(string url)
+    {
+        var key = (url ?? "").Trim().ToLowerInvariant();
+        key = key.Replace("https://", "").Replace("http://", "");
+        if (key.StartsWith("www.")) key = key[4..];
+        return key.TrimEnd('/');
+    }
+
     private static System.Collections.Generic.Dictionary<string, string> BuildRepoMap()
     {
         var map = new System.Collections.Generic.Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -127,7 +136,11 @@ public static class RecipeStore
             foreach (var runner in RunnerCatalog.All())
             {
                 var repo = runner.Recipe.Repo;
-                if (!string.IsNullOrWhiteSpace(repo)) map[repo.Trim().ToLowerInvariant()] = runner.Id;
+                if (!string.IsNullOrWhiteSpace(repo)) map[Key(repo)] = runner.Id;
+                // A tracker can name a project's website instead of its repository: that is the
+                // handle SHADDER is listed under, so match the homepage too.
+                var home = runner.Recipe.Homepage;
+                if (!string.IsNullOrWhiteSpace(home)) map[Key(home)] = runner.Id;
             }
         }
         catch { }
@@ -145,7 +158,10 @@ public static class RecipeStore
                         var recipe = Read(path);
                         var repo = recipe.Repo;
                         if (!string.IsNullOrWhiteSpace(repo))
-                            map[repo.Trim().ToLowerInvariant()] = recipe.Id.Length > 0 ? recipe.Id : name;
+                            map[Key(repo)] = recipe.Id.Length > 0 ? recipe.Id : name;
+                        var home = recipe.Homepage;
+                        if (!string.IsNullOrWhiteSpace(home))
+                            map[Key(home)] = recipe.Id.Length > 0 ? recipe.Id : name;
                     }
                     catch { }
                 }

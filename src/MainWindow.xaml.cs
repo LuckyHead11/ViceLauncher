@@ -334,7 +334,17 @@ public partial class MainWindow : Window
                     // listing the Build Watch copy as well would lose all of that. A runner whose
                     // progress is still unrated (MiniXS before Build Watch lists it) takes these
                     // numbers now, so it ranks automatically once it appears.
+                    // A tracker can name a build the runner list carries under a plainer name
+                    // ("SHADDER (v10.0)" is the runner "SHADDER"), and its URL can be a website.
+                    static string Bare(string text)
+                    {
+                        var cut = text.IndexOf('(');
+                        return (cut > 0 ? text[..cut] : text).Trim();
+                    }
                     var liveId = RunnerCatalog.Has(effort.Id) ? effort.Id : RecipeStore.IdForRepo(effort.Repo);
+                    liveId ??= RunnerCatalog.All()
+                        .FirstOrDefault(r => string.Equals(Bare(r.Name), Bare(effort.Name),
+                                                           StringComparison.OrdinalIgnoreCase))?.Id;
                     var liveRunner = liveId is null ? null : RunnerCatalog.Find(liveId);
                     if (liveRunner is not null)
                     {
