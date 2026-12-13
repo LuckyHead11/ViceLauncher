@@ -92,21 +92,29 @@ def fit(e: Effort, rig: Rig) -> int:
     """0-100: how well this build is likely to behave on this machine."""
     if e.fps <= 0 and e.playable < 1:
         return 0
-    gpu = 60
-    if e.gpu:
-        gpu = 100 if _vendor_match(e, rig) else 25
+    # The card the build was made for decides most of it: an NVIDIA-only build on a Radeon is the
+    # one mistake this score exists to prevent. A build with no target runs anywhere.
+    gpu = 82 if not e.gpu else (100 if _vendor_match(e, rig) else 18)
     fps = clamp(e.fps / 30.0, 0, 1) * 100
     stability = clamp(e.stability, 0, 1) * 100
     story = clamp(e.story, 0, 1) * 100
     # A build that is further along is worth more than one that runs a few frames faster but
     # goes nowhere: the project's own progress is a fifth of the score.
     progress = clamp(e.percent / 100.0, 0, 1) * 100
-    value = 0.38 * gpu + 0.26 * fps + 0.12 * stability + 0.08 * story + 0.16 * progress
-    # A build tuned for a small card is the one that keeps inside it: that tuning is why it does
-    # not crash from a full card there. A card well above that size gains nothing from it.
-    if e.vram > 0 and rig.vram_gb > 0 and rig.vram_gb <= e.vram + 2:
-        value += 15
-    return min(100, int(round(value)))
+    value = 0.36 * gpu + 0.25 * fps + 0.12 * stability + 0.07 * story + 0.20 * progress
+    # A native Linux build skips Proton entirely, which is worth a few points here.
+    if (e.platform or "").lower() == "linux":
+        value += 4
+    # A build tuned for a small card is the one that keeps inside it. Above that card size it is
+    # simply a good fit; well below it, its tuning is what works against this PC.
+    if e.vram > 0 and rig.vram_gb > 0:
+        if rig.vram_gb + 1 < e.vram:
+            value -= 10
+        elif rig.vram_gb >= e.vram + 4:
+            value += 4
+        else:
+            value += 7
+    return max(0, min(100, int(round(value))))
 
 
 def fit_label(f: int) -> str:
@@ -135,6 +143,11 @@ def fit_reason(e: Effort, rig: Rig, f: int) -> str:
         pace = f"{fmt0(e.fps)} fps, far from playable speed"
     if e.percent > 0:
         pace += f" · {fmt0(e.percent)}% of the way"
-    if e.vram > 0 and rig.vram_gb > 0 and rig.vram_gb <= e.vram + 2:
-        pace += f" · tuned for a {e.vram} GB card"
+    if (e.platform or "").lower() == "linux":
+        vendor += " · native Linux build"
+    if e.vram > 0 and rig.vram_gb > 0:
+        if rig.vram_gb + 1 < e.vram:
+            pace += f" · tuned for a {e.vram} GB card, this PC has {rig.vram_gb} GB"
+        elif rig.vram_gb <= e.vram + 3:
+            pace += f" · tuned for a {e.vram} GB card"
     return f"{vendor} · {pace}"

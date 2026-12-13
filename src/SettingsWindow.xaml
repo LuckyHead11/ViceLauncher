@@ -32,7 +32,7 @@
                      GroupName="settingsNav" Checked="Nav_Checked"/>
         <RadioButton x:Name="NavSaves" Style="{StaticResource Nav}" Content="Saves" Tag="saves"
                      GroupName="settingsNav" Checked="Nav_Checked"/>
-        <RadioButton x:Name="NavSessions" Style="{StaticResource Nav}" Content="Sessions" Tag="sessions"
+        <RadioButton x:Name="NavSessions" Style="{StaticResource Nav}" Content="Statistics" Tag="sessions"
                      GroupName="settingsNav" Checked="Nav_Checked"/>
         <RadioButton x:Name="NavAdvanced" Style="{StaticResource Nav}" Content="Advanced" Tag="advanced"
                      GroupName="settingsNav" Checked="Nav_Checked"/>
@@ -318,7 +318,7 @@
 
         <!-- ============================== SESSIONS -->
         <StackPanel x:Name="SecSessions" Visibility="Collapsed">
-          <TextBlock Text="Sessions" FontSize="20" FontWeight="SemiBold"/>
+          <TextBlock Text="Statistics" FontSize="20" FontWeight="SemiBold"/>
           <TextBlock Text="What the launcher records while a port runs, and what a shared report can carry."
                      Style="{StaticResource Meta}" Margin="0,4,0,16"/>
 

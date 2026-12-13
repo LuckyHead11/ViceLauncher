@@ -495,7 +495,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.stack.add_titled(self.paned, "ports", "Ports")
         self.mods_page = ModsPage(self.settings, on_changed=self._update_actions)
         self.stack.add_titled(self.mods_page, "mods", "Mods")
-        self.stack.add_titled(self._build_sessions_page(), "sessions", "Sessions")
+        self.stack.add_titled(self._build_sessions_page(), "sessions", "Statistics")
         self.stack.add_titled(self._build_settings_page(), "settings", "Settings")
 
         switcher = Gtk.StackSwitcher(stack=self.stack)
@@ -1147,7 +1147,7 @@ class MainWindow(Gtk.ApplicationWindow):
         title.set_hexpand(True)
         head.append(title)
         inner.append(head)
-        inner.append(margins(label("Sessions", "sessiontitle"), top=4))
+        inner.append(margins(label("Statistics", "sessiontitle"), top=4))
         self.session_hint = label("Reading the sessions…", "meta", wrap=True)
         inner.append(margins(self.session_hint, top=5))
 

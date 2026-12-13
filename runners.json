@@ -175,10 +175,10 @@
     "gpu": [
       "AMD"
     ],
-    "fps": 44,
+    "fps": 22.0,
     "render": 0.85,
     "story": 0.5,
-    "stability": 0.6,
+    "stability": 0.87,
     "percent": 84,
     "platform": "linux",
     "verified": true,
@@ -256,10 +256,10 @@
     "gpu": [
       "NVIDIA"
     ],
-    "fps": 26,
+    "fps": 17.0,
     "render": 0.85,
     "story": 0.2,
-    "stability": 0.75,
+    "stability": 0.8,
     "percent": 83,
     "verified": true,
     "notes": "VIctory's NVIDIA build as its own program: one darner.exe beside game_scarlett_master.exe in your dump, settings menu on F1, F3 for the stats. Visual parity is rated very good and frame drops are far fewer than the older forks. The launcher downloads the latest darner.exe from its GitHub releases (SHA-256 checked), so a new release shows an Update button. Needs Windows 11, an RTX card and 32 GB of RAM; Windows 10 also wants Microsoft's newer Direct3D 12 runtime, which the program fetches itself.",
@@ -679,11 +679,11 @@
       "NVIDIA",
       "AMD"
     ],
-    "fps": 30,
+    "fps": 27.3,
     "render": 0.9,
     "story": 0.55,
-    "stability": 0.85,
-    "percent": 90,
+    "stability": 0.94,
+    "percent": 94,
     "verified": true,
     "notes": "VODKA by skuza: a Windows x64 fork of Larpcity with its own shader work, native mouse and keyboard, DLSS frame generation through MFG-Unlocker, ultrawide support and a PC Setup page. Since 0.7.0 it also runs on Radeon RDNA 2 and newer, experimental: start with FSR, frame generation off and the NVIDIA features off. Its author measured 30.4 fps median in the city on an RTX 3070 with the Series S preset. On Linux it runs through Proton, which uses vkd3d-proton, so the Windows Agility runtime is not fetched there.",
     "recipe": {
@@ -1003,6 +1003,210 @@
         "text": "Whiskey is built for NVIDIA RTX cards: Direct3D 12, Shader Model 6.6 and hardware ray tracing. On Linux it runs through Proton with vkd3d-proton. AMD and Intel cards are not supported.",
         "url": "https://github.com/nerofrizzy/Whiskey#readme",
         "link": "Whiskey requirements"
+      }
+    }
+  },
+  {
+    "id": "shadder",
+    "name": "SHADDER",
+    "repo": "shadder6/SHADDER",
+    "branch": "main",
+    "approach": "D3D12",
+    "gpu": [
+      "NVIDIA",
+      "AMD",
+      "Intel"
+    ],
+    "fps": 29.0,
+    "render": 0.87,
+    "story": 0.0,
+    "stability": 0.94,
+    "percent": 94,
+    "verified": true,
+    "notes": "SHADDER v10 by shadder6: a rebuilt runtime for 6 GB cards and up, with bundled DLSS, XeSS 3.0 and FSR 3.1.6, 2x-4x frame generation, 95 replacement shaders, BMI2 BC7 + libdeflate streaming, Ultimate Edition and a trainer menu. The board measured 29 fps at 1440p DLSS Quality on an RTX 5060 Ti with 0 five-second windows over 50 ms. Everything is portable: saves and caches stay in the port folder. On Linux it runs through Proton, which uses vkd3d-proton.",
+    "recipe": {
+      "id": "shadder",
+      "repo": "shadder6/SHADDER",
+      "branch": "main",
+      "homepage": "https://shadder6.github.io/website/",
+      "source": {
+        "type": "release",
+        "asset": "SHADDER-v*-Windows.zip",
+        "dest": "app"
+      },
+      "prep": {
+        "type": "none",
+        "files": []
+      },
+      "files": [
+        {
+          "path": "run-shadder.cmd",
+          "text": "@echo off\r\nsetlocal\r\nset \"LARP_DATA_DIR=%~dp0data\"\r\nset \"LARP_CACHE_DIR=%~dp0cache\"\r\n\"%~dp0engine\\shadder-v10-engine.exe\" run %* --execute\r\nexit /b %ERRORLEVEL%\r\n"
+        }
+      ],
+      "run": {
+        "exe": "app\\run-shadder.cmd",
+        "args": "\"{gameExe}\"",
+        "workingDir": "app"
+      },
+      "saves": "app/data/7952987A/saves",
+      "flags": [
+        {
+          "key": "--console",
+          "label": "Console model",
+          "desc": "The device the title sees. series-x is the full profile; series-s uses less memory.",
+          "kind": "Value",
+          "default": "series-x",
+          "section": "Profile"
+        },
+        {
+          "key": "--stream-budget",
+          "label": "Stream budget (MB)",
+          "desc": "Lowers texture and geometry category budgets below the console pool. Leave empty for the console's own.",
+          "kind": "Value",
+          "default": "",
+          "section": "Profile"
+        },
+        {
+          "key": "--card-budget",
+          "label": "Card memory limit (MB)",
+          "desc": "Tells the layer the card has less memory than Windows reports, for a shared card.",
+          "kind": "Value",
+          "default": "",
+          "section": "Profile"
+        },
+        {
+          "key": "--unimplemented",
+          "label": "Unimplemented imports",
+          "desc": "What an unimplemented import does when called: trap stops, zero returns 0.",
+          "kind": "Value",
+          "default": "trap",
+          "section": "Profile"
+        },
+        {
+          "key": "LARP_RESOLUTION",
+          "label": "Output resolution",
+          "desc": "The size the title makes its window and back buffers at, as 2560x1440. The launcher's saved size is used when empty.",
+          "kind": "Env",
+          "default": "",
+          "value": "2560x1440",
+          "section": "Graphics"
+        },
+        {
+          "key": "LARP_FRAME_RATE",
+          "label": "60 fps cap",
+          "desc": "Targets 60 frames instead of the console's 30. F10 can change the cap too.",
+          "kind": "Env",
+          "default": "",
+          "value": "60",
+          "section": "Graphics"
+        },
+        {
+          "key": "LARP_UPSCALER",
+          "label": "Upscaler",
+          "desc": "dlss, xess, fsr, or native for DLAA with DLSS. The bundled runtimes cover all three.",
+          "kind": "Env",
+          "default": "",
+          "value": "dlss",
+          "section": "Graphics"
+        },
+        {
+          "key": "LARP_ULTRAWIDE",
+          "label": "Ultrawide",
+          "desc": "Runs at your monitor's own shape (21:9, 32:9) with the HUD laid out for it; F11 toggles it live.",
+          "kind": "Env",
+          "default": "",
+          "value": "1",
+          "section": "Graphics"
+        },
+        {
+          "key": "LARP_SUBRENDER_WORKERS",
+          "label": "Subrender workers",
+          "desc": "5 or auto on a 12-thread CPU keeps async compute on; the default 8 can switch it off.",
+          "kind": "Env",
+          "default": "",
+          "value": "auto",
+          "section": "Graphics"
+        },
+        {
+          "key": "LARP_WEATHER_FIX",
+          "label": "Weather fixes",
+          "desc": "Installs the dynamic weather and season fixes.",
+          "kind": "Env",
+          "default": "",
+          "value": "1",
+          "section": "Fixes"
+        },
+        {
+          "key": "LARP_NO_MODS",
+          "label": "Start without mods",
+          "desc": "Starts the title with its mods folder ignored for this run.",
+          "kind": "Env",
+          "default": "",
+          "value": "1",
+          "section": "Mods"
+        },
+        {
+          "key": "LARP_MODS_DIR",
+          "label": "Mods folder",
+          "desc": "Where the layer looks for mods. Empty uses the folder beside the engine.",
+          "kind": "Env",
+          "default": "",
+          "value": "",
+          "section": "Mods"
+        },
+        {
+          "key": "LARP_DLSS_PATH",
+          "label": "DLSS folder",
+          "desc": "Folder with nvngx_dlss.dll, when it is not the bundled engine folder.",
+          "kind": "Env",
+          "default": "",
+          "value": "",
+          "section": "Runtimes"
+        },
+        {
+          "key": "LARP_FSR_PATH",
+          "label": "FSR folder",
+          "desc": "Folder with the amd_fidelityfx_loader_dx12.dll pair.",
+          "kind": "Env",
+          "default": "",
+          "value": "",
+          "section": "Runtimes"
+        },
+        {
+          "key": "LARP_XESS_PATH",
+          "label": "XeSS folder",
+          "desc": "Folder with libxess.dll.",
+          "kind": "Env",
+          "default": "",
+          "value": "",
+          "section": "Runtimes"
+        },
+        {
+          "key": "LARP_STREAMLINE_DIR",
+          "label": "Streamline folder",
+          "desc": "Folder with sl.interposer.dll, for DLSS frame generation.",
+          "kind": "Env",
+          "default": "",
+          "value": "",
+          "section": "Runtimes"
+        }
+      ],
+      "links": [
+        {
+          "label": "SHADDER releases and notes",
+          "url": "https://github.com/shadder6/SHADDER/releases"
+        },
+        {
+          "label": "SHADDER website",
+          "url": "https://shadder6.github.io/website/"
+        }
+      ],
+      "notice": {
+        "title": "6 GB cards and up",
+        "text": "SHADDER bundles DLSS, XeSS 3.0 and FSR 3.1.6, so it runs on NVIDIA, AMD and Intel cards with 6 GB or more. Saves and caches stay inside the port folder. On Linux it runs through Proton with vkd3d-proton.",
+        "url": "https://shadder6.github.io/website/",
+        "link": "SHADDER requirements"
       }
     }
   }

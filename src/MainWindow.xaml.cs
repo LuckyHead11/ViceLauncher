@@ -164,19 +164,47 @@ public partial class MainWindow : Window
 
         Loaded += async (_, _) =>
         {
-            DesktopShortcuts.RepairExisting();
+            var startup = Stopwatch.StartNew();
+            // Housekeeping that must not delay the port list.
+            _ = Task.Run(DesktopShortcuts.RepairExisting);
             await Task.Run(() => { _rig = SystemInfo.Detect(_settings.GpuAdapter); });
             DebugLog.Write("system", _rig.GpuName + " · " + _rig.VramGb + " GB VRAM · " + _rig.Cpu
                                       + " · " + _rig.RamGb + " GB RAM · " + _rig.Os);
 
-            // Best effort: the shipped or cached list is already loaded; this only freshens it.
-            using (var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(3)))
-                await RunnerCatalog.RefreshAsync(cts.Token);
+            // The shipped or cached runner list is already in use; freshening it is for the next
+            // start, so it runs in the background instead of holding the first paint.
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    using var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(8));
+                    await RunnerCatalog.RefreshAsync(cts.Token);
+                }
+                catch
+                {
+                    // keep the list already loaded
+                }
+            });
 
+            DebugLog.Write("startup", $"rig ready at {startup.ElapsedMilliseconds} ms");
             ApplyCheckTimer();
             _clockTimer.Start();
             TrackerText.Text = "";
-            await LoadPortsAsync(_settings.CheckOnStart, notify: true);
+            // Cached rows first: the list is on screen before any network call. The fresh check
+            // then runs behind it, instead of holding the first paint for ten seconds.
+            var hadCache = BuildWatchClient.HasCache || File.Exists(PathService.TrackerCache);
+            await LoadPortsAsync(false, notify: true, cacheOnly: hadCache);
+            if (hadCache && _settings.CheckOnStart)
+            {
+                _ = Dispatcher.InvokeAsync(async () =>
+                {
+                    await Task.Delay(1500);
+                    if (_busy || _running) return;
+                    await LoadPortsAsync(true, notify: false);
+                    ApplyCheckTimer();
+                });
+            }
+            DebugLog.Write("startup", $"ports ready at {startup.ElapsedMilliseconds} ms");
             ShowPendingUpdateNotes();
 
             // Scan after the list, not before: the summary line is cosmetic and the game tree can
@@ -186,6 +214,7 @@ public partial class MainWindow : Window
                 var folder = _settings.GameFolder!;
                 _scan = await Task.Run(() => SystemInfo.Scan(folder));
                 if (!_busy && !_running) BuildDetail();
+                DebugLog.Write("startup", $"game scan done at {startup.ElapsedMilliseconds} ms");
             }
         };
     }
@@ -236,7 +265,7 @@ public partial class MainWindow : Window
 
     // ---------------------------------------------------------------- tracker
 
-    private async Task LoadPortsAsync(bool force, bool notify)
+    private async Task LoadPortsAsync(bool force, bool notify, bool cacheOnly = false)
     {
         if (_effort is null && _rows.Count == 0)
         {
@@ -280,6 +309,12 @@ public partial class MainWindow : Window
                 candidates.Add(effort);
             }
 
+            // Both tracker calls start together; Build Watch is still awaited first because its
+            // numbers decide. The two HTTP fetches overlap instead of adding up.
+            var portWatchTask = _settings.SourcePortWatch
+                ? TrackerClient.LoadAsync(force, default, cacheOnly)
+                : null;
+
             // Build Watch comes first and it decides: where it and another source both carry a
             // port, these numbers are the ones shown. Its repository picks the recipe, so a port
             // the launcher can install keeps the same id it always had.
@@ -288,7 +323,7 @@ public partial class MainWindow : Window
             var liveRunners = new Dictionary<string, Effort>(StringComparer.OrdinalIgnoreCase);
             if (_settings.SourceBuildWatch)
             {
-                buildWatch = await BuildWatchClient.LoadAsync(force);
+                buildWatch = await BuildWatchClient.LoadAsync(force, default, cacheOnly);
                 foreach (var effort in buildWatch.Ports)
                 {
                     // A build the tracker still lists under its old name (CNF) is the same port as
@@ -370,9 +405,9 @@ public partial class MainWindow : Window
             }
 
             TrackerResult? result = null;
-            if (_settings.SourcePortWatch)
+            if (portWatchTask is not null)
             {
-                result = await TrackerClient.LoadAsync(force);
+                result = await portWatchTask;
                 foreach (var effort in result.Top.Where(e =>
                              e.Fps > 0 || PortStore.PortExists(_settings, e.Id) || RunnerCatalog.Has(e.Id)))
                     Consider(effort);

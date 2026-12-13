@@ -105,9 +105,15 @@ public static class Score
         // A build that does not run cannot be "fitting": report zero rather than a flattering guess.
         if (e.Fps <= 0 && e.Playable < 1) return 0;
 
-        var gpu = 60;
-        if (e.Gpu.Length > 0)
-            gpu = e.Gpu.Any(g => g.Contains(rig.GpuVendor, StringComparison.OrdinalIgnoreCase)) ? 100 : 25;
+        // A native Linux build has no Windows path here.
+        if (OperatingSystem.IsWindows()
+            && string.Equals(e.Platform, "linux", StringComparison.OrdinalIgnoreCase)) return 0;
+
+        // The card the build was made for decides most of it: an NVIDIA-only build on a Radeon is
+        // the one mistake this score exists to prevent. A build with no target runs anywhere.
+        var gpu = e.Gpu.Length == 0
+            ? 82
+            : e.Gpu.Any(g => g.Contains(rig.GpuVendor, StringComparison.OrdinalIgnoreCase)) ? 100 : 18;
 
         var fps = Clamp(e.Fps / 30.0, 0, 1) * 100;
         var stability = Clamp(e.Stability, 0, 1) * 100;
@@ -117,13 +123,22 @@ public static class Score
         // goes nowhere: the project's own progress is a fifth of the score.
         var progress = Clamp(e.Percent / 100.0, 0, 1) * 100;
 
-        var fit = 0.38 * gpu + 0.26 * fps + 0.12 * stability + 0.08 * story + 0.16 * progress;
+        var fit = 0.36 * gpu + 0.25 * fps + 0.12 * stability + 0.07 * story + 0.20 * progress;
 
-        // A build tuned for a small card is the one that keeps inside it: that tuning is why it does
-        // not crash from a full card there. A card well above that size gains nothing from it.
-        var vram = e.Vram > 0 && rig.VramGb > 0 && rig.VramGb <= e.Vram + 2 ? 15 : 0;
+        // A native Linux build skips Proton entirely, which is worth a few points on Linux.
+        if (!OperatingSystem.IsWindows()
+            && string.Equals(e.Platform, "linux", StringComparison.OrdinalIgnoreCase)) fit += 4;
 
-        return Math.Min(100, (int)Math.Round(fit + vram));
+        // A build tuned for a small card is the one that keeps inside it. Above that card size it
+        // is simply a good fit; well below it, its tuning is what works against this PC.
+        if (e.Vram > 0 && rig.VramGb > 0)
+        {
+            if (rig.VramGb + 1 < e.Vram) fit -= 10;
+            else if (rig.VramGb >= e.Vram + 4) fit += 4;
+            else fit += 7;
+        }
+
+        return Math.Clamp((int)Math.Round(fit), 0, 100);
     }
 
     public static string FitLabel(int fit) => fit switch
@@ -145,14 +160,23 @@ public static class Score
                 ? $"built for {string.Join("/", e.Gpu)}"
                 : $"{string.Join("/", e.Gpu)}-only build on your {rig.GpuVendor} card";
 
+        if (!OperatingSystem.IsWindows()
+            && string.Equals(e.Platform, "linux", StringComparison.OrdinalIgnoreCase))
+            vendor += " \u00b7 native Linux build";
+
         var pace = e.Fps >= 25 ? $"{e.Fps:0} fps, close to the console's 30"
             : e.Fps >= 12 ? $"{e.Fps:0} fps, playable but slow"
             : $"{e.Fps:0} fps, far from playable speed";
 
         var reason = $"{vendor} · {pace}";
         if (e.Percent > 0) reason += $" · {e.Percent:0}% of the way";
-        if (e.Vram > 0 && rig.VramGb > 0 && rig.VramGb <= e.Vram + 2)
-            reason += $" · tuned for a {e.Vram} GB card";
+        if (e.Vram > 0 && rig.VramGb > 0)
+        {
+            if (rig.VramGb + 1 < e.Vram)
+                reason += $" · tuned for a {e.Vram} GB card, this PC has {rig.VramGb} GB";
+            else if (rig.VramGb <= e.Vram + 3)
+                reason += $" · tuned for a {e.Vram} GB card";
+        }
         var note = HardwareCheck.Note(rig);
         return note is null ? reason : reason + " · " + note;
     }

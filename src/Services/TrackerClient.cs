@@ -41,10 +41,16 @@ public static class TrackerClient
     /// the tracker shows one bundled runner and nothing else.
     private static string FallbackPath => Path.Combine(AppContext.BaseDirectory, "Data", "tracker-fallback.json");
 
-    public static async Task<TrackerResult> LoadAsync(bool force, CancellationToken ct = default)
+    public static async Task<TrackerResult> LoadAsync(bool force, CancellationToken ct = default,
+                                                       bool cacheOnly = false)
     {
         PathService.EnsureLocal();
         var cache = PathService.TrackerCache;
+        if (cacheOnly && File.Exists(cache))
+        {
+            var only = TryParseFile(cache);
+            if (only is not null) return Success(cache, only, false, null);
+        }
         var fresh = File.Exists(cache) && File.GetLastWriteTimeUtc(cache) > DateTime.UtcNow.AddHours(-3);
 
         if (!force && fresh)

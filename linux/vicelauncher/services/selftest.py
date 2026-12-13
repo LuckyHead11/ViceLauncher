@@ -230,6 +230,19 @@ def run() -> int:
         check("fit rewards the matching GPU vendor", score.fit(nv, rig) > score.fit(amd, rig) + 20,
               f"{score.fit(nv, rig)} vs {score.fit(amd, rig)}")
         check("fit is zero for a build that does not run", score.fit(Effort(fps=0), rig) == 0)
+        radeon = Rig(gpu_vendor="AMD", gpu_name="test Radeon", vram_gb=16)
+        check("an AMD build wins on an AMD card", score.fit(amd, radeon) > score.fit(nv, radeon),
+              f"{score.fit(amd, radeon)} vs {score.fit(nv, radeon)}")
+        linux_port = Effort(fps=25, gpu=["AMD"], playable=1, platform="linux")
+        windows_port = Effort(fps=25, gpu=["AMD"], playable=1)
+        check("a native Linux build gets the platform bonus",
+              score.fit(linux_port, radeon) > score.fit(windows_port, radeon),
+              f"{score.fit(linux_port, radeon)} vs {score.fit(windows_port, radeon)}")
+        big = Effort(fps=25, gpu=["NVIDIA"], playable=1, percent=80, vram=16)
+        small = Effort(fps=25, gpu=["NVIDIA"], playable=1, percent=80, vram=8)
+        twelve = Rig(gpu_vendor="NVIDIA", vram_gb=12)
+        check("a card below a build's tuning is penalised", score.fit(big, twelve) < score.fit(small, twelve),
+              f"{score.fit(big, twelve)} vs {score.fit(small, twelve)}")
         kelv = Effort(loads=1, boots=1, menu=1, world=1, playable=1, story=0.25, render=0.25, fps=10, stability=0.8)
         check("percent follows the tracker's ladder", abs(score.percent(kelv) - 68.8) < 0.3,
               f"{score.percent(kelv):.1f}")

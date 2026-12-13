@@ -310,6 +310,26 @@ public partial class App : Application
             return;
         }
 
+        // Development: report how long the window and the port list take to appear.
+        if (e.Args.Any(a => string.Equals(a, "--startup-time", StringComparison.OrdinalIgnoreCase)))
+        {
+            ApplyTheme(SystemDark());
+            var started = System.Diagnostics.Stopwatch.StartNew();
+            long painted = -1;
+            var preview = new MainWindow();
+            MainWindow = preview;
+            preview.ContentRendered += (_, _) => painted = started.ElapsedMilliseconds;
+            preview.Loaded += async (_, _) =>
+            {
+                for (var i = 0; i < 600 && !preview.HasRows; i++) await Task.Delay(50);
+                var rows = started.ElapsedMilliseconds;
+                Console.WriteLine($"startup: painted={painted} ms, rows={rows} ms");
+                Shutdown(0);
+            };
+            preview.Show();
+            return;
+        }
+
         // Development: draw the port detail (its VERSION picker) to a PNG.
         var portAt = Array.FindIndex(e.Args,
             a => string.Equals(a, "--port-preview", StringComparison.OrdinalIgnoreCase));

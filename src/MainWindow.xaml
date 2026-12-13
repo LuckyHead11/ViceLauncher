@@ -50,7 +50,7 @@
                          GroupName="tabs" Checked="Tab_Checked" Tag="ports"/>
             <RadioButton x:Name="TabMods" Style="{StaticResource Tab}" Content="Mods"
                          GroupName="tabs" Checked="Tab_Checked" Tag="mods"/>
-            <RadioButton x:Name="TabSessions" Style="{StaticResource Tab}" Content="Sessions"
+            <RadioButton x:Name="TabSessions" Style="{StaticResource Tab}" Content="Statistics"
                          GroupName="tabs" Checked="Tab_Checked" Tag="sessions"/>
             <RadioButton x:Name="TabSettings" Style="{StaticResource Tab}" Content="Settings"
                          GroupName="tabs" Checked="Tab_Checked" Tag="settings"/>
@@ -415,7 +415,7 @@
           <StackPanel Margin="28,18,16,14">
             <StackPanel>
               <TextBlock Text="PLAY HISTORY" Style="{StaticResource ColHead}"/>
-              <TextBlock Text="Sessions" FontSize="26" FontWeight="SemiBold"
+              <TextBlock Text="Statistics" FontSize="26" FontWeight="SemiBold"
                          Margin="0,4,0,0"/>
               <TextBlock x:Name="SessionsHint" Style="{StaticResource Meta}"
                          Margin="0,5,0,0" TextWrapping="Wrap"

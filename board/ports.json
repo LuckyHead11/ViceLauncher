@@ -23,7 +23,7 @@
     "name": "VODKA",
     "gpu": "NVIDIA",
     "repo": "skuza-oss/vodka",
-    "score": 90,
+    "score": 94,
     "verified": true,
     "source": "runner"
   },
@@ -60,7 +60,7 @@
     "name": "larp-dilih",
     "gpu": "NVIDIA",
     "repo": "RicerBoy/DropItLikeItsHot",
-    "score": 91,
+    "score": 92,
     "verified": true,
     "source": "buildwatch"
   },
@@ -105,7 +105,7 @@
     "name": "JAXE",
     "gpu": "NVIDIA",
     "repo": "git.gtahub.st/MrEikka/jaxe",
-    "score": 72,
+    "score": 93,
     "verified": true,
     "source": "buildwatch"
   },
@@ -233,7 +233,7 @@
     "name": "Kelvaroq",
     "gpu": "NVIDIA",
     "repo": "stellarr-studio/kelvaroq",
-    "score": 42,
+    "score": 96,
     "verified": true,
     "source": "buildwatch"
   },
@@ -309,6 +309,16 @@
     "buildwatch": "whiskey",
     "gpu": "NVIDIA",
     "repo": "nerofrizzy/Whiskey",
+    "score": 94,
+    "verified": true,
+    "source": "buildwatch"
+  },
+  {
+    "id": "shadder",
+    "name": "SHADDER",
+    "buildwatch": "SHADDER (v10.0)",
+    "gpu": "NVIDIA/AMD/Intel",
+    "repo": "shadder6/SHADDER",
     "score": 94,
     "verified": true,
     "source": "buildwatch"

@@ -31,10 +31,18 @@ public static class BuildWatchClient
 
     private static string CachePath => Path.Combine(PathService.LocalRoot, "cache", "buildwatch.js");
 
-    public static async Task<BuildWatchResult> LoadAsync(bool force, CancellationToken ct = default)
+    public static bool HasCache => File.Exists(CachePath);
+
+    public static async Task<BuildWatchResult> LoadAsync(bool force, CancellationToken ct = default,
+                                                          bool cacheOnly = false)
     {
         PathService.EnsureLocal();
         var cache = CachePath;
+        if (cacheOnly && File.Exists(cache))
+        {
+            var only = ParseSafe(File.ReadAllText(cache));
+            if (only.Count > 0) return new BuildWatchResult(only, File.GetLastWriteTimeUtc(cache), false, null);
+        }
         var fresh = File.Exists(cache) && File.GetLastWriteTimeUtc(cache) > DateTime.UtcNow - Fresh;
 
         if (!force && fresh)

@@ -320,6 +320,19 @@ public static class SelfTest
             $"{Score.Fit(nvidia, rig)} vs {Score.Fit(amd, rig)}");
         Check("fit is zero for a build that does not run", Score.Fit(new Effort { Fps = 0 }, rig) == 0);
 
+        // The combination that matters: the best build for each card and platform.
+        var radeon = new Rig { GpuVendor = "AMD", GpuName = "test Radeon", VramGb = 16 };
+        Check("an AMD build wins on an AMD card", Score.Fit(amd, radeon) > Score.Fit(nvidia, radeon),
+            $"{Score.Fit(amd, radeon)} vs {Score.Fit(nvidia, radeon)}");
+        var nativeLinux = new Effort { Fps = 25, Gpu = new[] { "AMD" }, Playable = 1, Platform = "linux" };
+        Check("a native Linux build cannot fit Windows", Score.Fit(nativeLinux, radeon) == 0);
+        var bigTuned = new Effort { Fps = 25, Gpu = new[] { "NVIDIA" }, Playable = 1, Percent = 80, Vram = 16 };
+        var smallTuned = new Effort { Fps = 25, Gpu = new[] { "NVIDIA" }, Playable = 1, Percent = 80, Vram = 8 };
+        var twelveGb = new Rig { GpuVendor = "NVIDIA", VramGb = 12 };
+        Check("a card below a build's tuning is penalised",
+            Score.Fit(bigTuned, twelveGb) < Score.Fit(smallTuned, twelveGb),
+            $"{Score.Fit(bigTuned, twelveGb)} vs {Score.Fit(smallTuned, twelveGb)}");
+
         // Two builds with the same speed, the later one further along: it has to score higher,
         // which is the whole point of counting progress.
         var early = new Effort { Fps = 19, Stability = 0.8, Story = 0.05, Gpu = new[] { "NVIDIA" }, Playable = 1, Percent = 45 };
