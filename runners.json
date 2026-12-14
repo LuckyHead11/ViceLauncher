@@ -1209,5 +1209,41 @@
         "link": "SHADDER requirements"
       }
     }
+  },
+  {
+    "id": "victory-hyperbuild",
+    "name": "Xanax",
+    "repo": "jzvgrow-dot/Xanax",
+    "branch": "main",
+    "approach": "Compatibility layer",
+    "gpu": ["NVIDIA"],
+    "fps": 20,
+    "render": 0,
+    "story": 0,
+    "stability": 0,
+    "percent": -1,
+    "verified": false,
+    "notes": "Xanax (Victory-Hyperbuild) by jzvgrow-dot: an independent GTA VI PC port rebased onto the vodka v0.7.0 architecture, developed and measured on an RTX 4080 Super (Ryzen 9 9950X, 32 GB RAM). It has no releases, so the  launcher builds it from source with Rust (the first install takes a while). Series-S profile is the default, with DLSS frame generation 2x. From the project's RESULTS.md  (25 documented runs): play checks in-world with on-foot  and vehicle-entry gameplay working, run 4 settled ~19-21 rendered fps (~38-42 presented at FG 2x); a 50m40s  player session ran with zero crashes and 118,200  presented frames. Stable presented 60 fps is not yet  held and is not claimed. Settings, saves and caches  live under the larp data folder for title 7952987A,  shared with other larp-lineage builds.",
+    "recipe": {
+      "id": "victory-hyperbuild",
+      "repo": "jzvgrow-dot/Xanax",
+      "branch": "main",
+      "readme": "README.md",
+      "homepage": "https://github.com/jzvgrow-dot/Xanax",
+      "source": {
+        "type": "git",
+        "dest": "app"
+      },
+      "prep": {
+        "type": "cargo",
+        "args": "--locked -p larp"
+      },
+      "run": {
+        "exe": "app\\target\\release\\vodka.exe",
+        "args": "run \"{gameExe}\" --execute",
+        "workingDir": "app"
+      }
+      "flags": []
+    }
   }
 ]
