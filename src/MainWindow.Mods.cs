@@ -111,6 +111,12 @@ public partial class MainWindow
 
     private void RefreshMods(bool force = false) => _ = RefreshModsAsync(force);
 
+    /// <summary>The catalogue and its cards are kept: a tab switch shows them again, it does not reload.</summary>
+    private void RefreshModsIfNeeded()
+    {
+        if (_mods is null) RefreshMods();
+    }
+
     /// <summary>Draw the Mods tab and the first mod's page to PNG for the README.</summary>
     public async Task PreviewMods(string folder, string? portId = null, string? modId = null)
     {
@@ -279,6 +285,9 @@ public partial class MainWindow
 
     private static readonly HttpClient ModImageHttp = new() { Timeout = TimeSpan.FromSeconds(20) };
     private static readonly Dictionary<string, BitmapImage?> ModImageCache = new(StringComparer.OrdinalIgnoreCase);
+    // A card's banner is decoded once and kept on disk: the next visit, or the next start, reads
+    // the file instead of downloading and decoding the full-size image again.
+    private static readonly System.Threading.SemaphoreSlim ModImageGate = new(4);
 
     /// <summary>The banner every card gets: the mod's own image when the catalogue has one.</summary>
     private static LinearGradientBrush BannerGradient() => new()
@@ -307,24 +316,39 @@ public partial class MainWindow
 
     private static async Task LoadModImageAsync(Border target, string url)
     {
+        await ModImageGate.WaitAsync();
         try
         {
-            var bytes = await ModImageHttp.GetByteArrayAsync(url);
-            var image = new BitmapImage();
-            using (var stream = new MemoryStream(bytes))
+            var key = Convert.ToHexString(
+                System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(url)))
+                .ToLowerInvariant();
+            var file = Path.Combine(PathService.LocalRoot, "cache", "mod-images", key);
+            if (!File.Exists(file))
             {
-                image.BeginInit();
-                image.CacheOption = BitmapCacheOption.OnLoad;
-                image.StreamSource = stream;
-                image.EndInit();
-                image.Freeze();
+                var bytes = await ModImageHttp.GetByteArrayAsync(url);
+                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                await File.WriteAllBytesAsync(file, bytes);
             }
+
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            // 360 px is more than a card shows, and keeps the decode small.
+            image.DecodePixelWidth = 360;
+            image.UriSource = new Uri(file);
+            image.EndInit();
+            image.Freeze();
+
             ModImageCache[url] = image;
             target.Background = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
         }
         catch
         {
             ModImageCache[url] = null;
+        }
+        finally
+        {
+            ModImageGate.Release();
         }
     }
 

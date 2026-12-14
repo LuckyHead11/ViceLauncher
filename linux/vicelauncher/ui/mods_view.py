@@ -105,6 +105,10 @@ class ModsPage(Gtk.Stack):
     def refresh(self, force: bool = False) -> None:
         if self.loading:
             return
+        # The catalogue and its cards stay on the page: a tab switch shows them again, it does
+        # not re-parse 110 mods and rebuild every card.
+        if self.all_mods and not force:
+            return
         self.loading = True
         self.hint.set_text("Reading the catalogue…")
         self._load_ports()
@@ -220,6 +224,13 @@ class ModsPage(Gtk.Stack):
     def _load_image(self, url: str, area: Gtk.DrawingArea) -> None:
         if not url:
             return
+        pixbuf = getattr(self, "_pixbufs", {}).get(url)
+        if pixbuf is not None:
+            area._pixbuf = pixbuf
+            area.queue_draw()
+            return
+        if not hasattr(self, "_pixbufs"):
+            self._pixbufs = {}
 
         def work():
             key = hashlib.sha1(url.encode("utf-8")).hexdigest()
@@ -232,6 +243,7 @@ class ModsPage(Gtk.Stack):
         def done(path):
             try:
                 area._pixbuf = GdkPixbuf.Pixbuf.new_from_file(path)
+                self._pixbufs[url] = area._pixbuf
                 area.queue_draw()
             except Exception:  # noqa: BLE001 - a broken image keeps the gradient
                 pass

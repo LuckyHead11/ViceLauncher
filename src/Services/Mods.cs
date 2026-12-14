@@ -69,15 +69,20 @@ public static class ModsCatalog
     private static string CachePath => Path.Combine(PathService.LocalRoot, "cache", "mods.json");
     private static string FallbackPath => Path.Combine(AppContext.BaseDirectory, "Data", "mods-fallback.json");
 
+    private static ModsResult? _memory;
+    private static DateTime _memoryAt;
+
     public static async Task<ModsResult> LoadAsync(bool force, CancellationToken ct = default)
     {
+        if (!force && _memory is not null && DateTime.UtcNow - _memoryAt < Fresh) return _memory;
+
         PathService.EnsureLocal();
         var cache = CachePath;
         var fresh = File.Exists(cache) && File.GetLastWriteTimeUtc(cache) > DateTime.UtcNow - Fresh;
         if (!force && fresh)
         {
             var cached = ParseSafe(File.ReadAllText(cache), File.GetLastWriteTimeUtc(cache));
-            if (cached.Mods.Count > 0) return cached;
+            if (cached.Mods.Count > 0) return Remember(cached);
         }
 
         try
@@ -89,22 +94,33 @@ public static class ModsCatalog
             if (parsed.Mods.Count == 0) throw new InvalidOperationException("the catalogue carried no mods");
             Directory.CreateDirectory(Path.GetDirectoryName(cache)!);
             await File.WriteAllTextAsync(cache, text, ct);
-            return parsed;
+            return Remember(parsed);
         }
         catch (Exception ex)
         {
             if (File.Exists(cache))
             {
                 var cached = ParseSafe(File.ReadAllText(cache), File.GetLastWriteTimeUtc(cache));
-                if (cached.Mods.Count > 0) return cached with { Offline = true, Error = ex.Message };
+                if (cached.Mods.Count > 0) return Remember(cached with { Offline = true, Error = ex.Message });
             }
             if (File.Exists(FallbackPath))
             {
                 var shipped = ParseSafe(File.ReadAllText(FallbackPath), null);
-                if (shipped.Mods.Count > 0) return shipped with { Offline = true, Error = ex.Message };
+                if (shipped.Mods.Count > 0) return Remember(shipped with { Offline = true, Error = ex.Message });
             }
             return new ModsResult(new List<ModEntry>(), null, true, ex.Message);
         }
+    }
+
+    /// <summary>Keep the parsed catalogue for the next tab switch; an offline copy is not kept.</summary>
+    private static ModsResult Remember(ModsResult result)
+    {
+        if (result.Mods.Count > 0 && !result.Offline)
+        {
+            _memory = result;
+            _memoryAt = DateTime.UtcNow;
+        }
+        return result;
     }
 
     private static ModsResult ParseSafe(string text, DateTime? updated)
@@ -232,15 +248,27 @@ public static class ModInstaller
 
     private static string ManifestPath => Path.Combine(PathService.LocalRoot, "mods", "installed.json");
 
+    private static List<InstalledMod>? _installed;
+    private static DateTime _installedAt;
+
     public static List<InstalledMod> Installed()
     {
         try
         {
-            if (!File.Exists(ManifestPath)) return new List<InstalledMod>();
+            if (!File.Exists(ManifestPath))
+            {
+                _installed = new List<InstalledMod>();
+                _installedAt = DateTime.MinValue;
+                return _installed;
+            }
+            var stamp = File.GetLastWriteTimeUtc(ManifestPath);
+            if (_installed is not null && stamp == _installedAt) return _installed;
             var text = File.ReadAllText(ManifestPath);
-            return JsonSerializer.Deserialize<List<InstalledMod>>(text) ?? new List<InstalledMod>();
+            _installed = JsonSerializer.Deserialize<List<InstalledMod>>(text) ?? new List<InstalledMod>();
+            _installedAt = stamp;
+            return _installed;
         }
-        catch { return new List<InstalledMod>(); }
+        catch { return _installed ?? new List<InstalledMod>(); }
     }
 
     private static void Save(List<InstalledMod> mods)
@@ -250,6 +278,8 @@ public static class ModInstaller
         var tmp = ManifestPath + ".tmp";
         File.WriteAllText(tmp, JsonSerializer.Serialize(mods, new JsonSerializerOptions { WriteIndented = true }));
         File.Move(tmp, ManifestPath, true);
+        _installed = mods;
+        _installedAt = File.GetLastWriteTimeUtc(ManifestPath);
     }
 
     public static int CountForPort(string portId) =>

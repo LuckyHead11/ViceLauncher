@@ -120,15 +120,24 @@ def _parse(text: str) -> List[Mod]:
     return [m for m in mods if m.id]
 
 
+_memory = None
+_memory_at = 0.0
+
+
 def load(force: bool = False) -> Tuple[List[Mod], bool, str]:
     """(mods, offline, error). Live first, then the cache, then the copy shipped in the app."""
+    global _memory, _memory_at
+    if not force and _memory is not None and time.time() - _memory_at < CACHE_SECONDS:
+        return _memory
     cache = _cache_path()
     fresh = os.path.isfile(cache) and time.time() - os.path.getmtime(cache) < CACHE_SECONDS
     if not force and fresh:
         try:
             mods = _parse(open(cache, encoding="utf-8").read())
             if mods:
-                return mods, False, ""
+                _memory = (mods, False, "")
+                _memory_at = time.time()
+                return _memory
         except (OSError, ValueError):
             pass
     try:
@@ -138,7 +147,9 @@ def load(force: bool = False) -> Tuple[List[Mod], bool, str]:
             raise RuntimeError("the catalogue carried no mods")
         os.makedirs(os.path.dirname(cache), exist_ok=True)
         open(cache, "w", encoding="utf-8").write(text)
-        return mods, False, ""
+        _memory = (mods, False, "")
+        _memory_at = time.time()
+        return _memory
     except Exception as ex:  # noqa: BLE001 - any failure falls back to a saved copy
         for path in (cache, resource("Data", "mods-fallback.json")):
             try:
@@ -156,12 +167,29 @@ def _manifest() -> str:
     return os.path.join(paths.local_root(), "mods", "installed.json")
 
 
+_installed = None
+_installed_at = 0.0
+
+
 def installed() -> List[dict]:
+    """The manifest is read once per change: every card asks for it, per port."""
+    global _installed, _installed_at
+    path = _manifest()
     try:
-        items = json.load(open(_manifest(), encoding="utf-8"))
-        return items if isinstance(items, list) else []
+        stamp = os.path.getmtime(path)
+    except OSError:
+        _installed = []
+        _installed_at = 0.0
+        return _installed
+    if _installed is not None and stamp == _installed_at:
+        return _installed
+    try:
+        items = json.load(open(path, encoding="utf-8"))
+        _installed = items if isinstance(items, list) else []
     except (OSError, ValueError):
-        return []
+        _installed = []
+    _installed_at = stamp
+    return _installed
 
 
 def _save(items: List[dict]) -> None:
@@ -172,6 +200,12 @@ def _save(items: List[dict]) -> None:
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(items, f, indent=2)
     os.replace(tmp, path)
+    global _installed, _installed_at
+    _installed = items
+    try:
+        _installed_at = os.path.getmtime(path)
+    except OSError:
+        _installed_at = 0.0
 
 
 def count_for_port(port_id: str) -> int:

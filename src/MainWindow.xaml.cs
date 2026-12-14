@@ -1060,7 +1060,7 @@ public partial class MainWindow : Window
         }
 
         if (key == "play") RefreshPlay();
-        else if (key == "mods") RefreshMods();
+        else if (key == "mods") RefreshModsIfNeeded();
         else if (key == "sessions") RefreshSessions();
         else if (key == "settings") ShowSettingsPage();
         if (GamePad.InUse && IsLoaded) FocusPage(key);
