@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32;
@@ -503,208 +504,408 @@ public partial class MainWindow
         ModDetailScroll.Visibility = Visibility.Visible;
         ModDetailScroll.ScrollToTop();
 
+        var ports = InstalledPorts();
+
+        // ---- top bar: back on the left, the repository on the right ----
+        var top = new Grid { Margin = new Thickness(0, 0, 0, 14) };
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
         var back = new Button
         {
             Style = (Style)FindResource("Secondary"),
-            Content = "←  All mods",
-            HorizontalAlignment = HorizontalAlignment.Left,
+            Content = "\u2190  All mods",
             Padding = new Thickness(12, 6, 14, 6),
-            FontWeight = FontWeights.SemiBold,
-            Margin = new Thickness(0, 0, 0, 12)
+            FontWeight = FontWeights.SemiBold
         };
         back.Click += (_, _) =>
         {
             ModDetailScroll.Visibility = Visibility.Collapsed;
             ModsHome.Visibility = Visibility.Visible;
         };
-        ModDetail.Children.Add(back);
+        top.Children.Add(back);
 
-        var banner = new Border
-        {
-            Height = 190,
-            CornerRadius = new CornerRadius(14),
-            Background = BannerGradient(),
-            Margin = new Thickness(0, 0, 0, 16)
-        };
-        ApplyModImage(banner, mod.Image);
-        ModDetail.Children.Add(banner);
-
-        ModDetail.Children.Add(new TextBlock
-        {
-            Text = mod.Name,
-            FontSize = 30,
-            FontWeight = FontWeights.SemiBold,
-            TextWrapping = TextWrapping.Wrap
-        });
-        ModDetail.Children.Add(new TextBlock
-        {
-            Text = $"{Nice(mod.Category)} · {mod.Stars} stars · {mod.Licence}",
-            Style = (Style)FindResource("Meta"),
-            Margin = new Thickness(0, 6, 0, 0)
-        });
-        ModDetail.Children.Add(new TextBlock
-        {
-            Text = mod.Lead.Length > 0 ? mod.Lead : mod.Blurb,
-            Style = (Style)FindResource("Meta"),
-            TextWrapping = TextWrapping.Wrap,
-            FontSize = 13,
-            Margin = new Thickness(0, 12, 0, 0)
-        });
-        if (mod.Summary.Length > 0 && mod.Summary != mod.Lead)
-            ModDetail.Children.Add(new TextBlock
-            {
-                Text = mod.Summary,
-                Style = (Style)FindResource("Meta"),
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 10, 0, 0)
-            });
-
-        var link = new Button
+        var repo = new Button
         {
             Style = (Style)FindResource("Secondary"),
             Content = "Open on GitHub",
-            HorizontalAlignment = HorizontalAlignment.Left,
-            Padding = new Thickness(12, 5, 12, 5),
-            Margin = new Thickness(0, 14, 0, 0)
+            Padding = new Thickness(12, 6, 14, 6)
         };
-        link.Click += (_, _) => Process.Start(new ProcessStartInfo
+        Grid.SetColumn(repo, 2);
+        repo.Click += (_, _) => Process.Start(new ProcessStartInfo
         {
             FileName = "https://github.com/" + mod.Repo,
             UseShellExecute = true
         });
-        ModDetail.Children.Add(link);
+        top.Children.Add(repo);
+        ModDetail.Children.Add(top);
+
+        // ---- hero: the banner, the name and the facts that identify it ----
+        var hero = new Border
+        {
+            Style = (Style)FindResource("SessionCard"),
+            CornerRadius = new CornerRadius(14),
+            Padding = new Thickness(0),
+            Margin = new Thickness(0, 0, 0, 16),
+            ClipToBounds = true
+        };
+        var heroStack = new StackPanel();
+        var banner = new Border
+        {
+            Height = 200,
+            CornerRadius = new CornerRadius(13, 13, 0, 0),
+            Background = BannerGradient()
+        };
+        ApplyModImage(banner, mod.Image);
+        heroStack.Children.Add(banner);
+
+        var body = new StackPanel { Margin = new Thickness(22, 18, 22, 20) };
+        body.Children.Add(new TextBlock
+        {
+            Text = mod.Name,
+            FontSize = 32,
+            FontWeight = FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap
+        });
+
+        var pills = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
+        pills.Children.Add(Pill(Nice(mod.Category)));
+        if (mod.Stars > 0) pills.Children.Add(Pill("\u2605 " + mod.Stars));
+        if (mod.Licence.Length > 0) pills.Children.Add(Pill(mod.Licence));
+        if (mod.ReleaseTag.Length > 0) pills.Children.Add(Pill(mod.ReleaseTag));
+        body.Children.Add(pills);
+
+        var lead = mod.Lead.Length > 0 ? mod.Lead : mod.Blurb;
+        if (lead.Length > 0)
+            body.Children.Add(new TextBlock
+            {
+                Text = lead,
+                Style = (Style)FindResource("Meta"),
+                TextWrapping = TextWrapping.Wrap,
+                FontSize = 14,
+                LineHeight = 21,
+                Margin = new Thickness(0, 14, 0, 0)
+            });
+        heroStack.Children.Add(body);
+        hero.Child = heroStack;
+        ModDetail.Children.Add(hero);
 
         if (!mod.IsInstallable)
         {
-            ModDetail.Children.Add(new TextBlock
+            var note = new Border
             {
-                Text = "This is a launcher or tool, not a mod that drops into a port, so it is opened from its repository.",
+                Style = (Style)FindResource("SessionCard"),
+                Padding = new Thickness(18, 14, 18, 14)
+            };
+            note.Child = new TextBlock
+            {
+                Text = "This is a launcher or tool, not a mod that drops into a port, so it is opened "
+                       + "from its repository.",
                 Style = (Style)FindResource("Meta"),
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 14, 0, 0)
-            });
+                TextWrapping = TextWrapping.Wrap
+            };
+            ModDetail.Children.Add(note);
             return;
         }
 
-        var ports = InstalledPorts();
-        ModDetail.Children.Add(new TextBlock
+        // ---- two columns: what it is and where it was tested, then the install card ----
+        var columns = new Grid();
+        columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(352) });
+
+        var left = new StackPanel { Margin = new Thickness(0, 0, 16, 0) };
+        var right = new StackPanel();
+        Grid.SetColumn(right, 1);
+        columns.Children.Add(left);
+        columns.Children.Add(right);
+        ModDetail.Children.Add(columns);
+
+        // About
+        var about = new Border
+        {
+            Style = (Style)FindResource("SessionCard"),
+            Padding = new Thickness(18, 16, 18, 18),
+            Margin = new Thickness(0, 0, 0, 12)
+        };
+        var aboutBody = new StackPanel();
+        aboutBody.Children.Add(new TextBlock
+        {
+            Text = "ABOUT",
+            Style = (Style)FindResource("ColHead")
+        });
+        var summary = mod.Summary.Length > 0 && mod.Summary != mod.Lead ? mod.Summary : "";
+        aboutBody.Children.Add(new TextBlock
+        {
+            Text = summary.Length > 0 ? summary : (mod.Blurb.Length > 0 ? mod.Blurb : "No description in the catalogue."),
+            Style = (Style)FindResource("Meta"),
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 13,
+            LineHeight = 20,
+            Margin = new Thickness(0, 9, 0, 0)
+        });
+        about.Child = aboutBody;
+        left.Children.Add(about);
+
+        // Compatibility: compact rows, best first, never a wall of grey text.
+        var compat = new Border
+        {
+            Style = (Style)FindResource("SessionCard"),
+            Padding = new Thickness(18, 16, 18, 16)
+        };
+        var compatBody = new StackPanel();
+        var compatHead = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
+        compatHead.Children.Add(new TextBlock
         {
             Text = "COMPATIBILITY",
-            Style = (Style)FindResource("ColHead"),
-            Margin = new Thickness(0, 20, 0, 6)
+            Style = (Style)FindResource("ColHead")
         });
+        var legend = new TextBlock
+        {
+            Text = "on your installed ports",
+            Style = (Style)FindResource("Meta"),
+            HorizontalAlignment = HorizontalAlignment.Right
+        };
+        DockPanel.SetDock(legend, Dock.Right);
+        compatHead.Children.Add(legend);
+        compatBody.Children.Add(compatHead);
+
         if (ports.Count == 0)
-            ModDetail.Children.Add(new TextBlock
+        {
+            compatBody.Children.Add(new TextBlock
             {
                 Text = "No port is installed yet. Install one, then come back.",
-                Style = (Style)FindResource("Meta")
-            });
-
-        var targets = new List<Effort>();
-        foreach (var port in ports.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
-        {
-            var answer = AnswerFor(mod, port);
-            var works = answer?.Works == true;
-            if (works) targets.Add(port);
-            var line = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
-            line.Children.Add(new TextBlock
-            {
-                Text = port.Name,
-                Style = (Style)FindResource("Mono"),
-                FontSize = 12,
-                Width = 190
-            });
-            line.Children.Add(new TextBlock
-            {
-                Text = answer is null
-                    ? "Not listed for this port"
-                    : works
-                        ? $"Works · {answer.Yes} of {answer.N} testers" + (answer.Confirmed ? "" : " (early)")
-                        : answer.Broken
-                            ? $"Reported broken · {answer.Yes} of {answer.N}"
-                            : $"Testing · {answer.Yes} of {answer.N}",
                 Style = (Style)FindResource("Meta"),
-                Foreground = answer is null
-                    ? Brush("MutedBrush")
-                    : works ? Brush("SuccessBrush")
-                    : answer.Broken ? Brush("DangerBrush") : Brush("MutedBrush")
+                TextWrapping = TextWrapping.Wrap
             });
-            ModDetail.Children.Add(line);
         }
-
-        ModDetail.Children.Add(new TextBlock
+        else
         {
-            Text = "INSTALL INTO",
-            Style = (Style)FindResource("ColHead"),
-            Margin = new Thickness(0, 16, 0, 4)
-        });
-        var picker = new ComboBox { Width = 260, Margin = new Thickness(0, 0, 0, 0) };
-        foreach (var target in targets) picker.Items.Add(new ComboBoxItem { Content = target.Name, Tag = target.Id });
-        if (picker.Items.Count > 0) picker.SelectedIndex = 0;
-        else picker.Items.Add(new ComboBoxItem { Content = "No installed port is listed as working", Tag = "" });
-        picker.SelectedIndex = 0;
-        picker.HorizontalAlignment = HorizontalAlignment.Left;
-        picker.IsEnabled = targets.Count > 0;
-        ModDetail.Children.Add(picker);
+            var ranked = ports
+                .OrderBy(p => Rank(AnswerFor(mod, p)))
+                .ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            var grid = new UniformGrid { Columns = 2 };
+            foreach (var port in ranked)
+            {
+                var answer = AnswerFor(mod, port);
+                var row = new DockPanel { Margin = new Thickness(0, 0, 12, 7) };
+                var dot = new System.Windows.Shapes.Ellipse
+                {
+                    Width = 7,
+                    Height = 7,
+                    Fill = CompatBrush(answer),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, 1, 7, 0)
+                };
+                row.Children.Add(dot);
+                row.Children.Add(new TextBlock
+                {
+                    Text = port.Name,
+                    Style = (Style)FindResource("Mono"),
+                    FontSize = 12,
+                    VerticalAlignment = VerticalAlignment.Center
+                });
+                row.Children.Add(new TextBlock
+                {
+                    Text = CompatText(answer),
+                    Style = (Style)FindResource("Meta"),
+                    Foreground = CompatBrush(answer),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    ToolTip = CompatText(answer)
+                });
+                grid.Children.Add(row);
+            }
+            compatBody.Children.Add(grid);
+        }
+        compat.Child = compatBody;
+        left.Children.Add(compat);
 
-        var status = new TextBlock
+        // ---- install card ----
+        var installCard = new Border
+        {
+            Style = (Style)FindResource("SessionCard"),
+            Padding = new Thickness(18, 16, 18, 18),
+            Margin = new Thickness(0, 0, 0, 12)
+        };
+        var installBody = new StackPanel();
+        installBody.Children.Add(new TextBlock
+        {
+            Text = "INSTALL",
+            Style = (Style)FindResource("ColHead")
+        });
+        installBody.Children.Add(new TextBlock
+        {
+            Text = ports.Count == 0
+                ? "Install a port first; the mod goes into that port's own mods folder."
+                : "Pick the port this mod should go into.",
+            Style = (Style)FindResource("Meta"),
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 7, 0, 0)
+        });
+
+        var picker = new ComboBox
+        {
+            Margin = new Thickness(0, 12, 0, 0),
+            Height = 34,
+            VerticalContentAlignment = VerticalAlignment.Center
+        };
+        var rankedPorts = ports
+            .OrderBy(p => Rank(AnswerFor(mod, p)))
+            .ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        foreach (var port in rankedPorts)
+            picker.Items.Add(new ComboBoxItem { Content = port.Name, Tag = port.Id });
+        picker.IsEnabled = rankedPorts.Count > 0;
+        if (picker.Items.Count > 0) picker.SelectedIndex = 0;
+        installBody.Children.Add(picker);
+
+        var portNote = new TextBlock
         {
             Style = (Style)FindResource("Meta"),
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 8, 0, 0)
         };
-        ModDetail.Children.Add(status);
+        installBody.Children.Add(portNote);
 
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
         var install = new Button
         {
-            Style = (Style)FindResource("Secondary"),
             Content = "Download and add",
-            Padding = new Thickness(14, 7, 14, 7),
-            Background = new SolidColorBrush(Color.FromRgb(0x2F, 0x7D, 0x4F)),
+            Height = 38,
+            Margin = new Thickness(0, 14, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            FontWeight = FontWeights.SemiBold,
+            Background = Brush("SuccessBrush"),
             Foreground = Brushes.White,
-            BorderBrush = new SolidColorBrush(Color.FromRgb(0x2F, 0x7D, 0x4F)),
-            IsEnabled = targets.Count > 0
+            BorderBrush = Brush("SuccessBrush"),
+            Style = (Style)FindResource("Secondary")
         };
         var remove = new Button
         {
             Style = (Style)FindResource("Ghost"),
-            Content = "Remove",
-            Padding = new Thickness(10, 7, 10, 7),
-            Margin = new Thickness(8, 0, 0, 0),
+            Content = "Remove from this port",
+            Margin = new Thickness(0, 6, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
             IsEnabled = false
         };
-        actions.Children.Add(install);
-        actions.Children.Add(remove);
-        ModDetail.Children.Add(actions);
+        installBody.Children.Add(install);
+        installBody.Children.Add(remove);
+
+        var status = new TextBlock
+        {
+            Style = (Style)FindResource("Meta"),
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 10, 0, 0)
+        };
+        installBody.Children.Add(status);
+        installCard.Child = installBody;
+        right.Children.Add(installCard);
+
+        // ---- details card ----
+        var details = new Border
+        {
+            Style = (Style)FindResource("SessionCard"),
+            Padding = new Thickness(18, 16, 18, 16)
+        };
+        var detailsBody = new StackPanel();
+        detailsBody.Children.Add(new TextBlock
+        {
+            Text = "DETAILS",
+            Style = (Style)FindResource("ColHead"),
+            Margin = new Thickness(0, 0, 0, 8)
+        });
+        void Fact(string label, string value)
+        {
+            if (value.Length == 0) return;
+            var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
+            row.Children.Add(new TextBlock
+            {
+                Text = label,
+                Style = (Style)FindResource("Meta"),
+                Width = 92
+            });
+            row.Children.Add(new TextBlock
+            {
+                Text = value,
+                FontSize = 12,
+                TextWrapping = TextWrapping.Wrap,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                ToolTip = value
+            });
+            detailsBody.Children.Add(row);
+        }
+        Fact("Category", Nice(mod.Category));
+        Fact("Stars", mod.Stars.ToString());
+        Fact("Licence", mod.Licence);
+        Fact("Repository", mod.Repo);
+        Fact("Release", mod.ReleaseTag);
+        details.Child = detailsBody;
+        right.Children.Add(details);
+
+        Effort? SelectedPort() =>
+            rankedPorts.FirstOrDefault(p =>
+                string.Equals(p.Id, (picker.SelectedItem as ComboBoxItem)?.Tag as string,
+                              StringComparison.OrdinalIgnoreCase));
 
         void SyncButtons()
         {
-            var id = (picker.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
-            var entry = id.Length == 0 ? null : ModInstaller.Installed().FirstOrDefault(m =>
-                m.PortId.Equals(id, StringComparison.OrdinalIgnoreCase)
+            var port = SelectedPort();
+            var entry = port is null ? null : ModInstaller.Installed().FirstOrDefault(m =>
+                m.PortId.Equals(port.Id, StringComparison.OrdinalIgnoreCase)
                 && m.ModId.Equals(mod.Id, StringComparison.OrdinalIgnoreCase));
             var update = entry is not null && mod.ReleaseTag.Length > 0
                          && !entry.Version.Equals(mod.ReleaseTag, StringComparison.OrdinalIgnoreCase);
             install.Content = update ? "Update" : entry is not null ? "Reinstall" : "Download and add";
+            install.IsEnabled = port is not null;
             remove.IsEnabled = entry is not null;
+
+            if (port is null)
+            {
+                portNote.Text = "";
+                status.Text = "";
+                return;
+            }
+
+            var answer = AnswerFor(mod, port);
+            portNote.Text = CompatText(answer);
+            portNote.Foreground = CompatBrush(answer);
+            status.Foreground = Brush("MutedBrush");
             status.Text = entry is null
                 ? ""
-                : $"Installed ({entry.Version})" + (update ? $" · {mod.ReleaseTag} available" : "");
+                : $"Installed ({entry.Version})" + (update ? $" \u00b7 {mod.ReleaseTag} available" : "");
         }
+
         picker.SelectionChanged += (_, _) => SyncButtons();
         SyncButtons();
 
         install.Click += async (_, _) =>
         {
-            var id = (picker.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
-            if (id.Length == 0) return;
+            var port = SelectedPort();
+            if (port is null) return;
+
+            var answer = AnswerFor(mod, port);
+            if (answer?.Works != true)
+            {
+                var why = answer is null
+                    ? $"No PortWatch tester has confirmed this mod on {port.Name}."
+                    : answer.Broken
+                        ? $"PortWatch testers report this mod broken on {port.Name} ({answer.Yes} of {answer.N})."
+                        : $"Only {answer.Yes} of {answer.N} testers got this mod working on {port.Name}.";
+                if (MessageBox.Show(why + "\n\nIt may crash the game or do nothing. Add it anyway?",
+                        "Install on an unconfirmed port", MessageBoxButton.YesNo,
+                        MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                    return;
+            }
+
             install.IsEnabled = false;
-            install.Content = "Downloading…";
+            install.Content = "Downloading\u2026";
+            status.Foreground = Brush("MutedBrush");
             status.Text = "";
             try
             {
-                var result = await ModInstaller.InstallAsync(_settings, mod, id);
+                var result = await ModInstaller.InstallAsync(_settings, mod, port.Id);
                 status.Foreground = Brush("MutedBrush");
                 status.Text = $"{result.Files} file(s) added to {result.Folder} ({result.Version})."
                               + (result.Skipped > 0 ? $" {result.Skipped} file(s) already belonged to another mod." : "");
@@ -719,19 +920,18 @@ public partial class MainWindow
             }
             finally
             {
-                install.IsEnabled = true;
-                install.Content = "Download and add";
                 SyncButtons();
             }
         };
+
         remove.Click += (_, _) =>
         {
-            var id = (picker.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
-            if (id.Length == 0) return;
-            if (MessageBox.Show($"Remove {mod.Name} from {picker.Text}? Its files are deleted from the mods folder.",
+            var port = SelectedPort();
+            if (port is null) return;
+            if (MessageBox.Show($"Remove {mod.Name} from {port.Name}? Its files are deleted from the mods folder.",
                     "ViceLauncher", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                 return;
-            var removed = ModInstaller.Remove(_settings, id, mod.Id);
+            var removed = ModInstaller.Remove(_settings, port.Id, mod.Id);
             status.Foreground = Brush("MutedBrush");
             status.Text = $"Removed {removed} file(s).";
             SyncButtons();
@@ -739,6 +939,24 @@ public partial class MainWindow
             RenderModCards();
         };
     }
+
+    /// <summary>Order the compatibility list by how useful a port is for this mod.</summary>
+    private static int Rank(ModAnswer? answer) =>
+        answer is null ? 2 : answer.Works ? 0 : answer.Broken ? 3 : 1;
+
+    private static string CompatText(ModAnswer? answer) => answer is null
+        ? "Not tested"
+        : answer.Works
+            ? $"Works \u00b7 {answer.Yes}/{answer.N}" + (answer.Confirmed ? "" : " early")
+            : answer.Broken
+                ? $"Reported broken \u00b7 {answer.Yes}/{answer.N}"
+                : $"Testing \u00b7 {answer.Yes}/{answer.N}";
+
+    private Brush CompatBrush(ModAnswer? answer) => answer is null
+        ? Brush("MutedBrush")
+        : answer.Works ? Brush("SuccessBrush")
+        : answer.Broken ? Brush("DangerBrush")
+        : Brush("WarnBrush");
 
     private void SuggestMod_Click(object sender, RoutedEventArgs e)
     {

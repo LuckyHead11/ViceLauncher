@@ -10,7 +10,7 @@ from urllib.parse import quote
 from gi.repository import Gdk, GdkPixbuf, Gio, Gtk
 
 from ..services import http, mods, paths, port_store, runners
-from .widgets import background, box, button, divider, label, margins, open_uri
+from .widgets import background, box, button, chip, divider, label, margins, open_uri
 
 SORTS = ("Most used", "Most stars", "Newest", "A to Z")
 
@@ -18,6 +18,46 @@ SORTS = ("Most used", "Most stars", "Newest", "A to Z")
 def build_ids(port_id: str) -> List[str]:
     # LarpCity's AMD release is its own tag; testers also answer on the main cnf build.
     return {"cnf-amd": ["larp-amd", "cnf"], "gimzzy": ["gimmzy"]}.get(port_id, [port_id])
+
+
+def _rank(answer) -> int:
+    if answer is None:
+        return 2
+    if answer.works:
+        return 0
+    return 3 if answer.broken else 1
+
+
+def _status(answer):
+    """(text, text class, dot class) for one port's tester answer."""
+    if answer is None:
+        return "Not tested", "", "muted"
+    if answer.works:
+        early = "" if answer.confirmed else " early"
+        return f"Works \u00b7 {answer.yes}/{answer.n}{early}", "success-text", "success"
+    if answer.broken:
+        return f"Reported broken \u00b7 {answer.yes}/{answer.n}", "danger-text", "danger"
+    return f"Testing \u00b7 {answer.yes}/{answer.n}", "warn-text", "warn"
+
+
+def _rank(answer) -> int:
+    if answer is None:
+        return 2
+    if answer.works:
+        return 0
+    return 3 if answer.broken else 1
+
+
+def _status(answer):
+    """(text, text class, dot class) for one port's tester answer."""
+    if answer is None:
+        return "Not tested", "", "muted"
+    if answer.works:
+        early = "" if answer.confirmed else " early"
+        return f"Works \u00b7 {answer.yes}/{answer.n}{early}", "success-text", "success"
+    if answer.broken:
+        return f"Reported broken \u00b7 {answer.yes}/{answer.n}", "danger-text", "danger"
+    return f"Testing \u00b7 {answer.yes}/{answer.n}", "warn-text", "warn"
 
 
 def answer_for(mod: mods.Mod, port_id: str, name: str = "") -> Optional[mods.ModAnswer]:
@@ -250,7 +290,7 @@ class ModsPage(Gtk.Stack):
 
         background(work, done, lambda _ex: None)
 
-    def _banner(self, mod: mods.Mod, height: int = 96) -> Gtk.Widget:
+    def _banner(self, mod: mods.Mod, height: int = 96, pills: bool = True) -> Gtk.Widget:
         overlay = Gtk.Overlay()
         overlay.set_overflow(Gtk.Overflow.HIDDEN)
         overlay.set_size_request(1, height)
@@ -345,107 +385,168 @@ class ModsPage(Gtk.Stack):
             self.detail.remove(child)
         self.set_visible_child_name("detail")
 
-        back = button("←  All mods", "secondary", lambda: self.set_visible_child_name("list"),
+        # ---- top row: back on the left, the repository on the right ----
+        top = box(False, 0)
+        back = button("\u2190  All mods", "secondary", lambda: self.set_visible_child_name("list"),
                       tooltip="Back to the mod catalogue")
-        back.set_halign(Gtk.Align.START)
-        self.detail.append(margins(back, bottom=10))
-        self.detail.append(margins(self._banner(mod, 190), bottom=14))
-        self.detail.append(label(mod.name, "sessiontitle", wrap=True))
-        category = mod.category[:1].upper() + mod.category[1:] if mod.category else ""
-        self.detail.append(margins(label(f"{category} · {mod.stars} stars · {mod.licence}", "meta"), top=6))
-        self.detail.append(margins(label(mod.lead or mod.blurb, "meta", wrap=True), top=10))
-        if mod.summary and mod.summary != mod.lead:
-            self.detail.append(margins(label(mod.summary, "meta", wrap=True), top=8))
+        top.append(back)
+        spacer = Gtk.Box()
+        spacer.set_hexpand(True)
+        top.append(spacer)
+        top.append(button("Open on GitHub", "secondary",
+                          lambda: open_uri(self.get_root(), "https://github.com/" + mod.repo)))
+        self.detail.append(margins(top, bottom=14))
 
-        link = button("Open on GitHub", "secondary",
-                      lambda: Gio.AppInfo.launch_default_for_uri("https://github.com/" + mod.repo, None))
-        link.set_halign(Gtk.Align.START)
-        self.detail.append(margins(link, top=12))
+        # ---- hero: banner, name, facts ----
+        hero = box(True, 0, "detailcard")
+        hero.set_overflow(Gtk.Overflow.HIDDEN)
+        hero.append(self._banner(mod, 190, pills=False))
+        hero_body = margins(box(True, 0), 20, 20, 18, 20)
+        hero_body.append(label(mod.name, "sessiontitle", wrap=True))
+        chips = box(False, 6)
+        category = mod.category[:1].upper() + mod.category[1:] if mod.category else ""
+        if category:
+            chips.append(chip(category))
+        if mod.stars:
+            chips.append(chip(f"\u2605 {mod.stars}"))
+        if mod.licence:
+            chips.append(chip(mod.licence))
+        if mod.release:
+            chips.append(chip(mod.release))
+        hero_body.append(margins(chips, top=10))
+        lead = mod.lead or mod.blurb
+        if lead:
+            hero_body.append(margins(label(lead, "meta", wrap=True), top=12))
+        hero.append(hero_body)
+        self.detail.append(margins(hero, bottom=14))
 
         if not mod.installable:
             self.detail.append(margins(label(
                 "This is a launcher or tool, not a mod that drops into a port, so it is opened from its repository.",
-                "meta", wrap=True), top=14))
+                "meta", wrap=True), bottom=10))
             return
 
-        self.detail.append(margins(label("COMPATIBILITY", "colhead"), top=20))
-        positions: Dict[str, int] = {}
-        grid = Gtk.Grid(column_spacing=12, row_spacing=5)
-        row = 0
-        for port in self.ports:
-            answer = self._answer(mod, port.id, port.name)
-            grid.attach(margins(label(port.name or port.id, "sessionfact"), right=10), 0, row, 1, 1)
-            if answer is None:
-                text, cls = "Not listed for this port", "meta"
-            elif answer.works:
-                text = f"Works · {answer.yes} of {answer.n} testers" + ("" if answer.confirmed else " (early)")
-                cls = "meta success-text"
-            elif answer.broken:
-                text, cls = f"Reported broken · {answer.yes} of {answer.n}", "meta danger-text"
-            else:
-                text, cls = f"Testing · {answer.yes} of {answer.n}", "meta"
-            grid.attach(label(text, cls), 1, row, 1, 1)
-            if answer is not None and answer.works:
-                positions[port.id] = row
-            row += 1
+        columns = box(False, 16)
+        left = box(True, 0)
+        left.set_hexpand(True)
+        right = box(True, 0)
+        right.set_size_request(330, -1)
+        columns.append(left)
+        columns.append(right)
+        self.detail.append(columns)
+
+        # ---- about ----
+        about, about_body = self._detail_card("ABOUT")
+        about_body.append(label(mod.summary if mod.summary and mod.summary != mod.lead
+                                else (mod.blurb or "No description in the catalogue."), "meta", wrap=True))
+        left.append(margins(about, bottom=12))
+
+        # ---- compatibility, best first, two pairs to a row ----
+        compat, compat_body = self._detail_card("COMPATIBILITY")
         if not self.ports:
-            self.detail.append(label("No port is installed yet. Install one, then come back.", "meta"))
-        self.detail.append(margins(grid, top=8))
+            compat_body.append(label("No port is installed yet. Install one, then come back.", "meta", wrap=True))
+        else:
+            ranked = sorted(self.ports,
+                            key=lambda p: (_rank(self._answer(mod, p.id, p.name)), (p.name or p.id).lower()))
+            grid = Gtk.Grid(column_spacing=18, row_spacing=7)
+            for i, port in enumerate(ranked):
+                answer = self._answer(mod, port.id, port.name)
+                cell = box(False, 7)
+                dot = Gtk.Box()
+                dot.add_css_class("statusdot")
+                dot.add_css_class(_status(answer)[2])
+                dot.set_valign(Gtk.Align.CENTER)
+                cell.append(dot)
+                cell.append(label(port.name or port.id, "sessionfact", ellipsize=True))
+                status_text, status_cls, _dot = _status(answer)
+                cell.append(label(status_text, ("meta " + status_cls).strip(), xalign=1))
+                holder = Gtk.Box()
+                holder.append(cell)
+                holder.set_hexpand(True)
+                grid.attach(holder, i % 2, i // 2, 1, 1)
+            compat_body.append(grid)
+        left.append(margins(compat, bottom=12))
 
-        targets = [p for p in self.ports if p.id in positions]
-        self.detail.append(margins(label("INSTALL INTO", "colhead"), top=14))
-        chosen = Gtk.DropDown.new_from_strings([p.name or p.id for p in targets] or
-                                               ["No installed port is listed as working"])
-        chosen.set_sensitive(bool(targets))
-        chosen.set_hexpand(False)
-        chosen.set_size_request(260, -1)
-        if targets:
+        # ---- install ----
+        install_card, install_body = self._detail_card("INSTALL")
+        install_body.append(label("Pick the port this mod should go into." if self.ports
+                                  else "Install a port first; the mod goes into that port's own mods folder.",
+                                  "meta", wrap=True))
+        ranked_ports = sorted(self.ports,
+                              key=lambda p: (_rank(self._answer(mod, p.id, p.name)), (p.name or p.id).lower()))
+        chosen = Gtk.DropDown.new_from_strings([p.name or p.id for p in ranked_ports] or ["No port installed"])
+        chosen.set_sensitive(bool(ranked_ports))
+        if ranked_ports:
             chosen.set_selected(0)
-        self.detail.append(margins(chosen, top=14))
+        install_body.append(margins(chosen, top=12))
+        port_note = label("", "meta", wrap=True)
+        install_body.append(margins(port_note, top=8))
 
-        status = label("", "meta", wrap=True)
-        self.detail.append(margins(status, top=8))
-
-        actions = box(False, 8)
         install = Gtk.Button(label="Download and add")
         install.add_css_class("success")
-        install.set_sensitive(bool(targets))
-        remove = button("Remove", "ghost")
+        install.set_sensitive(bool(ranked_ports))
+        install_body.append(margins(install, top=12))
+        remove = button("Remove from this port", "ghost")
         remove.set_sensitive(False)
-        actions.append(install)
-        actions.append(remove)
-        self.detail.append(margins(actions, top=10))
+        install_body.append(margins(remove, top=6))
+        status = label("", "meta", wrap=True)
+        install_body.append(margins(status, top=10))
+        right.append(margins(install_card, bottom=12))
 
-        def target_id() -> str:
+        # ---- details ----
+        details, details_body = self._detail_card("DETAILS")
+        for key, value in (("Category", category), ("Stars", str(mod.stars or "")),
+                           ("Licence", mod.licence), ("Repository", mod.repo), ("Release", mod.release)):
+            if not value:
+                continue
+            row = box(False, 8)
+            key_label = label(key, "meta")
+            key_label.set_size_request(86, -1)
+            row.append(key_label)
+            row.append(label(value, "meta", wrap=True))
+            details_body.append(row)
+        right.append(details)
+
+        def target_port():
             index = chosen.get_selected()
-            return targets[index].id if 0 <= index < len(targets) else ""
+            return ranked_ports[index] if 0 <= index < len(ranked_ports) else None
 
         def sync() -> None:
-            port_id = target_id()
-            entry = next((m for m in mods.installed()
-                          if str(m.get("port", "")).lower() == port_id.lower()
-                          and str(m.get("mod", "")).lower() == mod.id.lower()), None)
+            port = target_port()
+            entry = None
+            if port is not None:
+                entry = next((m for m in mods.installed()
+                              if str(m.get("port", "")).lower() == port.id.lower()
+                              and str(m.get("mod", "")).lower() == mod.id.lower()), None)
             current = str((entry or {}).get("version") or "")
             update = bool(entry) and bool(mod.release) and current.lower() != mod.release.lower()
             install.set_label("Update" if update else ("Reinstall" if entry else "Download and add"))
+            install.set_sensitive(port is not None)
             remove.set_sensitive(bool(entry))
-            status.set_text(f"Installed ({current})" + (f" · {mod.release} available" if update else "")
+            if port is None:
+                port_note.set_text("")
+                status.set_text("")
+                return
+            answer = self._answer(mod, port.id, port.name)
+            status_text, status_cls, _dot = _status(answer)
+            port_note.set_text(status_text)
+            for cls in ("success-text", "danger-text", "warn-text"):
+                port_note.remove_css_class(cls)
+            if status_cls:
+                port_note.add_css_class(status_cls)
+            status.set_text(f"Installed ({current})" + (f" \u00b7 {mod.release} available" if update else "")
                             if entry else "")
 
-        def install_clicked(_b) -> None:
-            port_id = target_id()
-            if not port_id:
-                return
+        def do_install(port) -> None:
             install.set_sensitive(False)
-            install.set_label("Downloading…")
+            install.set_label("Downloading\u2026")
             status.set_text("")
 
             def work():
-                return mods.install(self.settings, mod, port_id)
+                return mods.install(self.settings, mod, port.id)
 
             def done(result):
                 files, skipped, folder, version = result
-                install.set_sensitive(True)
                 status.set_text(f"{files} file(s) added to {folder} ({version})."
                                 + (f" {skipped} file(s) already belonged to another mod." if skipped else ""))
                 sync()
@@ -454,27 +555,58 @@ class ModsPage(Gtk.Stack):
                     self.on_changed()
 
             def failed(ex):
-                install.set_sensitive(True)
                 sync()
                 status.set_text("Could not install: " + str(ex))
 
             background(work, done, failed)
 
-        def remove_clicked(_b) -> None:
-            port_id = target_id()
-            if not port_id:
+        def install_clicked(_b) -> None:
+            port = target_port()
+            if port is None:
                 return
-            removed = mods.remove(self.settings, port_id, mod.id)
-            status.set_text(f"Removed {removed} file(s).")
-            sync()
-            self._render()
-            if self.on_changed is not None:
-                self.on_changed()
+            answer = self._answer(mod, port.id, port.name)
+            if not (answer is not None and answer.works):
+                why = ("No PortWatch tester has confirmed this mod on " + (port.name or port.id) + "."
+                       if answer is None else
+                       f"PortWatch testers report this mod broken on {port.name} ({answer.yes} of {answer.n})."
+                       if answer.broken else
+                       f"Only {answer.yes} of {answer.n} testers got this mod working on {port.name}.")
+                confirm(self.get_root(), "Install on an unconfirmed port?",
+                        why + " It may crash the game or do nothing.", "Add anyway",
+                        lambda ok: do_install(port) if ok else None)
+                return
+            do_install(port)
+
+        def remove_clicked(_b) -> None:
+            port = target_port()
+            if port is None:
+                return
+
+            def answer(ok: bool) -> None:
+                if not ok:
+                    return
+                removed = mods.remove(self.settings, port.id, mod.id)
+                status.set_text(f"Removed {removed} file(s).")
+                sync()
+                self._render()
+                if self.on_changed is not None:
+                    self.on_changed()
+
+            confirm(self.get_root(), f"Remove {mod.name} from {port.name}?",
+                    "Its files are deleted from the mods folder.", "Remove", answer)
 
         chosen.connect("notify::selected", lambda *_: sync())
         install.connect("clicked", install_clicked)
         remove.connect("clicked", remove_clicked)
         sync()
+
+    def _detail_card(self, title: str):
+        """A titled panel: the detail page's one repeating shape."""
+        card = box(True, 0, "detailcard")
+        body = margins(box(True, 0), 18, 18, 16, 18)
+        body.append(margins(label(title, "colhead"), bottom=9))
+        card.append(body)
+        return card, body
 
     # --------------------------------------------------------------- custom
 

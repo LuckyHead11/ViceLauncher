@@ -263,6 +263,11 @@ window.vl button.modcard-installed:hover, window.vl button.modcard-installed:foc
 window.vl .portmodsrow {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 10px; padding: 10px 12px; }}
 window.vl .portmodsrow.installed {{ border-color: {p['success']}; border-width: 2px; }}
 window.vl .modbody {{ padding: 11px 14px 13px; }}
+window.vl .detailcard {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 12px; }}
+window.vl .statusdot {{ min-width: 7px; min-height: 7px; border-radius: 99px; background: {p['muted']}; }}
+window.vl .statusdot.success {{ background: {p['success']}; }}
+window.vl .statusdot.danger {{ background: {p['danger']}; }}
+window.vl .statusdot.warn {{ background: {p['warn']}; }}
 window.vl .modbanner {{ background-image: linear-gradient(135deg, {p['accent']}, #C93F8C 60%, #F29A6B); }}
 window.vl .modpill {{ background: alpha(#000000, 0.62); color: #fff; border-radius: 99px; padding: 1px 7px; font-size: 9.5px; font-weight: 600; }}
 window.vl .sessionv {{ font-family: {MONO}; font-size: 24px; font-weight: 600; color: {p['text']}; }}
