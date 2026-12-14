@@ -60,14 +60,28 @@ public partial class MainWindow
 
     private List<Effort> InstalledPorts()
     {
+        // A folder is not an install: an uninstalled or failed port can leave one behind. Only a
+        // port whose state says it is ready counts here, which is what "the ports I have" means.
+        var ready = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        bool Installed(string id)
+        {
+            if (ready.TryGetValue(id, out var known)) return known;
+            var state = PortStore.PortExists(_settings, id)
+                ? PortStore.LoadState(_settings, id)
+                : null;
+            var ok = state?.IsReady == true;
+            ready[id] = ok;
+            return ok;
+        }
+
         var list = _rows.Select(r => r.Effort)
-            .Where(e => e is not null && PortStore.PortExists(_settings, e.Id))
+            .Where(e => e is not null && Installed(e.Id))
             .ToList();
         // The list is built at startup, but the Mods tab can be the first page shown: fall back to
         // the recipes so an installed port is never invisible here.
         foreach (var runner in RunnerCatalog.All())
         {
-            if (!PortStore.PortExists(_settings, runner.Id)) continue;
+            if (!Installed(runner.Id)) continue;
             if (list.Any(e => string.Equals(e.Id, runner.Id, StringComparison.OrdinalIgnoreCase))) continue;
             list.Add(new Effort { Id = runner.Id, Name = runner.Name });
         }
@@ -77,7 +91,7 @@ public partial class MainWindow
             foreach (var dir in Directory.EnumerateDirectories(PathService.Workspace(_settings)))
             {
                 var id = Path.GetFileName(dir);
-                if (!PortStore.PortExists(_settings, id)) continue;
+                if (!Installed(id)) continue;
                 if (list.Any(e => string.Equals(e.Id, id, StringComparison.OrdinalIgnoreCase))) continue;
                 var display = RecipeStore.TryLoad(id)?.Display;
                 list.Add(new Effort

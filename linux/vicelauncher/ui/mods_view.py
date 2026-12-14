@@ -175,15 +175,21 @@ class ModsPage(Gtk.Stack):
         background(work, done, failed)
 
     def _load_ports(self) -> None:
+        # A folder is not an install: an uninstalled or failed port can leave one behind. Only a
+        # port whose state says it is ready counts, which is what "the ports I have" means.
+        def installed(pid: str) -> bool:
+            return (port_store.port_exists(self.settings, pid)
+                    and port_store.load_state(self.settings, pid).is_ready)
+
         self.ports = []
         for entry in runners.all_entries():
-            if port_store.port_exists(self.settings, entry.id):
+            if installed(entry.id):
                 self.ports.append(entry)
         # A port with a recipe but no tracker or runner entry still lives in the ports folder.
         known = {(p.id or "").lower() for p in self.ports}
         try:
             for name in os.listdir(paths.workspace(self.settings)):
-                if name.lower() in known or not port_store.port_exists(self.settings, name):
+                if name.lower() in known or not installed(name):
                     continue
                 entry = runners.find(name)
                 self.ports.append(runners.RunnerEntry(id=name, name=entry.name if entry else name))
