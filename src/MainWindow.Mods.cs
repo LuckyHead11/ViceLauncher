@@ -11,6 +11,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Microsoft.Win32;
 using ViceLauncher.Model;
 using ViceLauncher.Services;
@@ -907,9 +908,11 @@ public partial class MainWindow
                     : answer.Broken
                         ? $"PortWatch testers report this mod broken on {port.Name} ({answer.Yes} of {answer.N})."
                         : $"Only {answer.Yes} of {answer.N} testers got this mod working on {port.Name}.";
-                if (MessageBox.Show(why + "\n\nIt may crash the game or do nothing. Add it anyway?",
-                        "Install on an unconfirmed port", MessageBoxButton.YesNo,
-                        MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                // The launcher's own dialog, owned by this window: a native message box can open
+                // behind a custom-chrome window and leave the button looking dead.
+                if (!Dialog.YesNo(this, "Install on an unconfirmed port?",
+                        why, "It may crash the game or do nothing. Add it anyway?",
+                        "Add anyway", "Cancel"))
                     return;
             }
 
@@ -942,8 +945,9 @@ public partial class MainWindow
         {
             var port = SelectedPort();
             if (port is null) return;
-            if (MessageBox.Show($"Remove {mod.Name} from {port.Name}? Its files are deleted from the mods folder.",
-                    "ViceLauncher", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            if (!Dialog.YesNo(this, $"Remove {mod.Name}?",
+                    $"Its files are deleted from {port.Name}'s mods folder.", "",
+                    "Remove", "Cancel"))
                 return;
             var removed = ModInstaller.Remove(_settings, port.Id, mod.Id);
             status.Foreground = Brush("MutedBrush");
@@ -955,6 +959,65 @@ public partial class MainWindow
     }
 
     /// <summary>Order the compatibility list by how useful a port is for this mod.</summary>
+    /// <summary>Development: press install on an unconfirmed port and report the warning.</summary>
+    public async Task<string> ModWarningTest()
+    {
+        SelectTab("mods");
+        for (var i = 0; i < 60 && (_modsLoading || _mods is null); i++) await Task.Delay(250);
+        if (_mods is null) return "no catalogue";
+        var ports = InstalledPorts();
+        var mod = _mods.Mods.FirstOrDefault(m => m.IsInstallable
+            && ports.Any(p => AnswerFor(m, p)?.Works != true));
+        var port = mod is null ? null : ports.First(p => AnswerFor(mod, p)?.Works != true);
+        if (mod is null || port is null) return "no unconfirmed port to try";
+
+        OpenModDetail(mod);
+        await Task.Delay(300);
+
+        var combo = FindVisual<ComboBox>(ModDetail);
+        var item = combo?.Items.OfType<ComboBoxItem>()
+            .FirstOrDefault(i => string.Equals(i.Tag as string, port.Id, StringComparison.OrdinalIgnoreCase));
+        if (combo is null || item is null) return "no picker";
+        combo.SelectedItem = item;
+        await Task.Delay(200);
+
+        var install = FindVisual<Button>(ModDetail,
+            b => (b.Content as string)?.StartsWith("Download", StringComparison.OrdinalIgnoreCase) == true);
+        if (install is null) return "no install button";
+
+        // The handler opens a modal window, so close it from the dispatcher while it runs.
+        var shown = false;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(800) };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            var open = Application.Current.Windows.OfType<Window>()
+                .FirstOrDefault(w => w.Title.Contains("unconfirmed", StringComparison.OrdinalIgnoreCase));
+            shown = open is not null;
+            open?.Close();
+        };
+        timer.Start();
+        install.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        timer.Stop();
+        await Task.Delay(150);
+        return shown
+            ? $"warning shown for {mod.Name} on {port.Name}"
+            : "NO WARNING";
+    }
+
+    private static T? FindVisual<T>(DependencyObject root, Func<T, bool>? match = null)
+        where T : DependencyObject
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T hit && (match is null || match(hit))) return hit;
+            var deeper = FindVisual(child, match);
+            if (deeper is not null) return deeper;
+        }
+        return null;
+    }
+
     private static int Rank(ModAnswer? answer) =>
         answer is null ? 2 : answer.Works ? 0 : answer.Broken ? 3 : 1;
 

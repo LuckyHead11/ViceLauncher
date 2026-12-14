@@ -86,7 +86,11 @@ public partial class App : Application
     /// <summary>One launcher per machine: two would share the settings and the port folders.</summary>
     private static bool FirstInstance()
     {
-        _instance = new Mutex(true, "ViceLauncher", out var first);
+        // A test copy can run beside the real one: VICELAUNCHER_INSTANCE names its own mutex.
+        var name = "ViceLauncher";
+        var suffix = Environment.GetEnvironmentVariable("VICELAUNCHER_INSTANCE");
+        if (!string.IsNullOrWhiteSpace(suffix)) name += "-" + suffix.Trim();
+        _instance = new Mutex(true, name, out var first);
         if (first) return true;
 
         var existing = FindWindow(null, "ViceLauncher");
@@ -304,6 +308,23 @@ public partial class App : Application
                 await Task.Delay(1600);
                 try { await preview.PreviewMods(folder, previewPort, previewMod); }
                 catch (Exception ex) { LogCrash(ex); }
+                Shutdown(0);
+            };
+            preview.Show();
+            return;
+        }
+
+        // Development: drive the mod page's install button on an unconfirmed port.
+        if (e.Args.Any(a => string.Equals(a, "--mod-warning-test", StringComparison.OrdinalIgnoreCase)))
+        {
+            ApplyTheme(SystemDark());
+            var preview = new MainWindow();
+            MainWindow = preview;
+            preview.Loaded += async (_, _) =>
+            {
+                await Task.Delay(2500);
+                try { Console.WriteLine(await preview.ModWarningTest()); }
+                catch (Exception ex) { Console.WriteLine("warning test failed: " + ex.Message); }
                 Shutdown(0);
             };
             preview.Show();
