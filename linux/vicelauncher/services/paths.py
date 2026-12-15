@@ -177,6 +177,17 @@ def output_root(s: Settings) -> str:
     return os.path.abspath(os.path.expanduser(folder)) if folder else os.path.join(local_root(), "output")
 
 
+def default_cache_dir() -> str:
+    """The Larp launcher's own cache folder: $XDG_CACHE_HOME/larp, else ~/.cache/larp."""
+    return os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "larp")
+
+
+def cache_root(s: Settings) -> str:
+    """Where ports keep their cache (Settings → Cache folder); empty keeps the port's default."""
+    folder = (s.cache_folder or "").strip()
+    return os.path.abspath(os.path.expanduser(folder)) if folder else default_cache_dir()
+
+
 def reports_dir(s: Settings) -> str:
     return os.path.join(output_root(s), "reports")
 

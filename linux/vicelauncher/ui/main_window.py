@@ -3818,6 +3818,7 @@ class MainWindow(Gtk.ApplicationWindow):
             self.append_log("Cannot launch: " + str(ex))
             return
         flag_env = launcher.build_env(self.flags)
+        flag_env.update(launcher.cache_env(self.settings))
         if no_mods:
             # The larp core's own switch: the port starts with its mods folder ignored.
             flag_env["LARP_NO_MODS"] = "1"

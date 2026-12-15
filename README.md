@@ -98,9 +98,9 @@ ViceLauncher turns that into: pick a build, press Install, press Play.
 - **Every play leaves evidence.** A session report records the average, median, 5% and 1% lows, the
   time in each frame-rate band, peak memory and what the build itself reported, with a graph — kept
   on your PC and shared only when you press Share.
-- **Mods that are known to work.** A Mods tab carries PortWatch's community catalogue and only lets
-  a mod into a port the testers have marked as working, so a trainer meant for one fork is never
-  dropped into another. Launch with or without them, per port.
+- **Mods, with the testers' answers.** A Mods tab carries PortWatch's community catalogue. Every
+  installed port shows what the testers found, and adding a mod to an unconfirmed or broken port
+  warns first. Launch with or without them, per port.
 - **Your game stays yours.** The game folder is only ever read. Ports get hardlinks, and a snapshot
   of the tree is taken at install and checked on every launch, naming any file that changed.
 - **No account, no telemetry.** The optional public board is the only thing that talks back. It asks
@@ -197,18 +197,29 @@ for now.
 
 A mod is only useful if it was built for the port it lands in, and the wrong one can crash a build
 that otherwise runs. ViceLauncher asks PortWatch's testers instead of guesswork: every mod in the
-catalogue carries their answer for each port, and only a port marked as working can be a target.
+catalogue carries their answer for each port, and the page shows what they found before you add it.
 
 - **A Mods tab on Windows and Linux.** The catalogue with banner images, category and star pills,
   the author and what each mod does, sorted by most used, stars, newest or name, and filterable to a
   single port installed on this PC.
-- **Compatibility first.** A mod's page lists every installed port and its tester answer: **Works
-  4 of 4 testers**, **Testing**, **Reported broken**, or **Not listed for this port**. If no port is
-  marked as working, the page says so and offers only the project's GitHub link.
-- **Install, update, remove.** **Download and add** writes into that port's own `mods` folder,
-  strips the release's leading `mods/` or single wrapper folder, and records exactly which files it
-  wrote so **Remove** can take only those away. When the catalogue's build is newer than the
-  installed one, the button reads **Update**.
+- **A rebuilt mod page.** A hero card (banner, name, category, stars, licence, release and
+  description), About and compatibility on one side, the install card and details on the other.
+- **Compatibility at a glance.** A compact two-column grid of the ports actually installed
+  (Ready, Running or Stopped — not leftover folders), best first, each with a coloured dot and
+  **Works · 4/4**, **Testing · 2/4**, **Reported broken** or **Not tested**.
+- **Install, update, remove.** The picker lists every installed port. Choosing one the testers did
+  not confirm asks first with their findings — **Add anyway** installs, **Cancel** leaves it alone.
+  **Download and add** writes into that port's own `mods` folder, strips the release's leading
+  `mods/` or single wrapper folder, and records exactly which files it wrote so **Remove** can take
+  only those away. When the catalogue's build is newer than the installed one, the button reads
+  **Update**.
+- **Stays quick.** The catalogue is kept in memory for its 30-minute window, the installed manifest
+  is cached until the file changes, and banners are decoded once and cached under `cache/mod-images`,
+  so switching tabs or restarting does not reload the grid.
+- **Clear errors.** A failed install says why in the install card instead of silently resetting the
+  button. When GitHub's hourly request limit (60 an hour per connection) is used up, it says so and
+  when the limit resets. The warning and remove dialogs use the launcher's own window, so they show
+  on top and the controller can answer them.
 - **Your own files.** **Add a mod file** installs a zip, dll, asi or luau into any installed port,
   going through the same manifest, so it can be removed cleanly too.
 - **A Mods button beside Launch.** It opens the catalogue already filtered to that port — what
@@ -526,6 +537,7 @@ counts and reviews with the board**. Nothing else talks to the board.
 | Session reports and their screenshots | `%LOCALAPPDATA%\ViceLauncher\sessions\<port>` | Windows client only for now |
 | Ports | the ports folder chosen in Settings | the same |
 | Game | your own game folder, only ever read | the same |
+| Port cache (shaders, pipelines, images) | `LARP_CACHE_DIR` when **Settings → Folders → Cache folder** is set, else the port's own default | `LARP_LINUX_CACHE` when that folder is set, else `~/.cache/larp` |
 
 Everything the launcher keeps is under its own data folder, never inside a port. The uninstaller
 removes that folder; deleting it by hand clears the libraries too.

@@ -14,6 +14,7 @@ import os
 import shutil
 import tempfile
 import time
+import urllib.error
 import urllib.request
 import zipfile
 from dataclasses import dataclass, field
@@ -243,8 +244,22 @@ def _asset(mod: Mod) -> Tuple[str, str, str]:
     req = urllib.request.Request(
         f"https://api.github.com/repos/{mod.repo}/releases/latest",
         headers={"User-Agent": "ViceLauncher/2.4", "Accept": "application/vnd.github+json"})
-    with urllib.request.urlopen(req, timeout=30) as res:
-        data = json.loads(res.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(req, timeout=30) as res:
+            data = json.loads(res.read().decode("utf-8"))
+    except urllib.error.HTTPError as ex:
+        headers = ex.headers or {}
+        if ex.code == 429 or headers.get("X-RateLimit-Remaining") == "0":
+            reset = headers.get("X-RateLimit-Reset") or ""
+            when = (" It resets at " + time.strftime("%H:%M", time.localtime(int(reset))) + "."
+                    if reset.isdigit() else "")
+            retry = headers.get("Retry-After") or ""
+            if not when and retry.isdigit():
+                when = f" Try again in {max(1, int(retry) // 60)} min."
+            raise RuntimeError(
+                "GitHub's hourly request limit is used up (60 requests an hour, shared by the whole "
+                "connection)." + when + " Try again then.") from ex
+        raise RuntimeError(f"GitHub returned {ex.code} for {mod.repo}'s latest release.") from ex
     tag = data.get("tag_name") or ""
     assets = [a for a in data.get("assets") or []
               if isinstance(a, dict) and a.get("name") and a.get("browser_download_url")]

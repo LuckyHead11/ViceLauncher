@@ -864,7 +864,7 @@ public partial class MainWindow
                 string.Equals(p.Id, (picker.SelectedItem as ComboBoxItem)?.Tag as string,
                               StringComparison.OrdinalIgnoreCase));
 
-        void SyncButtons()
+        void SyncButtons(bool writeStatus = true)
         {
             var port = SelectedPort();
             var entry = port is null ? null : ModInstaller.Installed().FirstOrDefault(m =>
@@ -879,13 +879,14 @@ public partial class MainWindow
             if (port is null)
             {
                 portNote.Text = "";
-                status.Text = "";
+                if (writeStatus) status.Text = "";
                 return;
             }
 
             var answer = AnswerFor(mod, port);
             portNote.Text = CompatText(answer);
             portNote.Foreground = CompatBrush(answer);
+            if (!writeStatus) return;
             status.Foreground = Brush("MutedBrush");
             status.Text = entry is null
                 ? ""
@@ -934,10 +935,12 @@ public partial class MainWindow
             {
                 status.Foreground = Brush("DangerBrush");
                 status.Text = "Could not install: " + ex.Message;
+                DebugLog.Write("mods", $"install {mod.Id} on {port.Id} failed: {ex.Message}");
             }
             finally
             {
-                SyncButtons();
+                // Put the button back without clearing the result line that was just set.
+                SyncButtons(writeStatus: false);
             }
         };
 

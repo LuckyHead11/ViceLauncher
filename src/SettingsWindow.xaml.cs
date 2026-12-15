@@ -225,6 +225,9 @@ public partial class SettingsWindow : Window
         GameFolderText.Text = string.IsNullOrWhiteSpace(_settings.GameFolder) ? "not set" : _settings.GameFolder;
         PortsFolderText.Text = PathService.Workspace(_settings);
         OutputFolderText.Text = PortTools.OutputRoot(_settings);
+        CacheFolderText.Text = string.IsNullOrWhiteSpace(_settings.CacheFolder)
+            ? "Port default"
+            : _settings.CacheFolder!;
         LogsText.Text = DebugLog.Folder;
 
         ScanText.Text = _scan is null
@@ -394,6 +397,35 @@ public partial class SettingsWindow : Window
         try
         {
             var path = PortTools.OutputRoot(_settings);
+            Directory.CreateDirectory(path);
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        }
+        catch { }
+    }
+
+    private void ChangeCache_Click(object sender, RoutedEventArgs e)
+    {
+        var folder = PickFolder("Where the port cache should go (useful when the system drive is short on space).",
+            _settings.CacheFolder);
+        if (folder is null) return;
+        _settings.CacheFolder = folder;
+        PortStore.SaveSettings(_settings);
+        RefreshFolders();
+    }
+
+    private void DefaultCache_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.CacheFolder = null;
+        PortStore.SaveSettings(_settings);
+        RefreshFolders();
+    }
+
+    private void OpenCache_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var path = _settings.CacheFolder;
+            if (string.IsNullOrWhiteSpace(path)) return;
             Directory.CreateDirectory(path);
             Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
         }

@@ -106,6 +106,28 @@
                 </StackPanel>
               </Grid>
               <TextBlock Text="Run reports, save exports and shared saves go here."
+                         Style="{StaticResource Meta}" FontSize="11" Margin="0,0,0,14"/>
+
+              <TextBlock Text="CACHE FOLDER" FontSize="9.5" FontWeight="SemiBold"
+                         Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,5"/>
+              <Grid Margin="0,0,0,4">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="CacheFolderText" Style="{StaticResource Mono}" FontSize="11"
+                           Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"
+                           VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="12,0,0,0">
+                  <Button Style="{StaticResource Secondary}" Content="Change"
+                          Click="ChangeCache_Click" Padding="12,5"/>
+                  <Button Style="{StaticResource Ghost}" Content="Default"
+                          Click="DefaultCache_Click" Margin="6,0,0,0"/>
+                  <Button Style="{StaticResource Ghost}" Content="Open"
+                          Click="OpenCache_Click" Margin="6,0,0,0"/>
+                </StackPanel>
+              </Grid>
+              <TextBlock Text="Port caches (the Larp launcher's shaders, pipelines and images) go here. Empty keeps the port's default."
                          Style="{StaticResource Meta}" FontSize="11"/>
             </StackPanel>
           </Border>

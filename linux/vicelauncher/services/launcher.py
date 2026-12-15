@@ -94,6 +94,19 @@ def build_argv(recipe: Recipe, flags: Iterable[FlagOption], game_dir: str, game_
     return argv
 
 
+def cache_env(settings) -> Dict[str, str]:
+    """The folder the Larp launcher keeps its cache in (LARP_LINUX_CACHE), when the user chose one."""
+    folder = (getattr(settings, "cache_folder", None) or "").strip()
+    if not folder:
+        return {}
+    path = os.path.abspath(os.path.expanduser(folder))
+    try:
+        os.makedirs(path, exist_ok=True)
+    except OSError:
+        pass
+    return {"LARP_LINUX_CACHE": path}
+
+
 def build_env(flags: Iterable[FlagOption]) -> Dict[str, str]:
     env: Dict[str, str] = {}
     for f in flags:

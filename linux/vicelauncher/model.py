@@ -116,6 +116,7 @@ class Settings(JsonModel):
 
     # --- 1.1 settings (the Windows build writes the same names)
     output_folder: Optional[str] = None   # reports, save exports, diagnostics; empty means the data folder
+    cache_folder: Optional[str] = None    # port cache (Larp shaders, pipelines); empty means ~/.cache/larp
     shared_saves: bool = False            # one save folder for every port
     log_level: str = "normal"             # RUST_LOG level handed to Rust ports
     star_asked: bool = False              # the one-time "leave a star" question was asked

@@ -512,6 +512,18 @@ public static class ModInstaller
         return removed;
     }
 
+    private static string RateLimitMessage(HttpResponseMessage res)
+    {
+        string when = "";
+        if (res.Headers.TryGetValues("X-RateLimit-Reset", out var values)
+            && long.TryParse(values.FirstOrDefault(), out var epoch))
+            when = " It resets at " + DateTimeOffset.FromUnixTimeSeconds(epoch).ToLocalTime().ToString("HH:mm") + ".";
+        else if (res.Headers.RetryAfter?.Delta is { } wait)
+            when = " Try again in " + Math.Max(1, (int)Math.Ceiling(wait.TotalMinutes)) + " min.";
+        return "GitHub's hourly request limit is used up (60 requests an hour, shared by the whole connection)."
+               + when + " Try again then.";
+    }
+
     private sealed record Asset(string Name, string Url, string Tag);
 
     private static async Task<Asset> ResolveAssetAsync(ModEntry mod, CancellationToken ct)
@@ -523,7 +535,13 @@ public static class ModInstaller
         req.Headers.Accept.ParseAdd("application/vnd.github+json");
         using var res = await Http.SendAsync(req, ct);
         if (!res.IsSuccessStatusCode)
+        {
+            var remaining = res.Headers.TryGetValues("X-RateLimit-Remaining", out var left)
+                ? left.FirstOrDefault() : null;
+            if ((int)res.StatusCode == 429 || remaining == "0")
+                throw new InvalidOperationException(RateLimitMessage(res));
             throw new InvalidOperationException($"GitHub returned {(int)res.StatusCode} for {mod.Repo}'s latest release.");
+        }
         using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
         var root = doc.RootElement;
         var tag = root.TryGetProperty("tag_name", out var t) ? t.GetString() ?? "" : "";

@@ -142,6 +142,13 @@ public static class PortTools
         if (!s.LogLevel.Equals("normal", StringComparison.OrdinalIgnoreCase) && !env.ContainsKey("RUST_LOG"))
             env["RUST_LOG"] = s.LogLevel;
 
+        // Settings → Cache folder: where the Larp core keeps its shaders and pipelines.
+        if (!string.IsNullOrWhiteSpace(s.CacheFolder))
+        {
+            try { Directory.CreateDirectory(s.CacheFolder!); } catch { }
+            env["LARP_CACHE_DIR"] = s.CacheFolder!;
+        }
+
         return env;
     }
 

@@ -308,6 +308,19 @@ public static class SelfTest
         Check("a recipe without the switch passes nothing",
               !PortTools.LaunchEnv(gpuSettings, "probe", new Recipe { Id = "probe" }).ContainsKey("VICTORY_D3D12_ADAPTER"));
 
+        // Settings → Cache folder reaches the Larp core as LARP_CACHE_DIR; empty stays unset.
+        var cacheDir = Path.Combine(Path.GetTempPath(), "vl-cache-test-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var cacheEnv = PortTools.LaunchEnv(new Settings { CacheFolder = cacheDir }, "probe", new Recipe { Id = "probe" });
+            Check("a chosen cache folder is passed to the port",
+                  cacheEnv.TryGetValue("LARP_CACHE_DIR", out var cacheValue) && cacheValue == cacheDir, cacheValue ?? "");
+            Check("the cache folder is created for the port", Directory.Exists(cacheDir));
+        }
+        finally { try { Directory.Delete(cacheDir, true); } catch { } }
+        Check("no cache folder passes none",
+              !PortTools.LaunchEnv(new Settings(), "probe", new Recipe { Id = "probe" }).ContainsKey("LARP_CACHE_DIR"));
+
         var quoted = Runner.Quote(@"C:\Games\GTA VI\");
         Check("quote doubles a trailing backslash", quoted == "\"C:\\Games\\GTA VI\\\\\"", quoted);
 

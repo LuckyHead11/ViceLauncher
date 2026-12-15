@@ -1431,6 +1431,27 @@ def run() -> int:
 
     guard("purge", purge_scope)
 
+    def cache_folder():
+        check("1.2 settings keep cache folder", Settings.from_json({"cacheFolder": "/c"}).cache_folder == "/c")
+        old_xdg = os.environ.pop("XDG_CACHE_HOME", None)
+        try:
+            expected = os.path.join(os.path.expanduser("~/.cache"), "larp")
+            check("default cache is ~/.cache/larp", paths.default_cache_dir() == expected, paths.default_cache_dir())
+        finally:
+            if old_xdg is not None:
+                os.environ["XDG_CACHE_HOME"] = old_xdg
+        check("empty cache folder passes no env var", launcher.cache_env(Settings()) == {})
+        folder = os.path.join(root, "port-cache")
+        try:
+            env = launcher.cache_env(Settings(cache_folder=folder))
+            check("chosen cache folder becomes LARP_LINUX_CACHE",
+                  env.get("LARP_LINUX_CACHE") == os.path.abspath(folder), str(env))
+            check("chosen cache folder is created", os.path.isdir(folder))
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+
+    guard("cache folder", cache_folder)
+
     # ============================================================================ 1.1 features
 
     def v11_settings():

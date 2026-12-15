@@ -99,6 +99,7 @@ def _run(settings, pid: str) -> int:
         print(str(ex), file=sys.stderr)
         return 1
     flag_env = launcher.build_env(flags)
+    flag_env.update(launcher.cache_env(settings))
     work = (install_engine.resolve_path(settings, pid, recipe.run.working_dir)
             or state.work_dir or paths.port_dir(settings, pid))
 

@@ -85,6 +85,9 @@ public sealed class Settings
     /// <summary>Where reports, save exports and other generated files go. Empty means %LOCALAPPDATA%\ViceLauncher\output.</summary>
     public string? OutputFolder { get; set; }
 
+    /// <summary>Where ports keep their cache (LARP_CACHE_DIR). Empty keeps the port's own default.</summary>
+    public string? CacheFolder { get; set; }
+
     /// <summary>Keep one save folder for every port instead of one per port.</summary>
     public bool SharedSaves { get; set; }
 

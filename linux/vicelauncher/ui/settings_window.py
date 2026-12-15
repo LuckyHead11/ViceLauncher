@@ -145,6 +145,17 @@ class SettingsWindow(Gtk.Window):
         folders.append(orow)
         folders.append(margins(label("Run reports, save exports, shared saves and diagnostics go here.",
                                      "meta", "small", wrap=True), top=4))
+        folders.append(margins(label("CACHE FOLDER", "field"), top=12))
+        crow = box(False, 8)
+        self.cache_text = label(paths.cache_root(settings), "mono", wrap=True)
+        self.cache_text.set_hexpand(True)
+        crow.append(self.cache_text)
+        crow.append(button("Change", "secondary", self._change_cache))
+        crow.append(button("Default", "ghost", self._default_cache))
+        crow.append(button("Open", "ghost", self._open_cache))
+        folders.append(crow)
+        folders.append(margins(label("Port caches — the Larp launcher's shaders, pipelines and images — go here. Empty "
+                                     "keeps the default, ~/.cache/larp.", "meta", "small", wrap=True), top=4))
         general.append(margins(folders, bottom=14))
 
         look = card("Look")
@@ -580,6 +591,8 @@ class SettingsWindow(Gtk.Window):
     def _refresh_folders(self) -> None:
         self.game_text.set_text(self.settings.game_folder or "not set")
         self.ports_text.set_text(paths.workspace(self.settings))
+        if hasattr(self, "cache_text"):
+            self.cache_text.set_text(paths.cache_root(self.settings))
         if self.scan is None:
             self.scan_text.set_text("")
         else:
@@ -626,6 +639,27 @@ class SettingsWindow(Gtk.Window):
         self.settings.output_folder = None
         port_store.save_settings(self.settings)
         self.output_text.set_text(paths.output_root(self.settings))
+
+    def _change_cache(self) -> None:
+        def picked(folder: str) -> None:
+            self.settings.cache_folder = os.path.abspath(os.path.expanduser(folder))
+            port_store.save_settings(self.settings)
+            self.cache_text.set_text(paths.cache_root(self.settings))
+        pick_folder(self, "Where the port cache should go (useful when the home drive is short on space)",
+                    paths.cache_root(self.settings), picked)
+
+    def _default_cache(self) -> None:
+        self.settings.cache_folder = None
+        port_store.save_settings(self.settings)
+        self.cache_text.set_text(paths.default_cache_dir())
+
+    def _open_cache(self) -> None:
+        path = paths.cache_root(self.settings)
+        try:
+            os.makedirs(path, exist_ok=True)
+        except OSError:
+            pass
+        open_uri(self, path)
 
     # ---------------------------------------------------------------------------------- misc
 
