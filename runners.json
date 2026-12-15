@@ -1239,7 +1239,7 @@
         "args": "--locked -p larp"
       },
       "run": {
-        "exe": "app\\target\\release\\vodka.exe",
+        "exe": "app\\target\\release\\xanax.exe",
         "args": "run \"{gameExe}\" --execute",
         "workingDir": "app"
       }
