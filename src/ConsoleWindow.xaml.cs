@@ -70,6 +70,7 @@ public partial class ConsoleWindow : Window
     private bool _prompting;
     private DateTime? _ended;
     private bool _graphsVisible = true;
+    private double _sidebarWidth = 452;
 
     /// <summary>True while the game runs: Back/View must not close the console. Stop is the way out.</summary>
     public bool PadCloseGuard => !_finished;
@@ -79,6 +80,10 @@ public partial class ConsoleWindow : Window
                          string build = "")
     {
         InitializeComponent();
+        // Start inside the work area, but leave the window free to be resized or maximised after.
+        var area = SystemParameters.WorkArea;
+        if (Width > area.Width - 40) Width = Math.Max(MinWidth, area.Width - 40);
+        if (Height > area.Height - 40) Height = Math.Max(MinHeight, area.Height - 40);
         // The console is a spectator: it must not take the keyboard focus from the game, which is
         // what made a pad's input land in the console instead of the title.
         ShowActivated = false;
@@ -669,10 +674,21 @@ public partial class ConsoleWindow : Window
 
     private void Graphs_Click(object sender, RoutedEventArgs e)
     {
-        _graphsVisible = !_graphsVisible;
-        GraphsColumn.Width = _graphsVisible ? new GridLength(452) : new GridLength(0);
-        GraphsDivider.Visibility = _graphsVisible ? Visibility.Visible : Visibility.Collapsed;
-        GraphsButton.Content = _graphsVisible ? "Hide dashboard" : "Show dashboard";
+        if (_graphsVisible)
+        {
+            if (GraphsColumn.ActualWidth > 120) _sidebarWidth = GraphsColumn.ActualWidth;
+            GraphsColumn.Width = new GridLength(0);
+            GraphsDivider.Visibility = Visibility.Collapsed;
+            _graphsVisible = false;
+            GraphsButton.Content = "Show sidebar";
+        }
+        else
+        {
+            GraphsColumn.Width = new GridLength(Math.Max(260, _sidebarWidth));
+            GraphsDivider.Visibility = Visibility.Visible;
+            _graphsVisible = true;
+            GraphsButton.Content = "Hide sidebar";
+        }
     }
 
     private void Stop_Click(object sender, RoutedEventArgs e)

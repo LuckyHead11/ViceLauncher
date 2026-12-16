@@ -99,6 +99,9 @@ class ConsoleWindow(Gtk.Window):
         self._finished = False
         self._pending: list = []
         self._graphs_visible = True
+        self._sidebar_width = 432
+        self._sidebar_positioned = False
+        self.set_resizable(True)
         self._recorder = None
         self._monitor = SystemMonitor(vram_total_gb)
         self._fallback: List[Reading] = []
@@ -143,15 +146,24 @@ class ConsoleWindow(Gtk.Window):
             subline.append(self.rig_label)
         titles.append(subline)
         head.append(titles)
-        self.graphs_button = button("Hide dashboard", "ghost", self._toggle_graphs)
+        self.graphs_button = button("Hide sidebar", "secondary", self._toggle_graphs,
+                                    "Hide or show the statistics sidebar")
         head.append(self.graphs_button)
         self.stop_button = PrimaryButton("Stop", self._stop_clicked)
         head.append(self.stop_button.widget)
         root.append(head)
 
         # ------------------------------------------------------------------------------- body
-        body = box(False)
+        # A Paned keeps the output and the sidebar independent: drag the divider or hide the sidebar.
+        body = Gtk.Paned.new(Gtk.Orientation.HORIZONTAL)
         body.set_vexpand(True)
+        body.set_hexpand(True)
+        body.set_wide_handle(False)
+        body.set_resize_start_child(True)
+        body.set_resize_end_child(True)
+        body.set_shrink_start_child(True)
+        body.set_shrink_end_child(True)
+        self.paned = body
 
         left = box(True)
         left.set_hexpand(True)
@@ -182,14 +194,14 @@ class ConsoleWindow(Gtk.Window):
         out_frame.append(self.scroller)
         margins(out_frame, left=22, right=18, bottom=18)
         left.append(out_frame)
-        body.append(left)
+        body.set_start_child(left)
 
         self.graphs = box(True, 0, "graphs")
         self._build_dashboard()
         self.graph_scroll = scrolled(self.graphs)
-        self.graph_scroll.set_size_request(432, -1)
+        self.graph_scroll.set_size_request(260, -1)
         self.graph_scroll.set_hexpand(False)
-        body.append(self.graph_scroll)
+        body.set_end_child(self.graph_scroll)
         root.append(body)
 
         # ----------------------------------------------------------------------------- footer
@@ -206,9 +218,17 @@ class ConsoleWindow(Gtk.Window):
         self._metrics_id = GLib.timeout_add_seconds(1, self._tick)
         self._flush_id = GLib.timeout_add(120, self._flush)
         self.connect("close-request", self._on_close_request)
-        self.connect("map", lambda *_: (self._set_status("LIVE", "success-text", "Running."),
-                                        self._update_elapsed()))
+        self.connect("map", self._on_map)
         theme.on_change(self._on_theme)
+
+    def _on_map(self, *_args) -> None:
+        if not self._sidebar_positioned:
+            self._sidebar_positioned = True
+            width = self.get_width()
+            if width > 0:
+                self.paned.set_position(max(240, width - self._sidebar_width))
+        self._set_status("LIVE", "success-text", "Running.")
+        self._update_elapsed()
 
     # ------------------------------------------------------------------------------ dashboard
 
@@ -524,9 +544,26 @@ class ConsoleWindow(Gtk.Window):
             GLib.timeout_add(1200, lambda: (self.copy_button.set_label("Copy output"), False)[1])
 
     def _toggle_graphs(self) -> None:
-        self._graphs_visible = not self._graphs_visible
-        self.graph_scroll.set_visible(self._graphs_visible)
-        self.graphs_button.set_label("Hide dashboard" if self._graphs_visible else "Show dashboard")
+        if self._graphs_visible:
+            width = self.paned.get_width()
+            shown = width - self.paned.get_position()
+            if shown > 120:
+                self._sidebar_width = shown
+            self.graph_scroll.set_visible(False)
+            self._graphs_visible = False
+            self.graphs_button.set_label("Show sidebar")
+            return
+        self.graph_scroll.set_visible(True)
+        self._graphs_visible = True
+        self.graphs_button.set_label("Hide sidebar")
+
+        def restore():
+            width = self.paned.get_width()
+            if width > 0:
+                self.paned.set_position(max(240, width - max(260, self._sidebar_width)))
+            return False
+
+        GLib.idle_add(restore)
 
     # ---------------------------------------------------------------------------------- output
 
