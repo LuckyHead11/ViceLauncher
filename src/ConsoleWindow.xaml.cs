@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
+using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows;
@@ -11,21 +13,59 @@ using ViceLauncher.Services;
 
 namespace ViceLauncher;
 
-/// <summary>A detached console for the running port: big output on the left, live CPU/RAM/GPU graphs on the right.</summary>
+/// <summary>
+/// A detached session console: the running port's output on the left and a live performance
+/// dashboard on the right (frame rate, frame-time bands, CPU, GPU, memory and session details).
+/// </summary>
 public partial class ConsoleWindow : Window
 {
     private static readonly Regex Ansi = new(@"\x1B\[[0-9;?]*[A-Za-z]", RegexOptions.Compiled);
+    private static readonly Regex ErrorLine = new(@"\b(error|failed|fatal|exception|panic)\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex WarnLine = new(@"\bwarn(ing)?\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    private sealed class SystemCard
+    {
+        public ChartSurface Chart = null!;
+        public TextBlock Value = null!;
+        public TextBlock Detail = null!;
+    }
 
     private readonly Action _stop;
+    private readonly SessionRecorder? _recorder;
     private readonly SystemMonitor _monitor;
     private readonly DispatcherTimer _metricsTimer;
     private readonly DispatcherTimer _flushTimer;
     private readonly StringBuilder _pending = new();
     private readonly DateTime _started = DateTime.UtcNow;
+    private readonly DateTime _startedWall = DateTime.Now;
+    private readonly List<FrameSample> _fallbackSamples = new();
+    private readonly string _build;
+    private readonly string _rigText;
 
-    private ChartSurface _fpsChart = null!, _cpuChart = null!, _ramChart = null!, _gpuChart = null!, _vramChart = null!;
-    private TextBlock _fpsValue = null!, _cpuValue = null!, _ramValue = null!, _gpuValue = null!, _vramValue = null!;
-    private readonly SessionRecorder? _recorder;
+    private double _ramTotalGb;
+    private double _vramTotalGb;
+
+    private ChartSurface _fpsChart = null!;
+    private TextBlock _fpsMaxText = null!, _fpsValue = null!, _frameMsText = null!, _fpsMetaText = null!;
+    private TextBlock _fpsAvg = null!, _fpsMedian = null!, _fpsLow1 = null!, _fpsLow5 = null!;
+    private Border _bandBox = null!;
+    private Grid _bandGrid = null!;
+    private WrapPanel _bandLegend = null!;
+    private TextBlock _bandEmpty = null!;
+    private string _bandsSignature = "";
+    private SystemCard _cpuCard = null!, _gpuCard = null!, _ramCard = null!, _vramCard = null!;
+    private TextBlock _sessionStartedText = null!, _sessionBuildText = null!, _sessionRigText = null!;
+    private TextBlock _memoryValue = null!;
+
+    private double _cpuSum, _cpuPeak, _gpuSum, _gpuPeak;
+    private double _ramPctSum, _ramPctPeak, _ramUsedPeak;
+    private double _vramPctSum, _vramPctPeak, _vramUsedPeak;
+    private int _cpuN, _gpuN, _ramN, _vramN;
+    private double _lastFps;
+    private int _lineCount, _warnCount, _errorCount;
+
     private bool _finished;
     private bool _prompting;
     private DateTime? _ended;
@@ -35,7 +75,8 @@ public partial class ConsoleWindow : Window
     public bool PadCloseGuard => !_finished;
 
     public ConsoleWindow(string portName, double vramTotalGb, double ramTotalGb, Action stop,
-                         SessionRecorder? recorder = null)
+                         SessionRecorder? recorder = null, string gpuName = "", string cpuName = "",
+                         string build = "")
     {
         InitializeComponent();
         // The console is a spectator: it must not take the keyboard focus from the game, which is
@@ -45,23 +86,40 @@ public partial class ConsoleWindow : Window
 
         _stop = stop;
         _recorder = recorder;
+        _ramTotalGb = ramTotalGb;
+        _vramTotalGb = vramTotalGb;
+        _build = (build ?? "").Trim();
+        _rigText = string.Join("  ·  ", new[] { gpuName, cpuName }
+            .Where(part => !string.IsNullOrWhiteSpace(part)).Select(part => part.Trim()));
+
         PortNameText.Text = portName;
         Title = portName + " · console";
-        StatusText.Text = "Starting…";
+        BuildText.Text = _build.Length > 0 ? "build " + _build : "";
+        BuildText.Visibility = _build.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        RigText.Text = _rigText;
+        RigText.Visibility = _rigText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        SetHeaderStatus("LIVE", "SuccessBrush", "Starting…");
 
-        BuildCards();
+        BuildDashboard();
+        _sessionStartedText.Text = _startedWall.ToString("HH:mm:ss");
+        _sessionBuildText.Text = _build.Length > 0 ? _build : "—";
+        _sessionRigText.Text = _rigText.Length > 0 ? _rigText : "—";
+        UpdateOutputStats();
+        UpdateElapsed();
+
         if (_recorder is not null) _recorder.FpsSample += OnFps;
 
         _monitor = new SystemMonitor(vramTotalGb);
+        _monitor.Sample(); // baseline for the CPU delta and GPU counters
         _metricsTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        _metricsTimer.Tick += (_, _) => Tick(ramTotalGb);
+        _metricsTimer.Tick += (_, _) => Tick();
         _metricsTimer.Start();
 
         _flushTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
         _flushTimer.Tick += (_, _) => Flush();
         _flushTimer.Start();
 
-        Loaded += (_, _) => { StatusText.Text = "Running."; UpdateElapsed(); };
+        Loaded += (_, _) => { SetHeaderStatus("LIVE", "SuccessBrush", "Running."); UpdateElapsed(); };
         Closed += (_, _) =>
         {
             _metricsTimer.Stop();
@@ -75,6 +133,9 @@ public partial class ConsoleWindow : Window
     {
         var clean = Ansi.Replace(line, "").TrimEnd();
         DebugLog.Write("console", clean);
+        _lineCount++;
+        if (ErrorLine.IsMatch(clean)) _errorCount++;
+        else if (WarnLine.IsMatch(clean)) _warnCount++;
         _pending.Append(clean).Append('\n');
         if (_pending.Length > 200_000) Flush();
     }
@@ -83,9 +144,13 @@ public partial class ConsoleWindow : Window
     {
         _finished = true;
         _ended = DateTime.UtcNow;
+        _metricsTimer.Stop();
         StopButton.IsEnabled = false;
-        StatusText.Text = exitCode == 0 ? "Process exited." : $"Process exited with code {exitCode}.";
+        if (exitCode == 0) SetHeaderStatus("FINISHED", "MutedBrush", "Process exited.");
+        else SetHeaderStatus("EXITED", "DangerBrush", $"Process exited with code {exitCode}.");
         Flush();
+        UpdateFpsStats();
+        UpdateMemory();
         UpdateElapsed();
     }
 
@@ -93,9 +158,12 @@ public partial class ConsoleWindow : Window
     {
         _finished = true;
         _ended = DateTime.UtcNow;
+        _metricsTimer.Stop();
         StopButton.IsEnabled = false;
-        StatusText.Text = "Stopped.";
+        SetHeaderStatus("STOPPED", "WarnBrush", "Stopped.");
         Flush();
+        UpdateFpsStats();
+        UpdateMemory();
         UpdateElapsed();
     }
 
@@ -103,6 +171,13 @@ public partial class ConsoleWindow : Window
     {
         _finished = true;
         Close();
+    }
+
+    private void SetHeaderStatus(string badge, string colorKey, string footer)
+    {
+        StatusBadge.Text = badge;
+        StatusDot.Fill = Brush(colorKey);
+        StatusText.Text = footer;
     }
 
     private void Flush()
@@ -119,54 +194,263 @@ public partial class ConsoleWindow : Window
 
         ConsoleBox.AppendText(text);
         if (WindowState != WindowState.Minimized) ConsoleBox.ScrollToEnd();
+        UpdateOutputStats();
     }
 
-    private void Tick(double initialRamGb)
+    // ------------------------------------------------------------------------------ dashboard
+
+    private void BuildDashboard()
     {
-        if (WindowState == WindowState.Minimized) return;
+        var root = new StackPanel { Margin = new Thickness(20, 16, 20, 22) };
 
-        var m = _monitor.Sample();
-        var ramTotal = m.RamTotalGb > 0 ? m.RamTotalGb : initialRamGb;
+        // ---- frame-rate hero card ----
+        var fpsCard = MakeCard();
+        var fpsBody = new StackPanel();
+        var fpsHead = new Grid();
+        fpsHead.Children.Add(new TextBlock
+        {
+            Text = "FRAME RATE", FontSize = 10.5, FontWeight = FontWeights.SemiBold,
+            Foreground = Brush("MutedBrush")
+        });
+        fpsHead.Children.Add(new TextBlock
+        {
+            Text = "LIVE", FontSize = 9.5, FontWeight = FontWeights.SemiBold,
+            Foreground = Brush("MutedBrush"), HorizontalAlignment = HorizontalAlignment.Right
+        });
+        fpsBody.Children.Add(fpsHead);
 
-        _cpuValue.Text = $"{m.CpuPercent:0}%";
-        _cpuChart.Add(m.CpuPercent);
+        var big = new Grid { Margin = new Thickness(0, 3, 0, 0) };
+        big.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        big.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        big.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        _fpsValue = new TextBlock
+        {
+            Text = "—", FontSize = 42, FontWeight = FontWeights.SemiBold,
+            Foreground = Brush("AccentBrush"),
+            FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+            VerticalAlignment = VerticalAlignment.Bottom
+        };
+        big.Children.Add(_fpsValue);
+        var unit = new TextBlock
+        {
+            Text = "fps", Style = (Style)FindResource("Meta"), FontSize = 12,
+            Margin = new Thickness(6, 0, 0, 9), VerticalAlignment = VerticalAlignment.Bottom
+        };
+        Grid.SetColumn(unit, 1);
+        big.Children.Add(unit);
+        _frameMsText = new TextBlock
+        {
+            Text = "— ms / frame", Style = (Style)FindResource("Mono"), FontSize = 11,
+            Foreground = Brush("MutedBrush"), HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 8)
+        };
+        Grid.SetColumn(_frameMsText, 2);
+        big.Children.Add(_frameMsText);
+        fpsBody.Children.Add(big);
 
-        _ramValue.Text = ramTotal > 0
-            ? $"{m.RamUsedGb:0.0} / {ramTotal:0.0} GB · {m.RamUsedGb * 100 / ramTotal:0}%"
-            : $"{m.RamUsedGb:0.0} GB";
-        _ramChart.Add(ramTotal > 0 ? m.RamUsedGb * 100 / ramTotal : 0);
+        _fpsChart = new ChartSurface
+        {
+            Height = 108,
+            Max = 60,
+            Capacity = 120,
+            Stroke = ((SolidColorBrush)FindResource("AccentBrush")).Color,
+            Grid = ((SolidColorBrush)FindResource("LineBrush")).Color
+        };
+        AddPlot(fpsBody, _fpsChart, "0", out _fpsMaxText);
+        _fpsMaxText.Text = "60";
 
-        _gpuValue.Text = $"{m.GpuPercent:0}%";
-        _gpuChart.Add(m.GpuPercent);
+        var fpsStats = new Grid { Margin = new Thickness(0, 12, 0, 0) };
+        _fpsAvg = AddStatCell(fpsStats, 0, "AVG FPS");
+        _fpsMedian = AddStatCell(fpsStats, 1, "MEDIAN");
+        _fpsLow1 = AddStatCell(fpsStats, 2, "1% LOW");
+        _fpsLow5 = AddStatCell(fpsStats, 3, "5% LOW");
+        fpsBody.Children.Add(fpsStats);
 
-        var vramTotal = m.VramTotalGb > 0 ? m.VramTotalGb : 0;
-        _vramValue.Text = vramTotal > 0
-            ? $"{m.VramUsedGb:0.0} / {vramTotal:0} GB · {m.VramUsedGb * 100 / vramTotal:0}%"
-            : $"{m.VramUsedGb:0.0} GB";
-        _vramChart.Add(vramTotal > 0 ? m.VramUsedGb * 100 / vramTotal : m.VramUsedGb);
+        _fpsMetaText = new TextBlock
+        {
+            Text = "Waiting for the port's frame-rate line.",
+            Style = (Style)FindResource("Meta"), FontSize = 10.5, Margin = new Thickness(0, 8, 0, 0)
+        };
+        fpsBody.Children.Add(_fpsMetaText);
 
-        UpdateElapsed();
+        fpsBody.Children.Add(new TextBlock
+        {
+            Text = "TIME IN BANDS", FontSize = 9.5, FontWeight = FontWeights.SemiBold,
+            Foreground = Brush("MutedBrush"), Margin = new Thickness(0, 14, 0, 0)
+        });
+        _bandEmpty = new TextBlock
+        {
+            Text = "Frame-rate readings will fill this in.",
+            Style = (Style)FindResource("Meta"), FontSize = 10.5, Margin = new Thickness(0, 5, 0, 0)
+        };
+        fpsBody.Children.Add(_bandEmpty);
+        _bandBox = new Border
+        {
+            Background = Brush("Panel2Brush"),
+            CornerRadius = new CornerRadius(4),
+            Height = 10,
+            Margin = new Thickness(0, 6, 0, 0),
+            ClipToBounds = true,
+            Visibility = Visibility.Collapsed
+        };
+        _bandGrid = new Grid();
+        _bandBox.Child = _bandGrid;
+        fpsBody.Children.Add(_bandBox);
+        _bandLegend = new WrapPanel { Margin = new Thickness(0, 7, 0, 0), Visibility = Visibility.Collapsed };
+        fpsBody.Children.Add(_bandLegend);
+
+        fpsCard.Child = fpsBody;
+        root.Children.Add(fpsCard);
+
+        // ---- live system cards, two by two ----
+        var sysGrid = new Grid();
+        sysGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        sysGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        sysGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        sysGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        _cpuCard = AddSystemCard(sysGrid, 0, 0, "CPU", "Chart1");
+        _gpuCard = AddSystemCard(sysGrid, 0, 1, "GPU", "Chart3");
+        _ramCard = AddSystemCard(sysGrid, 1, 0, "MEMORY", "Chart2");
+        _vramCard = AddSystemCard(sysGrid, 1, 1, "GPU MEMORY", "Chart4");
+        root.Children.Add(sysGrid);
+
+        // ---- session facts ----
+        var session = MakeCard();
+        session.Margin = new Thickness(0);
+        var sessionBody = new StackPanel();
+        sessionBody.Children.Add(new TextBlock
+        {
+            Text = "SESSION", FontSize = 10.5, FontWeight = FontWeights.SemiBold,
+            Foreground = Brush("MutedBrush")
+        });
+        _sessionStartedText = AddInfoRow(sessionBody, "Started");
+        _sessionBuildText = AddInfoRow(sessionBody, "Build");
+        _sessionRigText = AddInfoRow(sessionBody, "Hardware");
+        _memoryValue = AddInfoRow(sessionBody, "Game memory");
+        session.Child = sessionBody;
+        root.Children.Add(session);
+
+        GraphsHost.Content = root;
     }
 
-    private void UpdateElapsed()
+    private Border MakeCard()
     {
-        var span = (_ended ?? DateTime.UtcNow) - _started;
-        ElapsedText.Text = $"console · {(int)span.TotalHours:00}:{span:mm\\:ss} elapsed" + (_finished ? " · finished" : " · live");
+        return new Border
+        {
+            Background = Brush("PanelBrush"),
+            BorderBrush = Brush("LineBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(16, 14, 16, 14),
+            Margin = new Thickness(0, 0, 0, 12)
+        };
     }
 
-    private void BuildCards()
+    private void AddPlot(Panel parent, ChartSurface chart, string bottomLabel, out TextBlock maxLabel)
     {
-        var host = new StackPanel();
-        _fpsChart = AddCard(host, "FRAME RATE", out _fpsValue, "AccentBrush", 120);
-        // The frame rate is the card people watch: its reading wears the accent, like the report's median.
-        _fpsValue.Foreground = Brush("AccentBrush");
-        _fpsValue.FontSize = 13.5;
-        _cpuChart = AddCard(host, "CPU", out _cpuValue, "Chart1");
-        _ramChart = AddCard(host, "MEMORY", out _ramValue, "Chart2");
-        _gpuChart = AddCard(host, "GPU", out _gpuValue, "Chart3");
-        _vramChart = AddCard(host, "GPU MEMORY", out _vramValue, "Chart4");
-        GraphsHost.Content = host;
+        var grid = new Grid { Margin = new Thickness(0, 9, 0, 0) };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var scale = new Grid { Width = 34, Margin = new Thickness(0, 0, 6, 0) };
+        scale.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        scale.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        maxLabel = new TextBlock
+        {
+            Text = "", FontSize = 9, Foreground = Brush("MutedBrush"),
+            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top
+        };
+        var bottom = new TextBlock
+        {
+            Text = bottomLabel, FontSize = 9, Foreground = Brush("MutedBrush"),
+            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom
+        };
+        Grid.SetRow(bottom, 1);
+        scale.Children.Add(maxLabel);
+        scale.Children.Add(bottom);
+        grid.Children.Add(scale);
+        Grid.SetColumn(chart, 1);
+        grid.Children.Add(chart);
+        parent.Children.Add(grid);
     }
+
+    private TextBlock AddStatCell(Grid grid, int column, string caption)
+    {
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var cell = new StackPanel();
+        cell.Children.Add(new TextBlock
+        {
+            Text = caption, FontSize = 9.5, FontWeight = FontWeights.SemiBold, Foreground = Brush("MutedBrush")
+        });
+        var value = new TextBlock
+        {
+            Text = "—", Style = (Style)FindResource("Mono"), FontSize = 13.5, Margin = new Thickness(0, 2, 0, 0)
+        };
+        cell.Children.Add(value);
+        Grid.SetColumn(cell, column);
+        grid.Children.Add(cell);
+        return value;
+    }
+
+    private SystemCard AddSystemCard(Grid host, int row, int column, string title, string colorKey)
+    {
+        var card = MakeCard();
+        card.Padding = new Thickness(14, 12, 14, 12);
+        card.Margin = new Thickness(column == 0 ? 0 : 5, 0, column == 0 ? 5 : 0, 10);
+        var body = new StackPanel();
+        body.Children.Add(new TextBlock
+        {
+            Text = title, FontSize = 9.5, FontWeight = FontWeights.SemiBold, Foreground = Brush("MutedBrush")
+        });
+        var value = new TextBlock
+        {
+            Text = "—", Style = (Style)FindResource("Mono"), FontSize = 13.5, Margin = new Thickness(0, 2, 0, 0)
+        };
+        body.Children.Add(value);
+
+        var chart = new ChartSurface
+        {
+            Height = 48,
+            Max = 100,
+            Capacity = 120,
+            Stroke = ((SolidColorBrush)FindResource(colorKey)).Color,
+            Grid = ((SolidColorBrush)FindResource("LineBrush")).Color
+        };
+        AddPlot(body, chart, "0", out var maxLabel);
+        maxLabel.Text = "100%";
+
+        var detail = new TextBlock
+        {
+            Text = "avg —  ·  peak —", Style = (Style)FindResource("Meta"), FontSize = 9.5,
+            Foreground = Brush("MutedBrush"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0)
+        };
+        body.Children.Add(detail);
+        card.Child = body;
+        Grid.SetRow(card, row);
+        Grid.SetColumn(card, column);
+        host.Children.Add(card);
+        return new SystemCard { Chart = chart, Value = value, Detail = detail };
+    }
+
+    private TextBlock AddInfoRow(Panel panel, string label)
+    {
+        var row = new Grid { Margin = new Thickness(0, 6, 0, 0) };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(88) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.Children.Add(new TextBlock
+        {
+            Text = label, Style = (Style)FindResource("Meta"), FontSize = 10.5, Foreground = Brush("MutedBrush")
+        });
+        var value = new TextBlock
+        {
+            Text = "—", Style = (Style)FindResource("Mono"), FontSize = 10.5, TextWrapping = TextWrapping.Wrap
+        };
+        Grid.SetColumn(value, 1);
+        row.Children.Add(value);
+        panel.Children.Add(row);
+        return value;
+    }
+
+    // ------------------------------------------------------------------------------ frame rate
 
     /// <summary>A live frame rate from the recorder: the port's lines or its window title.</summary>
     private void OnFps(double fps)
@@ -177,96 +461,223 @@ public partial class ConsoleWindow : Window
             return;
         }
         if (!double.IsFinite(fps) || fps <= 0) return;
+        _lastFps = fps;
+        _fallbackSamples.Add(new FrameSample(Math.Max(0, (DateTime.UtcNow - _started).TotalSeconds), fps, null, null, 0));
         // Let the scale grow with the build: 30, 60, 120 and above all use their own ceiling.
         var ceiling = Math.Max(60, Math.Ceiling(fps * 1.2 / 30) * 30);
-        if (ceiling > _fpsChart.Max) _fpsChart.Max = ceiling;
+        if (ceiling > _fpsChart.Max)
+        {
+            _fpsChart.Max = ceiling;
+            _fpsMaxText.Text = ceiling.ToString("0");
+        }
         _fpsChart.Add(fps);
-        _fpsValue.Text = $"{fps:0} fps";
+        _fpsValue.Text = $"{fps:0}";
+        _frameMsText.Text = $"{1000.0 / fps:0.0} ms / frame";
     }
 
-    private ChartSurface AddCard(Panel host, string title, out TextBlock valueText, string color,
-                                 double max = 100)
+    private void UpdateFpsStats()
     {
-        var border = new Border
+        List<FrameSample> samples = _fallbackSamples;
+        var seconds = ((_ended ?? DateTime.UtcNow) - _started).TotalSeconds;
+        if (_recorder is not null)
         {
-            BorderBrush = Brush("LineBrush"),
-            BorderThickness = new Thickness(0, 0, 0, 1),
-            Padding = new Thickness(16, 12, 16, 14)
-        };
+            var live = _recorder.LiveFrameData();
+            if (live.Samples.Count > 0)
+            {
+                samples = live.Samples;
+                seconds = live.Seconds;
+            }
+        }
 
-        var stack = new StackPanel();
-
-        var header = new Grid();
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-        header.Children.Add(new TextBlock
+        SessionStatsResult? stats = samples.Count > 0 ? SessionStats.Compute(samples, seconds, 0) : null;
+        if (stats is null || stats.AvgFps <= 0)
         {
-            Text = title,
-            FontSize = 10.5,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = Brush("MutedBrush"),
-            VerticalAlignment = VerticalAlignment.Center
-        });
+            _fpsAvg.Text = _fpsMedian.Text = _fpsLow1.Text = _fpsLow5.Text = "—";
+            _fpsMetaText.Text = "Waiting for the port's frame-rate line.";
+            UpdateBands(null);
+            return;
+        }
 
-        valueText = new TextBlock
+        _fpsAvg.Text = $"{stats.AvgFps:0.#}";
+        _fpsMedian.Text = $"{stats.MedianFps:0.#}";
+        _fpsLow1.Text = $"{stats.Low1Fps:0.#}";
+        _fpsLow5.Text = $"{stats.Low5Fps:0.#}";
+        _fpsMetaText.Text = $"{stats.Frames:N0} frames  ·  {SessionFormat.Duration(stats.MeasuredSeconds)} measured";
+        UpdateBands(stats.Bands);
+    }
+
+    private void UpdateBands(IReadOnlyList<SessionBand>? bands)
+    {
+        if (bands is null || bands.Count == 0 || bands.All(b => b.Percent <= 0))
         {
-            Text = "—",
-            Style = (Style)FindResource("Mono"),
-            FontSize = 12,
-            Foreground = Brush("TextBrush"),
-            VerticalAlignment = VerticalAlignment.Center,
-            HorizontalAlignment = HorizontalAlignment.Right
-        };
-        Grid.SetColumn(valueText, 1);
-        header.Children.Add(valueText);
+            _bandEmpty.Visibility = Visibility.Visible;
+            _bandBox.Visibility = Visibility.Collapsed;
+            _bandLegend.Visibility = Visibility.Collapsed;
+            _bandsSignature = "";
+            return;
+        }
+        var signature = string.Join("|", bands.Select(b => b.Percent));
+        if (signature == _bandsSignature) return;
+        _bandsSignature = signature;
 
-        var chart = new ChartSurface
+        _bandEmpty.Visibility = Visibility.Collapsed;
+        _bandBox.Visibility = Visibility.Visible;
+        _bandLegend.Visibility = Visibility.Visible;
+        _bandGrid.Children.Clear();
+        _bandGrid.ColumnDefinitions.Clear();
+        _bandLegend.Children.Clear();
+
+        var colors = new[] { "DangerBrush", "DangerBrush", "WarnBrush", "WarnBrush", "Chart2", "AccentBrush", "SuccessBrush" };
+        for (var i = 0; i < bands.Count; i++)
         {
-            Height = 56,
-            Max = max,
-            Stroke = ((SolidColorBrush)FindResource(color)).Color,
-            Grid = ((SolidColorBrush)Brush("LineBrush")).Color,
-            Margin = new Thickness(0, 9, 0, 0)
-        };
+            var band = bands[i];
+            if (band.Percent <= 0) continue;
+            _bandGrid.ColumnDefinitions.Add(new ColumnDefinition
+            {
+                Width = new GridLength(Math.Max(band.Percent, 0.5), GridUnitType.Star)
+            });
+            var colorKey = colors[Math.Min(i, colors.Length - 1)];
+            var segment = new Border { Background = Brush(colorKey), Margin = new Thickness(0, 0, 1, 0) };
+            Grid.SetColumn(segment, _bandGrid.ColumnDefinitions.Count - 1);
+            _bandGrid.Children.Add(segment);
 
-        var toggle = new Button
+            var legend = new StackPanel
+            {
+                Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 10, 4),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            legend.Children.Add(new Border
+            {
+                Width = 8, Height = 8, CornerRadius = new CornerRadius(2), Background = Brush(colorKey),
+                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 5, 0)
+            });
+            legend.Children.Add(new TextBlock
+            {
+                Text = band.Label, Style = (Style)FindResource("Meta"), FontSize = 10.5,
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            legend.Children.Add(new TextBlock
+            {
+                Text = $" {band.Percent:0}%", Style = (Style)FindResource("Mono"), FontSize = 10,
+                Foreground = Brush("MutedBrush"), VerticalAlignment = VerticalAlignment.Center
+            });
+            _bandLegend.Children.Add(legend);
+        }
+    }
+
+    // ------------------------------------------------------------------------------- system
+
+    private void Tick()
+    {
+        if (WindowState == WindowState.Minimized) return;
+
+        var m = _monitor.Sample();
+        var ramTotal = m.RamTotalGb > 0 ? m.RamTotalGb : _ramTotalGb;
+        if (m.RamTotalGb > 0) _ramTotalGb = m.RamTotalGb;
+        var vramTotal = m.VramTotalGb > 0 ? m.VramTotalGb : _vramTotalGb;
+
+        _cpuSum += m.CpuPercent;
+        _cpuN++;
+        _cpuPeak = Math.Max(_cpuPeak, m.CpuPercent);
+        _cpuCard.Value.Text = $"{m.CpuPercent:0}%";
+        _cpuCard.Detail.Text = $"avg {_cpuSum / _cpuN:0}%  ·  peak {_cpuPeak:0}%";
+        _cpuCard.Chart.Add(m.CpuPercent);
+
+        _gpuSum += m.GpuPercent;
+        _gpuN++;
+        _gpuPeak = Math.Max(_gpuPeak, m.GpuPercent);
+        _gpuCard.Value.Text = $"{m.GpuPercent:0}%";
+        _gpuCard.Detail.Text = $"avg {_gpuSum / _gpuN:0}%  ·  peak {_gpuPeak:0}%";
+        _gpuCard.Chart.Add(m.GpuPercent);
+
+        var ramPct = ramTotal > 0 ? m.RamUsedGb * 100 / ramTotal : 0;
+        _ramPctSum += ramPct;
+        _ramN++;
+        _ramPctPeak = Math.Max(_ramPctPeak, ramPct);
+        _ramUsedPeak = Math.Max(_ramUsedPeak, m.RamUsedGb);
+        _ramCard.Value.Text = ramTotal > 0
+            ? $"{m.RamUsedGb:0.0} / {ramTotal:0.#} GB · {ramPct:0}%"
+            : $"{m.RamUsedGb:0.0} GB";
+        _ramCard.Detail.Text = $"avg {_ramPctSum / _ramN:0}%  ·  peak {_ramPctPeak:0}% ({_ramUsedPeak:0.0} GB)";
+        _ramCard.Chart.Add(ramPct);
+
+        var vramPct = vramTotal > 0 ? m.VramUsedGb * 100 / vramTotal : 0;
+        _vramPctSum += vramPct;
+        _vramN++;
+        _vramPctPeak = Math.Max(_vramPctPeak, vramPct);
+        _vramUsedPeak = Math.Max(_vramUsedPeak, m.VramUsedGb);
+        _vramCard.Value.Text = vramTotal > 0
+            ? $"{m.VramUsedGb:0.0} / {vramTotal:0.#} GB · {vramPct:0}%"
+            : $"{m.VramUsedGb:0.0} GB";
+        _vramCard.Detail.Text = $"avg {_vramPctSum / _vramN:0}%  ·  peak {_vramPctPeak:0}% ({_vramUsedPeak:0.0} GB)";
+        _vramCard.Chart.Add(vramPct);
+
+        UpdateFpsStats();
+        UpdateMemory();
+        UpdateElapsed();
+        UpdateOutputStats();
+    }
+
+    private void UpdateMemory()
+    {
+        if (_recorder is null)
         {
-            Style = (Style)FindResource("Ghost"),
-            Content = "▾",
-            FontSize = 11,
-            Padding = new Thickness(6, 3, 6, 3),
-            Margin = new Thickness(4, 0, 0, 0),
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        toggle.Click += (_, _) =>
+            _memoryValue.Text = "—";
+            return;
+        }
+        var (current, peak) = _recorder.LiveWorkingSet();
+        _memoryValue.Text = peak > 0
+            ? $"{Bytes(current)} current  ·  {Bytes(peak)} peak"
+            : "—";
+    }
+
+    private static string Bytes(long bytes) => bytes <= 0
+        ? "—"
+        : bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):0.0} GB" : $"{bytes / (double)(1L << 20):0} MB";
+
+    private void UpdateElapsed()
+    {
+        var span = (_ended ?? DateTime.UtcNow) - _started;
+        ElapsedText.Text = $"{(int)span.TotalHours:00}:{span:mm\\:ss} elapsed";
+    }
+
+    private void UpdateOutputStats()
+    {
+        var parts = new List<string> { _lineCount == 1 ? "1 line" : $"{_lineCount:N0} lines" };
+        if (_warnCount > 0) parts.Add(_warnCount == 1 ? "1 warning" : $"{_warnCount:N0} warnings");
+        if (_errorCount > 0) parts.Add(_errorCount == 1 ? "1 error" : $"{_errorCount:N0} errors");
+        OutputStatsText.Text = string.Join("  ·  ", parts);
+    }
+
+    // ------------------------------------------------------------------------------ controls
+
+    private void Copy_Click(object sender, RoutedEventArgs e)
+    {
+        try
         {
-            chart.Visibility = chart.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
-            toggle.Content = chart.Visibility == Visibility.Visible ? "▾" : "▸";
-        };
-        Grid.SetColumn(toggle, 2);
-        header.Children.Add(toggle);
-
-        stack.Children.Add(header);
-        stack.Children.Add(chart);
-        border.Child = stack;
-        host.Children.Add(border);
-
-        return chart;
+            Clipboard.SetText(ConsoleBox.Text);
+            CopyButton.Content = "Copied";
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.2) };
+            timer.Tick += (_, _) => { timer.Stop(); CopyButton.Content = "Copy output"; };
+            timer.Start();
+        }
+        catch
+        {
+            // The clipboard can be locked by another program; leave the button as it was.
+        }
     }
 
     private void Graphs_Click(object sender, RoutedEventArgs e)
     {
         _graphsVisible = !_graphsVisible;
-        GraphsColumn.Width = _graphsVisible ? new GridLength(330) : new GridLength(0);
+        GraphsColumn.Width = _graphsVisible ? new GridLength(452) : new GridLength(0);
         GraphsDivider.Visibility = _graphsVisible ? Visibility.Visible : Visibility.Collapsed;
-        GraphsButton.Content = _graphsVisible ? "Hide graphs" : "Show graphs";
+        GraphsButton.Content = _graphsVisible ? "Hide dashboard" : "Show dashboard";
     }
 
     private void Stop_Click(object sender, RoutedEventArgs e)
     {
-        StatusText.Text = "Stopping…";
+        SetHeaderStatus("STOPPING", "WarnBrush", "Stopping…");
         StopButton.IsEnabled = false;
         _stop();
     }

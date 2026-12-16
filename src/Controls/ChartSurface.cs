@@ -82,8 +82,12 @@ public sealed class ChartSurface : FrameworkElement
             return;
         }
 
-        dc.DrawLine(gridPen, new Point(0, Math.Floor(height * 0.5) + 0.5),
-            new Point(width, Math.Floor(height * 0.5) + 0.5));
+        // Live cards get quarter lines so the scale is readable without axis text on the stroke.
+        for (var i = 1; i <= 3; i++)
+        {
+            var y = Math.Floor(height * i / 4) + 0.5;
+            dc.DrawLine(gridPen, new Point(0, y), new Point(width, y));
+        }
         DrawLive(dc, width, height);
     }
 
@@ -135,18 +139,25 @@ public sealed class ChartSurface : FrameworkElement
     private void DrawLive(DrawingContext dc, double width, double height)
     {
         if (_live.Count < 2) return;
-        var step = width / Math.Max(1, Capacity - 1);
-        var offset = width - (_live.Count - 1) * step;
+        // Fill the card while the history is still short, then compress to the last Capacity readings.
+        var slots = Math.Max(1, Math.Min(Capacity, _live.Count));
+        var step = width / Math.Max(1, slots - 1);
         var points = new List<Point>(_live.Count);
         var index = 0;
         foreach (var value in _live)
         {
-            points.Add(new Point(offset + index * step,
+            points.Add(new Point(index * step,
                 height - Math.Clamp(value / (Max > 0 ? Max : 1), 0, 1) * height));
             index++;
         }
         Fill(dc, points, height);
         DrawLine(dc, points);
+        if (points.Count > 0)
+        {
+            var dot = new SolidColorBrush(Stroke);
+            dot.Freeze();
+            dc.DrawEllipse(dot, null, points[^1], 2.5, 2.5);
+        }
     }
 
     private void Fill(DrawingContext dc, List<Point> points, double height)

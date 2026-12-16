@@ -1,35 +1,88 @@
-"""ConsoleWindow: the running port's output on the left, live CPU/RAM/GPU/VRAM graphs on the right."""
+"""ConsoleWindow: a live session console with output, frame-rate stats and system graphs."""
 
 from __future__ import annotations
 
 import math
 import re
 import time
-from typing import Callable, Optional
+from typing import Callable, List, Optional
 
-from gi.repository import GLib, Gtk
+from gi.repository import Gdk, GLib, Gtk
 
-from ..services import debug_log
+from ..services import debug_log, session_reports
+from ..services.session_reports import Reading
 from ..services.system_monitor import SystemMonitor
 from . import theme
-from .chart import ChartSurface
-from .widgets import (PrimaryButton, box, button, confirm, fit_to_screen, label, margins, scrolled, style_window, text_view)
+from .chart import ChartSurface, _rgb
+from .widgets import (PrimaryButton, box, button, confirm, copy_text, fit_to_screen, label, margins, scrolled,
+                      style_window, text_view)
 
 ANSI = re.compile(r"\x1B\[[0-9;?]*[A-Za-z]")
+ERROR_LINE = re.compile(r"\b(error|failed|fatal|exception|panic)\b", re.IGNORECASE)
+WARN_LINE = re.compile(r"\bwarn(ing)?\b", re.IGNORECASE)
+
+BAND_COLORS = ("danger", "danger", "warn", "warn", "chart2", "accent", "success")
+BAND_CLASSES = ("danger-text", "danger-text", "warn-text", "warn-text", "muted", "accent-text", "success-text")
 
 
-def _strokes() -> dict:
-    p = theme.palette()
-    return {"fps": p["accent"], "cpu": p["chart1"], "ram": p["chart2"], "gpu": p["chart3"],
-            "vram": p["chart4"]}
+def _bytes(value: float) -> str:
+    if value <= 0:
+        return "—"
+    if value >= 1024 ** 3:
+        return f"{value / 1024 ** 3:.1f} GB"
+    return f"{value / 1024 ** 2:.0f} MB"
+
+
+def _duration(seconds: float) -> str:
+    span = int(max(0.0, seconds))
+    if span >= 3600:
+        return f"{span // 3600} h {(span % 3600) // 60:02d} min"
+    if span >= 60:
+        return f"{span // 60} min {span % 60:02d} s"
+    return f"{span} s"
+
+
+class _BandBar(Gtk.DrawingArea):
+    """A thin stacked bar: how much of the session sat in each frame-rate band."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.set_content_height(10)
+        self.set_hexpand(True)
+        self._bands: list = []
+        self.set_draw_func(self._draw)
+
+    def set_bands(self, bands) -> None:
+        self._bands = list(bands)
+        self.queue_draw()
+
+    def _draw(self, _area, cr, width: int, height: int) -> None:
+        if width <= 1 or height <= 1:
+            return
+        palette = theme.palette()
+        r, g, b = _rgb(palette["panel2"])
+        cr.set_source_rgb(r, g, b)
+        cr.rectangle(0, 0, width, height)
+        cr.fill()
+        x = 0.0
+        for i, band in enumerate(self._bands):
+            pct = max(0.0, min(100.0, float(getattr(band, "percent", 0.0))))
+            if pct <= 0:
+                continue
+            seg = width * pct / 100.0
+            r, g, b = _rgb(palette[BAND_COLORS[min(i, len(BAND_COLORS) - 1)]])
+            cr.set_source_rgb(r, g, b)
+            cr.rectangle(x, 0, max(1.0, seg - 1.0 if x + seg < width else seg), height)
+            cr.fill()
+            x += seg
 
 
 class ConsoleWindow(Gtk.Window):
     def __init__(self, app: Gtk.Application, port_name: str, vram_total_gb: float, ram_total_gb: float,
-                 stop: Callable[[], None]) -> None:
+                 stop: Callable[[], None], gpu_name: str = "", cpu_name: str = "", build: str = "") -> None:
         super().__init__(application=app, title=f"{port_name} · console")
         style_window(self)
-        fit_to_screen(self, 1180, 640)
+        fit_to_screen(self, 1300, 820)
         # A spectator window: it must not take the focus from the game when it appears.
         # GTK4 removed set_focus_on_map, so guard it instead of crashing the console.
         if hasattr(self, "set_focus_on_map"):
@@ -38,105 +91,273 @@ class ConsoleWindow(Gtk.Window):
         self.pad_close_guard = True
         self._prompting = False
         self._stop = stop
-        self._ram_total = ram_total_gb
+        self._ram_total = float(ram_total_gb or 0)
+        self._vram_total = float(vram_total_gb or 0)
         self._started = time.monotonic()
+        self._started_wall = time.strftime("%H:%M:%S")
         self._ended: Optional[float] = None
         self._finished = False
         self._pending: list = []
         self._graphs_visible = True
         self._recorder = None
         self._monitor = SystemMonitor(vram_total_gb)
+        self._fallback: List[Reading] = []
+        self._last_fps = 0.0
+        self._line_count = 0
+        self._warn_count = 0
+        self._error_count = 0
+        self._cpu_sum = self._cpu_peak = 0.0
+        self._gpu_sum = self._gpu_peak = 0.0
+        self._ram_pct_sum = self._ram_pct_peak = self._ram_used_peak = 0.0
+        self._vram_pct_sum = self._vram_pct_peak = self._vram_used_peak = 0.0
+        self._cpu_n = self._gpu_n = self._ram_n = self._vram_n = 0
+        self._bands_sig = ""
+        self._metrics_id = 0
+        self._flush_id = 0
+        self._build = (build or "").strip()
+        self._rig_text = "  ·  ".join(p for p in ((gpu_name or "").strip(), (cpu_name or "").strip()) if p)
 
         root = box(True)
         self.set_child(root)
 
-        # header
+        # ------------------------------------------------------------------------------ header
         head = box(False, 12, "consolehead")
         titles = box(True, 2)
         titles.set_hexpand(True)
-        self.name_label = label(port_name, "h-big")
-        self.elapsed = label("console · 00:00 elapsed · live", "meta", "small")
-        titles.append(self.name_label)
-        titles.append(self.elapsed)
+        topline = box(False, 8)
+        self.status_dot = label("●", "console-dot", "success-text")
+        self.status_badge = label("LIVE", "field")
+        self.name_label = label(port_name, "h1")
+        topline.append(self.status_dot)
+        topline.append(self.status_badge)
+        topline.append(self.name_label)
+        titles.append(topline)
+        subline = box(False, 12)
+        self.elapsed = label("00:00 elapsed", "mono12")
+        subline.append(self.elapsed)
+        self.build_label = label("build " + self._build, "meta", "small") if self._build else None
+        if self.build_label is not None:
+            subline.append(self.build_label)
+        self.rig_label = label(self._rig_text, "meta", "small") if self._rig_text else None
+        if self.rig_label is not None:
+            subline.append(self.rig_label)
+        titles.append(subline)
         head.append(titles)
-        self.graphs_button = button("Hide graphs", "ghost", self._toggle_graphs)
+        self.graphs_button = button("Hide dashboard", "ghost", self._toggle_graphs)
         head.append(self.graphs_button)
         self.stop_button = PrimaryButton("Stop", self._stop_clicked)
         head.append(self.stop_button.widget)
         root.append(head)
 
-        # body
+        # ------------------------------------------------------------------------------- body
         body = box(False)
         body.set_vexpand(True)
+
+        left = box(True)
+        left.set_hexpand(True)
+        out_head = box(False, 10)
+        out_head.set_margin_start(24)
+        out_head.set_margin_end(18)
+        out_head.set_margin_top(14)
+        out_head.set_margin_bottom(9)
+        out_title = label("OUTPUT", "field")
+        out_title.set_valign(Gtk.Align.CENTER)
+        out_head.append(out_title)
+        self.output_stats = label("0 lines", "meta", "small")
+        self.output_stats.set_hexpand(True)
+        self.output_stats.set_valign(Gtk.Align.CENTER)
+        self.output_stats.set_margin_start(8)
+        out_head.append(self.output_stats)
+        self.copy_button = button("Copy output", "ghost", self._copy_output)
+        out_head.append(self.copy_button)
+        left.append(out_head)
+
+        out_frame = box(True, 0, "consoleoutput")
+        out_frame.set_vexpand(True)
         self.text = text_view("console")
         self.buffer = self.text.get_buffer()
         self.scroller = scrolled(self.text, h=True)
         self.scroller.set_hexpand(True)
-        body.append(self.scroller)
+        self.scroller.set_vexpand(True)
+        out_frame.append(self.scroller)
+        margins(out_frame, left=22, right=18, bottom=18)
+        left.append(out_frame)
+        body.append(left)
 
         self.graphs = box(True, 0, "graphs")
-        self.graphs.set_size_request(330, -1)
-        self.charts = {}
-        strokes = _strokes()
-        for key, title in (("fps", "FRAME RATE"), ("cpu", "CPU"), ("ram", "MEMORY"), ("gpu", "GPU"),
-                           ("vram", "GPU MEMORY")):
-            self.charts[key] = self._card(title, strokes[key], accent=key == "fps")
-        graph_scroll = scrolled(self.graphs)
-        graph_scroll.set_size_request(330, -1)
-        graph_scroll.set_hexpand(False)
-        self.graph_scroll = graph_scroll
-        body.append(graph_scroll)
+        self._build_dashboard()
+        self.graph_scroll = scrolled(self.graphs)
+        self.graph_scroll.set_size_request(432, -1)
+        self.graph_scroll.set_hexpand(False)
+        body.append(self.graph_scroll)
         root.append(body)
 
-        # footer
+        # ----------------------------------------------------------------------------- footer
         foot = box(False, 12, "footer")
         self.status = label("Starting…", "meta")
         self.status.set_hexpand(True)
         foot.append(self.status)
-        foot.append(label("Closing this window stops the game.", "meta"))
+        foot.append(label("Closing this window stops the game. Live readings refresh every second.", "meta"))
         root.append(foot)
 
+        self._update_elapsed()
+        self._update_output_stats()
+        self._monitor.sample()
         self._metrics_id = GLib.timeout_add_seconds(1, self._tick)
         self._flush_id = GLib.timeout_add(120, self._flush)
         self.connect("close-request", self._on_close_request)
-        self.connect("map", lambda *_: (self.status.set_text("Running."), self._update_elapsed()))
+        self.connect("map", lambda *_: (self._set_status("LIVE", "success-text", "Running."),
+                                        self._update_elapsed()))
         theme.on_change(self._on_theme)
-        self._monitor.sample()
 
-    # ---------------------------------------------------------------------------------- graphs
+    # ------------------------------------------------------------------------------ dashboard
 
-    def _card(self, title: str, color: str, accent: bool = False):
-        card = box(True, 0, "graphcard")
-        header = box(False, 4)
-        t = label(title, "field")
-        t.set_hexpand(True)
-        header.append(t)
-        value = label("—", "mono12", xalign=1)
-        if accent:
-            # The frame rate is the reading people watch: it wears the accent, like a report's median.
-            value.add_css_class("accent-text")
-        header.append(value)
-        chart = ChartSurface(stroke=color, grid=theme.palette()["line"])
-        margins(chart, top=9)
-        toggle = button("▾", "ghost")
+    def _build_dashboard(self) -> None:
+        host = box(True, 10)
+        margins(host, top=16, right=18, bottom=20, left=18)
 
-        def flip():
-            chart.set_visible(not chart.get_visible())
-            toggle.set_label("▾" if chart.get_visible() else "▸")
-        toggle.connect("clicked", lambda _b: flip())
-        header.append(toggle)
-        card.append(header)
-        card.append(chart)
-        self.graphs.append(card)
-        return value, chart
+        # ---- frame-rate hero card ----
+        card = box(True, 0, "consolecard")
+        head = box(False, 8)
+        title = label("FRAME RATE", "field")
+        title.set_hexpand(True)
+        head.append(title)
+        head.append(label("LIVE", "field"))
+        card.append(head)
 
-    def _on_theme(self, _dark: bool) -> None:
-        palette = theme.palette()
-        strokes = _strokes()
-        for key, (_v, chart) in self.charts.items():
-            chart.set_grid(palette["line"])
-            chart.stroke = strokes[key]
-            chart.queue_draw()
+        big = box(False, 0)
+        big.set_margin_top(2)
+        self.fps_value = label("—", "consolebig")
+        big.append(self.fps_value)
+        unit = label("fps", "consoleunit")
+        unit.set_valign(Gtk.Align.END)
+        unit.set_margin_start(6)
+        unit.set_margin_bottom(8)
+        big.append(unit)
+        self.frame_ms = label("— ms / frame", "mono", "muted", xalign=1.0)
+        self.frame_ms.set_hexpand(True)
+        self.frame_ms.set_valign(Gtk.Align.END)
+        self.frame_ms.set_margin_bottom(8)
+        big.append(self.frame_ms)
+        card.append(big)
+
+        self.fps_chart = ChartSurface(stroke=theme.palette()["accent"], grid=theme.palette()["line"],
+                                      capacity=120, maximum=60, height=108)
+        self.fps_max = label("60", "tiny", "muted", xalign=1.0)
+        self.fps_max.set_vexpand(True)
+        self.fps_max.set_valign(Gtk.Align.START)
+        card.append(margins(self._plot_row(self.fps_chart, self.fps_max, "0"), top=9))
+
+        stats = Gtk.Grid()
+        stats.set_column_homogeneous(True)
+        stats.set_column_spacing(12)
+        stats.set_margin_top(12)
+        self.fps_avg = self._stat_cell(stats, 0, "AVG FPS")
+        self.fps_median = self._stat_cell(stats, 1, "MEDIAN")
+        self.fps_low1 = self._stat_cell(stats, 2, "1% LOW")
+        self.fps_low5 = self._stat_cell(stats, 3, "5% LOW")
+        card.append(stats)
+
+        self.fps_meta = label("Waiting for the port's frame-rate line.", "meta", "small", wrap=True)
+        card.append(margins(self.fps_meta, top=8))
+
+        card.append(margins(label("TIME IN BANDS", "field"), top=14))
+        self.band_empty = label("Frame-rate readings will fill this in.", "meta", "small", wrap=True)
+        card.append(margins(self.band_empty, top=5))
+        self.band_bar = _BandBar()
+        self.band_bar.set_visible(False)
+        card.append(margins(self.band_bar, top=6))
+        self.band_legend = Gtk.FlowBox()
+        self.band_legend.set_selection_mode(Gtk.SelectionMode.NONE)
+        self.band_legend.set_column_spacing(10)
+        self.band_legend.set_row_spacing(4)
+        self.band_legend.set_max_children_per_line(4)
+        self.band_legend.set_valign(Gtk.Align.START)
+        self.band_legend.set_visible(False)
+        card.append(margins(self.band_legend, top=7))
+        host.append(card)
+
+        # ---- live system cards, two by two ----
+        sys_grid = Gtk.Grid()
+        sys_grid.set_column_homogeneous(True)
+        sys_grid.set_column_spacing(10)
+        sys_grid.set_row_spacing(10)
+        self.cards = {
+            "cpu": self._system_card(sys_grid, 0, 0, "CPU", "chart1"),
+            "gpu": self._system_card(sys_grid, 0, 1, "GPU", "chart3"),
+            "ram": self._system_card(sys_grid, 1, 0, "MEMORY", "chart2"),
+            "vram": self._system_card(sys_grid, 1, 1, "GPU MEMORY", "chart4"),
+        }
+        host.append(sys_grid)
+
+        # ---- session facts ----
+        session = box(True, 0, "consolecard")
+        session.append(label("SESSION", "field"))
+        self.session_started = self._info_row(session, "Started")
+        self.session_build = self._info_row(session, "Build")
+        self.session_rig = self._info_row(session, "Hardware")
+        self.memory_value = self._info_row(session, "Game memory")
+        self.session_started.set_text(self._started_wall)
+        self.session_build.set_text(self._build or "—")
+        self.session_rig.set_text(self._rig_text or "—")
+        host.append(session)
+
+        self.graphs.append(host)
+
+    @staticmethod
+    def _plot_row(chart: ChartSurface, max_label: Gtk.Label, bottom_text: str) -> Gtk.Box:
+        row = box(False, 4)
+        scale = box(True, 0)
+        scale.set_size_request(34, -1)
+        bottom = label(bottom_text, "tiny", "muted", xalign=1.0)
+        bottom.set_valign(Gtk.Align.END)
+        max_label.set_valign(Gtk.Align.START)
+        scale.append(max_label)
+        scale.append(bottom)
+        row.append(scale)
+        chart.set_hexpand(True)
+        row.append(chart)
+        return row
+
+    @staticmethod
+    def _stat_cell(grid: Gtk.Grid, column: int, caption: str) -> Gtk.Label:
+        cell = box(True, 2)
+        cell.append(label(caption, "field"))
+        value = label("—", "consolevalue")
+        cell.append(value)
+        grid.attach(cell, column, 0, 1, 1)
+        return value
+
+    def _system_card(self, host: Gtk.Grid, row: int, column: int, title: str, color_key: str) -> dict:
+        card = box(True, 0, "consolecard")
+        card.set_hexpand(True)
+        card.append(label(title, "field"))
+        value = label("—", "mono12")
+        value.set_margin_top(2)
+        card.append(value)
+        chart = ChartSurface(stroke=theme.palette()[color_key], grid=theme.palette()["line"],
+                             capacity=120, maximum=100, height=48)
+        max_label = label("100%", "tiny", "muted", xalign=1.0)
+        max_label.set_vexpand(True)
+        card.append(margins(self._plot_row(chart, max_label, "0"), top=6))
+        detail = label("avg —  ·  peak —", "meta", "small", wrap=True)
+        card.append(margins(detail, top=6))
+        host.attach(card, column, row, 1, 1)
+        return {"value": value, "chart": chart, "detail": detail, "color": color_key}
+
+    @staticmethod
+    def _info_row(host: Gtk.Box, caption: str) -> Gtk.Label:
+        row = box(False, 10)
+        row.set_margin_top(6)
+        key = label(caption, "meta", "small")
+        key.set_size_request(88, -1)
+        key.set_valign(Gtk.Align.START)
+        row.append(key)
+        value = label("—", "mono", "small", wrap=True)
+        value.set_hexpand(True)
+        row.append(value)
+        host.append(row)
+        return value
 
     # ------------------------------------------------------------------------------ frame rate
 
@@ -157,47 +378,166 @@ class ConsoleWindow(Gtk.Window):
             return False
         if not math.isfinite(value) or value <= 0:
             return False
-        v, chart = self.charts["fps"]
+        self._last_fps = value
+        self._fallback.append(Reading(max(0.0, time.monotonic() - self._started), value))
         # Let the scale grow with the build: 30, 60, 120 and above use their own ceiling. It never
         # shrinks, so a slow patch does not rescale the whole line.
         ceiling = max(60.0, math.ceil(value * 1.2 / 30) * 30)
-        if ceiling > chart.maximum:
-            chart.maximum = ceiling
-        chart.add(value)
-        v.set_text(f"{value:.0f} fps")
+        if ceiling > self.fps_chart.maximum:
+            self.fps_chart.maximum = ceiling
+            self.fps_max.set_text(f"{ceiling:.0f}")
+        self.fps_chart.add(value)
+        self.fps_value.set_text(f"{value:.0f}")
+        self.frame_ms.set_text(f"{1000.0 / value:.1f} ms / frame")
         return False
+
+    def _refresh_fps_stats(self) -> None:
+        readings = self._fallback
+        seconds = (self._ended or time.monotonic()) - self._started
+        if self._recorder is not None:
+            rec_seconds, rec_readings = self._recorder.live_frame_data()
+            if rec_readings:
+                readings, seconds = rec_readings, rec_seconds
+        stats = session_reports.compute(readings, seconds, 0.0) if readings else None
+        if stats is None or stats.avg <= 0:
+            for value in (self.fps_avg, self.fps_median, self.fps_low1, self.fps_low5):
+                value.set_text("—")
+            self.fps_meta.set_text("Waiting for the port's frame-rate line.")
+            self._update_bands(None)
+            return
+        self.fps_avg.set_text(f"{stats.avg:0.#}")
+        self.fps_median.set_text(f"{stats.median:0.#}")
+        self.fps_low1.set_text(f"{stats.low1:0.#}")
+        self.fps_low5.set_text(f"{stats.low5:0.#}")
+        self.fps_meta.set_text(f"{stats.frames:,} frames  ·  {_duration(stats.measured)} measured")
+        self._update_bands(stats.bands)
+
+    def _update_bands(self, bands) -> None:
+        if not bands or sum(getattr(b, "percent", 0.0) for b in bands) <= 0:
+            self.band_empty.set_visible(True)
+            self.band_bar.set_visible(False)
+            self.band_legend.set_visible(False)
+            self._bands_sig = ""
+            return
+        signature = "|".join(f"{getattr(b, 'percent', 0.0):.1f}" for b in bands)
+        if signature == self._bands_sig:
+            return
+        self._bands_sig = signature
+        self.band_empty.set_visible(False)
+        self.band_bar.set_visible(True)
+        self.band_legend.set_visible(True)
+        self.band_bar.set_bands(bands)
+        child = self.band_legend.get_first_child()
+        while child is not None:
+            nxt = child.get_next_sibling()
+            self.band_legend.remove(child)
+            child = nxt
+        for i, band in enumerate(bands):
+            pct = float(getattr(band, "percent", 0.0))
+            if pct <= 0:
+                continue
+            legend = box(False, 4)
+            cls = BAND_CLASSES[min(i, len(BAND_CLASSES) - 1)]
+            legend.append(label("●", cls, "tiny"))
+            legend.append(label(band.label, "meta", "small"))
+            legend.append(label(f"{pct:0.0f}%", "mono", "tiny", "muted"))
+            self.band_legend.append(legend)
+
+    # ------------------------------------------------------------------------------- system
 
     def _tick(self):
         m = self._monitor.sample()
         ram_total = m.ram_total_gb if m.ram_total_gb > 0 else self._ram_total
-        v, c = self.charts["cpu"]
-        v.set_text(f"{m.cpu_percent:.0f}%")
-        c.add(m.cpu_percent)
-        v, c = self.charts["ram"]
-        v.set_text(f"{m.ram_used_gb:.1f} / {ram_total:.1f} GB · {m.ram_used_gb * 100 / ram_total:.0f}%"
-                   if ram_total > 0 else f"{m.ram_used_gb:.1f} GB")
-        c.add(m.ram_used_gb * 100 / ram_total if ram_total > 0 else 0)
-        v, c = self.charts["gpu"]
-        v.set_text(f"{m.gpu_percent:.0f}%")
-        c.add(m.gpu_percent)
-        v, c = self.charts["vram"]
-        vt = m.vram_total_gb if m.vram_total_gb > 0 else 0
-        v.set_text(f"{m.vram_used_gb:.1f} / {vt:.0f} GB · {m.vram_used_gb * 100 / vt:.0f}%"
-                   if vt > 0 else f"{m.vram_used_gb:.1f} GB")
-        c.add(m.vram_used_gb * 100 / vt if vt > 0 else m.vram_used_gb)
+        if m.ram_total_gb > 0:
+            self._ram_total = m.ram_total_gb
+        vram_total = m.vram_total_gb if m.vram_total_gb > 0 else self._vram_total
+
+        self._cpu_sum += m.cpu_percent
+        self._cpu_n += 1
+        self._cpu_peak = max(self._cpu_peak, m.cpu_percent)
+        cpu = self.cards["cpu"]
+        cpu["value"].set_text(f"{m.cpu_percent:.0f}%")
+        cpu["detail"].set_text(f"avg {self._cpu_sum / self._cpu_n:.0f}%  ·  peak {self._cpu_peak:.0f}%")
+        cpu["chart"].add(m.cpu_percent)
+
+        self._gpu_sum += m.gpu_percent
+        self._gpu_n += 1
+        self._gpu_peak = max(self._gpu_peak, m.gpu_percent)
+        gpu = self.cards["gpu"]
+        gpu["value"].set_text(f"{m.gpu_percent:.0f}%")
+        gpu["detail"].set_text(f"avg {self._gpu_sum / self._gpu_n:.0f}%  ·  peak {self._gpu_peak:.0f}%")
+        gpu["chart"].add(m.gpu_percent)
+
+        ram_pct = m.ram_used_gb * 100 / ram_total if ram_total > 0 else 0.0
+        self._ram_pct_sum += ram_pct
+        self._ram_n += 1
+        self._ram_pct_peak = max(self._ram_pct_peak, ram_pct)
+        self._ram_used_peak = max(self._ram_used_peak, m.ram_used_gb)
+        ram = self.cards["ram"]
+        ram["value"].set_text(f"{m.ram_used_gb:.1f}/{ram_total:.1f} GB · {ram_pct:.0f}%"
+                              if ram_total > 0 else f"{m.ram_used_gb:.1f} GB")
+        ram["detail"].set_text(f"avg {self._ram_pct_sum / self._ram_n:.0f}%  ·  "
+                               f"peak {self._ram_pct_peak:.0f}% ({self._ram_used_peak:.1f} GB)")
+        ram["chart"].add(ram_pct)
+
+        vram_pct = m.vram_used_gb * 100 / vram_total if vram_total > 0 else 0.0
+        self._vram_pct_sum += vram_pct
+        self._vram_n += 1
+        self._vram_pct_peak = max(self._vram_pct_peak, vram_pct)
+        self._vram_used_peak = max(self._vram_used_peak, m.vram_used_gb)
+        vram = self.cards["vram"]
+        vram["value"].set_text(f"{m.vram_used_gb:.1f}/{vram_total:.1f} GB · {vram_pct:.0f}%"
+                               if vram_total > 0 else f"{m.vram_used_gb:.1f} GB")
+        vram["detail"].set_text(f"avg {self._vram_pct_sum / self._vram_n:.0f}%  ·  "
+                                f"peak {self._vram_pct_peak:.0f}% ({self._vram_used_peak:.1f} GB)")
+        vram["chart"].add(vram_pct)
+
+        self._refresh_fps_stats()
+        self._update_memory()
         self._update_elapsed()
+        self._update_output_stats()
         return True
+
+    def _update_memory(self) -> None:
+        if self._recorder is None:
+            self.memory_value.set_text("—")
+            return
+        current, peak = self._recorder.live_memory()
+        self.memory_value.set_text(f"{_bytes(current)} current  ·  {_bytes(peak)} peak" if peak > 0 else "—")
+
+    def _on_theme(self, _dark: bool) -> None:
+        palette = theme.palette()
+        strokes = {"fps": palette["accent"], "cpu": palette["chart1"], "gpu": palette["chart3"],
+                   "ram": palette["chart2"], "vram": palette["chart4"]}
+        for key, chart in (("fps", self.fps_chart), *((k, v["chart"]) for k, v in self.cards.items())):
+            chart.set_grid(palette["line"])
+            chart.stroke = strokes[key]
+            chart.queue_draw()
+        self.band_bar.queue_draw()
+
+    # ------------------------------------------------------------------------------ controls
+
+    def _copy_output(self) -> None:
+        text = self.buffer.get_text(self.buffer.get_start_iter(), self.buffer.get_end_iter(), True)
+        if copy_text(self, text):
+            self.copy_button.set_label("Copied")
+            GLib.timeout_add(1200, lambda: (self.copy_button.set_label("Copy output"), False)[1])
 
     def _toggle_graphs(self) -> None:
         self._graphs_visible = not self._graphs_visible
         self.graph_scroll.set_visible(self._graphs_visible)
-        self.graphs_button.set_label("Hide graphs" if self._graphs_visible else "Show graphs")
+        self.graphs_button.set_label("Hide dashboard" if self._graphs_visible else "Show dashboard")
 
     # ---------------------------------------------------------------------------------- output
 
     def append(self, line: str) -> None:
         clean = ANSI.sub("", line).rstrip()
         debug_log.write("console", clean)
+        self._line_count += 1
+        if ERROR_LINE.search(clean):
+            self._error_count += 1
+        elif WARN_LINE.search(clean):
+            self._warn_count += 1
         self._pending.append(clean)
         if len(self._pending) > 4000:
             self._flush()
@@ -216,14 +556,34 @@ class ConsoleWindow(Gtk.Window):
             if not (hasattr(self, "is_suspended") and self.is_suspended()):
                 adj = self.scroller.get_vadjustment()
                 GLib.idle_add(lambda: (adj.set_value(adj.get_upper()), False)[1])
+            self._update_output_stats()
         return True
+
+    def _update_output_stats(self) -> None:
+        parts = ["1 line" if self._line_count == 1 else f"{self._line_count:,} lines"]
+        if self._warn_count:
+            parts.append("1 warning" if self._warn_count == 1 else f"{self._warn_count:,} warnings")
+        if self._error_count:
+            parts.append("1 error" if self._error_count == 1 else f"{self._error_count:,} errors")
+        self.output_stats.set_text("  ·  ".join(parts))
 
     def _update_elapsed(self) -> None:
         span = int((self._ended or time.monotonic()) - self._started)
-        self.elapsed.set_text(f"console · {span // 60:02d}:{span % 60:02d} elapsed"
-                              + (" · finished" if self._finished else " · live"))
+        self.elapsed.set_text(f"{span // 3600:02d}:{span % 3600 // 60:02d}:{span % 60:02d} elapsed")
 
     # ---------------------------------------------------------------------------------- state
+
+    def _set_status(self, badge: str, tone: str, footer: str) -> None:
+        self.status_badge.set_text(badge)
+        for cls in ("success-text", "warn-text", "danger-text", "muted"):
+            self.status_dot.remove_css_class(cls)
+        self.status_dot.add_css_class(tone)
+        self.status.set_text(footer)
+
+    def _stop_metrics(self) -> None:
+        if self._metrics_id:
+            GLib.source_remove(self._metrics_id)
+            self._metrics_id = 0
 
     def mark_finished(self, exit_code: int) -> None:
         if self._finished and self._ended:
@@ -231,18 +591,27 @@ class ConsoleWindow(Gtk.Window):
         self._finished = True
         self.pad_close_guard = False
         self._ended = time.monotonic()
+        self._stop_metrics()
         self.stop_button.set_sensitive(False)
-        self.status.set_text("Process exited." if exit_code == 0 else f"Process exited with code {exit_code}.")
+        if exit_code == 0:
+            self._set_status("FINISHED", "muted", "Process exited.")
+        else:
+            self._set_status("EXITED", "danger-text", f"Process exited with code {exit_code}.")
         self._flush()
+        self._refresh_fps_stats()
+        self._update_memory()
         self._update_elapsed()
 
     def mark_stopped(self) -> None:
         self._finished = True
         self.pad_close_guard = False
         self._ended = time.monotonic()
+        self._stop_metrics()
         self.stop_button.set_sensitive(False)
-        self.status.set_text("Stopped.")
+        self._set_status("STOPPED", "warn-text", "Stopped.")
         self._flush()
+        self._refresh_fps_stats()
+        self._update_memory()
         self._update_elapsed()
 
     def close_without_prompt(self) -> None:
@@ -251,7 +620,7 @@ class ConsoleWindow(Gtk.Window):
         self.close()
 
     def _stop_clicked(self) -> None:
-        self.status.set_text("Stopping…")
+        self._set_status("STOPPING", "warn-text", "Stopping…")
         self.stop_button.set_sensitive(False)
         self._stop()
 
@@ -278,9 +647,10 @@ class ConsoleWindow(Gtk.Window):
         if self._recorder is not None:
             self._recorder.on_fps = None
             self._recorder = None
-        for sid in (self._metrics_id, self._flush_id):
+        for attr in ("_metrics_id", "_flush_id"):
+            sid = getattr(self, attr, 0)
             if sid:
                 GLib.source_remove(sid)
-        self._metrics_id = self._flush_id = 0
+                setattr(self, attr, 0)
         self._monitor.dispose()
         theme.off_change(self._on_theme)

@@ -315,7 +315,16 @@ window.vl .warn-tri {{ color: {p['warn']}; font-size: 15px; }}
 window.vl .statusbar {{ border-top: 1px solid {p['line']}; min-height: 32px; padding: 0 18px; }}
 window.vl .graphs {{ border-left: 1px solid {p['line']}; }}
 window.vl .graphcard {{ border-bottom: 1px solid {p['line']}; padding: 12px 16px 14px 16px; }}
-window.vl .consolehead {{ border-bottom: 1px solid {p['line']}; padding: 14px 18px; }}
+window.vl .consolehead {{ border-bottom: 1px solid {p['line']}; padding: 15px 20px; }}
+window.vl .consoleoutput {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 8px; }}
+window.vl .consoleoutput textview.console, window.vl .consoleoutput textview.console text {{
+  background-color: transparent; color: {p['text']}; font-family: {MONO}; font-size: 12.5px;
+}}
+window.vl .consolecard {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 8px; padding: 14px 16px; }}
+window.vl .consolebig {{ font-family: {MONO}; font-size: 38px; font-weight: 600; color: {p['accent']}; }}
+window.vl .consoleunit {{ font-size: 12px; color: {p['muted']}; }}
+window.vl .consolevalue {{ font-family: {MONO}; font-size: 13.5px; }}
+window.vl .console-dot {{ font-size: 11px; }}
 window.vl .footer {{ border-top: 1px solid {p['line']}; padding: 12px 18px; }}
 window.vl .stepnum {{
   background: {p['panel2']}; border: 1px solid {p['line']}; border-radius: 11px; min-width: 22px; min-height: 22px;

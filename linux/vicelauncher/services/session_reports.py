@@ -319,6 +319,7 @@ class SessionRecorder:
         self._notes: List[str] = []
         self._system: List[dict] = []
         self._pid: Optional[int] = None
+        self._current_rss = 0
         self._peak_rss = 0
         self._peak_ram = 0.0
         self._peak_vram = 0.0
@@ -351,6 +352,16 @@ class SessionRecorder:
             except Exception:  # noqa: BLE001 - a live readout must not end the session
                 pass
 
+    def live_frame_data(self):
+        """Live readings for the console's dashboard, without waiting for finish()."""
+        with self._lock:
+            return max(0.0, time.monotonic() - self._clock), list(self._readings)
+
+    def live_memory(self):
+        """Current and peak resident memory of the port's process tree, in bytes."""
+        with self._lock:
+            return self._current_rss, self._peak_rss
+
     def _sample_loop(self) -> None:
         while not self._stop.wait(5.0):
             try:
@@ -370,7 +381,10 @@ class SessionRecorder:
                         "vram": round(metrics.vram_used_gb, 2),
                     })
                 if pid:
-                    self._peak_rss = max(self._peak_rss, _tree_rss(pid))
+                    current_rss = _tree_rss(pid)
+                    with self._lock:
+                        self._current_rss = current_rss
+                        self._peak_rss = max(self._peak_rss, current_rss)
             except Exception:  # noqa: BLE001 - a sampler must not end the session
                 continue
 

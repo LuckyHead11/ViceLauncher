@@ -22,6 +22,8 @@ public sealed class SessionRecorder : IDisposable
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly List<FrameSample> _samples = new();
     private readonly HashSet<string> _notes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _gate = new();
+    private long _currentWorkingSet;
 
     private DispatcherTimer? _systemTimer;
     private DispatcherTimer? _shotTimer;
@@ -62,7 +64,7 @@ public sealed class SessionRecorder : IDisposable
         var sample = SessionParser.Parse(raw, at);
         if (sample is not null)
         {
-            _samples.Add(sample.Value);
+            lock (_gate) _samples.Add(sample.Value);
             FpsSample?.Invoke(sample.Value.Fps);
             return;
         }
@@ -119,7 +121,7 @@ public sealed class SessionRecorder : IDisposable
             var sample = SessionParser.ParseTitle(GameWindow.Title(window), _clock.Elapsed.TotalSeconds);
             if (sample is not null)
             {
-                _samples.Add(sample.Value);
+                lock (_gate) _samples.Add(sample.Value);
                 FpsSample?.Invoke(sample.Value.Fps);
             }
         }
@@ -166,12 +168,28 @@ public sealed class SessionRecorder : IDisposable
                 {
                     // The wrapper's own working set is a few MB; the game it starts is the rest.
                     var tree = GameWindow.TreeWorkingSet(_process.Id);
-                    _peakWorkingSet = Math.Max(_peakWorkingSet,
-                        tree > 0 ? tree : _process.WorkingSet64);
+                    var current = tree > 0 ? tree : _process.WorkingSet64;
+                    lock (_gate)
+                    {
+                        _currentWorkingSet = current;
+                        _peakWorkingSet = Math.Max(_peakWorkingSet, current);
+                    }
                 }
             }
             catch { }
         }
+    }
+
+    /// <summary>Live readings for the console's dashboard, without waiting for Finish.</summary>
+    public (double Seconds, List<FrameSample> Samples) LiveFrameData()
+    {
+        lock (_gate) return (_clock.Elapsed.TotalSeconds, _samples.ToList());
+    }
+
+    /// <summary>Current and peak working set of the port's process tree, in bytes.</summary>
+    public (long Current, long Peak) LiveWorkingSet()
+    {
+        lock (_gate) return (_currentWorkingSet, _peakWorkingSet);
     }
 
     private void MaybeShot()
@@ -263,7 +281,8 @@ public sealed class SessionRecorder : IDisposable
 
         // The readings come from the port's own renderer, printed to the launcher or shown in its
         // window title (the wrapper scripts send the renderer's output to their log instead).
-        List<FrameSample> samples = _samples;
+        List<FrameSample> samples;
+        lock (_gate) samples = _samples.ToList();
         _report.FrameSource = samples.Count > 0 ? "build" : "";
 
         var stats = SessionStats.Compute(samples, _report.Seconds);

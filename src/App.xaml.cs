@@ -266,6 +266,76 @@ public partial class App : Application
             return;
         }
 
+        // Development: draw the session console to a PNG to check its layout and live stats.
+        var consoleAt = Array.FindIndex(e.Args,
+            a => string.Equals(a, "--console-preview", StringComparison.OrdinalIgnoreCase));
+        if (consoleAt >= 0)
+        {
+            ApplyTheme(SystemDark());
+            var outPath = consoleAt + 1 < e.Args.Length ? e.Args[consoleAt + 1] : null;
+            var consoleSettings = new ViceLauncher.Model.Settings();
+            var consoleEffort = new ViceLauncher.Model.Effort
+            {
+                Id = "larpcity", Name = "Larpcity", Gpu = new[] { "AMD" }
+            };
+            var consoleRig = new ViceLauncher.Model.Rig
+            {
+                GpuName = "AMD Radeon RX 9070 XT", Cpu = "AMD Ryzen 7 7700X", VramGb = 16, RamGb = 32
+            };
+            var recorder = new SessionRecorder(consoleSettings, consoleEffort, "v1.3.2", consoleRig);
+            var preview = new ConsoleWindow("Larpcity", 16, 32, () => { }, recorder,
+                                            consoleRig.GpuName, consoleRig.Cpu, "v1.3.2");
+            MainWindow = preview;
+            preview.Loaded += async (_, _) =>
+            {
+                preview.Append("[larp] shader cache ready");
+                preview.Append("[larp] warn: frame pacing adjusted to 60 fps");
+                var samples = new[]
+                {
+                    "frame times: 120 frames, median 13.4 ms, p95 16.1 ms, p99 21.0 ms",
+                    "frame times: 120 frames, median 13.8 ms, p95 17.0 ms, p99 22.4 ms",
+                    "frame times: 120 frames, median 14.1 ms, p95 17.8 ms, p99 24.0 ms",
+                    "frame times: 120 frames, median 13.6 ms, p95 15.9 ms, p99 19.8 ms",
+                    "frame times: 120 frames, median 13.2 ms, p95 15.5 ms, p99 18.7 ms",
+                    "frame times: 120 frames, median 13.9 ms, p95 16.8 ms, p99 20.5 ms",
+                    "frame times: 120 frames, median 14.3 ms, p95 18.2 ms, p99 26.2 ms",
+                    "frame times: 120 frames, median 13.7 ms, p95 16.0 ms, p99 20.1 ms",
+                };
+                foreach (var sample in samples)
+                {
+                    recorder.Line(sample);
+                    await Task.Delay(100);
+                }
+                await Task.Delay(700);
+                if (outPath is not null)
+                {
+                    try
+                    {
+                        var content = (FrameworkElement)preview.Content;
+                        var scale = 1.25;
+                        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(
+                            (int)(content.ActualWidth * scale), (int)(content.ActualHeight * scale),
+                            96 * scale, 96 * scale, System.Windows.Media.PixelFormats.Pbgra32);
+                        var background = new System.Windows.Media.DrawingVisual();
+                        using (var dc = background.RenderOpen())
+                            dc.DrawRectangle((System.Windows.Media.Brush)preview.FindResource("WindowBrush"), null,
+                                             new Rect(0, 0, content.ActualWidth, content.ActualHeight));
+                        bitmap.Render(background);
+                        bitmap.Render(content);
+                        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+                        using var stream = File.Create(outPath);
+                        encoder.Save(stream);
+                    }
+                    catch (Exception ex) { LogCrash(ex); }
+                }
+                recorder.Dispose();
+                Shutdown(0);
+            };
+            preview.Show();
+            return;
+        }
+
         // Development: draw the Sessions tab (and its first report) to PNG for the README.
         var sessionsAt = Array.FindIndex(e.Args,
             a => string.Equals(a, "--sessions-preview", StringComparison.OrdinalIgnoreCase));

@@ -3865,7 +3865,8 @@ class MainWindow(Gtk.ApplicationWindow):
             if self.console is not None:
                 self.console.close_without_prompt()
             self.console = ConsoleWindow(self.get_application(), effort.name, self.rig.vram_gb, self.rig.ram_gb,
-                                         self.stop_current_process)
+                                         self.stop_current_process, gpu_name=self.rig.gpu_name,
+                                         cpu_name=self.rig.cpu, build=state.installed_ref or state.phase)
             self.console.set_visible(True)
         self._update_actions()
         self._set_launch_status("Starting…")

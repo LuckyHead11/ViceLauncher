@@ -89,8 +89,11 @@ class ChartSurface(Gtk.DrawingArea):
             cr.move_to(0, 0.5)
             cr.line_to(width, 0.5)
         else:
-            cr.move_to(0, math.floor(height * 0.5) + 0.5)
-            cr.line_to(width, math.floor(height * 0.5) + 0.5)
+            # Live cards get quarter lines so the scale is readable without axis text on the stroke.
+            for i in (1, 2, 3):
+                y = math.floor(height * i / 4) + 0.5
+                cr.move_to(0, y)
+                cr.line_to(width, y)
         cr.stroke()
 
         if self._points:
@@ -157,9 +160,10 @@ class ChartSurface(Gtk.DrawingArea):
         if len(values) < 2:
             return
         maximum = self.maximum if self.maximum > 0 else 1.0
-        step = width / max(1, self.capacity - 1)
-        offset = width - (len(values) - 1) * step
-        pts = [(offset + i * step, height - max(0.0, min(1.0, v / maximum)) * height)
+        # Fill the card while the history is still short, then compress to the last capacity readings.
+        slots = max(1, min(self.capacity, len(values)))
+        step = width / max(1, slots - 1)
+        pts = [(i * step, height - max(0.0, min(1.0, v / maximum)) * height)
                for i, v in enumerate(values)]
 
         r, g, b = _rgb(self.stroke)
@@ -172,6 +176,10 @@ class ChartSurface(Gtk.DrawingArea):
         cr.set_line_width(1.6)
         cr.set_line_join(1)  # round
         cr.stroke()
+        x, y = pts[-1]
+        cr.arc(min(x, width - 2), y, 2.2, 0, 2 * math.pi)
+        cr.set_source_rgb(r, g, b)
+        cr.fill()
 
     @staticmethod
     def _area(cr, pts, height: int, color) -> None:
