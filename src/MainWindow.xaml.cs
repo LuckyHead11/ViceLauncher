@@ -164,6 +164,7 @@ public partial class MainWindow : Window
 
         Loaded += async (_, _) =>
         {
+            ApplyMcp();
             var startup = Stopwatch.StartNew();
             // Housekeeping that must not delay the port list.
             _ = Task.Run(DesktopShortcuts.RepairExisting);
@@ -3308,6 +3309,7 @@ public partial class MainWindow : Window
             };
             page.CheckNow = async () => await LoadPortsAsync(true, notify: true);
             page.SourcesChanged = () => _ = LoadPortsAsync(true, notify: false);
+            page.McpChanged = () => ApplyMcp();
             page.GpuChanged = () =>
             {
                 ApplySelectedGpu();
@@ -3328,6 +3330,7 @@ public partial class MainWindow : Window
                 if (page.DoneButton.Parent is FrameworkElement footer) footer.Visibility = Visibility.Collapsed;
             }
             _settingsPage = page;
+            page.RefreshMcpStatus(_mcpServer?.Running == true);
         }
         catch (Exception ex)
         {
@@ -7062,6 +7065,8 @@ public partial class MainWindow : Window
 
     private void OnClosingCleanup()
     {
+        _mcpServer?.Stop();
+        _mcpServer = null;
         DebugLog.Write("app", "closing · busy=" + _busy + " running=" + _running
                               + " port=" + (_effort?.Id ?? "none"));
         _console?.CloseWithoutPrompt();

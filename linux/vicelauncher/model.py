@@ -152,6 +152,10 @@ class Settings(JsonModel):
     proxy_enabled: bool = False
     proxy_url: str = ""
 
+    # Local MCP server for Claude Code / OpenCode (off by default, loopback only).
+    mcp_enabled: bool = False
+    mcp_port: int = 8765
+
     # --- Linux / Proton additions (safe defaults; the Windows build ignores them)
     proton_version: str = "auto"          # "auto" or an absolute Proton directory
     proton_use_slr: bool = True           # run inside the Steam Linux Runtime container

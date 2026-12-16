@@ -55,6 +55,7 @@ public partial class ConsoleWindow : Window
     private WrapPanel _bandLegend = null!;
     private TextBlock _bandEmpty = null!;
     private string _bandsSignature = "";
+    private IReadOnlyList<SessionBand> _lastBands = Array.Empty<SessionBand>();
     private SystemCard _cpuCard = null!, _gpuCard = null!, _ramCard = null!, _vramCard = null!;
     private TextBlock _sessionStartedText = null!, _sessionBuildText = null!, _sessionRigText = null!;
     private TextBlock _memoryValue = null!;
@@ -176,6 +177,52 @@ public partial class ConsoleWindow : Window
     {
         _finished = true;
         Close();
+    }
+
+    /// <summary>Last lines of console output, optionally filtered, for MCP tools.</summary>
+    public string TailText(int lines, string contains = "")
+    {
+        var rows = (ConsoleBox.Text ?? "").Split('\n');
+        var needle = (contains ?? "").Trim();
+        if (needle.Length > 0)
+            rows = rows.Where(r => r.Contains(needle, StringComparison.OrdinalIgnoreCase)).ToArray();
+        return string.Join("\n", rows.Skip(Math.Max(0, rows.Length - Math.Max(1, lines))));
+    }
+
+    /// <summary>Structured live stats for the get_console_stats MCP tool.</summary>
+    public Dictionary<string, object?> Snapshot()
+    {
+        UpdateFpsStats();
+        return new Dictionary<string, object?>
+        {
+            ["port"] = PortNameText.Text,
+            ["status"] = StatusBadge.Text,
+            ["elapsed"] = ElapsedText.Text,
+            ["finished"] = _finished,
+            ["fps"] = _fpsValue.Text,
+            ["frame_ms"] = _frameMsText.Text,
+            ["avg_fps"] = _fpsAvg.Text,
+            ["median_fps"] = _fpsMedian.Text,
+            ["low_1pct_fps"] = _fpsLow1.Text,
+            ["low_5pct_fps"] = _fpsLow5.Text,
+            ["fps_meta"] = _fpsMetaText.Text,
+            ["bands"] = _lastBands.Select(b => new Dictionary<string, object?>
+            {
+                ["label"] = b.Label, ["percent"] = b.Percent
+            }).ToList(),
+            ["cpu"] = _cpuCard.Value.Text,
+            ["cpu_detail"] = _cpuCard.Detail.Text,
+            ["gpu"] = _gpuCard.Value.Text,
+            ["gpu_detail"] = _gpuCard.Detail.Text,
+            ["memory"] = _ramCard.Value.Text,
+            ["memory_detail"] = _ramCard.Detail.Text,
+            ["vram"] = _vramCard.Value.Text,
+            ["vram_detail"] = _vramCard.Detail.Text,
+            ["game_memory"] = _memoryValue.Text,
+            ["output_lines"] = _lineCount,
+            ["output_warnings"] = _warnCount,
+            ["output_errors"] = _errorCount
+        };
     }
 
     private void SetHeaderStatus(string badge, string colorKey, string footer)
@@ -513,6 +560,7 @@ public partial class ConsoleWindow : Window
 
     private void UpdateBands(IReadOnlyList<SessionBand>? bands)
     {
+        _lastBands = bands ?? Array.Empty<SessionBand>();
         if (bands is null || bands.Count == 0 || bands.All(b => b.Percent <= 0))
         {
             _bandEmpty.Visibility = Visibility.Visible;

@@ -436,6 +436,32 @@
           <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
                   BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,0,0,14">
             <StackPanel>
+              <TextBlock Text="MCP control (Claude, OpenCode)" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,10"/>
+              <CheckBox x:Name="McpCheck" Style="{StaticResource Check}"
+                        Content="Allow Claude / OpenCode to control ViceLauncher over a local MCP server"
+                        Margin="0,0,0,4" Checked="Mcp_Changed" Unchecked="Mcp_Changed"/>
+              <Grid Margin="24,8,0,0">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="McpUrlText" Style="{StaticResource Mono}" FontSize="11"
+                           Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis"/>
+                <Button x:Name="McpCopyButton" Grid.Column="1" Style="{StaticResource Ghost}" Content="Copy prompt"
+                        Click="CopyMcpPrompt_Click" Margin="12,0,0,0" Padding="12,5"/>
+              </Grid>
+              <TextBlock x:Name="McpHint" Style="{StaticResource Meta}" FontSize="11"
+                         Margin="24,7,0,0" MaxWidth="520" TextWrapping="Wrap"/>
+              <TextBlock Style="{StaticResource Meta}" FontSize="11" Margin="24,5,0,0" MaxWidth="520"
+                         TextWrapping="Wrap"
+                         Text="The server listens on 127.0.0.1 only and stops when this is switched off or the launcher closes. Copy prompt gives Claude Code and OpenCode ready-to-paste configs and explains the port, console, log, install, repair and settings tools."/>
+            </StackPanel>
+          </Border>
+
+          <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
+                  BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,0,0,14">
+            <StackPanel>
               <TextBlock Text="Port sources" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,10"/>
               <CheckBox x:Name="BuildWatchCheck" Style="{StaticResource Check}"
                         Content="buildwatch.online (read first)" Checked="Sources_Changed" Unchecked="Sources_Changed"

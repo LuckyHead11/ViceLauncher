@@ -36,6 +36,9 @@ public partial class SettingsWindow : Window
     /// <summary>Raised when a port source is switched, so the list is read again.</summary>
     public Action? SourcesChanged { get; set; }
 
+    /// <summary>Raised when the MCP switch is flipped, so the loopback server starts or stops.</summary>
+    public Action? McpChanged { get; set; }
+
     public SettingsWindow(Settings settings, Rig rig, GameFolderScan? scan,
                           Action<string> setGameFolder, Action<string> setPortsFolder)
     {
@@ -81,6 +84,7 @@ public partial class SettingsWindow : Window
         ProxyBox.Text = settings.ProxyUrl ?? "";
         ProxyBox.IsEnabled = settings.ProxyEnabled;
         ShowProxyHint();
+        McpCheck.IsChecked = settings.McpEnabled;
         AutoBackupCheck.IsChecked = settings.AutoSaveBackups;
         AutoBeforeCheck.IsChecked = settings.AutoSaveBefore;
         AutoAfterCheck.IsChecked = settings.AutoSaveAfter;
@@ -99,6 +103,7 @@ public partial class SettingsWindow : Window
         _ready = true;
         NavGeneral.IsChecked = true;
         ApplySection("general");
+        RefreshMcpStatus(true);
     }
 
     /// <summary>The settings page is one section at a time; the nav only decides which is on screen.</summary>
@@ -524,6 +529,89 @@ public partial class SettingsWindow : Window
             : SessionShots.IntervalMinutes(_settings.SessionShotMinutes);
         SessionShotMinutesBox.Text = minutes.ToString("0.##", CultureInfo.InvariantCulture);
         UpdateShotHint();
+    }
+
+    private void Mcp_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_ready) return;
+        _settings.McpEnabled = McpCheck.IsChecked == true;
+        PortStore.SaveSettings(_settings);
+        if (McpChanged is not null) McpChanged.Invoke();
+        else RefreshMcpStatus(true);
+    }
+
+    private void CopyMcpPrompt_Click(object sender, RoutedEventArgs e)
+    {
+        var port = _settings.McpPort is >= 1024 and <= 65535 ? _settings.McpPort : 8765;
+        try
+        {
+            Clipboard.SetText(McpServer.Prompt(port));
+            if (sender is Button button)
+            {
+                var old = button.Content;
+                button.Content = "Copied";
+                var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
+                timer.Tick += (_, _) => { timer.Stop(); button.Content = old; };
+                timer.Start();
+            }
+        }
+        catch
+        {
+            McpHint.Text = "Could not reach the clipboard. URL: " + McpUrl(port);
+        }
+    }
+
+    private static string McpUrl(int port) => $"http://127.0.0.1:{port}/mcp";
+
+    /// <summary>Update the URL and status line. Pass running=false for off, null to follow the server.</summary>
+    public void RefreshMcpStatus(bool? running)
+    {
+        if (!IsInitialized) return;
+        var port = _settings.McpPort is >= 1024 and <= 65535 ? _settings.McpPort : 8765;
+        McpUrlText.Text = McpUrl(port);
+        if (!_settings.McpEnabled)
+        {
+            McpHint.Text = "Off. Nothing is listening.";
+            return;
+        }
+        var live = running ?? true;
+        McpHint.Text = live
+            ? "Running on 127.0.0.1 only. Copy the prompt into Claude or OpenCode."
+            : "Could not start (the port may be in use). Check the debug log.";
+    }
+
+    /// <summary>Re-read the controls after a setting was changed from outside (an MCP call).</summary>
+    public void ReloadFromSettings()
+    {
+        if (!IsInitialized) return;
+        var ready = _ready;
+        _ready = false;
+        try
+        {
+            StartCheck.IsChecked = _settings.CheckOnStart;
+            AutoPorts.IsChecked = _settings.AutoUpdatePorts;
+            AutoApp.IsChecked = _settings.AutoUpdateApp;
+            MinimiseCheck.IsChecked = _settings.MinimiseOnLaunch;
+            ConsoleCheck.IsChecked = _settings.ShowConsole;
+            SessionCheck.IsChecked = _settings.SessionReports;
+            SessionSystemCheck.IsChecked = _settings.SessionSystem;
+            SessionScreenshotsCheck.IsChecked = _settings.SessionScreenshots;
+            SessionShotMinutesBox.IsEnabled = _settings.SessionScreenshots;
+            ProxyCheck.IsChecked = _settings.ProxyEnabled;
+            ProxyBox.Text = _settings.ProxyUrl ?? "";
+            ProxyBox.IsEnabled = _settings.ProxyEnabled;
+            ShowProxyHint();
+            McpCheck.IsChecked = _settings.McpEnabled;
+            switch ((_settings.Theme ?? "dark").ToLowerInvariant())
+            {
+                case "light": LightRadio.IsChecked = true; break;
+                case "system": SystemRadio.IsChecked = true; break;
+                default: DarkRadio.IsChecked = true; break;
+            }
+            RefreshFolders();
+            RefreshMcpStatus(true);
+        }
+        finally { _ready = ready; }
     }
 
     private void Proxy_Changed(object sender, RoutedEventArgs e)

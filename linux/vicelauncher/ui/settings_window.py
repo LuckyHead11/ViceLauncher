@@ -5,12 +5,12 @@ from __future__ import annotations
 import os
 from typing import Callable, List, Optional
 
-from gi.repository import Gtk
+from gi.repository import GLib, Gtk
 
 from .. import REPO_ROOT, VERSION
 from ..model import GameFolderScan, Rig, Settings, ago, parse_utc
 from ..services import app_updater, debug_log, paths, port_store, proton, proxy, steam_deck
-from .widgets import (PrimaryButton, background, box, button, check, fit_to_screen, label, margins, open_uri, pick_folder, scrolled, segmented, style_window)
+from .widgets import (PrimaryButton, background, box, button, check, copy_text, fit_to_screen, label, margins, open_uri, pick_folder, scrolled, segmented, style_window)
 
 INTERVALS = (("Never", 0), ("15 min", 15), ("30 min", 30), ("1 h", 60), ("3 h", 180), ("6 h", 360))
 
@@ -40,6 +40,8 @@ class SettingsWindow(Gtk.Window):
         self.changed: Optional[Callable[[], None]] = None
         self.sources_changed: Optional[Callable[[], None]] = None
         self.deck_changed: Optional[Callable[[bool], None]] = None
+        self.mcp_changed: Optional[Callable[[], None]] = None
+        self.mcp_running: Optional[Callable[[], bool]] = None
         self.protons = protons
         self._ready = False
 
@@ -434,6 +436,43 @@ class SettingsWindow(Gtk.Window):
                             "not tested."))
         advanced.append(margins(sources, bottom=14))
 
+        mcp = card("MCP control (Claude, OpenCode)")
+        mcp_status = label("", "meta", "small", wrap=True)
+        mcp_url = label(f"http://127.0.0.1:{settings.mcp_port or 8765}/mcp", "mono", wrap=True)
+        mcp_copy_button = button("Copy prompt", "secondary", lambda: None)
+
+        def mcp_copy() -> None:
+            from ..services.mcp_server import prompt
+            if copy_text(self._window(), prompt(settings.mcp_port or 8765)):
+                mcp_copy_button.set_label("Copied")
+                GLib.timeout_add(1500, lambda: (mcp_copy_button.set_label("Copy prompt"), False)[1])
+
+        mcp_copy_button.connect("clicked", lambda _b: mcp_copy())
+
+        def mcp_toggled(on: bool) -> None:
+            settings.mcp_enabled = on
+            save()
+            if self.mcp_changed is not None:
+                self.mcp_changed()
+            self.refresh_mcp_status()
+
+        mcp.append(check("Allow Claude / OpenCode to control ViceLauncher over a local MCP server",
+                         settings.mcp_enabled, mcp_toggled))
+        mrow = box(False, 8)
+        mcp_url.set_hexpand(True)
+        mrow.append(mcp_url)
+        mrow.append(mcp_copy_button)
+        mcp.append(margins(mrow, top=8))
+        mcp.append(margins(mcp_status, top=6))
+        mcp.append(margins(label(
+            "The server listens on 127.0.0.1 only and stops when this is switched off or the launcher "
+            "closes. Copy prompt gives Claude Code and OpenCode ready-to-paste configs and explains the "
+            "port, console, log, install, repair and settings tools.", "meta", "small", wrap=True), top=6))
+        self.mcp_status = mcp_status
+        self.mcp_url = mcp_url
+        self.mcp_copy_button = mcp_copy_button
+        advanced.append(margins(mcp, bottom=14))
+
         logs = card("Debug logs")
         lrow = box(False, 8)
         self.logs_text = label(debug_log.folder(), "mono", wrap=True)
@@ -474,12 +513,25 @@ class SettingsWindow(Gtk.Window):
         if self._deck_enabled():
             self.add_css_class("deck")
         self._ready = True
+        self.refresh_mcp_status()
 
     # ------------------------------------------------------------------------------ steam deck
 
     def _window(self) -> Gtk.Window:
         """The real window for file dialogs and links: the host when embedded as the Settings page."""
         return self._host_window if self._embedded and self._host_window is not None else self
+
+    def refresh_mcp_status(self) -> None:
+        if not hasattr(self, "mcp_status"):
+            return
+        port = int(getattr(self.settings, "mcp_port", 8765) or 8765)
+        self.mcp_url.set_text(f"http://127.0.0.1:{port}/mcp")
+        if not getattr(self.settings, "mcp_enabled", False):
+            self.mcp_status.set_text("Off. Nothing is listening.")
+        elif self.mcp_running is not None and self.mcp_running():
+            self.mcp_status.set_text("Running on 127.0.0.1 only. Copy the prompt below into Claude or OpenCode.")
+        else:
+            self.mcp_status.set_text("Could not start (the port may be in use). Check the debug log.")
 
     def _deck_enabled(self) -> bool:
         return self.settings.deck_layout if self.settings.deck_layout is not None else steam_deck.is_deck()

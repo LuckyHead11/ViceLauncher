@@ -115,6 +115,7 @@ class ConsoleWindow(Gtk.Window):
         self._vram_pct_sum = self._vram_pct_peak = self._vram_used_peak = 0.0
         self._cpu_n = self._gpu_n = self._ram_n = self._vram_n = 0
         self._bands_sig = ""
+        self._last_bands: list = []
         self._metrics_id = 0
         self._flush_id = 0
         self._build = (build or "").strip()
@@ -433,6 +434,7 @@ class ConsoleWindow(Gtk.Window):
         self._update_bands(stats.bands)
 
     def _update_bands(self, bands) -> None:
+        self._last_bands = list(bands) if bands else []
         if not bands or sum(getattr(b, "percent", 0.0) for b in bands) <= 0:
             self.band_empty.set_visible(True)
             self.band_bar.set_visible(False)
@@ -603,6 +605,46 @@ class ConsoleWindow(Gtk.Window):
         if self._error_count:
             parts.append("1 error" if self._error_count == 1 else f"{self._error_count:,} errors")
         self.output_stats.set_text("  ·  ".join(parts))
+
+    def tail_text(self, lines: int = 120, contains: str = "") -> str:
+        """Last lines of console output, optionally filtered, for MCP tools."""
+        text = self.buffer.get_text(self.buffer.get_start_iter(), self.buffer.get_end_iter(), True)
+        rows = text.splitlines()
+        needle = (contains or "").strip().lower()
+        if needle:
+            rows = [line for line in rows if needle in line.lower()]
+        return "\n".join(rows[-max(1, int(lines)):])
+
+    def snapshot(self) -> dict:
+        """Structured live stats for the get_console_stats MCP tool."""
+        self._refresh_fps_stats()
+        return {
+            "port": self.name_label.get_text(),
+            "status": self.status_badge.get_text(),
+            "elapsed": self.elapsed.get_text(),
+            "finished": self._finished,
+            "fps": self.fps_value.get_text(),
+            "frame_ms": self.frame_ms.get_text(),
+            "avg_fps": self.fps_avg.get_text(),
+            "median_fps": self.fps_median.get_text(),
+            "low_1pct_fps": self.fps_low1.get_text(),
+            "low_5pct_fps": self.fps_low5.get_text(),
+            "fps_meta": self.fps_meta.get_text(),
+            "bands": [{"label": getattr(b, "label", ""), "percent": getattr(b, "percent", 0.0)}
+                      for b in self._last_bands],
+            "cpu": self.cards["cpu"]["value"].get_text(),
+            "cpu_detail": self.cards["cpu"]["detail"].get_text(),
+            "gpu": self.cards["gpu"]["value"].get_text(),
+            "gpu_detail": self.cards["gpu"]["detail"].get_text(),
+            "memory": self.cards["ram"]["value"].get_text(),
+            "memory_detail": self.cards["ram"]["detail"].get_text(),
+            "vram": self.cards["vram"]["value"].get_text(),
+            "vram_detail": self.cards["vram"]["detail"].get_text(),
+            "game_memory": self.memory_value.get_text(),
+            "output_lines": self._line_count,
+            "output_warnings": self._warn_count,
+            "output_errors": self._error_count,
+        }
 
     def _update_elapsed(self) -> None:
         span = int((self._ended or time.monotonic()) - self._started)

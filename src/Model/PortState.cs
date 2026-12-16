@@ -129,6 +129,12 @@ public sealed class Settings
     /// <summary>Where the board answers. Empty means the real one; a test build points it elsewhere.</summary>
     public string? BoardUrl { get; set; }
 
+    /// <summary>Expose the launcher's control surface as a local MCP server for Claude / OpenCode.</summary>
+    public bool McpEnabled { get; set; }
+
+    /// <summary>Loopback port for the local MCP server.</summary>
+    public int McpPort { get; set; } = 8765;
+
     /// <summary>Send the launcher's own traffic and its downloads through a proxy.</summary>
     public bool ProxyEnabled { get; set; }
 

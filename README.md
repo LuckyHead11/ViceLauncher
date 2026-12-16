@@ -27,6 +27,7 @@ instead of copied.
   - [Saves and playtime](#saves-and-playtime)
   - [Mods](#mods)
   - [Session reports](#session-reports)
+  - [Local MCP control (Claude, OpenCode)](#local-mcp-control-claude-opencode)
   - [Steam Deck layout](#steam-deck-layout)
   - [The Vice Board](#the-vice-board)
   - [Windows and Linux](#windows-and-linux)
@@ -296,6 +297,18 @@ Every play leaves a report, kept on this PC, so a build's numbers are evidence r
   save window, the sessions tab and the settings page are navigated the same way.
 - **Text fields still need letters**: focus them with the pad and type with a keyboard, or on a Deck
   open the Steam on-screen keyboard (Steam + X). The launcher does not draw a keyboard of its own.
+
+### Local MCP control (Claude, OpenCode)
+
+- **Off by default**: Settings → Advanced → MCP control starts a small server on `127.0.0.1:8765`
+  only, which stops when switched off or when the launcher closes. **Copy prompt** puts the
+  OpenCode and Claude Code configs on the clipboard.
+- **Tools**: read the launcher and port state, list and select ports, install, update, repair and
+  verify a port, launch and stop a running port, read the live console and debug or port logs, read
+  live console statistics, refresh the list, and change safe settings (theme, proxy, console,
+  folders, log level).
+- **The same tools on Windows and Linux**, over MCP Streamable HTTP (`POST /mcp`) with JSON
+  responses and loopback-only Host/Origin checks.
 
 ### Steam Deck layout
 

@@ -137,6 +137,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.list_note: Optional[str] = None
         self.auto_updating = False
         self.console: Optional[ConsoleWindow] = None
+        self._mcp_server = None
         self.port_sizes: Dict[str, int] = {}
         self.sort_key = "fit"
         self.sort_desc = True
@@ -196,6 +197,7 @@ class MainWindow(Gtk.ApplicationWindow):
             app.connect("window-added", self._watch_pad_window)
             for window in app.get_windows():
                 self._watch_pad_window(app, window)
+        self._apply_mcp()
 
     # ---------------------------------------------------------------------------------- gamepad
 
@@ -1508,6 +1510,9 @@ class MainWindow(Gtk.ApplicationWindow):
             win.sources_changed = lambda: self.load_ports(True, False)
             win.changed = self._settings_changed
             win.deck_changed = self._apply_deck_layout
+            win.mcp_changed = self._apply_mcp
+            win.mcp_running = lambda: bool(self._mcp_server and self._mcp_server.running)
+            win.refresh_mcp_status()
             outer = win.get_child()
             if outer is not None:
                 win.set_child(None)
@@ -4632,7 +4637,57 @@ class MainWindow(Gtk.ApplicationWindow):
 
     # ================================================================================== closing
 
+    def _apply_mcp(self) -> bool:
+        """Start, restart or stop the local MCP server to match the settings switch."""
+        settings = self.settings
+        if getattr(settings, "mcp_enabled", False):
+            from ..services.mcp_server import McpServer
+            port = int(getattr(settings, "mcp_port", 8765) or 8765)
+            if port < 1024 or port > 65535:
+                port = 8765
+            if self._mcp_server is None:
+                self._mcp_server = McpServer(self, port)
+            else:
+                self._mcp_server.port = port
+            ok = self._mcp_server.start()
+            debug_log.write("mcp", f"listening on {self._mcp_server.url}" if ok
+                            else f"could not start on {self._mcp_server.url}: {self._mcp_server.last_error}")
+        else:
+            if self._mcp_server is not None:
+                self._mcp_server.stop()
+                self._mcp_server = None
+            ok = False
+        sw = getattr(self, "settings_window", None)
+        if sw is not None and hasattr(sw, "refresh_mcp_status"):
+            sw.refresh_mcp_status()
+        return ok
+
+    def mcp_call_tool(self, name: str, args: dict) -> str:
+        """Called from the MCP HTTP thread; runs the tool on the GTK main thread."""
+        result: dict = {}
+        done = threading.Event()
+
+        def run():
+            try:
+                from ..services import mcp_tools
+                result["text"] = mcp_tools.call_tool(self, name, args if isinstance(args, dict) else {})
+            except BaseException as ex:  # noqa: BLE001 - the tool error becomes isError
+                result["error"] = ex
+            finally:
+                done.set()
+            return False
+
+        GLib.idle_add(run)
+        if not done.wait(30):
+            raise TimeoutError("The launcher UI did not answer within 30 seconds.")
+        if "error" in result:
+            raise result["error"]
+        return result.get("text", "")
+
     def _on_close(self, *_):
+        if self._mcp_server is not None:
+            self._mcp_server.stop()
+            self._mcp_server = None
         if getattr(self, "_pad", None) is not None:
             self._pad.stop()
         debug_log.write("app", f"closing · busy={self.busy} running={self.running} "

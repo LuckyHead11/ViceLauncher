@@ -1104,6 +1104,111 @@ public static class SelfTest
         Check("a failed first install stays failed", fresh.Phase == "Failed", fresh.Phase);
         try { File.Delete(exe); } catch { }
 
+        // MCP server: loopback handshake, tool list/call, notifications and Host rejection.
+        try
+        {
+            var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            probe.Start();
+            var mcpPort = ((System.Net.IPEndPoint)probe.LocalEndpoint).Port;
+            probe.Stop();
+            using var mcp = new McpServer((name, _) =>
+            {
+                if (name == "explode") throw new InvalidOperationException("boom");
+                return name == "get_app_state" ? "{\"stub\":true}" : "ok";
+            });
+            var started = mcp.Start(mcpPort);
+            Check("mcp server starts on a loopback port", started, started ? mcp.Url : mcp.LastError);
+            if (started)
+            {
+                using var handler = new System.Net.Http.HttpClientHandler { UseProxy = false };
+                using var http = new System.Net.Http.HttpClient(handler) { Timeout = TimeSpan.FromSeconds(10) };
+
+                System.Net.Http.HttpResponseMessage Post(string body, string path = "/mcp", string? host = null)
+                {
+                    var req = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Post,
+                        $"http://127.0.0.1:{mcpPort}{path}");
+                    req.Content = new System.Net.Http.StringContent(body, System.Text.Encoding.UTF8, "application/json");
+                    req.Headers.TryAddWithoutValidation("Accept", "application/json, text/event-stream");
+                    if (host is not null) req.Headers.Host = host;
+                    return http.SendAsync(req).GetAwaiter().GetResult();
+                }
+
+                string Rpc(string body, string path = "/mcp")
+                {
+                    using var res = Post(body, path);
+                    return res.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+                }
+
+                var init = Rpc("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"selftest\",\"version\":\"1\"}}}");
+                using (var doc = System.Text.Json.JsonDocument.Parse(init))
+                {
+                    var mcpRoot = doc.RootElement;
+                    var mcpResult = mcpRoot.TryGetProperty("result", out var r) ? r : default;
+                    Check("mcp initialize echoes the protocol and names the server",
+                        mcpResult.ValueKind == System.Text.Json.JsonValueKind.Object
+                        && mcpResult.GetProperty("protocolVersion").GetString() == "2025-06-18"
+                        && mcpResult.GetProperty("serverInfo").GetProperty("name").GetString() == "ViceLauncher",
+                        init.Length > 160 ? init[..160] : init);
+                }
+
+                using (var noteRes = Post("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}"))
+                {
+                    var noteBody = noteRes.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+                    Check("mcp notification is accepted with 202 and no body",
+                        (int)noteRes.StatusCode == 202 && noteBody.Length == 0, $"{(int)noteRes.StatusCode} '{noteBody}'");
+                }
+
+                var list = Rpc("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}");
+                using (var doc = System.Text.Json.JsonDocument.Parse(list))
+                {
+                    var tools = doc.RootElement.GetProperty("result").GetProperty("tools").EnumerateArray()
+                        .Select(t => t.GetProperty("name").GetString() ?? "").ToList();
+                    var wanted = new[] { "get_app_state", "list_ports", "get_port", "select_port", "install_port",
+                        "fix_port", "verify_port", "launch_port", "stop_port", "cancel_task", "read_console",
+                        "read_logs", "get_console_stats", "refresh_ports", "get_settings", "set_setting" };
+                    var missingTools = wanted.Where(w => !tools.Contains(w)).ToList();
+                    Check("mcp tools/list exposes the launcher tool set",
+                        missingTools.Count == 0 && tools.Count == wanted.Length,
+                        missingTools.Count > 0 ? "missing " + string.Join(",", missingTools) : $"count={tools.Count}");
+                }
+
+                var call = Rpc("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"get_app_state\",\"arguments\":{}}}");
+                using (var doc = System.Text.Json.JsonDocument.Parse(call))
+                {
+                    var mcpResult = doc.RootElement.GetProperty("result");
+                    var text = mcpResult.GetProperty("content")[0].GetProperty("text").GetString() ?? "";
+                    Check("mcp tools/call returns the tool's text",
+                        mcpResult.GetProperty("isError").GetBoolean() == false && text.Contains("stub"), text);
+                }
+
+                var failed = Rpc("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"explode\",\"arguments\":{}}}");
+                using (var doc = System.Text.Json.JsonDocument.Parse(failed))
+                {
+                    var mcpResult = doc.RootElement.GetProperty("result");
+                    var text = mcpResult.GetProperty("content")[0].GetProperty("text").GetString() ?? "";
+                    Check("mcp tool errors come back as isError results",
+                        mcpResult.GetProperty("isError").GetBoolean() && text.Contains("boom"), text);
+                }
+
+                using (var badHost = Post("{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"ping\"}", host: "evil.example"))
+                    Check("mcp rejects a non-loopback Host header", (int)badHost.StatusCode == 403,
+                        ((int)badHost.StatusCode).ToString());
+                using (var badPath = Post("{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"ping\"}", path: "/other"))
+                    Check("mcp serves only /mcp", (int)badPath.StatusCode == 404, ((int)badPath.StatusCode).ToString());
+
+                var unknown = Rpc("{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"nope\"}");
+                using (var doc = System.Text.Json.JsonDocument.Parse(unknown))
+                    Check("mcp unknown methods return -32601",
+                        doc.RootElement.GetProperty("error").GetProperty("code").GetInt32() == -32601, unknown);
+            }
+            mcp.Stop();
+            Check("mcp server stops cleanly", !mcp.Running);
+        }
+        catch (Exception ex)
+        {
+            Check("mcp server self-test runs", false, ex.Message);
+        }
+
         lines.Add("");
         lines.Add(failures == 0 ? "ALL PASS" : failures + " FAILED");
         Directory.CreateDirectory(PathService.LocalRoot);
