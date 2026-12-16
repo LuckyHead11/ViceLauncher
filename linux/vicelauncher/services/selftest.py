@@ -840,6 +840,8 @@ def run() -> int:
                 if "/api/v1/" in url:
                     data = [
                         {"tag_name": "v4.5.2", "prerelease": False, "draft": False,
+                         "body": "## Gimzzy 4.5.2\n- **Faster** loading",
+                         "html_url": "https://git.gtahub.st/gimzzy/GimzzyLarp/releases/tag/v4.5.2",
                          "assets": [{"name": "GimzzyLarpV4.5.2.zip",
                                      "browser_download_url": "https://git.gtahub.st/g4.zip", "size": 171574133}]},
                         {"tag_name": "v4.5.1", "prerelease": True, "draft": False,
@@ -856,12 +858,16 @@ def run() -> int:
                          "assets": [{"name": "larp-v1.2.5-windows-FULL.zip",
                                      "browser_download_url": "u1", "size": 1}]},
                         {"tag_name": "v1.2.4-linux", "draft": False,
+                         "body": "### Linux build\n- **New** shader cache",
+                         "html_url": "https://github.com/x/y/releases/tag/v1.2.4-linux",
                          "assets": [{"name": "larp-v1.2.4-linux-linux-FULL.zip",
                                      "browser_download_url": "u2", "size": 2}]},
                     ]
                     return 200, {}, json.dumps(data).encode()
                 return 200, {}, json.dumps({
                     "tag_name": "v1.2.5",
+                    "body": "## v1.2.5\n- Fixed a crash",
+                    "html_url": "https://github.com/x/y/releases/tag/v1.2.5",
                     "assets": [{"name": "larp-v1.2.5-windows-FULL.zip",
                                 "browser_download_url": "u1", "size": 1}]}).encode()
 
@@ -876,6 +882,13 @@ def run() -> int:
             got = install_engine.resolve_release("git.gtahub.st/gimzzy/GimzzyLarp", "*.zip")
             check("a Gitea release is resolved from its own API",
                   got.tag == "v4.5.2" and got.name == "GimzzyLarpV4.5.2.zip", got.name)
+            check("release notes ride along with the resolved asset",
+                  "Gimzzy 4.5.2" in got.notes and "**Faster**" in got.notes
+                  and got.html_url.endswith("/v4.5.2"), repr(getattr(got, "notes", "")))
+            got = install_engine.resolve_release("x/y", "larp-*-linux-FULL.zip", "*")
+            check("a channel release keeps its markdown notes and page url",
+                  "### Linux build" in got.notes and got.html_url.endswith("/v1.2.4-linux"),
+                  repr(got.notes[:40]))
             from . import update_checker
             parsed = update_checker.parse_releases(json.dumps([
                 {"tag_name": "v4.5.2", "prerelease": False, "assets": ["GimzzyLarpV4.5.2.zip"]},

@@ -1,4 +1,4 @@
-"""What's new: the notes of the release an automatic update installed, shown once."""
+"""What's new: release notes for an automatic update, or for a port that just updated."""
 
 from __future__ import annotations
 
@@ -12,8 +12,11 @@ from .widgets import PrimaryButton, box, button, fit_to_screen, label, margins, 
 
 
 class WhatsNewWindow(Gtk.Window):
-    def __init__(self, parent: Optional[Gtk.Window], notes: PendingNotes) -> None:
-        super().__init__(title="What's new")
+    def __init__(self, parent: Optional[Gtk.Window], notes: PendingNotes, *,
+                 title: Optional[str] = None, eyebrow: str = "UPDATED AUTOMATICALLY",
+                 subtitle: Optional[str] = None) -> None:
+        heading = title or f"What's new in ViceLauncher {notes.tag.lstrip('vV')}"
+        super().__init__(title=heading)
         style_window(self)
         if parent is not None:
             self.set_transient_for(parent)
@@ -23,10 +26,12 @@ class WhatsNewWindow(Gtk.Window):
         self.notes = notes
 
         root = margins(box(True, 0), 26, 30, 16, 30)
-        root.append(label("UPDATED AUTOMATICALLY", "h2"))
-        root.append(margins(label(f"What's new in ViceLauncher {notes.tag.lstrip('vV')}", "h1", wrap=True), top=8))
-        subtitle = notes.name or "This copy updated itself. Here is what changed."
-        root.append(margins(label(subtitle, "meta", wrap=True), top=6, bottom=12))
+        if eyebrow:
+            root.append(label(eyebrow, "h2"))
+        root.append(margins(label(heading, "h1", wrap=True), top=8 if eyebrow else 0))
+        sub = subtitle if subtitle is not None else (notes.name or "This copy updated itself. Here is what changed.")
+        if sub:
+            root.append(margins(label(sub, "meta", wrap=True), top=6, bottom=12))
 
         document = markdown_view.view(notes.notes or "No release notes were published.")
         scroller = scrolled(document)
@@ -35,7 +40,8 @@ class WhatsNewWindow(Gtk.Window):
 
         footer = box(False, 8)
         footer.set_halign(Gtk.Align.END)
-        footer.append(button("Release page", "ghost", self._release))
+        if notes.url:
+            footer.append(button("Release page", "ghost", self._release))
         done = PrimaryButton("Got it", self.close)
         footer.append(done.widget)
         root.append(margins(footer, top=12))

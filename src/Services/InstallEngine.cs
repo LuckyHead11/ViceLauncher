@@ -33,6 +33,11 @@ public sealed class InstallEngine
     private readonly Effort _effort;
     private readonly Recipe _recipe;
 
+    /// <summary>The release just installed, for the "What's new in ..." popup after an update.</summary>
+    public string ReleaseTag { get; private set; } = "";
+    public string ReleaseNotes { get; private set; } = "";
+    public string ReleaseUrl { get; private set; } = "";
+
     public InstallEngine(Settings settings, Effort effort, Recipe recipe)
     {
         _settings = settings;
@@ -232,6 +237,9 @@ public sealed class InstallEngine
         var asset = await ResolveReleaseAsync(_recipe.Repo, _recipe.Source.Asset,
                                               pinned.Length > 0 ? pinned : _recipe.Source.Tag, ct,
                                               preferred);
+        ReleaseTag = asset.Tag;
+        ReleaseNotes = asset.Notes;
+        ReleaseUrl = asset.HtmlUrl;
         log($"Release asset: {asset.Name} ({Megabytes(asset.Size)})");
 
         var archive = PathService.ArchiveDir(_settings, _effort.Id);
@@ -668,7 +676,8 @@ public sealed class InstallEngine
         return Hardlinker.Verify(state.GameRoot!, state.Snapshot);
     }
 
-    private sealed record ReleaseAsset(string Name, string Url, long Size, string Tag, string? Digest);
+    private sealed record ReleaseAsset(string Name, string Url, long Size, string Tag, string? Digest,
+                                       string Notes = "", string HtmlUrl = "");
 
     private static async Task<ReleaseAsset> ResolveReleaseAsync(string repo, string glob, string tagGlob,
                                                                 CancellationToken ct, string preferred = "")
@@ -738,6 +747,8 @@ public sealed class InstallEngine
             throw new InvalidOperationException("This release has no downloadable files.");
 
         var tag = release.TryGetProperty("tag_name", out var tn) ? tn.GetString() ?? "" : "";
+        var notes = release.TryGetProperty("body", out var rb) ? rb.GetString() ?? "" : "";
+        var pageUrl = release.TryGetProperty("html_url", out var rh) ? rh.GetString() ?? "" : "";
 
         var candidates = assets.EnumerateArray()
             .Select(a => new ReleaseAsset(
@@ -745,7 +756,8 @@ public sealed class InstallEngine
                 a.TryGetProperty("browser_download_url", out var u) ? u.GetString() ?? "" : "",
                 a.TryGetProperty("size", out var s) ? s.GetInt64() : 0,
                 tag,
-                a.TryGetProperty("digest", out var d) ? d.GetString() : null))
+                a.TryGetProperty("digest", out var d) ? d.GetString() : null,
+                notes, pageUrl))
             .Where(a => a.Name.Length > 0 && a.Url.Length > 0)
             .ToList();
 
@@ -849,6 +861,8 @@ public sealed class InstallEngine
 
             if (!item.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array)
                 continue;
+            var notes = item.TryGetProperty("body", out var rb) ? rb.GetString() ?? "" : "";
+            var pageUrl = item.TryGetProperty("html_url", out var rh) ? rh.GetString() ?? "" : "";
             var zips = new List<ReleaseAsset>();
             var matched = false;
             foreach (var asset in assets.EnumerateArray())
@@ -857,7 +871,7 @@ public sealed class InstallEngine
                 var address = asset.TryGetProperty("browser_download_url", out var au) ? au.GetString() ?? "" : "";
                 if (name.Length == 0 || address.Length == 0) continue;
                 var found = new ReleaseAsset(name, address,
-                    asset.TryGetProperty("size", out var s) ? s.GetInt64() : 0, tag, null);
+                    asset.TryGetProperty("size", out var s) ? s.GetInt64() : 0, tag, null, notes, pageUrl);
                 if (IsZip(name)) zips.Add(found);
                 if (!Hardlinker.GlobMatch(name, glob)) continue;
                 matched = true;

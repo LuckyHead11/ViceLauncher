@@ -18,7 +18,7 @@
     </Grid.RowDefinitions>
 
     <StackPanel Margin="30,26,30,0">
-      <TextBlock Text="UPDATED AUTOMATICALLY" Style="{StaticResource H2}" Margin="0,0,0,8"/>
+      <TextBlock x:Name="EyebrowText" Text="UPDATED AUTOMATICALLY" Style="{StaticResource H2}" Margin="0,0,0,8"/>
       <TextBlock x:Name="TitleText" Style="{StaticResource H1}" FontSize="26" TextWrapping="Wrap"/>
       <TextBlock x:Name="VersionText" Style="{StaticResource Meta}" Margin="0,6,0,0"/>
     </StackPanel>

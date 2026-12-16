@@ -3361,6 +3361,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
         # Work on a copy of the state: the user may select another port while this runs.
         state = port_store.load_state(self.settings, effort.id)
+        was_installed = state.is_ready or state.can_launch
         phase_before = state.phase
         state.phase = "Fetching"
         port_store.save_state(self.settings, effort.id, state)
@@ -3431,6 +3432,8 @@ class MainWindow(Gtk.ApplicationWindow):
                 self.check_port_updates()
             else:
                 self.set_status(f"{effort.name} finished installing.")
+            if was_installed:
+                self._show_port_update_notes(effort, engine)
             finish()
 
         def failed(ex: BaseException):
@@ -3463,6 +3466,19 @@ class MainWindow(Gtk.ApplicationWindow):
             finish()
 
         background(lambda: engine.install(state, progress, lambda line: self.enqueue(line), cancel), done, failed)
+
+    def _show_port_update_notes(self, effort: Effort, engine: InstallEngine) -> None:
+        """After a port updated: its release notes, rendered from markdown."""
+        try:
+            tag = (getattr(engine, "release_tag", "") or "").strip()
+            notes = pending_notes.PendingNotes(tag=tag,
+                                               notes=getattr(engine, "release_notes", "") or "",
+                                               url=getattr(engine, "release_url", "") or "")
+            WhatsNewWindow(self, notes, eyebrow="PORT UPDATED",
+                           title=f"What's new in {effort.name}",
+                           subtitle=f"Updated to {tag}" if tag else "Here is what changed.").present()
+        except Exception as ex:  # noqa: BLE001 - a missing popup must not undo the update
+            debug_log.write("app", f"port update notes: {ex}")
 
     def check_port_updates(self, on_done: Optional[Callable[[], None]] = None) -> None:
         installed = []

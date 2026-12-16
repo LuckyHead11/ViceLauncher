@@ -40,6 +40,8 @@ class ReleaseAsset:
     size: int
     tag: str
     digest: str = ""
+    notes: str = ""
+    html_url: str = ""
 
 
 def verify_asset(file: str, asset: ReleaseAsset, log: Callable[[str], None]) -> None:
@@ -249,8 +251,10 @@ def resolve_release(repo: str, pattern: str, tag_glob: str = "", preferred: str 
     if not isinstance(assets, list):
         raise RuntimeError("This release has no downloadable files.")
     tag = release.get("tag_name") or ""
+    notes = release.get("body") or ""
+    page = release.get("html_url") or ""
     candidates = [ReleaseAsset(a.get("name") or "", a.get("browser_download_url") or "", int(a.get("size") or 0), tag,
-                               a.get("digest") or "")
+                               a.get("digest") or "", notes, page)
                   for a in assets if isinstance(a, dict)]
     candidates = [c for c in candidates if c.name and c.url]
     if not candidates:
@@ -294,6 +298,10 @@ class InstallEngine:
         self.settings = settings
         self.effort = effort
         self.recipe = recipe
+        # The release just installed, for the "What's new in ..." popup after an update.
+        self.release_tag = ""
+        self.release_notes = ""
+        self.release_url = ""
 
     @property
     def port_dir(self) -> str:
@@ -472,6 +480,9 @@ class InstallEngine:
         preferred = str((self.settings.port_assets or {}).get(self.effort.id, "")).strip()
         asset = resolve_release(self.recipe.repo, self.recipe.source.asset,
                                 pinned or self.recipe.source.tag, preferred)
+        self.release_tag = asset.tag
+        self.release_notes = asset.notes
+        self.release_url = asset.html_url
         log(f"Release asset: {asset.name} ({megabytes(asset.size)})")
         archive = paths.archive_dir(self.settings, self.effort.id)
         os.makedirs(archive, exist_ok=True)

@@ -5224,6 +5224,7 @@ public partial class MainWindow : Window
 
         // Work on a copy of the state: the user may select another port while this runs.
         var state = PortStore.LoadState(_settings, effort.Id);
+        var wasInstalled = state.IsReady || state.CanLaunch;
         var phaseBefore = state.Phase;
         state.Phase = "Fetching";
         PortStore.SaveState(_settings, effort.Id, state);
@@ -5281,6 +5282,8 @@ public partial class MainWindow : Window
             {
                 StatusText.Text = effort.Name + " finished installing.";
             }
+
+            if (wasInstalled) ShowPortUpdateNotes(effort, engine);
         }
         catch (OperationCanceledException)
         {
@@ -5331,6 +5334,24 @@ public partial class MainWindow : Window
             LoadPortSizes();
             if (ReferenceEquals(_effort, effort)) UpdateActions();
             RefreshVisible();
+        }
+    }
+
+    /// <summary>After a port updated: its release notes, rendered from markdown.</summary>
+    private void ShowPortUpdateNotes(Effort effort, InstallEngine engine)
+    {
+        try
+        {
+            var tag = engine.ReleaseTag;
+            var subtitle = string.IsNullOrWhiteSpace(tag) ? "Here is what changed." : "Updated to " + tag;
+            var foot = string.IsNullOrWhiteSpace(tag) ? "Updated" : "Updated • " + tag;
+            var window = new WhatsNewWindow("What's new in " + effort.Name, subtitle, engine.ReleaseNotes,
+                                            engine.ReleaseUrl, foot) { Owner = this };
+            window.Show();
+        }
+        catch (Exception ex)
+        {
+            DebugLog.Write("app", "port update notes: " + ex.Message);
         }
     }
 
