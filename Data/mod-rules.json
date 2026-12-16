@@ -1,0 +1,1335 @@
+{
+  "version": 2,
+  "mods": {
+    "fruitbowl-custom-apps-ifruit-irl-compani": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "larp",
+        "dilih",
+        "shadder",
+        "vodka",
+        "whiskey",
+        "minixs",
+        "victory",
+        "darner"
+      ],
+      "asset": "FruitBowl-*-PortWatch.zip",
+      "copy": [
+        {
+          "src": "payload/plugins/**",
+          "dest": "plugins"
+        },
+        {
+          "src": "payload/scripts/**",
+          "dest": "scripts"
+        }
+      ],
+      "note": "VISE plugin and Luau scripts."
+    },
+    "gta-vi-t-rk-e-yama-100-turkish-localizat": {
+      "kind": "mods",
+      "asset": "GTA6-Turkce-Yama.zip",
+      "copy": [
+        {
+          "src": "gta6_tr.dll",
+          "dest": "mods"
+        }
+      ],
+      "note": "Turkish localization DLL for the port's mods folder."
+    },
+    "ez-kerosene": {
+      "kind": "mods",
+      "families": [
+        "vodka",
+        "whiskey"
+      ],
+      "asset": "EZKerosene.zip",
+      "copy": [
+        {
+          "src": "EZKerosene.asi",
+          "dest": "mods"
+        },
+        {
+          "src": "ViceHook.dll",
+          "dest": "mods"
+        }
+      ],
+      "note": "Built for Vodka only (tested there). Press F4 in game."
+    },
+    "rotating-quicksave-autosave": {
+      "kind": "mods",
+      "asset": "quicksave_ring.dll",
+      "note": "Native mod DLL for the port's mods folder."
+    },
+    "minepunk-vi-gta-vi-minecraft": {
+      "kind": "manual",
+      "note": "Multi-part mod with a Python bridge and Minecraft client; follow its README."
+    },
+    "splitpath-kerosene": {
+      "kind": "kerosene",
+      "replaces": [
+        "kerosene"
+      ],
+      "overwrite": true,
+      "families": [
+        "larp",
+        "dilih",
+        "vodka",
+        "minixs",
+        "victory",
+        "darner"
+      ],
+      "assets": {
+        "larp": "*-larp.zip",
+        "victory": "*-victory-darner.zip"
+      },
+      "note": "Kerosene fork. Menu key: F4 on larp forks and Vodka, F7 on VIctory/foxhound, F6 on darner."
+    },
+    "vexar-discordport-vi": {
+      "kind": "external",
+      "note": "VexarDiscordPortVI.exe is a separate desktop app, not a mods-folder mod."
+    },
+    "lootgoblin-tracker": {
+      "kind": "external",
+      "note": "Separate desktop tracker app; its Setup page installs the plugin into the game folder."
+    },
+    "wheel-bridge-0-3-0-beta-racing-wheel-sup": {
+      "kind": "mods",
+      "requires": "vicehook",
+      "asset": "WheelBridge-*.zip",
+      "copy": [
+        {
+          "src": "MozaWheelBridge.asi",
+          "dest": "mods"
+        },
+        {
+          "src": "MozaWheelBridge.ini",
+          "dest": "mods"
+        }
+      ],
+      "note": "ViceHook plugin for racing wheels."
+    },
+    "qq-music-radio-qq": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "vodka",
+        "whiskey"
+      ],
+      "asset": "QQMusic-*-Plugins.zip",
+      "note": "VISE/Custom Radio plugin for Vodka."
+    },
+    "viceunbound": {
+      "kind": "mods",
+      "requires": "vicehook",
+      "asset": "ViceUnbound.asi",
+      "note": "ViceHook plugin."
+    },
+    "rampages": {
+      "kind": "mods",
+      "requires": "vicehook",
+      "asset": "Rampages-GTA6-*-win64.zip",
+      "copy": [
+        {
+          "src": "Rampages.asi",
+          "dest": "mods"
+        },
+        {
+          "src": "Rampages.ini",
+          "dest": "mods"
+        },
+        {
+          "src": "Rampages-Gold.wav",
+          "dest": "mods"
+        }
+      ],
+      "note": "ViceHook mod; saves Rampages.dat beside the plugin."
+    },
+    "evail-speedometer": {
+      "kind": "manual",
+      "note": "Replaces vodka.exe with a patched build; it is not installed into the mods folder."
+    },
+    "vodka-voice-navigation": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "vodka",
+        "whiskey"
+      ],
+      "asset": "vodka-voice-navigation-*.zip",
+      "note": "VISE Luau script. Needs a VISE scripts folder next to vodka.exe."
+    },
+    "ifruit-store": {
+      "kind": "mods",
+      "asset": "ifruit_store.dll",
+      "families": [
+        "vodka",
+        "whiskey"
+      ],
+      "note": "Vodka mod DLL."
+    },
+    "show-me-the-logos": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "larp",
+        "dilih",
+        "shadder",
+        "vodka",
+        "whiskey",
+        "minixs",
+        "victory",
+        "darner"
+      ],
+      "asset": "show-me-the-logos.asi",
+      "note": "VISE plugin (single .asi)."
+    },
+    "rocket-powered-motorcycle-glider": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "larp",
+        "dilih",
+        "shadder",
+        "vodka",
+        "whiskey",
+        "minixs",
+        "victory",
+        "darner"
+      ],
+      "asset": "rocket-powered-motorcycle-glider.luau",
+      "note": "VISE Luau script."
+    },
+    "radio-swap-vi": {
+      "kind": "manual",
+      "note": "Desktop tool (ffmpeg + scripts) that edits radio archives; not a mods-folder mod."
+    },
+    "x3vice": {
+      "kind": "mods",
+      "asset": "x3Vice-*.zip",
+      "families": [
+        "larp",
+        "dilih",
+        "shadder",
+        "vodka",
+        "whiskey",
+        "minixs"
+      ],
+      "copy": [
+        {
+          "src": "x3Vice.dll",
+          "dest": "mods"
+        },
+        {
+          "src": "x3viceStuff/**",
+          "dest": "mods",
+          "to": "x3viceStuff"
+        }
+      ],
+      "note": "Press Page Down in game (Page Up toggles no-clip)."
+    },
+    "x3gps": {
+      "kind": "mods",
+      "asset": "x3GPS-*.zip",
+      "note": "Native mod DLL. Press Home in game."
+    },
+    "florinida-fr": {
+      "kind": "mods",
+      "requires": "vicehook",
+      "families": [
+        "larp",
+        "vodka"
+      ],
+      "asset": "Florinida-FR-*.zip",
+      "copy": [
+        {
+          "src": "Florinida FR.dll",
+          "dest": "mods"
+        },
+        {
+          "src": "Florinida FR.ini",
+          "dest": "mods"
+        },
+        {
+          "src": "Florinida FR-station.ini",
+          "dest": "mods"
+        },
+        {
+          "src": "FlorinidaHud.renderer",
+          "dest": "mods"
+        }
+      ],
+      "note": "ViceHook mod for LARP and VODKA. Press T in game."
+    },
+    "keyboard-rgb": {
+      "kind": "no-release",
+      "note": "Source only (Luau script plus Python dependencies); no release file."
+    },
+    "leonida-map-tracker": {
+      "kind": "mods",
+      "requires": "vicehook",
+      "asset": "Leonida-Map-Tracker-*.zip",
+      "note": "ViceHook mod; copies the mods folder into the port."
+    },
+    "taxi-leonida": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "vodka",
+        "whiskey"
+      ],
+      "asset": "Taxi-Leonida-*.zip",
+      "copy": [
+        {
+          "src": "taxi-leonida-service.luau",
+          "dest": "scripts"
+        },
+        {
+          "src": ".data/**",
+          "dest": "scripts",
+          "to": ".data"
+        },
+        {
+          "src": "taxi_us/**",
+          "dest": "scripts",
+          "to": "taxi_us"
+        }
+      ],
+      "note": "VISE Luau scripts for Vodka. Press T in a taxi."
+    },
+    "fight-club": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "larp",
+        "dilih",
+        "shadder",
+        "vodka",
+        "whiskey",
+        "minixs",
+        "victory",
+        "darner"
+      ],
+      "asset": "FightClub.zip",
+      "note": "Plugin for VISE/ViceHook."
+    },
+    "npc-clothing-1-3-0": {
+      "kind": "mods",
+      "asset": "NPC-Clothing-*.zip",
+      "copy": [
+        {
+          "src": "protagonist-swap.dll",
+          "dest": "mods"
+        }
+      ],
+      "note": "Same file name as Protagonist Swap: do not use both."
+    },
+    "leonida-voices": {
+      "kind": "mods",
+      "requires": "vicehook",
+      "asset": "LeonidaVoices-*.zip",
+      "note": "Copies the mods folder; Service voice needs its own install.bat run from the mods\\LeonidaVoices\\service folder."
+    },
+    "vise-street-scene": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "larp",
+        "dilih",
+        "shadder",
+        "vodka",
+        "whiskey",
+        "minixs",
+        "victory",
+        "darner"
+      ],
+      "asset": "VISE-Street-Scene-*.zip",
+      "note": "VISE Luau scripts."
+    },
+    "gta-vi-lithuanian-translation-gta-kaunas": {
+      "kind": "manual",
+      "note": "Run GTA KAUNAS 2.cmd from the zip; it installs the mod and packs."
+    },
+    "extendedshops": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "larp",
+        "dilih",
+        "shadder",
+        "vodka",
+        "whiskey",
+        "minixs",
+        "victory",
+        "darner"
+      ],
+      "asset": "ExtendedShops-1.1.2.zip",
+      "note": "VISE plugin and script; includes its converter tool."
+    },
+    "french-touch": {
+      "kind": "mods",
+      "asset": "french-touch-*.zip",
+      "note": "Native mod (mods\\french-touch.dll and its data)."
+    },
+    "mission-moments-replay": {
+      "kind": "mods",
+      "requires": "vicehook",
+      "asset": "MissionReplay-*.zip",
+      "copy": [
+        {
+          "src": "MissionReplay.asi",
+          "dest": "mods"
+        },
+        {
+          "src": "MissionReplay/**",
+          "dest": "mods",
+          "to": "MissionReplay"
+        }
+      ],
+      "note": "After install, open the port's mods\\MissionReplay folder and run Get lists.cmd once."
+    },
+    "honor-editor": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "larp",
+        "dilih",
+        "shadder",
+        "vodka",
+        "whiskey",
+        "minixs",
+        "victory",
+        "darner"
+      ],
+      "asset": "HonorEditor-1.0.0.zip",
+      "note": "VISE Luau script."
+    },
+    "no-honor": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "larp",
+        "dilih",
+        "shadder",
+        "vodka",
+        "whiskey",
+        "minixs",
+        "victory",
+        "darner"
+      ],
+      "asset": "NoHonor-1.0.0.zip",
+      "note": "VISE Luau script."
+    },
+    "gta-vi-rich-presence": {
+      "kind": "manual",
+      "note": "Installer app (gta6_rpc.exe + VISE script + Python fallback); use install.cmd in the zip."
+    },
+    "vi-radio-apple-music-edition": {
+      "kind": "mods",
+      "requires": "vicehook",
+      "families": [
+        "vodka",
+        "whiskey"
+      ],
+      "asset": "VI-Radio-Apple-Music-*.zip",
+      "copy": [
+        {
+          "src": "apple_radio.asi",
+          "dest": "mods"
+        },
+        {
+          "src": "apple_radio.toml",
+          "dest": "mods"
+        },
+        {
+          "src": "apple_icon_rgba.bin",
+          "dest": "mods"
+        },
+        {
+          "src": "AppleControls.exe",
+          "dest": "mods"
+        }
+      ],
+      "note": "Vodka radio mod. Do not run beside the Spotify VI Radio plugin."
+    },
+    "sixm-sixm-win": {
+      "kind": "external",
+      "note": "SixM is a separate launcher with its own account/setup; it does not go in a port's mods folder."
+    },
+    "kerosene-trainer-espa-ol-es-419": {
+      "kind": "mods",
+      "requires": "kerosene",
+      "replaces": [
+        "kerosene"
+      ],
+      "overwrite": true,
+      "asset": "Kerosene-ES-*.zip",
+      "copy": [
+        {
+          "src": "archivos/**",
+          "dest": "mods"
+        }
+      ],
+      "note": "Spanish translation that replaces Kerosene. Install Kerosene first."
+    },
+    "gtavi-vr": {
+      "kind": "mods",
+      "families": [
+        "larp",
+        "dilih",
+        "vodka"
+      ],
+      "asset": "gta6-vr-*.zip",
+      "copy": [
+        {
+          "src": "mods/**",
+          "dest": "exemods"
+        }
+      ],
+      "note": "Goes into bin\\mods for larp builds, or the mods folder beside vodka.exe."
+    },
+    "workshopvi-trainer": {
+      "kind": "mods",
+      "asset": "WorkshopVI-Trainer-*-windows-x64.zip",
+      "note": "Copies the mods folder; the zip carries its own ViceHook.dll."
+    },
+    "heavyweight-kerosene": {
+      "kind": "mods",
+      "requires": "kerosene",
+      "asset": "HeavyWeight-*.zip",
+      "note": "Kerosene addon (Addons > Heavy Weight)."
+    },
+    "hud-meters": {
+      "kind": "mods",
+      "requires": "vicehook",
+      "asset": "HudMeters-*.zip",
+      "copy": [
+        {
+          "src": "HudMeters.asi",
+          "dest": "mods"
+        },
+        {
+          "src": "HudMeters/**",
+          "dest": "mods",
+          "to": "HudMeters"
+        }
+      ],
+      "note": "ViceHook mod. Menu key is set in the mod's own settings."
+    },
+    "causeway-bank": {
+      "kind": "no-release",
+      "note": "No GitHub release file to download."
+    },
+    "gta-modding-sdk": {
+      "kind": "no-release",
+      "note": "Development SDK with no release file to install."
+    },
+    "deezer-radio": {
+      "kind": "mods",
+      "requires": "vicehook",
+      "asset": "vi_radio.asi",
+      "note": "ViceHook radio plugin (vi_radio.asi)."
+    },
+    "audacity-6-modloader": {
+      "kind": "manual",
+      "note": "Loader for Audacity 6 (a6modloader.dll); it needs AudacityHook/ViceHook and its own mods folder layout."
+    },
+    "viceradio": {
+      "kind": "mods",
+      "requires": "vicehook",
+      "asset": "viceradio-*.zip",
+      "copy": [
+        {
+          "src": "viceradio.asi",
+          "dest": "mods"
+        }
+      ],
+      "note": "ViceHook mod; plays your Windows Music folder as My Radio by default."
+    },
+    "vice-menu": {
+      "kind": "mods",
+      "requires": "vicehook",
+      "replaces": [
+        "kerosene"
+      ],
+      "overwrite": true,
+      "asset": "VICE-Menu-*.zip",
+      "copy": [
+        {
+          "src": "mods/**",
+          "dest": "mods"
+        }
+      ],
+      "note": "Replaces Kerosene.asi: only one of Kerosene and VICE Menu can run on a port."
+    },
+    "vibrant-emergency-lighting-enhancement": {
+      "kind": "mods",
+      "requires": "vicehook",
+      "asset": "VIbrant-*.zip",
+      "copy": [
+        {
+          "src": "VIbrant.dll",
+          "dest": "mods"
+        },
+        {
+          "src": "VIbrant.ini",
+          "dest": "mods"
+        }
+      ],
+      "note": "ViceHook mod."
+    },
+    "openvault": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "larp",
+        "dilih",
+        "shadder",
+        "vodka",
+        "whiskey",
+        "minixs",
+        "victory",
+        "darner"
+      ],
+      "asset": "OpenVault-*.zip",
+      "copy": [
+        {
+          "src": "vault-open.asi",
+          "dest": "plugins"
+        },
+        {
+          "src": "vault-open.ini",
+          "dest": "plugins"
+        }
+      ]
+    },
+    "sprint-indoors-hotel-fast-travel": {
+      "kind": "no-release",
+      "note": "No GitHub release file to download."
+    },
+    "ultimate-edition-gta": {
+      "kind": "no-release",
+      "note": "No release file on GitHub to download."
+    },
+    "brokestar-mp": {
+      "kind": "external",
+      "note": "Brokestar is a separate multiplayer launcher/server, not a mods-folder mod."
+    },
+    "yt-playlist-radio-vodka-edition": {
+      "kind": "manual",
+      "note": "Patch for the original YT Playlist Radio on Vodka: install that mod first, then run instalar-en-vodka.bat."
+    },
+    "scarlett-server": {
+      "kind": "external",
+      "note": "Separate multiplayer server/launcher download, not a mods-folder mod."
+    },
+    "karma-control": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "larp",
+        "dilih",
+        "shadder",
+        "vodka",
+        "whiskey",
+        "minixs",
+        "victory",
+        "darner"
+      ],
+      "asset": "KarmaControl-*.zip",
+      "note": "VISE plugin and script: F4 > Extensions > Karma."
+    },
+    "americasm": {
+      "kind": "external",
+      "note": "AmericasM is a separate multiplayer launcher/installer, not a mods-folder mod."
+    },
+    "grand-theft-menu-gtm": {
+      "kind": "manual",
+      "note": "Use GTM_PC_Installer.bat from GTM_v*_PC-XBOX.zip: it installs a host DLL and plugin into six runner layouts."
+    },
+    "vicecrash": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "larp",
+        "dilih",
+        "shadder",
+        "vodka",
+        "whiskey",
+        "minixs",
+        "victory",
+        "darner"
+      ],
+      "asset": "ViceCrash-*-win64.zip",
+      "note": "VISE plugin (ViceSuite)."
+    },
+    "gta-6-save-to-anything": {
+      "kind": "external",
+      "note": "Desktop save converter app, not a mods-folder mod."
+    },
+    "insidefm": {
+      "kind": "manual",
+      "note": "Use its installer: insidefm.asi + ini plus the insideFM subtitle pack and FishSub payload."
+    },
+    "vodka-simulation-patch": {
+      "kind": "auto",
+      "families": [
+        "vodka",
+        "whiskey"
+      ],
+      "note": "VODKA mod; extracted by its release layout."
+    },
+    "mandy-love-total-voice-replacement": {
+      "kind": "manual",
+      "note": "Replaces game .rpf archives with install.ps1; back up the game folder first."
+    },
+    "leonida-interactive-map-overlay": {
+      "kind": "mods",
+      "requires": "vicehook",
+      "asset": "LeonidaInteractiveMap-*-NativeOverlay.zip",
+      "note": "ViceHook mod (LeonidaNativeMap.asi and LeonidaMap folder)."
+    },
+    "local-achievements": {
+      "kind": "mods",
+      "asset": "local-achievements-*.zip",
+      "extraAssets": [
+        {
+          "asset": "local_achievements.pak",
+          "dest": "mods"
+        }
+      ],
+      "note": "Press F7 in game. Photos on the map need local_achievements.pak."
+    },
+    "lard-s-speedometer": {
+      "kind": "manual",
+      "note": "Requires a ModSDK 1.6 host; compatibility with LarpCity 1.3.1 is not confirmed."
+    },
+    "leonida-patrol": {
+      "kind": "external",
+      "note": "LeonidaPatrolLauncher.exe is its own launcher/installer; not a mods-folder mod."
+    },
+    "gta-6-custom-radio-station": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "larp",
+        "dilih",
+        "shadder",
+        "vodka",
+        "whiskey",
+        "minixs",
+        "victory",
+        "darner"
+      ],
+      "asset": "GTA6-Custom-Radio.zip",
+      "note": "Installs the VISE plugin (plugins\\gta6-custom-radio). Put songs in the folder it opens from Pause > Custom Radio Settings."
+    },
+    "dispatch-life": {
+      "kind": "mods",
+      "families": [
+        "larp",
+        "dilih"
+      ],
+      "asset": "DispatchLife-*.zip",
+      "copy": [
+        {
+          "src": "hid.dll",
+          "dest": "loader"
+        }
+      ],
+      "note": "Places hid.dll next to larp.exe in bin\\. Press F4 in game."
+    },
+    "vicehustling": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "larp",
+        "dilih",
+        "shadder",
+        "vodka",
+        "whiskey",
+        "minixs",
+        "victory",
+        "darner"
+      ],
+      "asset": "VICEHUSTLING-*.zip",
+      "note": "VISE plugin and Luau scripts."
+    },
+    "scorpion-youtube-phone": {
+      "kind": "no-release",
+      "note": "Source archive only, no ready release file."
+    },
+    "vi-stance": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "larp",
+        "dilih",
+        "shadder",
+        "vodka",
+        "whiskey",
+        "minixs",
+        "victory",
+        "darner"
+      ],
+      "asset": "VI-Stance-*.zip",
+      "note": "VISE plugin and Luau scripts. Press F6 in game."
+    },
+    "after-hours-save-editor": {
+      "kind": "external",
+      "note": "Desktop save editor app, not a mods-folder mod."
+    },
+    "leonidacord": {
+      "kind": "external",
+      "note": "LeonidaCord-Setup.exe is a separate Discord Rich Presence installer."
+    },
+    "leonida-undead": {
+      "kind": "mods",
+      "requires": "vicehook",
+      "asset": "LeonidaUndead-*.zip",
+      "note": "Ships its own ViceHook.dll; press F4 in game."
+    },
+    "persistant-bodyguard": {
+      "kind": "mods",
+      "requires": "vicehook",
+      "asset": "PersistentBodyguard-*.zip",
+      "note": "ViceHook mod; copies the mods folder into the port."
+    },
+    "larp-ffb-mod": {
+      "kind": "mods",
+      "families": [
+        "larp",
+        "vodka"
+      ],
+      "asset": "WheelFFB-*.zip",
+      "copy": [
+        {
+          "src": "WheelFFB.asi",
+          "dest": "exemods"
+        },
+        {
+          "src": "WheelFFB.ini",
+          "dest": "exemods"
+        }
+      ],
+      "note": "Goes into bin\\mods next to larp.exe (or the mods folder beside vodka.exe)."
+    },
+    "vi-mp-vi-mp": {
+      "kind": "no-release",
+      "note": "No GitHub release to download; see the repository."
+    },
+    "xbox-save-sync": {
+      "kind": "external",
+      "note": "XboxSaveSync.exe is a separate desktop sync app."
+    },
+    "revivedmp": {
+      "kind": "external",
+      "note": "Multiplayer launcher + server pack; use its launcher and README."
+    },
+    "own-radio": {
+      "kind": "manual",
+      "note": "Replaces the xinput1_4.dll loader next to the runner exe (conflicts with VISE/Kerosene loaders)."
+    },
+    "imz-map-editor": {
+      "kind": "mods",
+      "requires": "vicehook",
+      "asset": "IMZMapEditor-*.zip",
+      "copy": [
+        {
+          "src": "build/IMZMapEditor.asi",
+          "dest": "mods",
+          "to": "IMZMapEditor.asi"
+        },
+        {
+          "src": "data/**",
+          "dest": "mods",
+          "to": "IMZMapEditor"
+        }
+      ],
+      "note": "ViceHook mod."
+    },
+    "ringtone6": {
+      "kind": "external",
+      "note": "Ringtone6.exe is a desktop companion app, not a mods-folder mod."
+    },
+    "grass": {
+      "kind": "external",
+      "note": "Sawgrass is a separate multiplayer launcher/server, not a mods-folder mod."
+    },
+    "vicky-love": {
+      "kind": "no-release",
+      "note": "No release file on GitHub; download the repository ZIP and run Install.cmd."
+    },
+    "palmline": {
+      "kind": "mods",
+      "asset": "palmline-*.zip",
+      "copy": [
+        {
+          "src": "palmline.dll",
+          "dest": "mods"
+        },
+        {
+          "src": "palmline/palmline_core.dll",
+          "dest": "mods",
+          "to": "palmline/palmline_core.dll"
+        }
+      ],
+      "note": "Press F8 in game."
+    },
+    "sixm": {
+      "kind": "external",
+      "note": "SixM moved to ReVIvedMP; this repository is archived and not a drop-in mod."
+    },
+    "simple-camera": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "larp",
+        "dilih",
+        "shadder",
+        "vodka",
+        "whiskey",
+        "minixs",
+        "victory",
+        "darner"
+      ],
+      "asset": "SimpleCamera_*.zip",
+      "copy": [
+        {
+          "src": "VISE/SimpleCamera.asi",
+          "dest": "plugins",
+          "to": "SimpleCamera.asi"
+        }
+      ],
+      "note": "Installs the VISE build as a plugin (the zip also carries a ViceHook build)."
+    },
+    "leonida-vr": {
+      "kind": "manual",
+      "note": "Requires building a custom runner from source; no release package to install."
+    },
+    "gta-vi-spotify-radio": {
+      "kind": "mods",
+      "requires": "vicehook",
+      "asset": "vi_radio.asi",
+      "note": "ViceHook radio plugin (vi_radio.asi). Do not run beside the Apple Music edition."
+    },
+    "vi-larp-ued-vvc-unlocker": {
+      "kind": "external",
+      "note": "UltimateVintageUnlocker.exe is a separate unlocker tool, not a port mod."
+    },
+    "vicenativeels": {
+      "kind": "mods",
+      "requires": "vicehook",
+      "asset": "ViceNativeELS.asi",
+      "note": "ViceHook plugin."
+    },
+    "worldsmith-trainer-vi": {
+      "kind": "no-release",
+      "note": "No GitHub release to download; see the repository."
+    },
+    "drivelab": {
+      "kind": "no-release",
+      "note": "No GitHub release to download; see the repository."
+    },
+    "flyingcarsgtavi": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "larp",
+        "dilih",
+        "shadder",
+        "vodka",
+        "whiskey",
+        "minixs",
+        "victory",
+        "darner"
+      ],
+      "asset": "FlyingCars-*.zip",
+      "note": "VISE plugin and Luau script."
+    },
+    "worldsmith-prone-firing": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "larp",
+        "dilih",
+        "shadder",
+        "vodka",
+        "whiskey",
+        "minixs",
+        "victory",
+        "darner"
+      ],
+      "asset": "prone-firing-vise-*.zip",
+      "note": "VISE plugin (prone-firing.asi); works without the WorldSmith menu."
+    },
+    "larpfpv": {
+      "kind": "mods",
+      "asset": "LarpFPV-*.zip",
+      "copy": [
+        {
+          "src": "Larp/mods/**",
+          "dest": "mods"
+        }
+      ],
+      "note": "Copies LarpFPV.dll and its LarpFPV folder into the port's mods folder."
+    },
+    "vise-skate": {
+      "kind": "manual",
+      "note": "Setup.cmd needs a Skate 3 ISO and downloads extra files; use its setup."
+    },
+    "gta-vi-achievements": {
+      "kind": "mods",
+      "asset": "Achievements.dll",
+      "note": "Native achievements DLL for the port's mods folder."
+    },
+    "zoelife": {
+      "kind": "manual",
+      "note": "Use Install ZoeLife.bat: it installs a ScriptHook loader, the mod and phone fonts."
+    },
+    "xmp": {
+      "kind": "no-release",
+      "note": "No GitHub release to download; see the repository."
+    },
+    "gamesub-overlay": {
+      "kind": "external",
+      "note": "Standalone desktop subtitle overlay/database, not a mods-folder mod."
+    },
+    "vi-mp": {
+      "kind": "manual",
+      "note": "Use VI-MP-Setup or its install.cmd: it installs ViceHook, vimp.asi and vimp.ini into the mods folder."
+    },
+    "4-players-co-op": {
+      "kind": "manual",
+      "note": "Replaces the whole LarpCity folder layout with Play-Coop.cmd and its own runtime; not a mods-folder mod."
+    },
+    "vicenet": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "larp",
+        "dilih",
+        "shadder",
+        "vodka",
+        "whiskey",
+        "minixs",
+        "victory",
+        "darner"
+      ],
+      "asset": "ViceNet-*-vise.zip",
+      "note": "VISE plugin plus its desktop companion app (plugins\\ViceNet)."
+    },
+    "fp-drivecam": {
+      "kind": "mods",
+      "asset": "fp_drivecam.dll",
+      "note": "Native first-person drive camera mod DLL."
+    },
+    "vicki-mod": {
+      "kind": "mods",
+      "families": [
+        "larp",
+        "vodka",
+        "darner"
+      ],
+      "asset": "VickiMod-*.zip",
+      "variants": {
+        "larp": {
+          "src": "for-CNF/winmm.dll",
+          "dest": "loader",
+          "to": "winmm.dll"
+        },
+        "vodka": {
+          "src": "for-VODKA/vicki-mod.dll",
+          "dest": "mods"
+        },
+        "darner": {
+          "src": "for-Darner/vicki-mod.dll",
+          "dest": "mods"
+        }
+      },
+      "note": "Do not use together with Protagonist Swap (they change the same character)."
+    },
+    "spotify-radio-kerosene": {
+      "kind": "mods",
+      "requires": "kerosene",
+      "asset": "SpotifyRadio-*-addon.zip",
+      "copy": [
+        {
+          "src": "SpotifyRadio.asi",
+          "dest": "mods"
+        }
+      ],
+      "note": "Kerosene addon (Addons > Spotify Radio). Needs Kerosene 0.10.1 or newer."
+    },
+    "vimp": {
+      "kind": "external",
+      "note": "Conch is a separate multiplayer launcher with packs and servers, not a mods-folder mod."
+    },
+    "victory-mods": {
+      "kind": "manual",
+      "note": "Source patches compiled into a runner fork; not a drop-in mod."
+    },
+    "quicksilvervi": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "larp",
+        "dilih",
+        "shadder",
+        "vodka",
+        "whiskey",
+        "minixs",
+        "victory",
+        "darner"
+      ],
+      "asset": "QuicksilverVI-*.zip",
+      "copy": [
+        {
+          "src": "plugins/quicksilver.asi",
+          "dest": "plugins"
+        },
+        {
+          "src": "quicksilver.ini",
+          "dest": "vise"
+        }
+      ],
+      "note": "VISE plugin."
+    },
+    "open-all-interiors": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "larp",
+        "dilih",
+        "shadder",
+        "vodka",
+        "whiskey",
+        "minixs",
+        "victory",
+        "darner"
+      ],
+      "asset": "open-all-interiors-*.zip",
+      "note": "VISE Luau scripts (VISE menu > Extensions > Open Access)."
+    },
+    "ai-npcs": {
+      "kind": "no-release",
+      "note": "No GitHub release file to download; follow its README."
+    },
+    "gottwoapples": {
+      "kind": "manual",
+      "note": "Install GotTwoApples.cmd chains dxgi.dll into bin\\ and edits bin\\launch.ps1; not a simple mods-folder mod."
+    },
+    "gta-vi-controller-icons-mod": {
+      "kind": "manual",
+      "note": "Use GTA_VI_Button_Icons_Installer.exe: it patches the engine folder and chains dxgi.dll."
+    },
+    "yt-playlist-radio": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "larp",
+        "dilih",
+        "shadder",
+        "vodka",
+        "whiskey",
+        "minixs",
+        "victory",
+        "darner"
+      ],
+      "asset": "YT-Playlist-Radio-*.zip",
+      "note": "VISE plugin (plugins\\gta6-custom-radio). Add playlist links to youtube.txt in that folder."
+    },
+    "vimenu": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "larp",
+        "dilih",
+        "shadder",
+        "vodka",
+        "whiskey",
+        "minixs",
+        "victory",
+        "darner"
+      ],
+      "asset": "VImenu-*-win64.zip",
+      "note": "VISE plugin. Press F7 in game."
+    },
+    "lightbar": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "larp",
+        "dilih",
+        "shadder",
+        "vodka",
+        "whiskey",
+        "minixs",
+        "victory",
+        "darner"
+      ],
+      "asset": "lightbar.luau",
+      "note": "VISE Luau script."
+    },
+    "vicecam": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "larp",
+        "dilih",
+        "shadder",
+        "vodka",
+        "whiskey",
+        "minixs",
+        "victory",
+        "darner"
+      ],
+      "asset": "ViceCam-*-win64.zip",
+      "note": "VISE plugin (ViceSuite). Press F11 in game."
+    },
+    "larp-trainer": {
+      "kind": "external",
+      "note": "larp-trainer.exe is a separate trainer app; it is not a mod file for a port's mods folder."
+    },
+    "meritline": {
+      "kind": "mods",
+      "asset": "Achievements.dll",
+      "note": "Native achievements/merit DLL for the runtime's mods folder."
+    },
+    "kerosene-multiplayer": {
+      "kind": "mods",
+      "requires": "kerosene",
+      "asset": "kerosene-multiplayer-*.zip",
+      "copy": [
+        {
+          "src": "Multi.asi",
+          "dest": "mods"
+        },
+        {
+          "src": "Multi/**",
+          "dest": "mods",
+          "to": "Multi"
+        }
+      ],
+      "note": "Kerosene addon (Addons > Kerosene Multi). Ships disabled until switched on in its page."
+    },
+    "mandy-love": {
+      "kind": "no-release",
+      "note": "No release file on GitHub; download the repository ZIP and run Install.cmd."
+    },
+    "vicemon": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "larp",
+        "dilih",
+        "shadder",
+        "vodka",
+        "whiskey",
+        "minixs",
+        "victory",
+        "darner"
+      ],
+      "asset": "ViceMon-*-win64.zip",
+      "note": "VISE plugin (ViceSuite) performance HUD."
+    },
+    "protagonist-swap-mod": {
+      "kind": "mods",
+      "families": [
+        "larp",
+        "vodka",
+        "darner"
+      ],
+      "asset": "ProtagonistSwapMod-*.zip",
+      "variants": {
+        "larp": {
+          "src": "for-CNF/winmm.dll",
+          "dest": "loader",
+          "to": "winmm.dll"
+        },
+        "vodka": {
+          "src": "for-VODKA/protagonist-swap.dll",
+          "dest": "mods"
+        },
+        "darner": {
+          "src": "for-Darner/protagonist-swap.dll",
+          "dest": "mods"
+        }
+      },
+      "note": "Press F5 in game. Do not use together with The Vicki Mod."
+    },
+    "manual-6": {
+      "kind": "no-release",
+      "note": "Source patch compiled into the runner; no release file to install."
+    },
+    "hdr-larp": {
+      "kind": "manual",
+      "note": "Needs ReShade 6.8 with full add-on support installed into bin\\ next to larp.exe; then copy larp-hdr.addon64 there."
+    },
+    "kerosene": {
+      "kind": "kerosene",
+      "families": [
+        "larp",
+        "dilih",
+        "vodka",
+        "minixs",
+        "victory",
+        "darner"
+      ],
+      "assets": {
+        "larp": "*-larp.zip",
+        "victory": "*-victory-darner.zip"
+      },
+      "note": "Menu key: F4 on larp forks and Vodka, F7 on VIctory/foxhound, F6 on darner."
+    },
+    "modmee-character-editor": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "larp",
+        "dilih",
+        "shadder",
+        "vodka",
+        "whiskey",
+        "minixs",
+        "victory",
+        "darner"
+      ],
+      "asset": "ModmeeCharacterEditor-*.zip",
+      "note": "VISE plugin (plugins\\modmee.asi and plugins\\modmee_core). Press F5 in game."
+    },
+    "menyoo-dx12": {
+      "kind": "mods",
+      "asset": "Menyoo-DX12-*-Windows-x64.zip",
+      "copy": [
+        {
+          "src": "dxgi.dll",
+          "dest": "mods",
+          "to": "MenyooDX12.dll"
+        },
+        {
+          "src": "menyooStuff/**",
+          "dest": "mods",
+          "to": "menyooStuff"
+        }
+      ],
+      "note": "Installs MenyooDX12.dll and menyooStuff into the mods folder. Press F7 in game."
+    },
+    "vise": {
+      "kind": "vise-bundle",
+      "asset": "VISE-Runner-Bundle-*-windows-x64.zip",
+      "families": [
+        "larp",
+        "dilih",
+        "shadder",
+        "vodka",
+        "whiskey",
+        "minixs",
+        "victory",
+        "darner"
+      ],
+      "note": "VI Script Extender mod loader. Installed automatically when a VISE mod needs it."
+    }
+  }
+}

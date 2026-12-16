@@ -5874,7 +5874,8 @@ public partial class MainWindow : Window
         if (noMods) env["LARP_NO_MODS"] = "1";
         // Not every core reads that switch, so the folder is moved aside for this run and put back after.
         var parkedMods = noMods ? ModInstaller.ParkMods(_settings, effort.Id) : null;
-        if (parkedMods is not null) AppendLog("Starting without mods: " + Path.GetFileName(parkedMods) + " is parked for this run.");
+        if (parkedMods is { Count: > 0 })
+            AppendLog("Starting without mods: " + string.Join(", ", parkedMods.Select(Path.GetFileName)) + " parked for this run.");
 
         var preset = PortTools.ActivePreset(_settings, recipe, effort.Id);
         if (preset is not null)

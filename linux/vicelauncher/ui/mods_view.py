@@ -432,6 +432,13 @@ class ModsPage(Gtk.Stack):
                 "meta", wrap=True), bottom=10))
             return
 
+        rule = mods.rule_for(mod.id)
+        if rule and rule.get("kind") in ("manual", "external", "no-release"):
+            self.detail.append(margins(label(
+                mods.blocked_reason(rule) + " Use Open on GitHub for its own instructions.",
+                "meta", wrap=True), bottom=10))
+            return
+
         columns = box(False, 16)
         left = box(True, 0)
         left.set_hexpand(True)
@@ -497,6 +504,8 @@ class ModsPage(Gtk.Stack):
         install_body.append(margins(remove, top=6))
         status = label("", "meta", wrap=True)
         install_body.append(margins(status, top=10))
+        if rule and rule.get("note"):
+            install_body.append(margins(label(str(rule["note"]), "meta", "small", wrap=True), top=8))
         right.append(margins(install_card, bottom=12))
 
         # ---- details ----
@@ -517,6 +526,13 @@ class ModsPage(Gtk.Stack):
             index = chosen.get_selected()
             return ranked_ports[index] if 0 <= index < len(ranked_ports) else None
 
+        def _set_status(text: str, cls: str = "") -> None:
+            for c in ("success-text", "danger-text", "warn-text"):
+                status.remove_css_class(c)
+            if cls:
+                status.add_css_class(cls)
+            status.set_text(text)
+
         def sync() -> None:
             port = target_port()
             entry = None
@@ -526,12 +542,26 @@ class ModsPage(Gtk.Stack):
                               and str(m.get("mod", "")).lower() == mod.id.lower()), None)
             current = str((entry or {}).get("version") or "")
             update = bool(entry) and bool(mod.release) and current.lower() != mod.release.lower()
-            install.set_label("Update" if update else ("Reinstall" if entry else "Download and add"))
-            install.set_sensitive(port is not None)
+            block = None
+            broken = False
+            detail = ""
+            if port is not None:
+                layout = mods.layout_for(self.settings, port.id)
+                if rule and not mods.family_allowed(rule, layout.family):
+                    names = ", ".join(mods.family_label(f) for f in (rule.get("families") or []))
+                    block = (f"Built for {names} only. {port.name or port.id} is "
+                             f"{mods.family_label(layout.family)}.")
+                elif (rule or {}).get("requires") == "kerosene" and not layout.has_kerosene:
+                    block = "Requires Kerosene: install Kerosene on this port first, then add this."
+                if entry is not None:
+                    ok, detail = mods.verify(self.settings, port.id, entry)
+                    broken = not ok
+            install.set_label("Repair" if broken else ("Update" if update else ("Reinstall" if entry else "Download and add")))
+            install.set_sensitive(port is not None and block is None)
             remove.set_sensitive(bool(entry))
             if port is None:
                 port_note.set_text("")
-                status.set_text("")
+                _set_status("")
                 return
             answer = self._answer(mod, port.id, port.name)
             status_text, status_cls, _dot = _status(answer)
@@ -540,29 +570,41 @@ class ModsPage(Gtk.Stack):
                 port_note.remove_css_class(cls)
             if status_cls:
                 port_note.add_css_class(status_cls)
-            status.set_text(f"Installed ({current})" + (f" \u00b7 {mod.release} available" if update else "")
-                            if entry else "")
+            if block is not None:
+                _set_status(block, "warn-text")
+            elif entry is None:
+                req = (rule or {}).get("requires")
+                hint = ("VISE will be installed on this port automatically if it is missing."
+                        if req == "vise" else
+                        "ViceHook will be installed on this port automatically if it is missing."
+                        if req == "vicehook" else "")
+                _set_status(hint)
+            elif broken:
+                _set_status(f"Incomplete install: {detail}. Click Repair to reinstall.", "warn-text")
+            else:
+                _set_status(f"Installed ({current})" + (f" \u00b7 {mod.release} available" if update else ""))
 
         def do_install(port) -> None:
             install.set_sensitive(False)
             install.set_label("Downloading\u2026")
-            status.set_text("")
+            _set_status("")
 
             def work():
                 return mods.install(self.settings, mod, port.id)
 
             def done(result):
-                files, skipped, folder, version = result
-                status.set_text(f"{files} file(s) added to {folder} ({version})."
-                                + (f" {skipped} file(s) already belonged to another mod." if skipped else ""))
+                files, skipped, folder, version, note = result
                 sync()
                 self._render()
                 if self.on_changed is not None:
                     self.on_changed()
+                _set_status(f"{files} file(s) added to {folder} ({version})."
+                            + (f" {skipped} file(s) already belonged to another mod." if skipped else "")
+                            + (f" {note}" if note else ""))
 
             def failed(ex):
                 sync()
-                status.set_text("Could not install: " + str(ex))
+                _set_status("Could not install: " + str(ex), "danger-text")
 
             background(work, done, failed)
 

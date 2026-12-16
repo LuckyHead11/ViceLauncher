@@ -624,6 +624,24 @@ public partial class MainWindow
             return;
         }
 
+        var rule = ModRules.For(mod.Id);
+        if (rule is not null && rule.Blocked)
+        {
+            var note = new Border
+            {
+                Style = (Style)FindResource("SessionCard"),
+                Padding = new Thickness(18, 14, 18, 14)
+            };
+            note.Child = new TextBlock
+            {
+                Text = ModRules.BlockedReason(rule) + " Use Open on GitHub for its own instructions.",
+                Style = (Style)FindResource("Meta"),
+                TextWrapping = TextWrapping.Wrap
+            };
+            ModDetail.Children.Add(note);
+            return;
+        }
+
         // ---- two columns: what it is and where it was tested, then the install card ----
         var columns = new Grid();
         columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -815,6 +833,14 @@ public partial class MainWindow
             Margin = new Thickness(0, 10, 0, 0)
         };
         installBody.Children.Add(status);
+        if (!string.IsNullOrWhiteSpace(rule?.Note))
+            installBody.Children.Add(new TextBlock
+            {
+                Text = rule!.Note!,
+                Style = (Style)FindResource("Meta"),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 8, 0, 0)
+            });
         installCard.Child = installBody;
         right.Children.Add(installCard);
 
@@ -872,8 +898,27 @@ public partial class MainWindow
                 && m.ModId.Equals(mod.Id, StringComparison.OrdinalIgnoreCase));
             var update = entry is not null && mod.ReleaseTag.Length > 0
                          && !entry.Version.Equals(mod.ReleaseTag, StringComparison.OrdinalIgnoreCase);
-            install.Content = update ? "Update" : entry is not null ? "Reinstall" : "Download and add";
-            install.IsEnabled = port is not null;
+            var check = entry is not null && port is not null
+                ? ModInstaller.Verify(_settings, port.Id, entry)
+                : new ModInstaller.VerifyResult(true, "");
+            var broken = entry is not null && !check.Ok;
+
+            string? block = null;
+            if (port is not null)
+            {
+                var layout = ModLayout.For(_settings, port.Id);
+                if (rule is not null && !ModRules.FamilyAllowed(rule, layout.Family))
+                {
+                    var names = string.Join(", ", (rule.Families ?? new List<string>()).Select(ModRules.FamilyLabel));
+                    block = $"Built for {names} only. {port.Name} is {ModRules.FamilyLabel(layout.Family)}.";
+                }
+                else if (rule?.Requires == "kerosene" && !layout.HasKerosene)
+                {
+                    block = "Requires Kerosene: install Kerosene on this port first, then add this.";
+                }
+            }
+            install.Content = broken ? "Repair" : update ? "Update" : entry is not null ? "Reinstall" : "Download and add";
+            install.IsEnabled = port is not null && block is null;
             remove.IsEnabled = entry is not null;
 
             if (port is null)
@@ -887,10 +932,24 @@ public partial class MainWindow
             portNote.Text = CompatText(answer);
             portNote.Foreground = CompatBrush(answer);
             if (!writeStatus) return;
+            if (block is not null)
+            {
+                status.Foreground = Brush("WarnBrush");
+                status.Text = block;
+                return;
+            }
             status.Foreground = Brush("MutedBrush");
             status.Text = entry is null
-                ? ""
-                : $"Installed ({entry.Version})" + (update ? $" \u00b7 {mod.ReleaseTag} available" : "");
+                ? rule?.Requires switch
+                {
+                    "vise" => "VISE will be installed on this port automatically if it is missing.",
+                    "vicehook" => "ViceHook will be installed on this port automatically if it is missing.",
+                    _ => ""
+                }
+                : broken
+                    ? $"Incomplete install: {check.Detail}. Click Repair to reinstall."
+                    : $"Installed ({entry.Version})" + (update ? $" \u00b7 {mod.ReleaseTag} available" : "");
+            if (broken) status.Foreground = Brush("WarnBrush");
         }
 
         picker.SelectionChanged += (_, _) => SyncButtons();
@@ -924,12 +983,13 @@ public partial class MainWindow
             try
             {
                 var result = await ModInstaller.InstallAsync(_settings, mod, port.Id);
-                status.Foreground = Brush("MutedBrush");
-                status.Text = $"{result.Files} file(s) added to {result.Folder} ({result.Version})."
-                              + (result.Skipped > 0 ? $" {result.Skipped} file(s) already belonged to another mod." : "");
                 SyncButtons();
                 UpdateActions();
                 RenderModCards();
+                status.Foreground = Brush("MutedBrush");
+                status.Text = $"{result.Files} file(s) added to {result.Folder} ({result.Version})."
+                              + (result.Skipped > 0 ? $" {result.Skipped} file(s) already belonged to another mod." : "")
+                              + (result.Note.Length > 0 ? " " + result.Note : "");
             }
             catch (Exception ex)
             {

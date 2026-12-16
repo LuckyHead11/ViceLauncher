@@ -522,14 +522,61 @@ public static class SelfTest
                 kerosene is null ? "no kerosene" : string.Join(",", kerosene.Ports.Select(p => p.Build)));
         }
 
+        // Install rules and per-port layouts: larp forks load mods from the Larp folder (not bin),
+        // VIctory/darner/MiniXS from LocalAppData, and each mod picks the right release asset.
+        var kRule = ModRules.For("kerosene");
+        Check("mod rules ship for the catalogue",
+            ModRules.For("kerosene") is not null && ModRules.For("ez-kerosene") is not null
+            && ModRules.For("modmee-character-editor") is not null);
+        Check("Kerosene picks the larp and victory-darner release assets",
+            kRule?.Kind == "kerosene" && kRule.Assets is not null
+            && kRule.Assets.TryGetValue("larp", out var kl) && kl.Contains("larp")
+            && kRule.Assets.TryGetValue("victory", out var kv) && kv.Contains("victory-darner"),
+            kRule?.Asset ?? "no rule");
+        Check("external tools and installers are not offered as mods-folder installs",
+            ModRules.For("sixm-sixm-win")?.Blocked == true && ModRules.For("hdr-larp")?.Blocked == true);
+        var larpLayout = new Func<string, ModLayout>(portId =>
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "vl-layout-" + portId + "-" + Guid.NewGuid().ToString("N"), portId);
+            if (portId == "cnf") { Directory.CreateDirectory(Path.Combine(dir, "app", "bin")); File.WriteAllText(Path.Combine(dir, "app", "bin", "larp.exe"), ""); }
+            if (portId == "victory") { Directory.CreateDirectory(Path.Combine(dir, "game")); File.WriteAllText(Path.Combine(dir, "game", "victory.exe"), ""); }
+            if (portId == "darner") { Directory.CreateDirectory(Path.Combine(dir, "game")); File.WriteAllText(Path.Combine(dir, "game", "darner.exe"), ""); }
+            if (portId == "minixs") { Directory.CreateDirectory(Path.Combine(dir, "app")); File.WriteAllText(Path.Combine(dir, "app", "MiniXS.exe"), ""); }
+            if (portId == "vodka") { Directory.CreateDirectory(Path.Combine(dir, "app")); File.WriteAllText(Path.Combine(dir, "app", "vodka.exe"), ""); }
+            var ls = new Settings { WorkspaceRoot = Path.GetDirectoryName(dir) };
+            var l = ModLayout.For(ls, portId);
+            try { Directory.Delete(Path.GetDirectoryName(dir), true); } catch { }
+            return l;
+        });
+        var cnfLayout = larpLayout("cnf");
+        Check("a larp fork's mods folder is the Larp folder's mods, with the loader in bin",
+            cnfLayout.Family == "larp" && cnfLayout.ModsDir == Path.Combine(cnfLayout.AppDir, "mods")
+            && cnfLayout.LoaderDir == Path.Combine(cnfLayout.AppDir, "bin") && cnfLayout.ViseDir == cnfLayout.LoaderDir,
+            cnfLayout.ModsDir + " | loader " + cnfLayout.LoaderDir);
+        var winLocal = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var vodkaLayout = larpLayout("vodka");
+        Check("Vodka loads mods beside vodka.exe and its loader goes there too",
+            vodkaLayout.ModsDir == Path.Combine(vodkaLayout.AppDir, "mods")
+            && vodkaLayout.LoaderDir == vodkaLayout.AppDir,
+            vodkaLayout.ModsDir + " | loader " + vodkaLayout.LoaderDir);
+        var victoryLayout = larpLayout("victory");
+        var darnerLayout = larpLayout("darner");
+        var minixsLayout = larpLayout("minixs");
+        Check("VIctory, darner and MiniXS mods folders live in LocalAppData",
+            victoryLayout.ModsDir == Path.Combine(winLocal, "victory", "mods")
+            && darnerLayout.ModsDir == Path.Combine(winLocal, "darner", "mods")
+            && minixsLayout.ModsDir == Path.Combine(winLocal, "larp", "mods")
+            && minixsLayout.LoaderDir is null,
+            victoryLayout.ModsDir);
+
         // A custom zip installs into the port's mods folder and Remove takes exactly those files
         // away again. Runs in a temp workspace, so no real port is touched.
         var modRoot = Path.Combine(Path.GetTempPath(), "vice-mod-test-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var app = Path.Combine(modRoot, "modtest", "app", "bin");
-            Directory.CreateDirectory(app);
-            File.WriteAllText(Path.Combine(app, "larp.exe"), "");
+            var app = Path.Combine(modRoot, "modtest", "app");
+            Directory.CreateDirectory(Path.Combine(app, "bin"));
+            File.WriteAllText(Path.Combine(app, "bin", "larp.exe"), "");
             var source = Path.Combine(modRoot, "src");
             Directory.CreateDirectory(Path.Combine(source, "mods", "data"));
             File.WriteAllText(Path.Combine(source, "mods", "test.asi"), "asi");
@@ -538,7 +585,7 @@ public static class SelfTest
             System.IO.Compression.ZipFile.CreateFromDirectory(source, zip);
             var modSettings = new Settings { WorkspaceRoot = modRoot };
             var installed = ModInstaller.InstallCustom(modSettings, "modtest", zip, "Test mod");
-            Check("a custom mod zip lands in the port's mods folder",
+            Check("a custom mod zip lands in the larp port's mods folder",
                 installed.Files >= 2 && File.Exists(Path.Combine(app, "mods", "test.asi"))
                 && File.Exists(Path.Combine(app, "mods", "data", "note.txt")),
                 installed.Folder);

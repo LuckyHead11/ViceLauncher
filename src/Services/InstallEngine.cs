@@ -212,7 +212,9 @@ public sealed class InstallEngine
         if (file.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
         {
             progress.Report(new InstallProgress(Phase.Extracting, null, "Extracting " + name));
-            ExtractFlat(file, dest, log);
+            var kept = ModInstaller.StashPortFiles(_settings, _effort.Id);
+            try { ExtractFlat(file, dest, log); }
+            finally { ModInstaller.RestorePortFiles(_settings, _effort.Id, kept); }
         }
         else
         {
@@ -294,7 +296,9 @@ public sealed class InstallEngine
         if (isZip)
         {
             progress.Report(new InstallProgress(Phase.Extracting, null, "Extracting " + asset.Name));
-            ExtractFlat(file, dest, log);
+            var kept = ModInstaller.StashPortFiles(_settings, _effort.Id);
+            try { ExtractFlat(file, dest, log); }
+            finally { ModInstaller.RestorePortFiles(_settings, _effort.Id, kept); }
         }
         else
         {

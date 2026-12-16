@@ -459,7 +459,12 @@ class InstallEngine:
 
         if file.lower().endswith(".zip"):
             progress(InstallProgress("Extracting", None, "Extracting " + name))
-            self._extract_flat(file, dest, log)
+            from . import mods as _mods
+            kept = _mods.stash_port_files(self.settings, self.effort.id)
+            try:
+                self._extract_flat(file, dest, log)
+            finally:
+                _mods.restore_port_files(self.settings, self.effort.id, kept)
         else:
             progress(InstallProgress("Extracting", None, "Placing " + name))
             target = os.path.join(dest, os.path.basename(name))
@@ -521,7 +526,12 @@ class InstallEngine:
 
         if file.lower().endswith(".zip"):
             progress(InstallProgress("Extracting", None, "Extracting " + asset.name))
-            self._extract_flat(file, dest, log)
+            from . import mods as _mods
+            kept = _mods.stash_port_files(self.settings, self.effort.id)
+            try:
+                self._extract_flat(file, dest, log)
+            finally:
+                _mods.restore_port_files(self.settings, self.effort.id, kept)
         else:
             progress(InstallProgress("Extracting", None, "Placing " + asset.name))
             target = os.path.join(dest, os.path.basename(asset.name))

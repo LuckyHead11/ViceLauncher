@@ -210,10 +210,21 @@ catalogue carries their answer for each port, and the page shows what they found
   **Works · 4/4**, **Testing · 2/4**, **Reported broken** or **Not tested**.
 - **Install, update, remove.** The picker lists every installed port. Choosing one the testers did
   not confirm asks first with their findings — **Add anyway** installs, **Cancel** leaves it alone.
-  **Download and add** writes into that port's own `mods` folder, strips the release's leading
-  `mods/` or single wrapper folder, and records exactly which files it wrote so **Remove** can take
+  **Download and add** records exactly which files it wrote by destination so **Remove** can take
   only those away. When the catalogue's build is newer than the installed one, the button reads
-  **Update**.
+  **Update**; when an install is incomplete or used an older layout it reads **Repair**.
+- **Built for each port's real layout.** Install rules derived from each mod's own README and
+  release (`Data/mod-rules.json`) put files where that runner loads them: LarpCity/GIMZZY/larp forks
+  take mods from the Larp folder's `mods` (with the `xinput1_4.dll` loader in `bin`), Vodka beside
+  `vodka.exe`, MiniXS in `%LOCALAPPDATA%\larp\mods`, VIctory/foxhound in
+  `%LOCALAPPDATA%\victory\mods`, darner in `%LOCALAPPDATA%\darner\mods` (and writes
+  `DARNER_MODS=1`). Kerosene and its forks get the right `-larp` or `-victory-darner` zip plus
+  their loader; VISE plugins and scripts install into VISE's `plugins`/`scripts` and VISE is
+  installed automatically when needed; ViceHook mods get ViceHook when it is missing. Releases with
+  no drop-in files (separate launchers, installers, desktop tools, source-only) say so instead of
+  installing something that cannot work.
+- **Survives port updates.** Loader and VISE files inside the port folder are kept when a port is
+  updated or reinstalled, so mods keep loading afterwards.
 - **Stays quick.** The catalogue is kept in memory for its 30-minute window, the installed manifest
   is cached until the file changes, and banners are decoded once and cached under `cache/mod-images`,
   so switching tabs or restarting does not reload the grid.
