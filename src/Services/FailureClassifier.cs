@@ -362,6 +362,9 @@ public static class FailureClassifier
         if (text.Contains("network", StringComparison.OrdinalIgnoreCase) ||
             text.Contains("timed out", StringComparison.OrdinalIgnoreCase) ||
             text.Contains("connection", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("sending the request", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("underlying connection", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("ssl", StringComparison.OrdinalIgnoreCase) ||
             text.Contains("name or service", StringComparison.OrdinalIgnoreCase) ||
             text.Contains("no such host", StringComparison.OrdinalIgnoreCase))
             return Environment("the download could not reach GitHub",

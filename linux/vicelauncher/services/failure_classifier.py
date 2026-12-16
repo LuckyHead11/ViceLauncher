@@ -435,7 +435,8 @@ def install(message: str) -> InstallFailure:
                               "are removed regularly.",
                               "Look for another build of the same project, or another port on the board.")
 
-    if any(x in low for x in ("network", "timed out", "connection", "name or service", "no such host")):
+    if any(x in low for x in ("network", "timed out", "connection", "sending the request",
+                              "underlying connection", "ssl", "name or service", "no such host")):
         return InstallFailure(ENVIRONMENT, "the download could not reach GitHub",
                               "The connection failed or was blocked before any file arrived.",
                               "Check the network, a proxy or a firewall, then press Retry install.")

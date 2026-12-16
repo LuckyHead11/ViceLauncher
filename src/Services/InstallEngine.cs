@@ -187,7 +187,7 @@ public sealed class InstallEngine
         }
         else
         {
-            await DownloadAsync(address, file, 0, progress, ct);
+            await DownloadAsync(address, file, 0, progress, log, ct);
         }
 
         if (digest is not null && !Checksums.Matches(file, digest))
@@ -240,7 +240,7 @@ public sealed class InstallEngine
 
         var wasCached = File.Exists(file) && new FileInfo(file).Length == asset.Size;
         if (!wasCached)
-            await DownloadAsync(asset.Url, file, asset.Size, progress, ct);
+            await DownloadAsync(asset.Url, file, asset.Size, progress, log, ct);
         else
             log("Using the archived copy.");
 
@@ -260,7 +260,7 @@ public sealed class InstallEngine
             {
                 log("The archived copy does not match the published checksum; downloading it again.");
                 try { downloaded.Delete(); } catch { }
-                await DownloadAsync(asset.Url, file, asset.Size, progress, ct);
+                await DownloadAsync(asset.Url, file, asset.Size, progress, log, ct);
                 downloaded = new FileInfo(file);
             }
 
@@ -333,9 +333,13 @@ public sealed class InstallEngine
         if (!hasGit)
             foreach (var entry in Directory.EnumerateFileSystemEntries(app).ToList()) DeleteEntry(entry);
 
-        var code = await Runner.RunAsync("git", app, args,
-            new Dictionary<string, string> { ["GIT_TERMINAL_PROMPT"] = "0" },
-            log, ct);
+        var gitEnv = new Dictionary<string, string> { ["GIT_TERMINAL_PROMPT"] = "0" };
+        // The checkout belongs to the launcher and a project's own setup can leave edits in
+        // tracked files (issue #265); restore them so the update merges cleanly.
+        if (hasGit)
+            await Runner.RunAsync("git", app, "reset --hard -q HEAD", gitEnv, log, ct);
+
+        var code = await Runner.RunAsync("git", app, args, gitEnv, log, ct);
 
         if (code != 0)
         {
@@ -506,7 +510,7 @@ public sealed class InstallEngine
             progress.Report(new InstallProgress(Phase.Fetching, null, "Fetching " + name));
             log("Fetching " + name + ", which this port supplies separately from its source.");
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            await DownloadAsync(file.Url, target, 0, progress, ct);
+            await DownloadAsync(file.Url, target, 0, progress, log, ct);
 
             if (digest.Length > 0 && !Checksums.Matches(target, digest))
             {
@@ -518,12 +522,53 @@ public sealed class InstallEngine
         }
     }
 
-    private async Task DownloadAsync(string url, string file, long expected, IProgress<InstallProgress> progress, CancellationToken ct)
+    private async Task DownloadAsync(string url, string file, long expected, IProgress<InstallProgress> progress,
+                                     Action<string> log, CancellationToken ct)
+    {
+        Exception? last = null;
+        for (var attempt = 1; attempt <= 3; attempt++)
+        {
+            try
+            {
+                await DownloadOnceAsync(url, file, expected, progress, ct);
+                if (attempt > 1) log("Download completed after retrying.");
+                return;
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested && IsTransientNetwork(ex))
+            {
+                last = ex;
+                try { if (File.Exists(file)) File.Delete(file); } catch { }
+                if (attempt < 3)
+                {
+                    log($"Download interrupted ({NetworkReason(ex)}); retrying {attempt + 1} of 3.");
+                    await Task.Delay(TimeSpan.FromSeconds(2 * attempt), ct);
+                }
+            }
+        }
+        var reason = NetworkReason(last!);
+        log("Download failed after 3 attempts: " + reason);
+        throw new InvalidOperationException("The download connection failed after 3 attempts: " + reason, last);
+    }
+
+    private static bool IsTransientNetwork(Exception ex) =>
+        ex is HttpRequestException or IOException or TaskCanceledException;
+
+    private static string NetworkReason(Exception ex)
+    {
+        var parts = new List<string>();
+        for (var current = ex; current is not null; current = current.InnerException)
+            if (!string.IsNullOrWhiteSpace(current.Message) && !parts.Contains(current.Message))
+                parts.Add(current.Message);
+        return string.Join(" ", parts);
+    }
+
+    private async Task DownloadOnceAsync(string url, string file, long expected, IProgress<InstallProgress> progress, CancellationToken ct)
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(20) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("ViceLauncher/1.5");
         using var res = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
-        res.EnsureSuccessStatusCode();
+        if (!res.IsSuccessStatusCode)
+            throw new InvalidOperationException($"The download failed: HTTP {(int)res.StatusCode} {res.ReasonPhrase}.");
 
         var total = res.Content.Headers.ContentLength ?? expected;
         progress.Report(new InstallProgress(Phase.Fetching, 0, "Downloading " + Path.GetFileName(file)));
@@ -546,7 +591,7 @@ public sealed class InstallEngine
             {
                 lastPct = pct;
                 progress.Report(new InstallProgress(Phase.Fetching, pct,
-                    $"Downloading · {Megabytes(read)} of {Megabytes(total)}"));
+                    $"Downloading — {Megabytes(read)} of {Megabytes(total)}"));
             }
         }
     }

@@ -201,36 +201,35 @@ class Reader(threading.Thread):
             self._last_direction = ""
 
     def _ev_axis(self, code: int, value: int) -> None:
-        if code == 0:
-            direction = "right" if value > 0 else "left"
-        elif code == 1:
-            direction = "down" if value > 0 else "up"
-        elif code == 0x10:
-            direction = "right" if value > 0 else "left"
-        elif code == 0x11:
-            direction = "down" if value > 0 else "up"
-        elif code == 4:  # ABS_RY: the right stick scrolls the page
+        if code in (0, 1, 0x10, 0x11):
+            # Stick axes use -32768..32767; hat (d-pad) axes only -1..1.
+            pair = ("left", "right") if code in (0, 0x10) else ("up", "down")
+            hat = code in (0x10, 0x11)
+            released = value == 0 if hat else abs(value) < AXIS_RELEASE
+            if released:
+                # Clear whichever direction this axis was holding, whatever sign the rest value
+                # has: a stick resting slightly off-centre left "up" repeating forever (#266).
+                if self._last_direction in pair:
+                    self._last_direction = ""
+                return
+            if not hat and abs(value) < AXIS_PRESS:
+                return
+            self._start_direction(pair[1] if value > 0 else pair[0])
+            return
+        if code == 4:  # ABS_RY: the right stick scrolls the page
             if abs(value) < AXIS_RELEASE:
                 if self._last_direction in ("scroll-up", "scroll-down"):
                     self._last_direction = ""
             elif abs(value) >= AXIS_PRESS:
                 self._start_direction("scroll-down" if value > 0 else "scroll-up")
             return
-        elif code in (2, 5):  # ABS_Z / ABS_RZ: the triggers scroll
+        if code in (2, 5):  # ABS_Z / ABS_RZ: the triggers scroll
             action = "scroll-down" if code == 5 else "scroll-up"
             if value > 128:
                 self._start_direction(action)
             elif value < 64 and self._last_direction == action:
                 self._last_direction = ""
             return
-        else:
-            return
-        if abs(value) < AXIS_RELEASE:
-            if self._last_direction == direction:
-                self._last_direction = ""
-            return
-        if abs(value) >= AXIS_PRESS:
-            self._start_direction(direction)
 
     def _start_direction(self, direction: str) -> None:
         if direction == self._last_direction:
@@ -267,42 +266,37 @@ class Reader(threading.Thread):
             self._buttons_down.discard(number)
 
     def _axis(self, number: int, value: int) -> None:
-        direction = ""
         if number in (0, 1):
+            pair = ("left", "right") if number == 0 else ("up", "down")
+            if abs(value) < AXIS_RELEASE:
+                if self._last_direction in pair:
+                    self._last_direction = ""
+                return
             if abs(value) >= AXIS_PRESS:
-                direction = ("right" if value > 0 else "left") if number == 0 else \
-                            ("down" if value > 0 else "up")
-        elif number in (6, 7):
-            if value >= AXIS_PRESS:
-                direction = "right" if number == 6 else "down"
-            elif value <= -AXIS_PRESS:
-                direction = "left" if number == 6 else "up"
-        elif number == 4:  # the right stick's vertical axis scrolls the page
+                self._start_direction(pair[1] if value > 0 else pair[0])
+            return
+        if number in (6, 7):
+            pair = ("left", "right") if number == 6 else ("up", "down")
+            if value == 0:
+                if self._last_direction in pair:
+                    self._last_direction = ""
+                return
+            self._start_direction(pair[1] if value > 0 else pair[0])
+            return
+        if number == 4:  # the right stick's vertical axis scrolls the page
             if abs(value) < AXIS_RELEASE:
                 if self._last_direction in ("scroll-up", "scroll-down"):
                     self._last_direction = ""
             elif abs(value) >= AXIS_PRESS:
                 self._start_direction("scroll-down" if value > 0 else "scroll-up")
             return
-        elif number in (2, 5):  # the triggers scroll
+        if number in (2, 5):  # the triggers scroll
             action = "scroll-down" if number == 5 else "scroll-up"
             if value >= AXIS_PRESS:
                 self._start_direction(action)
             elif value < AXIS_RELEASE and self._last_direction == action:
                 self._last_direction = ""
             return
-        else:
-            return
-
-        if not direction:
-            if abs(value) < AXIS_RELEASE:
-                self._last_direction = ""
-            return
-        if direction == self._last_direction:
-            return
-        self._last_direction = direction
-        self._next_repeat = time.monotonic() + FIRST_DELAY
-        self._emit(direction)
 
     def _tick_repeat(self) -> None:
         if self._last_direction and time.monotonic() >= self._next_repeat:

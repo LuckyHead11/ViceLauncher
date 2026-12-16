@@ -3848,12 +3848,14 @@ class MainWindow(Gtk.ApplicationWindow):
         settings, protons, stdin = self.settings, self.protons, recipe.run.stdin
         port_dir = paths.port_dir(settings, effort.id)
 
-        def plan_for(target: str, args: List[str]) -> proton.LaunchPlan:
+        def plan_for(target: str, args: List[str],
+                     proton_override: Optional[proton.ProtonInstall] = None) -> proton.LaunchPlan:
             if use_proton:
                 return proton.build_proton_command(
                     target, args, settings=settings, port_dir=port_dir, workdir=work,
                     game_folder=settings.game_folder, workspace_root=paths.workspace(settings), flag_env=flag_env,
-                    protons=protons, nvidia=(self.rig.gpu_vendor == "NVIDIA") or None)
+                    protons=protons, nvidia=(self.rig.gpu_vendor == "NVIDIA") or None,
+                    proton_override=proton_override)
             env = dict(os.environ)
             env.update(flag_env)
             # A native port may still call wine for one helper; SteamOS/Bazzite have Proton's.
@@ -3878,7 +3880,13 @@ class MainWindow(Gtk.ApplicationWindow):
                         code = launcher.run(plan.setup_argv, work, plan.env,
                                             lambda l: self.enqueue(l, True), cancel)
                 if code != 0:
-                    raise RuntimeError(f"Proton could not prepare the prefix (exit code {code}). See the log.")
+                    # Leave nothing half-made for the next attempt, and let the caller try another Proton.
+                    if plan.proton is not None and plan.compatdata:
+                        pfx = os.path.join(plan.compatdata, "pfx")
+                        if os.path.isdir(pfx):
+                            fs_util.delete_tree(pfx)
+                    name = plan.proton.name if plan.proton is not None else "Proton"
+                    raise proton.PrefixSetupError(name, code)
                 if not proton.mark_prefix_ready(plan) and plan.classic_argv:
                     self.enqueue("Could not read Proton's DLL overrides; launching through steam.exe this time "
                                  "(the port's own output is not shown).")
@@ -3913,8 +3921,27 @@ class MainWindow(Gtk.ApplicationWindow):
                 raise OperationCancelled()
             return LaunchAttempt(code, time.monotonic() - started, "\n".join(output))
 
+        def run_with_fallback(target: str, args_list: List[str]) -> LaunchAttempt:
+            """Start through the chosen Proton; if its own files cannot make a prefix, try the next (#277)."""
+            candidates = proton.candidate_protons(settings, protons) if use_proton else []
+            if len(candidates) <= 1:
+                return run_once(plan_for(target, args_list))
+            tried: List[str] = []
+            for candidate in candidates:
+                plan = plan_for(target, args_list, proton_override=candidate)
+                tried.append(candidate.name)
+                try:
+                    return run_once(plan)
+                except proton.PrefixSetupError as ex:
+                    self.enqueue(f"{candidate.name} could not make the prefix; trying the next Proton instead.",
+                                 True)
+                    debug_log.write("launch", f"prefix setup failed with {candidate.name}: {ex}")
+            raise RuntimeError("No installed Proton could create the prefix (tried " + ", ".join(tried) + "). "
+                               "Verify them in Steam (Library > Proton) or pick another one in "
+                               "Settings > Proton & compatibility. See the log.")
+
         def work_fn() -> LaunchAttempt:
-            attempt = run_once(plan_for(exe, argv))
+            attempt = run_with_fallback(exe, argv)
             # A fast failure with a command-line complaint: these packages often ship a launcher and a
             # separate engine binary. Retry once against the engine, which is what runs a title.
             if attempt.exit_code != 0 and attempt.elapsed < 25:
@@ -3922,11 +3949,11 @@ class MainWindow(Gtk.ApplicationWindow):
                 if retry is not None:
                     self.enqueue("Auto-fix: that command was rejected, so this build runs its engine directly. "
                                  f"Starting {os.path.basename(retry[0])} run …")
-                    attempt = run_once(plan_for(*retry))
+                    attempt = run_with_fallback(retry[0], retry[1])
             if (attempt.exit_code != 0 and attempt.elapsed < 25 and game_exe is not None
                     and "beside this program" in attempt.output.lower()):
                 self.enqueue("Auto-fix: this build needs the game executable as an argument. Retrying with it.")
-                attempt = run_once(plan_for(exe, ["play", mapper(game_exe) if mapper else game_exe]))
+                attempt = run_with_fallback(exe, ["play", mapper(game_exe) if mapper else game_exe])
             return attempt
 
         def done(attempt: LaunchAttempt):

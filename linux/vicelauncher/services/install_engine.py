@@ -570,6 +570,9 @@ class InstallEngine:
         progress(InstallProgress("Fetching", None, "Updating source" if has_git else "Cloning " + self.recipe.repo))
 
         if has_git:
+            # The checkout belongs to the launcher and a project's own setup can leave edits in
+            # tracked files (issue #265); restore them so the update merges cleanly.
+            run([git, "reset", "--hard", "-q", "HEAD"], app, {"GIT_TERMINAL_PROMPT": "0"}, log, cancel)
             argv, cwd = [git, "pull", "--ff-only"], app
         else:
             for entry in os.listdir(app):

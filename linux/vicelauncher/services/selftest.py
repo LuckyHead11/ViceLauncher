@@ -610,6 +610,19 @@ def run() -> int:
               repr(no_slr.argv))
         chosen = proton.pick_proton(Settings(proton_version=by["Proton 9.0"].path), found)
         check("settings can pin a specific Proton", chosen is not None and chosen.name == "Proton 9.0")
+        check("auto Proton candidates are all found builds in rank order",
+              [p.name for p in proton.candidate_protons(Settings(), found)] == [p.name for p in found])
+        check("a pinned Proton is the only candidate",
+              [p.name for p in proton.candidate_protons(Settings(proton_version=by["Proton 9.0"].path), found)]
+              == ["Proton 9.0"])
+        picked = proton.build_proton_command(
+            "/x/a.exe", [], settings=Settings(), port_dir=port, workdir=port, game_folder=game,
+            workspace_root=None, protons=found, base_env={}, proton_override=by["Proton 9.0"])
+        check("a Proton override builds the plan with that build", picked.proton is not None
+              and picked.proton.name == "Proton 9.0", str(picked.proton))
+        err = proton.PrefixSetupError("Proton - Experimental", 1)
+        check("a prefix setup error names the Proton and suggests a fix",
+              "Proton - Experimental" in str(err) and "verify" in str(err).lower(), str(err))
         os.environ["PATH"] = fake_bin
         try:
             proton.build_proton_command("/x/a.exe", [], settings=Settings(), port_dir=port, workdir=port,
@@ -2051,6 +2064,26 @@ def run() -> int:
         reader._ev_axis(0, 30000)
         check("an evdev pad's A and stick map the same way", actions == ["a", "right"], str(actions))
 
+        # #266: a stick release must clear the direction whatever sign the rest value has.
+        actions.clear()
+        reader._js_event(2, 1, 30000)
+        reader._js_event(2, 1, 0)
+        check("a js stick release clears the held direction", reader._last_direction == "", reader._last_direction)
+        reader._ev_axis(1, 30000)
+        reader._ev_axis(1, 0)
+        check("an evdev stick release clears the held direction", reader._last_direction == "", reader._last_direction)
+        actions.clear()
+        reader._ev_axis(1, -30000)
+        reader._ev_axis(1, 120)  # slight positive snapback on release
+        check("a stick release with an offset still clears the held direction",
+              reader._last_direction == "" and actions == ["up"], f"{reader._last_direction} {actions}")
+        reader._ev_axis(1, 0)
+        actions.clear()
+        reader._ev_axis(0x11, -1)  # hat axis: d-pad up is -1, 0, 1
+        reader._ev_axis(0x11, 0)
+        check("an evdev d-pad hat press and release emits one up and clears",
+              actions == ["up"] and reader._last_direction == "", f"{actions} {reader._last_direction}")
+
         try:
             from ..ui import padnav
         except ImportError:  # Windows has no GTK; the Linux self-test covers it
@@ -2089,6 +2122,35 @@ def run() -> int:
               (play_cache.load() or {}).get("title") == "Cached port")
 
     guard("gamepad", gamepad_reader)
+
+    def git_update_reset():
+        from . import install_engine, toolchain
+        saved_git, saved_run = toolchain.ensure_git, install_engine.run
+        calls = []
+        ws = os.path.join(root, "git-reset-ws")
+        settings = Settings(workspace_root=ws)
+        engine = install_engine.InstallEngine(settings, Effort(id="demo", name="Demo"),
+                                               Recipe(repo="o/r", branch="main"))
+        app = paths.app_dir(settings, "demo")
+        os.makedirs(os.path.join(app, ".git"), exist_ok=True)
+        with open(os.path.join(app, ".git", "HEAD"), "w") as f:
+            f.write("ref: refs/heads/main\n")
+        try:
+            toolchain.ensure_git = lambda log, cancel=None: "git"
+
+            def fake_run(argv, cwd, env, log, cancel):
+                calls.append(list(argv))
+                return 0
+
+            install_engine.run = fake_run
+            engine._install_git(lambda *a: None, lambda *a: None, None)
+            check("a git update resets a dirty checkout before pulling",
+                  bool(calls) and calls[0][1:4] == ["reset", "--hard", "-q"]
+                  and calls[-1][1:] == ["pull", "--ff-only"], str(calls))
+        finally:
+            toolchain.ensure_git, install_engine.run = saved_git, saved_run
+
+    guard("git update", git_update_reset)
 
     def build_limits():
         from . import proton, system_info

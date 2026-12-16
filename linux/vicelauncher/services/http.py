@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import time
 import urllib.error
 import urllib.request
 from typing import Callable, Dict, Optional, Tuple
@@ -43,18 +44,40 @@ def download(url: str, path: str, expected: int = 0,
              cancel: Optional[CancelToken] = None, timeout: float = 60) -> None:
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     tmp = path + ".part"
-    with urllib.request.urlopen(req, timeout=timeout) as res:
-        total = int(res.headers.get("Content-Length") or 0) or expected
-        read = 0
-        with open(tmp, "wb") as out:
-            while True:
-                if cancel is not None:
-                    cancel.throw_if_cancelled()
-                chunk = res.read(256 * 1024)
-                if not chunk:
-                    break
-                out.write(chunk)
-                read += len(chunk)
-                if progress is not None:
-                    progress(read, total)
-    os.replace(tmp, path)
+    last: Optional[BaseException] = None
+    for attempt in range(1, 4):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as res:
+                total = int(res.headers.get("Content-Length") or 0) or expected
+                read = 0
+                with open(tmp, "wb") as out:
+                    while True:
+                        if cancel is not None:
+                            cancel.throw_if_cancelled()
+                        chunk = res.read(256 * 1024)
+                        if not chunk:
+                            break
+                        out.write(chunk)
+                        read += len(chunk)
+                        if progress is not None:
+                            progress(read, total)
+            os.replace(tmp, path)
+            return
+        except urllib.error.HTTPError:
+            # A status answer is the server's final word (404, 403, ...): retrying only delays it.
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            raise
+        except (urllib.error.URLError, OSError, TimeoutError) as ex:
+            if cancel is not None:
+                cancel.throw_if_cancelled()
+            last = ex
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            if attempt < 3:
+                time.sleep(attempt)
+    raise last if last is not None else RuntimeError("download failed")

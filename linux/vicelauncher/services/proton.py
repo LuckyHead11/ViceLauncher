@@ -423,6 +423,17 @@ def pick_proton(settings: Settings, protons: Optional[List[ProtonInstall]] = Non
     return protons[0] if protons else None
 
 
+def candidate_protons(settings: Settings,
+                      protons: Optional[List[ProtonInstall]] = None) -> List[ProtonInstall]:
+    """Protons to try in order. An explicit choice in Settings gets only that build."""
+    protons = discover_protons() if protons is None else protons
+    want = (settings.proton_version or "auto").strip()
+    if want and want.lower() != "auto":
+        picked = pick_proton(settings, protons)
+        return [picked] if picked is not None else []
+    return list(protons)
+
+
 # ------------------------------------------------------------------------------- GPU
 
 def has_nvidia_gpu() -> bool:
@@ -441,6 +452,18 @@ def has_nvidia_gpu() -> bool:
 
 
 # ------------------------------------------------------------------------------- command
+
+class PrefixSetupError(RuntimeError):
+    """Proton's own prefix preparation failed; another installed Proton may still work."""
+
+    def __init__(self, proton_name: str, code: int) -> None:
+        super().__init__(
+            f"{proton_name} could not create its prefix (exit code {code}). Its Proton files may be "
+            "incomplete: verify or reinstall it in Steam, or pick another Proton in "
+            "Settings → Proton & compatibility. See the log.")
+        self.proton_name = proton_name
+        self.code = code
+
 
 @dataclass
 class LaunchPlan:
@@ -513,12 +536,13 @@ def build_proton_command(exe_path: str, argv: List[str], *, settings: Settings, 
                          flag_env: Optional[Dict[str, str]] = None,
                          protons: Optional[List[ProtonInstall]] = None,
                          nvidia: Optional[bool] = None,
-                         base_env: Optional[Dict[str, str]] = None) -> LaunchPlan:
+                         base_env: Optional[Dict[str, str]] = None,
+                         proton_override: Optional[ProtonInstall] = None) -> LaunchPlan:
     """The command and environment that run a Windows exe with Proton in an isolated prefix."""
     compatdata = os.path.join(port_dir, "compatdata")
     os.makedirs(compatdata, exist_ok=True)
 
-    proton = pick_proton(settings, protons)
+    proton = proton_override or pick_proton(settings, protons)
     env: Dict[str, str] = dict(base_env if base_env is not None else os.environ)
     notes: List[str] = []
 
