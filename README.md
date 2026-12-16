@@ -27,6 +27,7 @@ instead of copied.
   - [Saves and playtime](#saves-and-playtime)
   - [Mods](#mods)
   - [Session reports](#session-reports)
+  - [Console window](#console-window)
   - [Local MCP control (Claude, OpenCode)](#local-mcp-control-claude-opencode)
   - [Steam Deck layout](#steam-deck-layout)
   - [The Vice Board](#the-vice-board)
@@ -52,11 +53,11 @@ instead of copied.
 | ![The Play screen](screenshots/play.png) | ![A port's card](screenshots/port.png) |
 | *The Play screen: last played, quick picks, the board's last 48 hours and what's new.* | *A port's card: fit for this PC, score, and every flag its documentation gives.* |
 | ![The console](screenshots/console.png) | ![The Vice Board](screenshots/board.png) |
-| *The console: the port's output while it runs, with machine graphs beside it.* | *The Vice Board: what people are playing, how each build runs, and on which hardware.* |
+| *The console: the port's output with a live dashboard beside it. Frame-rate average, median, 1% and 5% lows, time in each frame-rate band, and CPU, GPU, memory and GPU memory cards; the sidebar resizes, hides and the window resizes freely.* | *The Vice Board: what people are playing, how each build runs, and on which hardware.* |
 | ![The Sessions tab](screenshots/sessions.png) | ![A session report](screenshots/session.png) |
 | *The Sessions tab: one card per play, with the whole session's frame-rate line and its median.* | *A report in full: average, median, 5% and 1% lows, a frame-rate chart and a graph per machine series.* |
 | ![The Mods tab](screenshots/mods.png) | ![A mod's page](screenshots/mod.png) |
-| *The Mods tab, filtered to one port: PortWatch's catalogue, with what works here and what is installed.* | *A mod's page: banner, what it does, each port's tester answer, and the install button.* |
+| *The Mods tab, filtered to one port: PortWatch's catalogue, with what works here and what is installed.* | *A mod's page: banner, what it does, each port's tester answer, and the install card with the menu key note and install state.* |
 
 The screenshots are the launcher's own windows. The Sessions tab uses example reports so every graph
 has data; the rest show this machine's real library, mods and board.
@@ -165,6 +166,9 @@ for now.
 - **What's New after an automatic update**, on both clients: the new version opens the release notes
   once, rendered as markdown with headings, bullets, tables, inline code and links. The manual update
   window uses the same renderer.
+- **What's new in a port after it updates**, on both clients: once a port that was already installed
+  finishes updating, the launcher opens that release's own markdown notes once, titled with the
+  port's name, with a **Release page** button. A first install stays quiet.
 
 ### Saves and playtime
 
@@ -292,6 +296,27 @@ Every play leaves a report, kept on this PC, so a build's numbers are evidence r
 - **The board's Sessions page** shows what people chose to share: a port-by-port table with runs,
   played time, the Windows/Linux split, average frames, 1% lows, peak and mean memory and VRAM, and
   each report in full with its chart, bands, notes and screenshot.
+
+### Console window
+
+The detached console that opens while a port runs is a live performance dashboard beside the
+port's output, on both Windows and Linux.
+
+- **Header**: status badge, port name, build, graphics card, processor and an elapsed clock.
+- **Frame-rate hero card**: current FPS and milliseconds per frame, average, median, **1% low** and
+  **5% low**, frames and measured time, a live frame-rate chart, and a stacked **time in bands**
+  bar with a legend.
+- **CPU, GPU, memory and GPU memory cards** in a 2x2 grid: current reading, average, peak and a
+  live chart scaled to the card.
+- **Output panel**: line, warning and error counters, **Copy output**, and the port's own lines
+  streaming in. ANSI colour codes are stripped and the console logs the same cleaned lines to the
+  launcher's debug log.
+- **Make room for the game**: **Hide sidebar / Show sidebar** folds the dashboard away, a draggable
+  splitter resizes it (the width is remembered across hide/show), and the window resizes freely
+  down to 480x320 instead of being capped at the work area.
+- **Session card**: start time, build, hardware and the game's current/peak memory working set.
+- **A development flag** `--console-preview <png>` renders the console with sample readings to a PNG
+  for checking the layout without a desktop screenshot.
 
 ### Controller
 
