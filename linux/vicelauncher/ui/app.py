@@ -90,8 +90,28 @@ class ViceLauncherApp(Gtk.Application):
                 self._boot_pad = None
             from .main_window import MainWindow
             self.main_window = MainWindow(self)
+            # Startup notices can be modal (the AppImage note). Present them only after the main
+            # window is mapped: a modal child opened before its parent on Wayland can sit behind
+            # it and leave the titlebar's close and minimize buttons unresponsive.
+            notices_done = {"shown": False}
+
+            def notices_after_map(*_args):
+                if notices_done["shown"]:
+                    return False
+                notices_done["shown"] = True
+
+                def show_notices():
+                    if self.main_window is not None:
+                        self.main_window.show_startup_notices()
+                    return False
+
+                # Let the compositor commit the main window first, so a modal notice has a parent to
+                # attach to and stays above it.
+                GLib.timeout_add(250, show_notices)
+                return False
+
+            self.main_window.connect("map", notices_after_map)
             self.main_window.present()
-            GLib.idle_add(self.main_window.show_startup_notices)
             self.release()
             if smoke:
                 from .smoke import run_smoke

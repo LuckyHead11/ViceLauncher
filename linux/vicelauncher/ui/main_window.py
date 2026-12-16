@@ -1493,7 +1493,8 @@ class MainWindow(Gtk.ApplicationWindow):
         host = box(True, 0)
         try:
             win = SettingsWindow(self, self.settings, self.rig, self.scan,
-                                 self._apply_game_folder, self._apply_ports_folder, self.protons)
+                                 self._apply_game_folder, self._apply_ports_folder, self.protons,
+                                 embedded=True)
             win.set_modal(False)
             win.theme_changed = lambda name: (theme.install(theme.resolve(name)),
                                               self.build_detail() if self.effort is not None else None)
@@ -1549,23 +1550,30 @@ class MainWindow(Gtk.ApplicationWindow):
     def _check_setup(self, subtitle: str = "Checked just now, using the folders in Settings.") -> None:
         from ..services import setup_check
 
-        items = setup_check.run(self.settings)
-        title, body = setup_check.describe(items)
+        def work():
+            items = setup_check.run(self.settings)
+            # One-click installs for the root-only tools, as a polkit prompt. A shell chain (an
+            # immutable image) is left as the printed command, because it needs a reboot anyway.
+            fixes = []
+            missing = {name for ok, name, _detail in items if not ok}
+            for name, label in (("git", "Install git"), ("MinGW cross-linker", "Install MinGW")):
+                if name not in missing:
+                    continue
+                tool = "git" if name == "git" else "mingw"
+                argv = toolchain.pkexec_argv(toolchain.install_command(tool))
+                if argv:
+                    fixes.append((label, argv))
+            return items, fixes
 
-        # One-click installs for the root-only tools, as a polkit prompt. A shell chain (an
-        # immutable image) is left as the printed command, because it needs a reboot anyway.
-        fixes: List[Tuple[str, Callable[[], None]]] = []
-        missing = {name for ok, name, _detail in items if not ok}
-        for name, label in (("git", "Install git"), ("MinGW cross-linker", "Install MinGW")):
-            if name not in missing:
-                continue
-            tool = "git" if name == "git" else "mingw"
-            argv = toolchain.pkexec_argv(toolchain.install_command(tool))
-            if argv:
-                fixes.append((label, lambda a=argv: subprocess.Popen(a)))
+        def done(result):
+            items, argv_fixes = result
+            title, body = setup_check.describe(items)
+            fixes: List[Tuple[str, Callable[[], None]]] = [
+                (label, lambda a=argv: subprocess.Popen(a)) for label, argv in argv_fixes]
+            ErrorReportWindow(self, "Setup check", body, subtitle, offer_issue=False, external_url=None,
+                              header=title, settings=self.settings, fixes=fixes).present()
 
-        ErrorReportWindow(self, "Setup check", body, subtitle, offer_issue=False, external_url=None,
-                          header=title, settings=self.settings, fixes=fixes).present()
+        background(work, done, lambda ex: debug_log.write("error", f"setup check: {ex}"))
 
     def _is_current(self, effort: Optional[Effort]) -> bool:
         """The selected port is this one. Compared by id: a tracker refresh rebuilds the Effort objects."""

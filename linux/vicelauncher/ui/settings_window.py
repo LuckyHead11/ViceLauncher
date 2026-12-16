@@ -18,14 +18,17 @@ INTERVALS = (("Never", 0), ("15 min", 15), ("30 min", 30), ("1 h", 60), ("3 h", 
 class SettingsWindow(Gtk.Window):
     def __init__(self, parent: Gtk.Window, settings: Settings, rig: Rig, scan: Optional[GameFolderScan],
                  set_game_folder: Callable[[str], None], set_ports_folder: Callable[[str], None],
-                 protons: Optional[List[proton.ProtonInstall]] = None) -> None:
+                 protons: Optional[List[proton.ProtonInstall]] = None, embedded: bool = False) -> None:
         super().__init__(title="Settings")
-        style_window(self)
-        self.set_transient_for(parent)
-        self.set_application(parent.get_application())
-        self.set_modal(True)
-        fit_to_screen(self, 940, 760)
-        self.set_size_request(760, 520)
+        self._embedded = embedded
+        self._host_window = parent
+        if not embedded:
+            style_window(self)
+            self.set_transient_for(parent)
+            self.set_application(parent.get_application())
+            self.set_modal(True)
+            fit_to_screen(self, 940, 760)
+            self.set_size_request(760, 520)
         self.settings = settings
         self.rig = rig
         self.scan = scan
@@ -141,7 +144,7 @@ class SettingsWindow(Gtk.Window):
         orow.append(self.output_text)
         orow.append(button("Change", "secondary", self._change_output))
         orow.append(button("Default", "ghost", self._default_output))
-        orow.append(button("Open", "ghost", lambda: open_uri(self, paths.output_root(self.settings))))
+        orow.append(button("Open", "ghost", lambda: open_uri(self._window(), paths.output_root(self.settings))))
         folders.append(orow)
         folders.append(margins(label("Run reports, save exports, shared saves and diagnostics go here.",
                                      "meta", "small", wrap=True), top=4))
@@ -436,7 +439,7 @@ class SettingsWindow(Gtk.Window):
         self.logs_text = label(debug_log.folder(), "mono", wrap=True)
         self.logs_text.set_hexpand(True)
         lrow.append(self.logs_text)
-        lrow.append(button("Open", "ghost", lambda: open_uri(self, debug_log.folder())))
+        lrow.append(button("Open", "ghost", lambda: open_uri(self._window(), debug_log.folder())))
         logs.append(lrow)
         logs.append(margins(label("One file per launch with app, system, port and error output. The last five are kept.",
                                   "meta", "small", wrap=True), top=4, bottom=12))
@@ -474,6 +477,10 @@ class SettingsWindow(Gtk.Window):
 
     # ------------------------------------------------------------------------------ steam deck
 
+    def _window(self) -> Gtk.Window:
+        """The real window for file dialogs and links: the host when embedded as the Settings page."""
+        return self._host_window if self._embedded and self._host_window is not None else self
+
     def _deck_enabled(self) -> bool:
         return self.settings.deck_layout if self.settings.deck_layout is not None else steam_deck.is_deck()
 
@@ -506,15 +513,19 @@ class SettingsWindow(Gtk.Window):
         else:
             self.deck_status.set_text("Could not open Gaming Mode; start Steam and choose Big Picture.")
 
-    def _fill_deps(self) -> None:
+    def _fill_deps(self, *_args) -> None:
         """The dependency doctor: the folders, space and build tools an install needs."""
         from ..services import setup_check
+        # Scanning Proton installs and drives can wait on a slow mount; keep the UI responsive.
+        background(lambda: setup_check.run(self.settings), self._show_deps, lambda _ex: None)
+
+    def _show_deps(self, items) -> None:
         child = self.deps_box.get_first_child()
         while child is not None:
             nxt = child.get_next_sibling()
             self.deps_box.remove(child)
             child = nxt
-        for ok, name, detail in setup_check.run(self.settings):
+        for ok, name, detail in items:
             row = box(False, 8)
             row.set_valign(Gtk.Align.START)
             row.append(label("\u2713" if ok else "\u2715", "success-text" if ok else "danger-text"))
@@ -611,14 +622,14 @@ class SettingsWindow(Gtk.Window):
                 self._refresh_folders()
             from ..services import system_info
             background(lambda: system_info.scan(folder), done)
-        pick_folder(self, "Select the folder that holds your GTA VI install. It is only ever read.",
+        pick_folder(self._window(), "Select the folder that holds your GTA VI install. It is only ever read.",
                     self.settings.game_folder, picked)
 
     def _change_ports(self) -> None:
         def picked(folder):
             self._set_ports(folder)
             self._refresh_folders()
-        pick_folder(self, "Select the folder where ports should install.", paths.workspace(self.settings), picked)
+        pick_folder(self._window(), "Select the folder where ports should install.", paths.workspace(self.settings), picked)
 
     def _open_ports(self) -> None:
         path = paths.workspace(self.settings)
@@ -626,14 +637,14 @@ class SettingsWindow(Gtk.Window):
             os.makedirs(path, exist_ok=True)
         except OSError:
             pass
-        open_uri(self, path)
+        open_uri(self._window(), path)
 
     def _change_output(self) -> None:
         def picked(folder: str) -> None:
             self.settings.output_folder = folder
             port_store.save_settings(self.settings)
             self.output_text.set_text(folder)
-        pick_folder(self, "Where reports and save exports go", self.settings.output_folder, picked)
+        pick_folder(self._window(), "Where reports and save exports go", self.settings.output_folder, picked)
 
     def _default_output(self) -> None:
         self.settings.output_folder = None
@@ -645,7 +656,7 @@ class SettingsWindow(Gtk.Window):
             self.settings.cache_folder = os.path.abspath(os.path.expanduser(folder))
             port_store.save_settings(self.settings)
             self.cache_text.set_text(paths.cache_root(self.settings))
-        pick_folder(self, "Where the port cache should go (useful when the home drive is short on space)",
+        pick_folder(self._window(), "Where the port cache should go (useful when the home drive is short on space)",
                     paths.cache_root(self.settings), picked)
 
     def _default_cache(self) -> None:
@@ -659,7 +670,7 @@ class SettingsWindow(Gtk.Window):
             os.makedirs(path, exist_ok=True)
         except OSError:
             pass
-        open_uri(self, path)
+        open_uri(self._window(), path)
 
     # ---------------------------------------------------------------------------------- misc
 

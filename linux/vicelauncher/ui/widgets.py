@@ -324,6 +324,23 @@ def open_uri(parent: Optional[Gtk.Window], uri: str) -> None:
     launcher.launch(parent, None, done2)
 
 
+def _present_dialog(win: Gtk.Window, parent: Optional[Gtk.Window]) -> None:
+    """Present a modal child only once its parent is on screen (Wayland otherwise can bury it)."""
+    if parent is not None and not parent.get_mapped():
+        shown = {"done": False}
+
+        def show(*_args):
+            if shown["done"]:
+                return False
+            shown["done"] = True
+            win.present()
+            return False
+
+        parent.connect("map", show)
+        return
+    win.present()
+
+
 def confirm(parent: Gtk.Window, message: str, detail: str, ok: str, on_answer: Callable[[bool], None]) -> None:
     """A window of our own, not Gtk.AlertDialog: the pad can reach its buttons and B cancels."""
     app = parent.get_application() if parent is not None else None
@@ -363,7 +380,7 @@ def confirm(parent: Gtk.Window, message: str, detail: str, ok: str, on_answer: C
         return True
 
     win.connect("close-request", closed)
-    win.present()
+    _present_dialog(win, parent)
     okay.grab_focus()
 
 
@@ -387,7 +404,7 @@ def inform(parent: Optional[Gtk.Window], message: str, detail: str = "") -> None
     row.append(okay)
     root.append(row)
     win.connect("close-request", lambda *_: False)
-    win.present()
+    _present_dialog(win, parent)
     okay.grab_focus()
 
 
