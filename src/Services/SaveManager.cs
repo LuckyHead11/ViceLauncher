@@ -186,7 +186,7 @@ public static class SaveManager
         try { File.Delete(Path.Combine(dir, slot.Archive)); } catch { }
     }
 
-    public static string PremadeDir(string id) => Path.Combine(AppContext.BaseDirectory, "Saves", id);
+    public static string PremadeDir(string id) => Path.Combine(PathService.Assets, "Saves", id);
 
     /// <summary>Saves the other ports keep, newest first, so one can be copied into the open port.</summary>
     public static List<OtherSlot> OtherSlots(Settings s, string targetId)
@@ -239,7 +239,7 @@ public static class SaveManager
     }
 
     /// <summary>Saves that work with every port; the port's own folder adds to these.</summary>
-    public static string CommonPremadeDir => Path.Combine(AppContext.BaseDirectory, "Saves", "common");
+    public static string CommonPremadeDir => Path.Combine(PathService.Assets, "Saves", "common");
 
     public static List<PremadeSave> Premades(string id)
     {

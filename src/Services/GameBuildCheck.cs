@@ -28,7 +28,7 @@ public static class GameBuildCheck
     {
         try
         {
-            var path = Path.Combine(AppContext.BaseDirectory, "game-builds.json");
+            var path = Path.Combine(PathService.Assets, "game-builds.json");
             if (!File.Exists(path)) return new List<KnownGameBuild>();
 
             return JsonSerializer.Deserialize<FileShape>(File.ReadAllText(path), Json)?.Builds

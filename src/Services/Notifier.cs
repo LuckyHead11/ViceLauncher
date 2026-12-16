@@ -47,7 +47,7 @@ public sealed class Notifier : IDisposable
     {
         try
         {
-            var path = Path.Combine(AppContext.BaseDirectory, "app.ico");
+            var path = Path.Combine(PathService.Assets, "app.ico");
             if (File.Exists(path)) return new Icon(path);
         }
         catch { }

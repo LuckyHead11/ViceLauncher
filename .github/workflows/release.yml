@@ -60,7 +60,7 @@ jobs:
           dotnet-version: "6.0.x"
 
       - name: Build the self-contained app
-        run: dotnet publish src/ViceLauncher.csproj -c Release -r win-x64 --self-contained true -o dist/win-x64
+        run: dotnet publish src/ViceLauncher.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist/win-x64
 
       - name: Portable zip
         shell: pwsh
@@ -106,9 +106,9 @@ jobs:
           Source: "$work\dist\win-x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
           [Icons]
-          Name: "{group}\ViceLauncher"; Filename: "{app}\ViceLauncher.exe"; WorkingDir: "{app}"; IconFilename: "{app}\app.ico"
+          Name: "{group}\ViceLauncher"; Filename: "{app}\ViceLauncher.exe"; WorkingDir: "{app}"; IconFilename: "{app}\Data\app.ico"
           Name: "{group}\Uninstall ViceLauncher"; Filename: "{uninstallexe}"
-          Name: "{autodesktop}\ViceLauncher"; Filename: "{app}\ViceLauncher.exe"; WorkingDir: "{app}"; IconFilename: "{app}\app.ico"; Tasks: desktopicon
+          Name: "{autodesktop}\ViceLauncher"; Filename: "{app}\ViceLauncher.exe"; WorkingDir: "{app}"; IconFilename: "{app}\Data\app.ico"; Tasks: desktopicon
 
           [Run]
           Filename: "{app}\ViceLauncher.exe"; Description: "Start ViceLauncher"; Flags: nowait postinstall skipifsilent

@@ -33,7 +33,7 @@ public static class VcRuntime
         File.Exists(Path.Combine(Environment.SystemDirectory, "msvcp140.dll"));
 
     /// <summary>The copies shipped with the launcher, used for the no-permission route.</summary>
-    private static string Bundled => Path.Combine(AppContext.BaseDirectory, "Redist");
+    private static string Bundled => Path.Combine(PathService.Assets, "Redist");
 
     /// <summary>
     /// Where the runtime has to sit: beside the exe the port actually runs, and when the state does

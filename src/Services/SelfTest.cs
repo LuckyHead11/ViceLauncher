@@ -85,7 +85,7 @@ public static class SelfTest
 
         // The snapshot shipped for a network that cannot reach the tracker: if it ever stops being
         // copied into the build, a first start would show one port and nothing else.
-        var fallback = Path.Combine(AppContext.BaseDirectory, "Data", "tracker-fallback.json");
+        var fallback = Path.Combine(PathService.Assets, "tracker-fallback.json");
         var builtIn = File.Exists(fallback) ? TrackerClient.Parse(File.ReadAllText(fallback)) : new List<Effort>();
         Check("the app ships a fallback port list", builtIn.Count > 5, $"count={builtIn.Count} at {fallback}");
 
@@ -426,7 +426,7 @@ public static class SelfTest
             dxcEntry.Count + " entry");
 
         // A malformed recipe file silently strands its port, so every shipped one must parse.
-        foreach (var file in Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "Recipes"), "*.json"))
+        foreach (var file in Directory.GetFiles(Path.Combine(PathService.Assets, "Recipes"), "*.json"))
         {
             var name = Path.GetFileName(file);
             var ok = true;
@@ -509,7 +509,7 @@ public static class SelfTest
                != InstallEngine.AssetKind("larp-v1.3.1-windows-FULL.zip"));
 
         // The mods catalogue ships with the launcher, so the tab works before the first fetch.
-        var modsFile = Path.Combine(AppContext.BaseDirectory, "Data", "mods-fallback.json");
+        var modsFile = Path.Combine(PathService.Assets, "mods-fallback.json");
         if (File.Exists(modsFile))
         {
             var catalogue = ModsCatalog.Parse(File.ReadAllText(modsFile), null);
@@ -841,7 +841,7 @@ public static class SelfTest
         var missingLib = FailureClassifier.Classify(unchecked((int)0xC0000135), "");
         Check("a missing DLL is marked as the Visual C++ runtime", missingLib.NeedsVcRuntime, missingLib.Reason);
         Check("the launcher carries the runtime for the no-permission answer", VcRuntime.CanDeployLocal,
-              Path.Combine(AppContext.BaseDirectory, "Redist"));
+              Path.Combine(PathService.Assets, "Redist"));
 
         var vcProbe = Path.Combine(Path.GetTempPath(), "vl-vc-" + Guid.NewGuid().ToString("N")[..6]);
         Directory.CreateDirectory(vcProbe);

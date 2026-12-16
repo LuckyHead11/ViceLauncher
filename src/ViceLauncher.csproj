@@ -27,31 +27,39 @@
   <ItemGroup>
     <Resource Include="app.ico" />
     <Resource Include="logo.png" />
-    <None Update="app.ico">
+    <None Update="app.ico" Link="Data\app.ico">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
     </None>
-    <!-- Data and assets stay at the repository root; they are linked into the build output. -->
-    <None Include="..\Recipes\*.json" Link="Recipes\%(Filename)%(Extension)">
+    <!-- Everything except the exe lives in one Data folder in the shipped build/zip. -->
+    <None Include="..\Recipes\*.json" Link="Data\Recipes\%(Filename)%(Extension)">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
     </None>
-    <None Include="..\runners.json" Link="runners.json">
+    <None Include="..\runners.json" Link="Data\runners.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
     </None>
     <None Include="..\Data\tracker-fallback.json" Link="Data\tracker-fallback.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
     </None>
     <None Include="..\Data\mods-fallback.json" Link="Data\mods-fallback.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
     </None>
-    <None Include="..\game-builds.json" Link="game-builds.json">
+    <None Include="..\game-builds.json" Link="Data\game-builds.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
     </None>
-    <Content Include="..\Redist\*.dll" Link="Redist\%(Filename)%(Extension)">
+    <Content Include="..\Redist\*.dll" Link="Data\Redist\%(Filename)%(Extension)">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
     </Content>
     <!-- Pre-made saves that ship with every port. -->
-    <Content Include="..\Saves\**\*.zip" Link="Saves\%(RecursiveDir)%(Filename)%(Extension)">
+    <Content Include="..\Saves\**\*.zip" Link="Data\Saves\%(RecursiveDir)%(Filename)%(Extension)">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
     </Content>
   </ItemGroup>
 

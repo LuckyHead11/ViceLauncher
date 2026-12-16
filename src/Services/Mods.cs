@@ -67,7 +67,7 @@ public static class ModsCatalog
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(25) };
 
     private static string CachePath => Path.Combine(PathService.LocalRoot, "cache", "mods.json");
-    private static string FallbackPath => Path.Combine(AppContext.BaseDirectory, "Data", "mods-fallback.json");
+    private static string FallbackPath => Path.Combine(PathService.Assets, "mods-fallback.json");
 
     private static ModsResult? _memory;
     private static DateTime _memoryAt;

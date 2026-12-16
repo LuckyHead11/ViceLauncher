@@ -39,7 +39,7 @@ public static class TrackerClient
 
     /// A snapshot shipped inside the app. Without it, a first start on a network that cannot reach
     /// the tracker shows one bundled runner and nothing else.
-    private static string FallbackPath => Path.Combine(AppContext.BaseDirectory, "Data", "tracker-fallback.json");
+    private static string FallbackPath => Path.Combine(PathService.Assets, "tracker-fallback.json");
 
     public static async Task<TrackerResult> LoadAsync(bool force, CancellationToken ct = default,
                                                        bool cacheOnly = false)

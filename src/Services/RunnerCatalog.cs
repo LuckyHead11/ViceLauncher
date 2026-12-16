@@ -82,7 +82,7 @@ public static class RunnerCatalog
         lock (Gate)
         {
             Entries.Clear();
-            Merge(Path.Combine(AppContext.BaseDirectory, "runners.json"));
+            Merge(Path.Combine(PathService.Assets, "runners.json"));
             // The save folder ships with this build's recipes: a cached list (often a few minutes
             // behind the repository) must not put a port back on an older one.
             Merge(CacheFile, keepSaveFolder: true);

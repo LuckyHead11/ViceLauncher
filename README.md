@@ -390,7 +390,8 @@ everything the client needs; the ports install themselves afterwards.
 2. If SmartScreen appears (the installer is not code-signed), choose **More info** then **Run
    anyway**.
 3. Prefer no installer? Download **ViceLauncher-\<version\>-portable-win-x64.zip**, unzip it anywhere
-   and run `ViceLauncher.exe`.
+   and run `ViceLauncher.exe`. The zip is just the single-file exe plus one `Data` folder holding the
+   recipes, redistributables and other resources; keep the two together.
 
 Needs Windows 10 22H2 or Windows 11, 64-bit. There is no .NET install: the build is self-contained.
 

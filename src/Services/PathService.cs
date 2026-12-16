@@ -18,6 +18,9 @@ public static class PathService
 
     public static string LocalRoot => _localRoot;
 
+    /// <summary>The shipped resources beside the exe: the Data folder (Recipes, Redist, Saves, fallbacks).</summary>
+    public static string Assets => Path.Combine(AppContext.BaseDirectory, "Data");
+
     /// <summary>A portable copy keeps its data beside the exe; the published zip ships portable.txt.</summary>
     public static void InitPortable(string baseDirectory)
     {

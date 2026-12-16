@@ -15,7 +15,7 @@ public static class RecipeStore
         Converters = { new JsonStringEnumConverter() }
     };
 
-    private static string Dir => Path.Combine(AppContext.BaseDirectory, "Recipes");
+    private static string Dir => Path.Combine(PathService.Assets, "Recipes");
 
     /// <summary>True only when this build ships a recipe of its own, not the generic fallback.</summary>
     public static bool HasRecipe(string id) =>

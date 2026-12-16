@@ -34,7 +34,7 @@ public static class DesktopShortcuts
         var target = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "ViceLauncher.exe");
         // The launcher's own mark, not the port's executable: a .cmd wrapper has no icon, and a
         // port's icon (Darner's dragonfly) is not what a ViceLauncher shortcut should look like.
-        var launcherIcon = Path.Combine(AppContext.BaseDirectory, "app.ico");
+        var launcherIcon = Path.Combine(PathService.Assets, "app.ico");
         var icon = File.Exists(launcherIcon) ? launcherIcon : target;
         try
         {
@@ -65,7 +65,7 @@ public static class DesktopShortcuts
         try
         {
             var launcher = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "ViceLauncher.exe");
-            var icon = Path.Combine(AppContext.BaseDirectory, "app.ico");
+            var icon = Path.Combine(PathService.Assets, "app.ico");
             if (!File.Exists(icon)) return;
             var shellType = Type.GetTypeFromProgID("WScript.Shell");
             if (shellType is null) return;

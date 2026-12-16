@@ -86,7 +86,7 @@ Exit codes: 0 ok, 1 failed, 2 usage.");
     private static List<(string Id, string Name, bool Installed)> Ports(Settings settings)
     {
         var ids = new List<string>();
-        var dir = Path.Combine(AppContext.BaseDirectory, "Recipes");
+        var dir = Path.Combine(PathService.Assets, "Recipes");
         if (Directory.Exists(dir))
             ids.AddRange(Directory.EnumerateFiles(dir, "*.json")
                 .Select(f => Path.GetFileNameWithoutExtension(f)!));
