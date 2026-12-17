@@ -13,7 +13,7 @@
     "id": "cnf-amd",
     "name": "Larpcity AMD",
     "gpu": "AMD",
-    "repo": "iceboerg00/larp-amd",
+    "repo": "git.gtahub.st/github/iceboerg00--larp-amd",
     "score": 92,
     "verified": true,
     "source": "runner"
@@ -22,7 +22,7 @@
     "id": "vodka",
     "name": "VODKA",
     "gpu": "NVIDIA",
-    "repo": "skuza-oss/vodka",
+    "repo": "git.gtahub.st/github/skuza-oss--vodka",
     "score": 94,
     "verified": true,
     "source": "runner"
@@ -41,7 +41,7 @@
     "name": "Larpcity",
     "buildwatch": "larpcity",
     "gpu": "NVIDIA",
-    "repo": "larpcity/larp",
+    "repo": "git.larpcity.xyz/larpcity/larp",
     "score": 93,
     "verified": true,
     "source": "buildwatch"

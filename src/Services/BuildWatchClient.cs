@@ -169,7 +169,7 @@ public static class BuildWatchClient
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return "";
 
         var host = uri.Host.ToLowerInvariant();
-        if (host is not ("github.com" or "www.github.com" or "git.gtahub.st" or "gitlab.com" or "codeberg.org"))
+        if (host is not ("github.com" or "www.github.com" or "git.gtahub.st" or "git.larpcity.xyz" or "gitlab.com" or "codeberg.org"))
             return "";      // a forum thread or a profile page is not a repository
 
         var parts = uri.AbsolutePath.Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);

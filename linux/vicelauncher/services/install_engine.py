@@ -136,7 +136,7 @@ def _release_parts(repo: str):
         host, owner, name = parts[0].lower(), parts[1], parts[2]
         if name.endswith(".git"):
             name = name[:-4]
-        if host in ("git.gtahub.st", "codeberg.org"):
+        if host in ("git.gtahub.st", "git.larpcity.xyz", "codeberg.org"):
             return f"https://{host}/api/v1/repos/{owner}/{name}/releases?limit=50", True
         return f"https://api.github.com/repos/{owner}/{name}/releases?per_page=50", False
     return "", False

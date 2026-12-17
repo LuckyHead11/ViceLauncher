@@ -80,6 +80,18 @@ def all_entries() -> List[RunnerEntry]:
                 # (CNF-AMD became Larpcity AMD).
                 if previous.name.strip():
                     entry.name = previous.name
+                # Repository links move (Larpcity to git.larpcity.xyz, Vodka and Larp-AMD to
+                # git.gtahub.st): a stale cached list must not put the old link back.
+                if previous.repo.strip():
+                    entry.repo = previous.repo
+                if previous.recipe.repo.strip():
+                    entry.recipe.repo = previous.recipe.repo
+                if previous.recipe.homepage.strip():
+                    entry.recipe.homepage = previous.recipe.homepage
+                if previous.recipe.links:
+                    entry.recipe.links = previous.recipe.links
+                if previous.recipe.notice.title or previous.recipe.notice.text or previous.recipe.notice.url:
+                    entry.recipe.notice = previous.recipe.notice
                 entry.recipe.source = previous.recipe.source
                 entry.recipe.prep = previous.recipe.prep
                 entry.recipe.run = previous.recipe.run

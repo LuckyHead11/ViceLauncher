@@ -33,7 +33,8 @@ def cache_path() -> str:
 
 
 def repo_from_url(url: str) -> str:
-    """'https://github.com/Owner/Repo.git' as 'Owner/Repo'."""
+    """'https://github.com/Owner/Repo.git' as 'Owner/Repo'; Gitea mirrors named
+    github/Owner--Repo keep the GitHub pair, and a bare host prefix is dropped."""
     text = (url or "").strip()
     at = text.find("://")
     if at >= 0:
@@ -41,11 +42,22 @@ def repo_from_url(url: str) -> str:
         if slash < 0:
             return ""
         text = text[slash + 1:]
+    else:
+        slash = text.find("/")
+        first = text[:slash] if slash > 0 else text
+        if "." in first or ":" in first:
+            text = "" if slash < 0 else text[slash + 1:]
     text = text.strip("/")
     if text.lower().endswith(".git"):
         text = text[:-4]
     parts = [p for p in text.split("/") if p]
-    return parts[0] + "/" + parts[1] if len(parts) >= 2 else ""
+    if len(parts) < 2:
+        return ""
+    if parts[0].lower() == "github" and "--" in parts[1]:
+        left, right = parts[1].split("--", 1)
+        if left and right:
+            return left + "/" + right
+    return parts[0] + "/" + parts[1]
 
 
 def repo_key(repo: str) -> str:

@@ -120,7 +120,8 @@ public static class HailsClient
         return slug.Length > 0 ? slug : "hails-port";
     }
 
-    /// <summary>"https://github.com/Owner/Repo.git" as "Owner/Repo".</summary>
+    /// <summary>"https://github.com/Owner/Repo.git" as "Owner/Repo"; Gitea mirrors named
+    /// github/Owner--Repo keep the GitHub pair, and a host-only URL loses its host.</summary>
     public static string RepoFromUrl(string url)
     {
         var text = (url ?? "").Trim();
@@ -131,10 +132,22 @@ public static class HailsClient
             if (slash < 0) return "";
             text = text[(slash + 1)..];
         }
+        else
+        {
+            var slash = text.IndexOf('/');
+            var first = slash > 0 ? text[..slash] : text;
+            if (first.Contains('.') || first.Contains(':')) text = slash < 0 ? "" : text[(slash + 1)..];
+        }
         text = text.Trim('/');
         if (text.EndsWith(".git", StringComparison.OrdinalIgnoreCase)) text = text[..^4];
         var parts = text.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        return parts.Length >= 2 ? parts[0] + "/" + parts[1] : "";
+        if (parts.Length < 2) return "";
+        if (parts[0].Equals("github", StringComparison.OrdinalIgnoreCase) && parts[1].Contains("--"))
+        {
+            var sep = parts[1].IndexOf("--", StringComparison.Ordinal);
+            if (sep > 0) return parts[1][..sep] + "/" + parts[1][(sep + 2)..];
+        }
+        return parts[0] + "/" + parts[1];
     }
 
     /// <summary>"Owner/Repo" in one case, for deciding whether two lists carry the same port.</summary>

@@ -38,10 +38,11 @@ public static class PortReleases
         return items;
     }
 
-    /// <summary>A Forgejo/Gitea host (git.gtahub.st, Codeberg) speaks a different API.</summary>
+    /// <summary>A Forgejo/Gitea host (git.gtahub.st, git.larpcity.xyz, Codeberg) speaks a different API.</summary>
     public static bool IsGitea(string repo) =>
         TryParts(repo, out var host, out _, out _)
         && (host.Equals("git.gtahub.st", StringComparison.OrdinalIgnoreCase)
+            || host.Equals("git.larpcity.xyz", StringComparison.OrdinalIgnoreCase)
             || host.Equals("codeberg.org", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The release list endpoint for a repository on GitHub or a Gitea host.</summary>

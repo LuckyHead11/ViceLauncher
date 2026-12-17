@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using ViceLauncher.Model;
@@ -108,15 +110,58 @@ public static class RecipeStore
         if (string.IsNullOrWhiteSpace(repo)) return null;
         if (_byRepo is null) _byRepo = BuildRepoMap();
 
-        var key = Key(repo);
-        if (_byRepo.TryGetValue(key, out var id)) return id;
-
-        // host/owner/name from a known forge matches the recipe's bare owner/name.
-        var parts = key.Split('/');
-        if (parts.Length == 3 && parts[0] is "github.com" or "www.github.com" or "git.gtahub.st"
-            or "gitlab.com" or "codeberg.org")
-            return _byRepo.TryGetValue(parts[1] + "/" + parts[2], out var bare) ? bare : null;
+        foreach (var alias in RepoAliases(repo))
+            if (_byRepo.TryGetValue(alias, out var id)) return id;
         return null;
+    }
+
+    /// <summary>
+    /// Every key a repository URL can be matched by: its canonical form, the original GitHub pair
+    /// for mirrors named github/&lt;owner&gt;--&lt;name&gt;, and a bare owner/name so a tracker still
+    /// linking the old GitHub URL finds a recipe that moved to git.larpcity.xyz or git.gtahub.st.
+    /// </summary>
+    private static IEnumerable<string> RepoAliases(string raw)
+    {
+        var key = Key(raw);
+        if (key.Length == 0) yield break;
+        yield return key;
+        if (key.EndsWith(".git", StringComparison.OrdinalIgnoreCase))
+        {
+            key = key[..^4];
+            yield return key;
+        }
+        var parts = key.Split('/');
+        if (parts.Length == 2)
+        {
+            yield return "github.com/" + key;
+            yield break;
+        }
+        if (parts.Length != 3) yield break;
+        var host = parts[0].ToLowerInvariant();
+        var owner = parts[1];
+        var name = parts[2];
+        if (host == "git.gtahub.st" && owner.Equals("github", StringComparison.OrdinalIgnoreCase))
+        {
+            var sep = name.IndexOf("--", StringComparison.Ordinal);
+            if (sep > 0)
+            {
+                var bare = name[..sep] + "/" + name[(sep + 2)..];
+                yield return bare;
+                yield return "github.com/" + bare;
+            }
+        }
+        if (host is "github.com" or "www.github.com" or "git.gtahub.st" or "gitlab.com" or "codeberg.org"
+            or "git.larpcity.xyz")
+        {
+            yield return owner + "/" + name;
+            if (host is not ("github.com" or "www.github.com")) yield return "github.com/" + owner + "/" + name;
+        }
+    }
+
+    private static void AddRepoAliases(Dictionary<string, string> map, string url, string id)
+    {
+        if (string.IsNullOrWhiteSpace(url) || string.IsNullOrWhiteSpace(id)) return;
+        foreach (var alias in RepoAliases(url)) map[alias] = id;
     }
 
     /// <summary>One key for a repository or homepage: no scheme, no www, no trailing slash.</summary>
@@ -135,12 +180,10 @@ public static class RecipeStore
         {
             foreach (var runner in RunnerCatalog.All())
             {
-                var repo = runner.Recipe.Repo;
-                if (!string.IsNullOrWhiteSpace(repo)) map[Key(repo)] = runner.Id;
+                AddRepoAliases(map, runner.Recipe.Repo, runner.Id);
                 // A tracker can name a project's website instead of its repository: that is the
                 // handle SHADDER is listed under, so match the homepage too.
-                var home = runner.Recipe.Homepage;
-                if (!string.IsNullOrWhiteSpace(home)) map[Key(home)] = runner.Id;
+                AddRepoAliases(map, runner.Recipe.Homepage, runner.Id);
             }
         }
         catch { }
@@ -156,12 +199,9 @@ public static class RecipeStore
                     try
                     {
                         var recipe = Read(path);
-                        var repo = recipe.Repo;
-                        if (!string.IsNullOrWhiteSpace(repo))
-                            map[Key(repo)] = recipe.Id.Length > 0 ? recipe.Id : name;
-                        var home = recipe.Homepage;
-                        if (!string.IsNullOrWhiteSpace(home))
-                            map[Key(home)] = recipe.Id.Length > 0 ? recipe.Id : name;
+                        var id = recipe.Id.Length > 0 ? recipe.Id : name;
+                        AddRepoAliases(map, recipe.Repo, id);
+                        AddRepoAliases(map, recipe.Homepage, id);
                     }
                     catch { }
                 }

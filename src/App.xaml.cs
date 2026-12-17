@@ -222,7 +222,7 @@ public partial class App : Application
                 ? File.ReadAllText(file)
                 : "# ViceLauncher 2.3.0\n\n## Highlights\n\n- **Session reports**: every play keeps its frame rates.\n"
                   + "- **A network proxy** in Settings → Advanced, on Windows and Linux.\n\n### New ports\n\n"
-                  + "- **Larpcity** is CNF under its new name and repository (`larpcity/larp`).\n"
+                  + "- **Larpcity** is CNF under its new name and repository (`https://git.larpcity.xyz/larpcity/larp`).\n"
                   + "- **larp-dilih** (RicerBoy) joins from its release.\n\n> A quote line, for the style.\n\n"
                   + "```\nVICELAUNCHER_SMOKE_SECONDS=5\n```\n\nA closing paragraph with a [link](https://example.com).";
             var preview = new WhatsNewWindow(new PendingNotes("v2.3.0", "ViceLauncher 2.3.0 — sessions, saves and a proxy",

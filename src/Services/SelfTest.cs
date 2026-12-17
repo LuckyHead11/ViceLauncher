@@ -142,6 +142,22 @@ public static class SelfTest
               PortReleases.ApiUrl("git.gtahub.st/gimzzy/GimzzyLarp")
               == "https://git.gtahub.st/api/v1/repos/gimzzy/GimzzyLarp/releases?limit=50",
               PortReleases.ApiUrl("git.gtahub.st/gimzzy/GimzzyLarp"));
+        Check("Larpcity's new host is used for its releases",
+              PortReleases.IsGitea("https://git.larpcity.xyz/larpcity/larp")
+              && PortReleases.ApiUrl("https://git.larpcity.xyz/larpcity/larp")
+                 == "https://git.larpcity.xyz/api/v1/repos/larpcity/larp/releases?limit=50",
+              PortReleases.ApiUrl("https://git.larpcity.xyz/larpcity/larp"));
+        Check("Larpcity, Vodka and Larp-AMD links moved to their new hosts",
+              RecipeStore.TryLoad("cnf")?.Repo == "https://git.larpcity.xyz/larpcity/larp"
+              && RunnerCatalog.Find("vodka")?.Recipe.Repo == "https://git.gtahub.st/github/skuza-oss--vodka"
+              && RunnerCatalog.Find("cnf-amd")?.Recipe.Repo == "https://git.gtahub.st/github/iceboerg00--larp-amd",
+              RecipeStore.TryLoad("cnf")?.Repo ?? "none");
+        Check("a moved repository still matches its old GitHub link",
+              RecipeStore.IdForRepo("https://github.com/larpcity/larp") == "cnf"
+              && RecipeStore.IdForRepo("https://github.com/skuza-oss/vodka") == "vodka"
+              && RecipeStore.IdForRepo("https://github.com/iceboerg00/larp-amd") == "cnf-amd"
+              && HailsClient.RepoKey("https://git.gtahub.st/github/skuza-oss--vodka") == "skuza-oss/vodka",
+              RecipeStore.IdForRepo("https://github.com/skuza-oss/vodka") ?? "none");
         var gimzzyReleases = PortReleases.Parse(
             "[{\"tag_name\":\"v4.5.2\",\"assets\":[{\"name\":\"GimzzyLarpV4.5.2.zip\"}]}," +
             "{\"tag_name\":\"v4.5.1\",\"prerelease\":true,\"assets\":[{\"name\":\"GIMZZY-larp-V4.5.1.zip\"}]}]");

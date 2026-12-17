@@ -600,7 +600,7 @@
   {
     "id": "cnf-amd",
     "name": "Larpcity AMD",
-    "repo": "iceboerg00/larp-amd",
+    "repo": "https://git.gtahub.st/github/iceboerg00--larp-amd",
     "branch": "main",
     "approach": "AMD / D3D12",
     "gpu": [
@@ -616,10 +616,10 @@
     "notes": "Larpcity's build with the AMD fixes: FSR frame generation through AMD's swap chain, Intel XeSS frame generation, Anti-Lag 2 and the AMD shader-compiler crash fixes. Same frames and picture as the NVIDIA build (16 fps, 92% graphics, 90% stability), on a Radeon card. Saves and settings stay in the port's data\\7952987A folder; the shader cache is built beside the program on the first runs. Needs Windows 10 or 11 and an AMD RDNA card.",
     "recipe": {
       "id": "cnf-amd",
-      "repo": "iceboerg00/larp-amd",
+      "repo": "https://git.gtahub.st/github/iceboerg00--larp-amd",
       "branch": "main",
       "readme": "README.md",
-      "homepage": "https://github.com/iceboerg00/larp-amd",
+      "homepage": "https://git.gtahub.st/github/iceboerg00--larp-amd",
       "source": {
         "type": "release",
         "asset": "larp-amd-*.zip",
@@ -659,7 +659,7 @@
       "links": [
         {
           "label": "Larpcity AMD releases",
-          "url": "https://github.com/iceboerg00/larp-amd/releases"
+          "url": "https://git.gtahub.st/github/iceboerg00--larp-amd/releases"
         }
       ],
       "notice": {
@@ -672,7 +672,7 @@
   {
     "id": "vodka",
     "name": "VODKA",
-    "repo": "skuza-oss/vodka",
+    "repo": "https://git.gtahub.st/github/skuza-oss--vodka",
     "branch": "main",
     "approach": "D3D12",
     "gpu": [
@@ -688,9 +688,9 @@
     "notes": "VODKA by skuza: a Windows x64 fork of Larpcity with its own shader work, native mouse and keyboard, DLSS frame generation through MFG-Unlocker, ultrawide support and a PC Setup page. Since 0.7.0 it also runs on Radeon RDNA 2 and newer, experimental: start with FSR, frame generation off and the NVIDIA features off. Its author measured 30.4 fps median in the city on an RTX 3070 with the Series S preset. On Linux it runs through Proton, which uses vkd3d-proton, so the Windows Agility runtime is not fetched there.",
     "recipe": {
       "id": "vodka",
-      "repo": "skuza-oss/vodka",
+      "repo": "https://git.gtahub.st/github/skuza-oss--vodka",
       "branch": "main",
-      "homepage": "https://github.com/skuza-oss/vodka",
+      "homepage": "https://git.gtahub.st/github/skuza-oss--vodka",
       "source": {
         "type": "release",
         "asset": "vodka-win64.zip",
@@ -766,13 +766,13 @@
       "links": [
         {
           "label": "VODKA releases and notes",
-          "url": "https://github.com/skuza-oss/vodka/releases"
+          "url": "https://git.gtahub.st/github/skuza-oss--vodka/releases"
         }
       ],
       "notice": {
         "title": "Experimental Radeon support",
         "text": "VODKA 0.7.0 and newer run on Radeon RDNA 2 and newer, experimentally: start with FSR on and frame generation off. On Linux it runs through Proton with vkd3d-proton. Intel cards are not supported.",
-        "url": "https://github.com/skuza-oss/vodka#requirements",
+        "url": "https://git.gtahub.st/github/skuza-oss--vodka#requirements",
         "link": "VODKA requirements"
       }
     }

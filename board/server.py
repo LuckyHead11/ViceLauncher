@@ -74,7 +74,35 @@ def slug(name: str) -> str:
 
 
 # The forges the launcher accepts as a port's repository; a forum thread or profile is not one.
-REPO_HOSTS = {"github.com", "www.github.com", "git.gtahub.st", "gitlab.com", "codeberg.org"}
+REPO_HOSTS = {"github.com", "www.github.com", "git.gtahub.st", "gitlab.com", "codeberg.org", "git.larpcity.xyz"}
+
+
+def repo_identity(repo: str) -> str:
+    """One key for a repository across GitHub and its Gitea mirrors.
+
+    Larpcity moved from github.com/larpcity/larp to git.larpcity.xyz/larpcity/larp, and mirror
+    repos on git.gtahub.st name their GitHub source as github/<owner>--<name>. Build Watch still
+    links the old GitHub URLs, so both forms have to compare equal.
+    """
+    text = (repo or "").strip().lower().rstrip("/")
+    if "://" in text:
+        text = text.split("://", 1)[1]
+    if text.startswith("www."):
+        text = text[4:]
+    if text.endswith(".git"):
+        text = text[:-4]
+    parts = [p for p in text.split("/") if p]
+    if len(parts) == 2:
+        return parts[0] + "/" + parts[1]
+    if len(parts) >= 3:
+        host, owner, name = parts[0], parts[1], parts[2]
+        if host == "git.gtahub.st" and owner == "github" and "--" in name:
+            left, right = name.split("--", 1)
+            return left + "/" + right
+        if host in ("github.com", "git.larpcity.xyz"):
+            return owner + "/" + name
+        return host + "/" + owner + "/" + name
+    return text
 
 
 def repo_of(url: str) -> str:
@@ -129,7 +157,7 @@ def buildwatch() -> dict:
             projects.append(item)
             by_slug[item["id"]] = item
             if repo:
-                by_repo[repo.lower()] = item
+                by_repo[repo_identity(repo)] = item
         if projects:
             _bw["projects"], _bw["by_repo"], _bw["by_slug"], _bw["at"] = projects, by_repo, by_slug, now
     except Exception as ex:  # noqa: BLE001 - the snapshot in ports.json is the fallback
@@ -152,7 +180,7 @@ def catalogue() -> list[dict]:
         # after its owner (Larpcity, #108). The matched name is not part of the public row.
         watch = (item.pop("buildwatch", "") or "").lower()
         row = (by_slug.get(watch) or by_slug.get(item["id"])
-               or by_repo.get((port.get("repo") or "").lower()))
+               or by_repo.get(repo_identity(port.get("repo") or "")))
         if row:
             # Keep the shipped display name. Build Watch slugs are lower-case and sometimes a
             # version behind; the launcher's own name is what the reader sees there.
@@ -163,11 +191,11 @@ def catalogue() -> list[dict]:
                 item["score"] = row["score"]
             item["verified"] = row["verified"]
             if row["repo"]:
-                shipped_repos.add(row["repo"].lower())
+                shipped_repos.add(repo_identity(row["repo"]))
         out.append(item)
         seen_ids.add(item["id"])
         if (port.get("repo") or "").strip():
-            shipped_repos.add(port["repo"].lower())
+            shipped_repos.add(repo_identity(port["repo"]))
     for row in live.get("projects") or []:
         # Whiplash is shipped as its AMD and NVIDIA entries, not as the tracker's one row, and a
         # project behind a repository we already ship must not appear twice.
@@ -177,12 +205,12 @@ def catalogue() -> list[dict]:
         if (row["id"] in SHIPPED_NAMES
                 or (row.get("name") or "").strip().lower() in SHIPPED_NAMES):
             continue
-        if row["repo"].lower() in shipped_repos:
+        if repo_identity(row["repo"]) in shipped_repos:
             continue
         out.append({"id": row["id"], "name": row["name"], "gpu": row["gpu"], "repo": row["repo"],
                     "score": row["score"], "verified": row["verified"], "source": "buildwatch"})
         seen_ids.add(row["id"])
-        shipped_repos.add(row["repo"].lower())
+        shipped_repos.add(repo_identity(row["repo"]))
     return out
 
 MAX_BODY = 512 * 1024

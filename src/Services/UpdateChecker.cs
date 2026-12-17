@@ -130,6 +130,14 @@ public static class UpdateChecker
             && r.Assets.Count(a => a.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) == 1);
     }
 
+    private static string ReleasePageUrl(string repo)
+    {
+        repo = (repo ?? "").Trim().TrimEnd('/');
+        if (repo.Length == 0) return "";
+        if (repo.Contains("://")) return repo + "/releases";
+        return (repo.Split('/').Length >= 3 ? "https://" + repo : "https://github.com/" + repo) + "/releases";
+    }
+
     public static async Task<UpdateStatus?> CheckAsync(Effort effort, Recipe recipe, PortState state, string portDir, CancellationToken ct)
     {
         if (!state.IsReady && !state.CanLaunch) return null;
@@ -189,7 +197,7 @@ public static class UpdateChecker
                 var latestLabel = published is null ? tag : $"{tag} · {Relative(published)}";
 
                 return new UpdateStatus(behind, installed, tag,
-                    $"https://github.com/{recipe.Repo}/releases",
+                    ReleasePageUrl(recipe.Repo),
                     behind ? $"{installedLabel} → {tag}" : $"{tag} · up to date",
                     behind
                         ? $"installed {installedLabel} · latest {latestLabel} · update available"

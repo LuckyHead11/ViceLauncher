@@ -152,6 +152,16 @@ public static class RunnerCatalog
                         // back on an old source: that is how Darner kept its pinned download and
                         // never offered an update.
                         if (!string.IsNullOrWhiteSpace(previous.Name)) entry.Name = previous.Name;
+                        // Repository links move (Larpcity to git.larpcity.xyz, Vodka and Larp-AMD to
+                        // git.gtahub.st): a stale cached list must not put the old link back.
+                        if (!string.IsNullOrWhiteSpace(previous.Repo)) entry.Repo = previous.Repo;
+                        if (!string.IsNullOrWhiteSpace(previous.Recipe.Repo)) entry.Recipe.Repo = previous.Recipe.Repo;
+                        if (!string.IsNullOrWhiteSpace(previous.Recipe.Homepage)) entry.Recipe.Homepage = previous.Recipe.Homepage;
+                        if (previous.Recipe.Links.Count > 0) entry.Recipe.Links = previous.Recipe.Links;
+                        if (!string.IsNullOrWhiteSpace(previous.Recipe.Notice.Title) ||
+                            !string.IsNullOrWhiteSpace(previous.Recipe.Notice.Text) ||
+                            !string.IsNullOrWhiteSpace(previous.Recipe.Notice.Url))
+                            entry.Recipe.Notice = previous.Recipe.Notice;
                         entry.Recipe.Source = previous.Recipe.Source;
                         entry.Recipe.Prep = previous.Recipe.Prep;
                         entry.Recipe.Run = previous.Recipe.Run;

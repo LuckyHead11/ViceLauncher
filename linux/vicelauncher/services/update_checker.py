@@ -42,7 +42,14 @@ def _release_parts(repo: str):
 
 def is_gitea(repo: str) -> bool:
     host, _owner, _name = _release_parts(repo)
-    return host in ("git.gtahub.st", "codeberg.org")
+    return host in ("git.gtahub.st", "git.larpcity.xyz", "codeberg.org")
+
+
+def _release_page(repo: str) -> str:
+    repo = (repo or "").strip().rstrip("/")
+    if "://" in repo:
+        return repo + "/releases"
+    return ("https://" + repo if len(repo.split("/")) >= 3 else "https://github.com/" + repo) + "/releases"
 
 
 def releases(repo: str) -> list:
@@ -272,7 +279,7 @@ def check(effort: Effort, recipe: Recipe, state: PortState, port_dir: str) -> Op
             installed_label = installed or "an older release"
             latest_label = tag if published is None else f"{tag} · {relative(published)}"
             return UpdateStatus(
-                behind, installed, tag, f"https://github.com/{recipe.repo}/releases",
+                behind, installed, tag, _release_page(recipe.repo),
                 f"{installed_label} → {tag}" if behind else f"{tag} · up to date",
                 f"installed {installed_label} · latest {latest_label} · "
                 + ("update available" if behind else "up to date"))
