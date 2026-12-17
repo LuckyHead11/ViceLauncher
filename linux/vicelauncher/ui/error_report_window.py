@@ -7,10 +7,12 @@ from typing import Callable, List, Optional, Tuple
 
 from gi.repository import Gtk
 
+from .. import VERSION
 from ..model import Effort, Settings
-from ..services import diagnostics, error_reporter
-from .widgets import (PrimaryButton, box, button, copy_text, label, margins, open_uri, scrolled, style_window,
-                      text_view)
+from ..services import app_updater, diagnostics, error_reporter
+from .app_update_window import AppUpdateWindow
+from .widgets import (PrimaryButton, _present_dialog, background, box, button, copy_text, fit_to_screen, label,
+                      margins, open_uri, scrolled, style_window, text_view)
 
 REPO = "LuckyHead11/ViceLauncher"
 
@@ -91,9 +93,69 @@ class ErrorReportWindow(Gtk.Window):
         if self._external is not None:
             open_uri(self, self._external)
             return
+        self.issue.set_sensitive(False)
+        self.status.set_text("Checking for a newer version first\u2026")
+        background(app_updater.latest, self._issue_checked, lambda _ex: self._send_issue())
+
+    def _issue_checked(self, release) -> None:
+        if release is None:
+            self._send_issue()
+            return
+        self.status.set_text("")
+        self._prompt_update(release)
+
+    def _send_issue(self) -> None:
         open_uri(self, error_reporter.issue_url(self._title, self._body))
         self.status.set_text("Opened in your browser. Review it, then submit.")
         self.issue.set_sensitive(False)
+
+    def _prompt_update(self, release) -> None:
+        win = Gtk.Window(application=self.get_application(), title="Update available")
+        win.set_transient_for(self)
+        win.set_modal(True)
+        style_window(win)
+        fit_to_screen(win, 520, 280)
+        answered = False
+
+        def answer(choice: str) -> None:
+            nonlocal answered
+            if answered:
+                return
+            answered = True
+            win.close()
+            if choice == "update":
+                self.issue.set_sensitive(True)
+                self.status.set_text("Update ViceLauncher first, then send the issue again if it still happens.")
+                AppUpdateWindow(self, release).present()
+            elif choice == "send":
+                self._send_issue()
+            else:
+                self.issue.set_sensitive(True)
+                self.status.set_text("Not sent. Update first, then try again if the issue still happens.")
+
+        root = margins(box(True, 12), 22, 24, 20, 24)
+        win.set_child(root)
+        root.append(label(f"ViceLauncher {release.tag} is available", "h1", wrap=True))
+        root.append(label(
+            f"You are using ViceLauncher {VERSION}. This issue may already be fixed in the newer version "
+            "\u2014 update first, then try again if it still happens.", "meta", wrap=True))
+        row = box(False, 8)
+        row.set_halign(Gtk.Align.END)
+        row.append(button("Cancel", "ghost", lambda: answer("cancel")))
+        row.append(button("Send anyway", "secondary", lambda: answer("send")))
+        upd = button("Update first", "primary", lambda: answer("update"))
+        row.append(upd)
+        root.append(row)
+
+        def closed(*_args):
+            if answered:
+                return False
+            answer("cancel")
+            return True
+
+        win.connect("close-request", closed)
+        _present_dialog(win, self)
+        upd.grab_focus()
 
     def _port_report(self) -> None:
         """The form arrives with the exit code and log filled in, never "No response"."""

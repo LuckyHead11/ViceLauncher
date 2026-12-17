@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using ViceLauncher.Services;
@@ -74,7 +75,7 @@ public partial class ErrorReportWindow : Window
         else IssueButton.Content = "Open port page";
     }
 
-    private void Issue_Click(object sender, RoutedEventArgs e)
+    private async void Issue_Click(object sender, RoutedEventArgs e)
     {
         if (_externalUrl is not null)
         {
@@ -90,6 +91,56 @@ public partial class ErrorReportWindow : Window
             return;
         }
 
+        IssueButton.IsEnabled = false;
+        StatusText.Text = "Checking for a newer version first...";
+        AppRelease? release = null;
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            release = await AppUpdater.LatestAsync(cts.Token);
+        }
+        catch
+        {
+            // Offline or timed out: never block a report on the update check.
+        }
+        if (release is null)
+        {
+            OpenIssueInBrowser();
+            return;
+        }
+
+        IssueButton.IsEnabled = true;
+        StatusText.Text = "";
+        var choice = Dialog.Show(this, "Update available",
+            $"ViceLauncher {release.Tag} is available",
+            $"You are using ViceLauncher {AppUpdater.Current.ToString(3)}. This issue may already be fixed in the "
+            + "newer version — update first, then try again if it still happens.",
+            new DialogChoice("Cancel", "cancel", Cancel: true),
+            new DialogChoice("Send anyway", "send"),
+            new DialogChoice("Update first", "update", Primary: true));
+        if (choice == "send")
+        {
+            OpenIssueInBrowser();
+        }
+        else if (choice == "update")
+        {
+            var dialog = new AppUpdateWindow(release) { Owner = this };
+            dialog.ShowDialog();
+            if (dialog.Updated)
+            {
+                Application.Current.Shutdown();
+                return;
+            }
+            StatusText.Text = "Update not installed. Try again if the issue still happens.";
+        }
+        else
+        {
+            StatusText.Text = "Not sent. Update first, then try again if the issue still happens.";
+        }
+    }
+
+    private void OpenIssueInBrowser()
+    {
         try
         {
             ErrorReporter.OpenIssue(_title, _body);
@@ -99,6 +150,7 @@ public partial class ErrorReportWindow : Window
         catch (Exception ex)
         {
             StatusText.Text = "Could not open the browser: " + ex.Message;
+            IssueButton.IsEnabled = true;
         }
     }
 

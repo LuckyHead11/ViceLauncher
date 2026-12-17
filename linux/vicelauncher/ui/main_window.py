@@ -614,7 +614,7 @@ class MainWindow(Gtk.ApplicationWindow):
         line.set_draw_func(lambda area, cr, w, h, n=name: self._draw_tab_line(area, cr, w, h, n))
         content.append(margins(line, top=8))
         self._tab_lines[name] = line
-        overlay.set_overlay(content)
+        overlay.add_overlay(content)
         btn.set_child(overlay)
         btn.connect("clicked", lambda _b, n=name: self._tab_clicked(n))
         motion = Gtk.EventControllerMotion()
