@@ -10,13 +10,14 @@ import re
 import shlex
 import shutil
 import stat
+import time
 import urllib.parse
 import zipfile
 from dataclasses import dataclass
 from typing import Callable, List, Optional
 
 from ..model import Effort, PortState, Recipe, Settings, utc_iso
-from . import fs_util, hardlinker, http, paths, proton, system_info, toolchain
+from . import fs_util, hardlinker, http, paths, proton, system_info, toolchain, transfer_eta
 from .cancel import CancelToken
 from .launcher import run, run_capture, tool_path
 from .proton import binary_kind, to_wine_path
@@ -434,13 +435,15 @@ class InstallEngine:
         else:
             progress(InstallProgress("Fetching", 0, "Downloading " + name))
             last = [-5.0]
+            started = time.monotonic()
 
             def report(read, total):
                 pct = read * 100.0 / total if total > 0 else 0
                 if pct - last[0] >= 1:
                     last[0] = pct
+                    eta = transfer_eta.suffix(read, total, time.monotonic() - started)
                     progress(InstallProgress("Fetching", pct,
-                                             f"Downloading · {megabytes(read)} of {megabytes(total)}"))
+                                             f"Downloading · {megabytes(read)} of {megabytes(total)}{eta}"))
 
             http.download(address, file, 0, report, cancel, timeout=120)
 
@@ -504,13 +507,15 @@ class InstallEngine:
         if not os.path.isfile(file) or os.path.getsize(file) != asset.size:
             progress(InstallProgress("Fetching", 0, "Downloading " + asset.name))
             last = [-5.0]
+            started = time.monotonic()
 
             def report(read, total):
                 pct = read * 100.0 / total if total > 0 else 0
                 if pct - last[0] >= 1:
                     last[0] = pct
+                    eta = transfer_eta.suffix(read, total, time.monotonic() - started)
                     progress(InstallProgress("Fetching", pct,
-                                             f"Downloading · {megabytes(read)} of {megabytes(total)}"))
+                                             f"Downloading · {megabytes(read)} of {megabytes(total)}{eta}"))
 
             http.download(asset.url, file, asset.size, report, cancel, timeout=60)
         else:

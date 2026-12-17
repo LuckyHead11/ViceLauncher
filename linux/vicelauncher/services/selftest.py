@@ -435,6 +435,18 @@ def run() -> int:
               and not port_store.notice_dismissed(s, "p1", "recipe", "Known issue", "New details")
               and not port_store.notice_dismissed(s, "p2", "recipe", "Known issue", "Details")
               and s.to_json()["dismissedNotices"]["p1"] == [port_store.notice_key("recipe", "Known issue", "Details")])
+        from . import transfer_eta
+        eta = transfer_eta.seconds(50, 100, 10.0)
+        check("download ETA uses the average speed so far",
+              eta is not None and abs(eta - 10.0) < 0.01
+              and transfer_eta.seconds(0, 100, 10.0) is None
+              and transfer_eta.seconds(100, 100, 10.0) is None
+              and transfer_eta.seconds(50, 100, 0.5) is None, str(eta))
+        check("download ETA reads in seconds, minutes and hours",
+              transfer_eta.text(45) == "about 45s left"
+              and transfer_eta.text(125) == "about 2m 05s left"
+              and transfer_eta.text(3725) == "about 1h 02m left"
+              and transfer_eta.suffix(50, 100, 10.0) == " · about 10s left")
         flag = FlagOption.from_json({"key": "--x", "kind": 1, "default": "1"})
         check("flags.json accepts numeric and string enum kinds",
               flag.kind == "Value" and FlagOption.from_json({"kind": "env"}).kind == "Env")

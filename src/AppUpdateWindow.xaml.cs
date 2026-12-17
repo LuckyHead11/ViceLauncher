@@ -37,10 +37,11 @@ public partial class AppUpdateWindow : Window
 
         try
         {
+            var started = System.Diagnostics.Stopwatch.StartNew();
             var progress = new Progress<double>(p =>
             {
                 Bar.Value = p;
-                StatusText.Text = $"Downloading · {p:0}%";
+                StatusText.Text = $"Downloading · {p:0}%{TransferEta.Suffix(p / 100.0, started.Elapsed)}";
             });
 
             var setup = await AppUpdater.DownloadAsync(_release, progress, CancellationToken.None);

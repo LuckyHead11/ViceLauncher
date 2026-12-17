@@ -5718,8 +5718,9 @@ public partial class MainWindow : Window
                 try
                 {
                     AppendLog("Installing ViceLauncher " + release.Tag + " automatically…");
+                    var started = System.Diagnostics.Stopwatch.StartNew();
                     var progress = new Progress<double>(p => ActivityCenter.Shared.Update(dlAct, p,
-                        $"Downloading ViceLauncher {release.Tag} — {p:0}%"));
+                        $"Downloading ViceLauncher {release.Tag} — {p:0}%{TransferEta.Suffix(p / 100.0, started.Elapsed)}"));
                     var setup = await AppUpdater.DownloadAsync(release, progress, CancellationToken.None);
                     ActivityCenter.Shared.Complete(dlAct, "Installing ViceLauncher " + release.Tag + "…");
                     // The new version reads this and shows what changed; it is the only popup an

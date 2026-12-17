@@ -590,6 +590,7 @@ public sealed class InstallEngine
         var buffer = new byte[81920];
         long read = 0;
         double lastPct = -5;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
 
         while (true)
         {
@@ -603,7 +604,7 @@ public sealed class InstallEngine
             {
                 lastPct = pct;
                 progress.Report(new InstallProgress(Phase.Fetching, pct,
-                    $"Downloading — {Megabytes(read)} of {Megabytes(total)}"));
+                    $"Downloading — {Megabytes(read)} of {Megabytes(total)}{TransferEta.Suffix(read, total, clock.Elapsed)}"));
             }
         }
     }

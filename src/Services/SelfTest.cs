@@ -74,6 +74,18 @@ public static class SelfTest
             PortStore.NoticeDismissed(noticeSettings, "selftest-port", "recipe", "Known issue", "Details")
             && !PortStore.NoticeDismissed(noticeSettings, "selftest-port", "recipe", "Known issue", "New details")
             && !PortStore.NoticeDismissed(noticeSettings, "other-port", "recipe", "Known issue", "Details"));
+
+        // Download progress gets an estimated time left from the average speed so far.
+        var eta = TransferEta.Seconds(50, 100, TimeSpan.FromSeconds(10));
+        Check("download ETA uses the average speed so far",
+            Math.Abs((eta ?? 0) - 10) < 0.01 && TransferEta.Seconds(0, 100, TimeSpan.FromSeconds(10)) is null
+            && TransferEta.Seconds(100, 100, TimeSpan.FromSeconds(10)) is null
+            && TransferEta.Seconds(50, 100, TimeSpan.FromSeconds(0.5)) is null,
+            eta?.ToString() ?? "none");
+        Check("download ETA reads in seconds, minutes and hours",
+            TransferEta.Text(45) == "about 45s left" && TransferEta.Text(125) == "about 2m 05s left"
+            && TransferEta.Text(3725) == "about 1h 02m left"
+            && TransferEta.Suffix(50, 100, TimeSpan.FromSeconds(10)) == " · about 10s left");
         var delDir = Path.Combine(Path.GetTempPath(), "vl-delete-test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(delDir, "sub"));
         for (var i = 0; i < 5; i++) File.WriteAllText(Path.Combine(delDir, "sub", $"f{i}.txt"), "x");

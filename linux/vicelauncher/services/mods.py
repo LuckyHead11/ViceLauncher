@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
 from .. import resource
-from . import http, paths
+from . import http, paths, transfer_eta
 
 URL = "https://portwatch-vi.xyz/data/mods.json"
 CACHE_SECONDS = 1800
@@ -831,6 +831,7 @@ def _download(url: str, path: str, timeout: int = 240, progress=None, label: Opt
         name = label or os.path.basename(path)
         read = 0
         last = 0.0
+        started = time.monotonic()
         _report(progress, f"Downloading {name}…", None)
         while True:
             chunk = res.read(64 * 1024)
@@ -842,8 +843,9 @@ def _download(url: str, path: str, timeout: int = 240, progress=None, label: Opt
             if now - last >= 0.12:
                 last = now
                 pct = min(100.0, read * 100.0 / total) if total > 0 else None
-                detail = (f"{name} — {read / 1048576:.1f} of {total / 1048576:.1f} MB"
-                          if total > 0 else f"{name} — {read / 1048576:.1f} MB")
+                eta = transfer_eta.suffix(read, total, now - started) if total > 0 else ""
+                detail = (f"{name} - {read / 1048576:.1f} of {total / 1048576:.1f} MB{eta}"
+                          if total > 0 else f"{name} - {read / 1048576:.1f} MB")
                 _report(progress, detail, pct)
         _report(progress, f"{name} — {read / 1048576:.1f} MB", 100.0 if total > 0 else None)
 

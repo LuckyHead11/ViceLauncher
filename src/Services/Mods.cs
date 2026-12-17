@@ -1662,6 +1662,7 @@ public static class ModInstaller
         var buffer = new byte[81920];
         long read = 0;
         var lastReport = DateTime.MinValue;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         string Mb(long bytes) => (bytes / 1048576.0).ToString("0.0") + " MB";
         while (true)
         {
@@ -1674,8 +1675,8 @@ public static class ModInstaller
                 lastReport = DateTime.UtcNow;
                 var pct = total > 0 ? Math.Min(100, read * 100.0 / total) : (double?)null;
                 var detail = total > 0
-                    ? $"{label} — {Mb(read)} of {Mb(total)}"
-                    : $"{label} — {Mb(read)}";
+                    ? $"{label} - {Mb(read)} of {Mb(total)}{TransferEta.Suffix(read, total, clock.Elapsed)}"
+                    : $"{label} - {Mb(read)}";
                 progress?.Report(new ModProgress("Downloading", pct, detail));
             }
         }
