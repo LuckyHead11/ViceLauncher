@@ -68,7 +68,7 @@ window.vl, window.vl.background, window.vl > .background {{
 }}
 window.vl headerbar {{
   background: {p['panel']}; color: {p['text']}; border-bottom: 1px solid {p['line']};
-  box-shadow: none; min-height: 56px; padding: 0 10px;
+  box-shadow: none; min-height: 48px; padding: 0 10px;
 }}
 window.vl headerbar windowcontrols button {{ color: {p['muted']}; }}
 window.vl label {{ color: inherit; }}
@@ -93,8 +93,8 @@ window.vl .mono12 {{ font-family: {MONO}; font-size: 12px; }}
 window.vl .bold {{ font-weight: 700; }}
 window.vl .semibold {{ font-weight: 600; }}
 window.vl .bigvalue {{ font-size: 26px; font-weight: 600; }}
-window.vl .brand {{ font-size: 13px; font-weight: 700; }}
-window.vl .brand-sub {{ font-size: 10px; font-weight: 600; color: {p['muted']}; }}
+window.vl .brand {{ font-size: 12.5px; font-weight: 700; }}
+window.vl .brand-sub {{ font-size: 8.5px; font-weight: 600; color: {p['muted']}; }}
 
 /* buttons */
 window.vl button {{

@@ -14,35 +14,28 @@
 
   <Grid>
     <Grid.RowDefinitions>
-      <RowDefinition Height="64"/>
+      <RowDefinition Height="52"/>
       <RowDefinition Height="*"/>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="32"/>
     </Grid.RowDefinitions>
 
-    <!-- header: brand, the centered tab bar, what the app and the tracker are doing -->
+    <!-- header: brand, the absolutely centered tab bar, what the app and the tracker are doing -->
     <Border Grid.Row="0" Background="{DynamicResource PanelBrush}"
             BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
       <Grid>
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="Auto"/>
-          <ColumnDefinition Width="*"/>
-          <ColumnDefinition Width="Auto"/>
-        </Grid.ColumnDefinitions>
-
-        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="18,0,0,0">
-          <Image Source="logo.png" Width="26" Height="26" VerticalAlignment="Center"
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="18,0,0,0">
+          <Image Source="logo.png" Width="24" Height="24" VerticalAlignment="Center"
                  RenderOptions.BitmapScalingMode="HighQuality"/>
-          <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="11,0,0,0">
-            <TextBlock Text="VICE" FontSize="13" FontWeight="Bold" VerticalAlignment="Center"/>
-            <TextBlock Text="LAUNCHER" FontSize="10" FontWeight="SemiBold"
-                       Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
-                       Margin="8,1,0,0"/>
+          <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="10,0,0,0">
+            <TextBlock Text="VICE" FontSize="12.5" FontWeight="Bold" HorizontalAlignment="Center"/>
+            <TextBlock Text="LAUNCHER" FontSize="8.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" Margin="0,-1,0,0"/>
           </StackPanel>
         </StackPanel>
 
-        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Stretch">
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Stretch">
           <RadioButton x:Name="TabPlay" Style="{StaticResource Tab}" Content="PLAY"
                        GroupName="tabs" IsChecked="True" Checked="Tab_Checked" Click="Tab_Click"
                        MouseEnter="Tab_MouseEnter" MouseLeave="Tab_MouseLeave" Tag="play"/>
@@ -60,7 +53,7 @@
                        MouseEnter="Tab_MouseEnter" MouseLeave="Tab_MouseLeave" Tag="settings"/>
         </StackPanel>
 
-        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,18,0">
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,18,0">
           <StackPanel x:Name="CheckHost" VerticalAlignment="Center" Margin="0,0,14,0" Width="170">
             <TextBlock x:Name="CheckText" Text="" Style="{StaticResource Meta}" FontSize="11"
                        HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"/>
