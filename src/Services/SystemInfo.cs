@@ -10,7 +10,8 @@ namespace ViceLauncher.Services;
 
 public static class SystemInfo
 {
-    private const string DisplayClass = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
+    private const string DisplayClassGuid = "{4d36e968-e325-11ce-bfc1-08002be10318}";
+    private const string DisplayClass = @"SYSTEM\CurrentControlSet\Control\Class\" + DisplayClassGuid;
 
     /// <summary>An adapter Windows has loaded, as the picker and the fit score need it.</summary>
     public sealed record Adapter(string Name, int VramGb, bool Discrete);
@@ -182,33 +183,41 @@ public static class SystemInfo
     private static List<(string? Name, long Bytes, bool Discrete)> ActiveAdapters()
     {
         var found = new List<(string? Name, long Bytes, bool Discrete)>();
+        void Add(RegistryKey? key)
+        {
+            if (key is null) return;
+            var name = (key.GetValue("DriverDesc") as string)?.Trim();
+            if (string.IsNullOrWhiteSpace(name) ||
+                name.Contains("Basic Display", StringComparison.OrdinalIgnoreCase))
+                return;
+            if (found.Any(a => string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase))) return;
+
+            long bytes = 0;
+            if (key.GetValue("HardwareInformation.qwMemorySize") is long qw) bytes = qw;
+            else if (key.GetValue("HardwareInformation.MemorySize") is byte[] raw && raw.Length >= 8)
+                bytes = BitConverter.ToInt64(raw, 0);
+            found.Add((name, bytes, IsDiscrete(name)));
+        }
+
         const string prefix = @"\Registry\Machine\";
         try
         {
             using var map = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DEVICEMAP\VIDEO");
-            if (map is null) return found;
-
-            for (var i = 0; i < 8; i++)
+            if (map is not null)
             {
-                if (map.GetValue(@"\Device\Video" + i) is not string path) continue;
-                if (!path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
-
-                try
+                for (var i = 0; i < 10; i++)
                 {
-                    using var key = Registry.LocalMachine.OpenSubKey(path.Substring(prefix.Length));
-                    var name = (key?.GetValue("DriverDesc") as string)?.Trim();
-                    if (string.IsNullOrWhiteSpace(name)) continue;
-
-                    long bytes = 0;
-                    if (key!.GetValue("HardwareInformation.qwMemorySize") is long qw) bytes = qw;
-                    else if (key.GetValue("HardwareInformation.MemorySize") is byte[] raw && raw.Length >= 8)
-                        bytes = BitConverter.ToInt64(raw, 0);
-
-                    found.Add((name, bytes, IsDiscrete(name)));
-                }
-                catch
-                {
-                    // one unreadable adapter should not cost us the others
+                    if (map.GetValue(@"\Device\Video" + i) is not string path) continue;
+                    if (!path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+                    try
+                    {
+                        using var key = Registry.LocalMachine.OpenSubKey(path.Substring(prefix.Length));
+                        Add(key);
+                    }
+                    catch
+                    {
+                        // one unreadable adapter should not cost us the others
+                    }
                 }
             }
         }
@@ -216,7 +225,64 @@ public static class SystemInfo
         {
             // the whole map can be missing on a remote desktop session
         }
+
+        // A render-only laptop GPU (NVIDIA Optimus / AMD Enduro without a MUX switch) never owns a
+        // \Device\VideoN entry, so DEVICEMAP only lists the integrated GPU that drives the panel.
+        // Present PCI display devices are in the device tree, so enumerate those too (#282).
+        try
+        {
+            using var pci = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\PCI");
+            if (pci is not null)
+            {
+                foreach (var ven in pci.GetSubKeyNames())
+                {
+                    using var venKey = pci.OpenSubKey(ven);
+                    if (venKey is null) continue;
+                    foreach (var instance in venKey.GetSubKeyNames())
+                    {
+                        using var devKey = venKey.OpenSubKey(instance);
+                        if (devKey is null) continue;
+                        if (!string.Equals(devKey.GetValue("ClassGUID") as string, DisplayClassGuid,
+                                           StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        if (devKey.GetValue("ConfigFlags") is int flags && (flags & 1) != 0)
+                            continue; // disabled in Device Manager
+                        if (!PresentPnpDevice($@"PCI\{ven}\{instance}")) continue;
+                        var driver = (devKey.GetValue("Driver") as string)?.Trim();
+                        if (string.IsNullOrWhiteSpace(driver)) continue;
+                        try
+                        {
+                            using var classKey = Registry.LocalMachine.OpenSubKey(
+                                @"SYSTEM\CurrentControlSet\Control\Class\" + driver.TrimStart('\\'));
+                            Add(classKey);
+                        }
+                        catch
+                        {
+                            // one unreadable adapter should not cost us the others
+                        }
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // the PCI enum is not readable: keep what DEVICEMAP gave us
+        }
         return found;
+    }
+
+    [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
+    private static extern int CM_Locate_DevNodeW(out uint devNode, string deviceId, uint flags);
+
+    /// <summary>True when Windows still has the device in the tree (not a removed/phantom record).</summary>
+    private static bool PresentPnpDevice(string instanceId)
+    {
+        try { return CM_Locate_DevNodeW(out _, instanceId, 0) == 0; }
+        catch
+        {
+            // cfgmgr32 cannot answer: let the caller decide from the registry record
+            return true;
+        }
     }
 
     /// <summary>A card with its own memory, as opposed to an Intel/AMD integrated GPU.</summary>

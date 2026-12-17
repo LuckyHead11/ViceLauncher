@@ -37,6 +37,9 @@ AXIS_PRESS = 20000
 AXIS_RELEASE = 9000
 FIRST_DELAY = 0.38
 REPEAT = 0.12
+# Sunshine's libvirtualhid creates a virtual mouse that exposes /dev/input/js0 (and a virtual
+# gamepad). Clicking in a streamed session then looked like pad input to the launcher (#268).
+VIRTUAL_DEVICE_MARKS = ("libvirtualhid", "sunshine")
 
 
 def decode(data: bytes) -> List[tuple]:
@@ -46,6 +49,47 @@ def decode(data: bytes) -> List[tuple]:
         _stamp, value, kind, number = struct.unpack_from("<IhBB", data, offset)
         events.append((kind & 0x7F, number, value))
     return events
+
+
+def _sysfs_text(parent: str, *parts: str) -> str:
+    try:
+        with open(os.path.join(parent, *parts), encoding="utf-8", errors="replace") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def _input_parent(path: str) -> str:
+    return os.path.realpath(os.path.join("/sys/class/input", os.path.basename(path), "device"))
+
+
+def ignored_device(name: str, phys: str = "") -> bool:
+    """True for a remote/virtual input device, which is not the player's own controller."""
+    text = f"{name or ''} {phys or ''}".lower()
+    return any(mark in text for mark in VIRTUAL_DEVICE_MARKS)
+
+
+def is_virtual_device(path: str) -> bool:
+    parent = _input_parent(path)
+    if not parent or not os.path.isdir(parent):
+        return False
+    return ignored_device(_sysfs_text(parent, "name"), _sysfs_text(parent, "phys"))
+
+
+def is_controller_js(path: str) -> bool:
+    """A real controller's joystick node, not a stray js node from a virtual mouse or joystick."""
+    if is_virtual_device(path):
+        return False
+    parent = _input_parent(path)
+    if not parent or not os.path.isdir(parent):
+        return True
+    for event in sorted(glob.glob("/sys/class/input/event*")):
+        if _input_parent(event) != parent:
+            continue
+        dev = "/dev/input/" + os.path.basename(event)
+        if os.path.exists(dev):
+            return is_gamepad(dev)
+    return True
 
 
 def is_gamepad(path: str) -> bool:
@@ -75,10 +119,11 @@ class Reader(threading.Thread):
         super().__init__(daemon=True)
         self._emit = emit
         self._on_activity = on_activity
-        self._paths = paths if paths is not None else sorted(glob.glob("/dev/input/js*"))
-        self._event_paths = ([] if paths is not None
-                             else [path for path in sorted(glob.glob("/dev/input/event*"))
-                                   if is_gamepad(path)])
+        self._paths = paths if paths is not None else [
+            path for path in sorted(glob.glob("/dev/input/js*")) if is_controller_js(path)]
+        self._event_paths = ([] if paths is not None else [
+            path for path in sorted(glob.glob("/dev/input/event*"))
+            if is_gamepad(path) and not is_virtual_device(path)])
         self._mode = "js" if self._paths else "ev"
         self._halt = threading.Event()
         self._fd: Optional[int] = None
@@ -107,7 +152,8 @@ class Reader(threading.Thread):
         while not self._halt.is_set():
             if self._fd is None and not self._open():
                 if not self._paths:
-                    self._paths = sorted(glob.glob("/dev/input/js*"))
+                    self._paths = [path for path in sorted(glob.glob("/dev/input/js*"))
+                                   if is_controller_js(path)]
                 self._halt.wait(2.0)
                 continue
             try:
@@ -153,7 +199,7 @@ class Reader(threading.Thread):
         while not self._halt.is_set():
             if not self._event_fds and not self._open_events():
                 self._event_paths = [path for path in sorted(glob.glob("/dev/input/event*"))
-                                     if is_gamepad(path)]
+                                     if is_gamepad(path) and not is_virtual_device(path)]
                 self._halt.wait(2.0)
                 continue
             try:

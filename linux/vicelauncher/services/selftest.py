@@ -2096,6 +2096,12 @@ def run() -> int:
         reader._ev_axis(0x11, 0)
         check("an evdev d-pad hat press and release emits one up and clears",
               actions == ["up"] and reader._last_direction == "", f"{actions} {reader._last_direction}")
+        check("Sunshine/libvirtualhid devices are not taken for a controller",
+              gamepad.ignored_device("Sunshine (libvirtualhid) X-Box Series Controller")
+              and gamepad.ignored_device("libvirtualhid Mouse (Absolute)")
+              and gamepad.ignored_device("", "libvirtualhid/uhid/0005:0000:0000.0001")
+              and not gamepad.ignored_device("Microsoft X-Box 360 pad", "usb-0000:00:14.0-3/input0")
+              and not gamepad.ignored_device("DualSense Wireless Controller"))
 
         try:
             from ..ui import padnav
