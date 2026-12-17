@@ -86,7 +86,7 @@ ViceLauncher turns that into: pick a build, press Install, press Play.
 
 ## Why it stands out
 
-- **Several ports to pick from.** 31 builds today, from the visual-parity leaders to low-VRAM and
+- **Several ports to pick from.** 32 builds today, from the visual-parity leaders to low-VRAM and
   AMD-specific forks. Each card says what it is good at, what it costs in frames and what it needs,
   and the list can be sorted by fit, speed, graphics, progress or reviews.
 - **Built for a large Linux community.** The Linux client is not a Wine wrapper around the Windows
@@ -424,7 +424,8 @@ build runs through Proton on Linux; "—" means Windows only.
 | Vice-Tay | NVIDIA | — | Proton | Fork tuned for an RTX 4090, using the Series S profile; built from source on first install. |
 | VIctory-NVIDIA | NVIDIA | — | Proton | The upstream NVIDIA build most of the others fork; installed from a verified mirror release. |
 | VIctory-AMD | AMD | — | Proton | AMD-only fork (RDNA 2 and newer), shipped as a release folder. |
-| VIctory-GTA6 | NVIDIA | — | Proton | Source build of the base fork; its repository is gone, so the launcher uses the mirror. |
+| VIctory-GTA6 | NVIDIA | - | Proton | Source build of the base fork; its repository is gone, so the launcher uses the mirror. |
+| larp-more-better | NVIDIA/AMD | - | Proton | Native shader translation, DLSS Ray Reconstruction, FSR and DittoSR frame generation, six hardware profiles and an F10 in-game menu; saves stay in the port folder. |
 | marvis | NVIDIA | — | Proton | The original VIctory layer the other builds fork; builds with Rust. |
 | VItoriaBr | NVIDIA | — | Proton | Source-only Brazilian fork, built with Rust. |
 | asda-nvidia | NVIDIA | — | — | Build Watch lists it behind a link that cannot be cloned and answers 401; the card opens its page instead. |

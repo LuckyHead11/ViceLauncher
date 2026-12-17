@@ -322,5 +322,14 @@
     "score": 94,
     "verified": true,
     "source": "buildwatch"
+  },
+  {
+    "id": "larp-more-better",
+    "name": "larp-more-better",
+    "gpu": "NVIDIA/AMD",
+    "repo": "larp-more-better/larp-more-better",
+    "score": null,
+    "verified": false,
+    "source": "runner"
   }
 ]

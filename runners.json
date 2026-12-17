@@ -1209,5 +1209,917 @@
         "link": "SHADDER requirements"
       }
     }
+  },
+  {
+    "id": "larp-more-better",
+    "name": "larp-more-better",
+    "repo": "larp-more-better/larp-more-better",
+    "branch": "main",
+    "approach": "D3D12",
+    "gpu": [
+      "NVIDIA",
+      "AMD"
+    ],
+    "fps": 0,
+    "render": 0,
+    "story": 0,
+    "stability": 0,
+    "percent": -1,
+    "verified": false,
+    "notes": "larp-more-better v0.6.3: a Windows x64 compatibility and translation runtime for Xbox Series (GDK) GTA VI with its own launcher, native shader translation, DLSS / DLSS Ray Reconstruction, FSR, DittoSR and XeSS upscaling, 2x-6x frame generation, RT Ultra, built-in profiles from Low-End (6 GB) to High End PC and an F10 in-game menu. On NVIDIA the launch script raises the driver shader heap once; the first start compiles shaders for several minutes. Saves and settings stay in the port folder on Windows (app\\data\\7952987A); on Linux the engine runs through Proton with vkd3d-proton and keeps saves in the port's Proton prefix. Not yet measured by the board.",
+    "recipe": {
+      "id": "larp-more-better",
+      "repo": "larp-more-better/larp-more-better",
+      "branch": "main",
+      "homepage": "https://github.com/larp-more-better/larp-more-better",
+      "source": {
+        "type": "release",
+        "asset": "larp-more-better-v*-universal.zip",
+        "dest": "app"
+      },
+      "prep": {
+        "type": "none"
+      },
+      "run": {
+        "exe": "app\\run-vicelauncher.cmd",
+        "args": "",
+        "workingDir": "app"
+      },
+      "runLinux": {
+        "exe": "app/bin/larp.exe",
+        "args": "run \"{gameExe}\" --execute",
+        "workingDir": "app"
+      },
+      "files": [
+        {
+          "path": "game-dir.txt",
+          "text": "{game}\r\n"
+        },
+        {
+          "path": "run-vicelauncher.cmd",
+          "text": "@echo off\r\nsetlocal\r\npowershell -NoProfile -ExecutionPolicy Bypass -File \"%~dp0run-vicelauncher.ps1\"\r\nexit /b %ERRORLEVEL%\r\n"
+        },
+        {
+          "path": "run-vicelauncher.ps1",
+          "text": "$ErrorActionPreference = 'Stop'\r\n$here = Split-Path -Parent $MyInvocation.MyCommand.Path\r\n$envIni = Join-Path $here 'env.ini'\r\n$begin = '# >>> ViceLauncher flags (rewritten at every launch)'\r\n$end = '# <<< ViceLauncher flags'\r\n$lines = New-Object System.Collections.Generic.List[string]\r\nif (Test-Path -LiteralPath $envIni) {\r\n    $inBlock = $false\r\n    foreach ($line in [IO.File]::ReadAllLines($envIni)) {\r\n        if ($line.Trim() -eq $begin) { $inBlock = $true; continue }\r\n        if ($line.Trim() -eq $end) { $inBlock = $false; continue }\r\n        if (-not $inBlock) { $lines.Add($line) }\r\n    }\r\n}\r\n$lines.Add($begin)\r\n$skip = @('LARP_DATA_DIR', 'LARP_CACHE_DIR')\r\nforeach ($v in (Get-ChildItem env: | Where-Object { $_.Name -like 'LARP_*' -and $_.Name -notin $skip -and $_.Value } | Sort-Object Name)) {\r\n    $lines.Add(\"$($v.Name) = $($v.Value)\")\r\n}\r\n$lines.Add($end)\r\nSet-Content -LiteralPath $envIni -Value ($lines -join \"`r`n\") -Encoding ASCII\r\n$profiles = @{\r\n    'series-s' = 'Series S'; 's' = 'Series S'\r\n    'series-x' = 'XSX'; 'xsx' = 'XSX'; 'x' = 'XSX'\r\n    'ps5-pro' = 'PS5 Pro'; 'ps5pro' = 'PS5 Pro'\r\n    'high-end-pc' = 'High End PC'; 'high' = 'High End PC'\r\n    'low-end' = 'Low-End (6 GB)'; 'low-end-6gb' = 'Low-End (6 GB)'; 'low' = 'Low-End (6 GB)'\r\n}\r\n$choice = if ($env:LMB_PROFILE) { $env:LMB_PROFILE.Trim().ToLowerInvariant() } else { 'series-s' }\r\n$preset = if ($choice -and $choice -ne 'auto') { $profiles[$choice] } else { $null }\r\nif ($choice -and $choice -ne 'auto' -and -not $preset) {\r\n    Write-Host \"larp-more-better: unknown profile '$choice', using Series S\"\r\n    $preset = 'Series S'\r\n}\r\n$launch = Join-Path $here 'bin\\launch.ps1'\r\nif ($preset) { & $launch -Profile $preset } else { & $launch }\r\n"
+        }
+      ],
+      "saves": "app/data/7952987A/saves",
+      "savesLinux": "%LOCALAPPDATA%/larp/data/7952987A/saves",
+      "flags": [
+        {
+          "key": "LMB_PROFILE",
+          "label": "Hardware profile",
+          "desc": "Leave off for Series S (the 8-12 GB profile). Tick and set series-x (16 GB+), ps5-pro, high-end-pc or low-end (6 GB); auto lets the package pick on first run from your VRAM. On Linux the engine starts directly: switch console in its F10 menu.",
+          "kind": "Env",
+          "default": "",
+          "value": "series-x",
+          "section": "Profile"
+        },
+        {
+          "key": "LARP_CPU_VARIANT",
+          "label": "CPU binary variant",
+          "desc": "x86-64-v3 or znver5. Leave empty to auto-detect: Zen 5 picks bin\\larp-znver5.exe and other x86-64-v3 CPUs pick bin\\larp.exe.",
+          "kind": "Env",
+          "default": "",
+          "value": "x86-64-v3",
+          "section": "Profile"
+        },
+        {
+          "key": "LARP_RESOLUTION",
+          "label": "Output resolution",
+          "desc": "Output size at startup, as 3840x2160, 2560x1440, 1920x1080, 5120x2160 or 3440x1440. Leave empty for the profile's size (monitor-native on PS5 Pro).",
+          "kind": "Env",
+          "default": "",
+          "value": "2560x1440",
+          "section": "Picture"
+        },
+        {
+          "key": "LARP_DISPLAY_MODE",
+          "label": "Display mode",
+          "desc": "windowed or borderless (fullscreen is treated as borderless). Leave empty for the profile's mode.",
+          "kind": "Env",
+          "default": "",
+          "value": "borderless",
+          "section": "Picture"
+        },
+        {
+          "key": "LARP_FRAME_RATE",
+          "label": "Frame-rate cap",
+          "desc": "30, 40, 60 or 1-1000. Leave empty for the profile's cap (unlimited on Series X, 30 on the safe profiles); F10 can change it in game too.",
+          "kind": "Env",
+          "default": "",
+          "value": "60",
+          "section": "Picture"
+        },
+        {
+          "key": "LARP_EXPOSURE",
+          "label": "Exposure",
+          "desc": "Brightness offset in EV, from -2.0 to +2.0 (also live in F10).",
+          "kind": "Env",
+          "default": "",
+          "value": "0.0",
+          "section": "Picture"
+        },
+        {
+          "key": "LARP_NO_TEARING",
+          "label": "Disable tearing support",
+          "desc": "1 turns off DXGI tearing flags when focused borderless or direct-flip presentation shows a tear band; leave off for VRR.",
+          "kind": "Env",
+          "default": "",
+          "value": "1",
+          "section": "Picture"
+        },
+        {
+          "key": "LARP_HDR",
+          "label": "HDR10 output",
+          "desc": "1 enables native HDR10 when Windows HDR is on.",
+          "kind": "Env",
+          "default": "",
+          "value": "1",
+          "section": "Picture"
+        },
+        {
+          "key": "LARP_HDR_MAX_NITS",
+          "label": "HDR peak brightness (nits)",
+          "desc": "200 to 10000; leave empty for the display's reported peak.",
+          "kind": "Env",
+          "default": "",
+          "value": "1000",
+          "section": "Picture"
+        },
+        {
+          "key": "LARP_HDR_PAPER_WHITE",
+          "label": "HDR paper white (nits)",
+          "desc": "SDR interface brightness in HDR10 mode, 80 to 500 (default 150).",
+          "kind": "Env",
+          "default": "",
+          "value": "150",
+          "section": "Picture"
+        },
+        {
+          "key": "LARP_DARK_TITLE",
+          "label": "Dark title bar",
+          "desc": "auto, 1 or 0.",
+          "kind": "Env",
+          "default": "",
+          "value": "auto",
+          "section": "Picture"
+        },
+        {
+          "key": "LARP_SKIP_INTRO",
+          "label": "Skip the intro movie",
+          "desc": "1 skips the first 4K intro movie straight to the menu.",
+          "kind": "Env",
+          "default": "",
+          "value": "1",
+          "section": "Picture"
+        },
+        {
+          "key": "LARP_SKIP_BINK",
+          "label": "Skip Bink movies",
+          "desc": "1 skips logos and one-time intros; all also skips looping menu backgrounds.",
+          "kind": "Env",
+          "default": "",
+          "value": "1",
+          "section": "Picture"
+        },
+        {
+          "key": "LARP_STRETCH",
+          "label": "Stretch to window",
+          "desc": "1 stretches the picture to the window instead of keeping its aspect with black bars on non-16:9 windows.",
+          "kind": "Env",
+          "default": "",
+          "value": "1",
+          "section": "Picture"
+        },
+        {
+          "key": "LARP_UPSCALER",
+          "label": "Upscaler",
+          "desc": "dlss, dlss-rr, fsr, dittosr, xess or off. Leave empty to let the runtime pick (DLSS where ready, else FSR, else the title's own).",
+          "kind": "Env",
+          "default": "",
+          "value": "dlss",
+          "section": "Upscaling"
+        },
+        {
+          "key": "LARP_UPSCALER_SCALE",
+          "label": "Upscaler quality",
+          "desc": "native, ultra quality, quality, balanced, performance or ultra performance (or 0.33-1.0). Leave empty for the profile's setting.",
+          "kind": "Env",
+          "default": "",
+          "value": "quality",
+          "section": "Upscaling"
+        },
+        {
+          "key": "LARP_SHARPENING",
+          "label": "Sharpening",
+          "desc": "off or 0 to 1: FSR's or NVIDIA image scaling's sharpening under the matching upscaler.",
+          "kind": "Env",
+          "default": "",
+          "value": "off",
+          "section": "Upscaling"
+        },
+        {
+          "key": "LARP_FRAME_GENERATION",
+          "label": "Frame generation",
+          "desc": "off, 2x, 3x, 4x, 5x or 6x (or 0-6). Needs DLSS, FSR or DittoSR upscaling; leave empty for the profile's setting.",
+          "kind": "Env",
+          "default": "",
+          "value": "2x",
+          "section": "Upscaling"
+        },
+        {
+          "key": "LARP_FRAME_GENERATOR",
+          "label": "Frame generator",
+          "desc": "dlss, fsr, mvfg or ditto. Leave empty to let the runtime pick DLSS where it can, else FSR.",
+          "kind": "Env",
+          "default": "",
+          "value": "dlss",
+          "section": "Upscaling"
+        },
+        {
+          "key": "LARP_REFLEX",
+          "label": "NVIDIA Reflex",
+          "desc": "off, on or boost; boost also holds the card at its highest clock.",
+          "kind": "Env",
+          "default": "",
+          "value": "on",
+          "section": "Upscaling"
+        },
+        {
+          "key": "LARP_REFLEX_SLEEP",
+          "label": "Reflex pre-tick sleep",
+          "desc": "On by default (1). 0 skips only the driver pre-tick sleep, trading latency for a little pipeline overlap (seen under Proton).",
+          "kind": "Env",
+          "default": "1",
+          "value": "1",
+          "section": "Upscaling",
+          "offValue": "0"
+        },
+        {
+          "key": "LARP_TEXTURE_DETAIL",
+          "label": "Texture detail",
+          "desc": "full, 1 level down or 2 levels down: streamed textures coarser than the title asks, for a card whose memory fills.",
+          "kind": "Env",
+          "default": "",
+          "value": "full",
+          "section": "Upscaling"
+        },
+        {
+          "key": "LARP_DLSS_PRESET",
+          "label": "DLSS preset",
+          "desc": "default, j, k, l or m; the profiles pick k (m on High End PC).",
+          "kind": "Env",
+          "default": "",
+          "value": "k",
+          "section": "Upscaling"
+        },
+        {
+          "key": "LARP_MFG_UNLOCKER",
+          "label": "MFG Unlocker",
+          "desc": "auto, 1 or 0. auto enables the built-in 3x-6x DLSS Multi Frame Generation on RTX 40 cards and loads external unlockers when found.",
+          "kind": "Env",
+          "default": "",
+          "value": "1",
+          "section": "Upscaling"
+        },
+        {
+          "key": "LARP_MFG_UNLOCKER_DLL",
+          "label": "MFG Unlocker DLL",
+          "desc": "Path to an external winmm.dll or MFGUnlocker.dll to load.",
+          "kind": "Env",
+          "default": "",
+          "value": "",
+          "section": "Upscaling"
+        },
+        {
+          "key": "LARP_CVV",
+          "label": "CPU-visible VRAM (NVIDIA)",
+          "desc": "1 opts into NVIDIA NVAPI CPU-visible VRAM on resizable-BAR cards when D3D12 GPU upload heaps are unavailable (RTX 20, some RTX 30-50 on Windows 10).",
+          "kind": "Env",
+          "default": "",
+          "value": "1",
+          "section": "Upscaling"
+        },
+        {
+          "key": "LARP_FG_HUDLESS",
+          "label": "Frame generation without HUD",
+          "desc": "On by default: generated frames leave out the game's interface. Untick only if that capture misbehaves.",
+          "kind": "Env",
+          "default": "1",
+          "value": "1",
+          "section": "Upscaling",
+          "offValue": "0"
+        },
+        {
+          "key": "LARP_FG_PACE_MADE",
+          "label": "Frame generation pacing fix",
+          "desc": "On by default: paces shown frames from when the generated one is ready. Untick for the older timing.",
+          "kind": "Env",
+          "default": "1",
+          "value": "1",
+          "section": "Upscaling",
+          "offValue": "0"
+        },
+        {
+          "key": "LARP_FG_BACKEND",
+          "label": "Frame generation backend",
+          "desc": "streamline or ngx; the bundled launchers use streamline for DLSS frame generation and Reflex.",
+          "kind": "Env",
+          "default": "",
+          "value": "streamline",
+          "section": "Upscaling"
+        },
+        {
+          "key": "LARP_STREAMLINE_VERIFY",
+          "label": "Verify Streamline signature",
+          "desc": "On by default: checks sl.interposer.dll's signature before loading it.",
+          "kind": "Env",
+          "default": "1",
+          "value": "1",
+          "section": "Upscaling",
+          "offValue": "0"
+        },
+        {
+          "key": "LARP_SL_BUFFERS",
+          "label": "Streamline back buffers",
+          "desc": "2 to 8 swap-chain back buffers when Streamline owns the swap chain.",
+          "kind": "Env",
+          "default": "",
+          "value": "2",
+          "section": "Upscaling"
+        },
+        {
+          "key": "LARP_XESS_FG",
+          "label": "Intel XeSS frame generation",
+          "desc": "off, 2, 3 or 4; requests XeSS frame generation when the Intel libraries and hardware are available.",
+          "kind": "Env",
+          "default": "",
+          "value": "off",
+          "section": "Upscaling"
+        },
+        {
+          "key": "LARP_DLSS_LOG",
+          "label": "Log DLSS/NGX messages",
+          "desc": "1 includes NVIDIA NGX library log messages in play.log.",
+          "kind": "Env",
+          "default": "",
+          "value": "1",
+          "section": "Upscaling"
+        },
+        {
+          "key": "LARP_RT_ULTRA",
+          "label": "RT Ultra",
+          "desc": "off, auto, crisp, max, raw or rr: the live denoiser preset.",
+          "kind": "Env",
+          "default": "",
+          "value": "off",
+          "section": "Graphics"
+        },
+        {
+          "key": "LARP_RT_EXPERIMENTAL",
+          "label": "Experimental ray tracing",
+          "desc": "off, on or default. Off by default; experimental and can over-brighten interior mirrors.",
+          "kind": "Env",
+          "default": "",
+          "value": "off",
+          "section": "Graphics"
+        },
+        {
+          "key": "LARP_RT_Q3_PROBES",
+          "label": "Ray-tracing probes",
+          "desc": "32, 16 or 8.",
+          "kind": "Env",
+          "default": "",
+          "value": "32",
+          "section": "Graphics"
+        },
+        {
+          "key": "LARP_LOD_SCALE_DEFAULT",
+          "label": "View distance scale",
+          "desc": "0.00 to 3.00; the game's own distance is 1.00.",
+          "kind": "Env",
+          "default": "",
+          "value": "1.00",
+          "section": "Graphics"
+        },
+        {
+          "key": "LARP_WEATHER_FIX",
+          "label": "Weather fixes",
+          "desc": "On by default: the project's dynamic weather and season fixes. Untick to disable.",
+          "kind": "Env",
+          "default": "1",
+          "value": "1",
+          "section": "Graphics",
+          "offValue": "0"
+        },
+        {
+          "key": "LARP_HAIR_TILE_SHADOWS",
+          "label": "Hair tile shadows",
+          "desc": "On by default. Untick to disable.",
+          "kind": "Env",
+          "default": "1",
+          "value": "1",
+          "section": "Graphics",
+          "offValue": "0"
+        },
+        {
+          "key": "LARP_ANISO_16",
+          "label": "16x anisotropic filtering",
+          "desc": "On by default. Untick to disable.",
+          "kind": "Env",
+          "default": "1",
+          "value": "1",
+          "section": "Graphics",
+          "offValue": "0"
+        },
+        {
+          "key": "LARP_CONTROLS",
+          "label": "Input mode",
+          "desc": "auto, mnk or pad. mnk forces keyboard and mouse; pad disables Raw Input mouse capture.",
+          "kind": "Env",
+          "default": "",
+          "value": "auto",
+          "section": "Input"
+        },
+        {
+          "key": "LARP_PROMPTS",
+          "label": "Button prompts",
+          "desc": "auto, playstation, keys or xbox; auto follows the last device used.",
+          "kind": "Env",
+          "default": "",
+          "value": "auto",
+          "section": "Input"
+        },
+        {
+          "key": "LARP_MOUSE_SENS",
+          "label": "Mouse sensitivity",
+          "desc": "Mouse look multiplier, e.g. 1.0 or 1.5.",
+          "kind": "Env",
+          "default": "",
+          "value": "1.0",
+          "section": "Input"
+        },
+        {
+          "key": "LARP_MOUSE_INVERT_Y",
+          "label": "Invert vertical look",
+          "desc": "1 inverts vertical mouse look.",
+          "kind": "Env",
+          "default": "",
+          "value": "1",
+          "section": "Input"
+        },
+        {
+          "key": "LARP_WHEEL_SCROLL_INVERT",
+          "label": "Invert wheel scrolling",
+          "desc": "1 reverses scroll-wheel weapon and radio cycling.",
+          "kind": "Env",
+          "default": "",
+          "value": "1",
+          "section": "Input"
+        },
+        {
+          "key": "LARP_VEHICLE_AUTO_CENTER",
+          "label": "Vehicle camera auto-center",
+          "desc": "On by default (1). 0 keeps the camera where you left it; auto holds it free for 1.5 s after mouse motion.",
+          "kind": "Env",
+          "default": "1",
+          "value": "1",
+          "section": "Input",
+          "offValue": "0"
+        },
+        {
+          "key": "LARP_KEYBOARD_DRIVING",
+          "label": "Keyboard driving",
+          "desc": "1: W/S gas and brake, Shift/Ctrl lean, and mouse buttons as LB/RB at the wheel.",
+          "kind": "Env",
+          "default": "",
+          "value": "1",
+          "section": "Input"
+        },
+        {
+          "key": "LARP_MIXED_INPUT",
+          "label": "Mixed input",
+          "desc": "On by default: keyboard, mouse and controller work together. Untick so pad activity takes priority until the pad is idle.",
+          "kind": "Env",
+          "default": "1",
+          "value": "1",
+          "section": "Input",
+          "offValue": "0"
+        },
+        {
+          "key": "LARP_MOUSE_CAMERA",
+          "label": "Direct mouse camera",
+          "desc": "direct for the 1:1 mouse camera; stick restores right-stick mouse emulation.",
+          "kind": "Env",
+          "default": "",
+          "value": "direct",
+          "section": "Input"
+        },
+        {
+          "key": "LARP_MAP_MOUSE",
+          "label": "Mouse on the world map",
+          "desc": "On by default: click waypoint, drag pan, wheel zoom, right click back. Untick to disable; wheel keeps the pointer captured.",
+          "kind": "Env",
+          "default": "1",
+          "value": "1",
+          "section": "Input",
+          "offValue": "0"
+        },
+        {
+          "key": "LARP_FIRST_PERSON",
+          "label": "First-person view",
+          "desc": "1 uses the title's own first-person view (build 1.0.2.1; F7 switches in game).",
+          "kind": "Env",
+          "default": "",
+          "value": "1",
+          "section": "Input"
+        },
+        {
+          "key": "LARP_PERF_OVERLAY",
+          "label": "Performance overlay",
+          "desc": "small or mini for the small panel, 1 for the medium panel, off to hide it. F9 toggles it in game.",
+          "kind": "Env",
+          "default": "",
+          "value": "small",
+          "section": "Input"
+        },
+        {
+          "key": "LARP_DS_TRIGGERS",
+          "label": "DualSense adaptive triggers",
+          "desc": "auto, 1/on, 0/off, 2 or 3.",
+          "kind": "Env",
+          "default": "",
+          "value": "auto",
+          "section": "Input"
+        },
+        {
+          "key": "LARP_DS_HAPTICS",
+          "label": "DualSense haptics",
+          "desc": "auto, 1/on or 0/off: routes the PadHaptics mix to the controller's actuators.",
+          "kind": "Env",
+          "default": "",
+          "value": "auto",
+          "section": "Input"
+        },
+        {
+          "key": "LARP_HAPTICS_GAIN_DB",
+          "label": "DualSense haptics gain (dB)",
+          "desc": "Gain applied to the PadHaptics actuator stream; default 8.0.",
+          "kind": "Env",
+          "default": "",
+          "value": "8.0",
+          "section": "Input"
+        },
+        {
+          "key": "LARP_DS_LIGHTBAR",
+          "label": "DualSense lightbar",
+          "desc": "game (title-controlled, default), off, a colour name, or #RRGGBB.",
+          "kind": "Env",
+          "default": "",
+          "value": "magenta",
+          "section": "Input"
+        },
+        {
+          "key": "LARP_DS_TRIGGER_RUMBLE",
+          "label": "DualSense trigger rumble",
+          "desc": "vibration (dynamic 28-80 Hz, default) or wall (rigid).",
+          "kind": "Env",
+          "default": "",
+          "value": "vibration",
+          "section": "Input"
+        },
+        {
+          "key": "LARP_CORES",
+          "label": "CPU placement",
+          "desc": "fast, free, title, spread or tiers. free is used by default on Intel hybrid CPUs; tiers opts into three-tier placement.",
+          "kind": "Env",
+          "default": "",
+          "value": "fast",
+          "section": "Performance"
+        },
+        {
+          "key": "LARP_PRELOAD_THREADS",
+          "label": "Shader compiler threads",
+          "desc": "low, medium, high, max or a number. Leave empty for automatic by processor count and memory.",
+          "kind": "Env",
+          "default": "",
+          "value": "high",
+          "section": "Performance"
+        },
+        {
+          "key": "LARP_PREWARM_TIER",
+          "label": "Startup warm-up",
+          "desc": "full prewarms all shaders and pipelines at startup; essential only what early play needs.",
+          "kind": "Env",
+          "default": "",
+          "value": "full",
+          "section": "Performance"
+        },
+        {
+          "key": "LARP_PIPELINE_WAIT_MS",
+          "label": "Pipeline wait (ms)",
+          "desc": "Optional per-frame wait budget for graphics pipelines to avoid first-use compilation hitches.",
+          "kind": "Env",
+          "default": "",
+          "value": "8",
+          "section": "Performance"
+        },
+        {
+          "key": "LARP_FRAME_PACING",
+          "label": "Frame pacing",
+          "desc": "cap (existing frame cap), smooth (adapts to recent frame times) or static.",
+          "kind": "Env",
+          "default": "",
+          "value": "cap",
+          "section": "Performance"
+        },
+        {
+          "key": "LARP_KEEP_DRAWN_PIPELINES",
+          "label": "Keep drawn pipelines",
+          "desc": "On by default: keeps graphics pipelines that actual draws asked for in RAM at startup.",
+          "kind": "Env",
+          "default": "1",
+          "value": "1",
+          "section": "Performance",
+          "offValue": "0"
+        },
+        {
+          "key": "LARP_KEEP_LASTING_PIPELINES",
+          "label": "Keep lasting pipelines",
+          "desc": "1 retains blocking graphics pipelines in RAM; off automatically on 32 GB or less.",
+          "kind": "Env",
+          "default": "",
+          "value": "1",
+          "section": "Performance"
+        },
+        {
+          "key": "LARP_KEEP_GRAPHICS_PIPELINES",
+          "label": "Keep warmed graphics pipelines",
+          "desc": "1 keeps warmed graphics pipelines in system RAM; only for PCs with 64 GB or more.",
+          "kind": "Env",
+          "default": "",
+          "value": "1",
+          "section": "Performance"
+        },
+        {
+          "key": "LARP_INFLATE_CACHE_MB",
+          "label": "Texture inflate cache (MB)",
+          "desc": "0 to 2048 MiB for decoded DirectStorage data; 0 turns it off.",
+          "kind": "Env",
+          "default": "",
+          "value": "192",
+          "section": "Performance"
+        },
+        {
+          "key": "LARP_PIPELINE_BLOBS",
+          "label": "Pipeline blobs on disk",
+          "desc": "On by default: keeps compiled pipeline blobs in the cache so later starts skip compilation.",
+          "kind": "Env",
+          "default": "1",
+          "value": "1",
+          "section": "Performance",
+          "offValue": "0"
+        },
+        {
+          "key": "LARP_DSTORAGE_WORKERS",
+          "label": "DirectStorage workers",
+          "desc": "1 to 64 decompression workers; leave empty for automatic by processor count.",
+          "kind": "Env",
+          "default": "",
+          "value": "",
+          "section": "Performance"
+        },
+        {
+          "key": "LARP_DSTORAGE_STAGING_MB",
+          "label": "DirectStorage staging (MB)",
+          "desc": "16 to 512 MiB staging buffer for fast NVMe drives.",
+          "kind": "Env",
+          "default": "",
+          "value": "32",
+          "section": "Performance"
+        },
+        {
+          "key": "LARP_WORKER_STACK_MB",
+          "label": "Compiler worker stack (MB)",
+          "desc": "1 to 1024; default 64 under Wine/Proton.",
+          "kind": "Env",
+          "default": "",
+          "value": "64",
+          "section": "Performance"
+        },
+        {
+          "key": "LARP_WINE_NO_SPARSE",
+          "label": "No sparse buffers (Proton)",
+          "desc": "1 (on by default under Wine/Proton) uses whole buffers instead of reserved tiled ones.",
+          "kind": "Env",
+          "default": "",
+          "value": "1",
+          "section": "Performance"
+        },
+        {
+          "key": "LARP_GUARD_HOT",
+          "label": "Hot memory guard (ms)",
+          "desc": "Milliseconds a re-guarded block stays unguarded; default 20 under Wine, 0 elsewhere. 0 turns it off.",
+          "kind": "Env",
+          "default": "",
+          "value": "20",
+          "section": "Performance"
+        },
+        {
+          "key": "LARP_NO_MODS",
+          "label": "Start without mods",
+          "desc": "1 skips loading .dll/.asi files from the mods folder for this run.",
+          "kind": "Env",
+          "default": "",
+          "value": "1",
+          "section": "Mods"
+        },
+        {
+          "key": "LARP_HOST_NAME",
+          "label": "Mod host file name",
+          "desc": "e.g. host.exe: the file name the main module goes by until mods are loaded, for mods that only start in a known host program.",
+          "kind": "Env",
+          "default": "",
+          "value": "",
+          "section": "Mods"
+        },
+        {
+          "key": "LARP_TRAINER",
+          "label": "Trainer shared page",
+          "desc": "1 maps the external trainer shared controller-hold page at 0x5A52_4F58_0000.",
+          "kind": "Env",
+          "default": "",
+          "value": "1",
+          "section": "Mods"
+        },
+        {
+          "key": "LARP_AGILITY",
+          "label": "Skip bundled Agility SDK",
+          "desc": "0 runs on Windows' own D3D12 runtime instead of the bundled Agility SDK; buffer views then fall back to by-element.",
+          "kind": "Env",
+          "default": "",
+          "value": "0",
+          "section": "Mods"
+        },
+        {
+          "key": "LARP_DLSS_PATH",
+          "label": "DLSS folder",
+          "desc": "Model folder for DLSS, when not the dlss folder beside larp.exe.",
+          "kind": "Env",
+          "default": "",
+          "value": "",
+          "section": "Runtimes"
+        },
+        {
+          "key": "LARP_FSR_PATH",
+          "label": "FSR folder",
+          "desc": "Folder with amd_fidelityfx_loader_dx12.dll, when not the fsr folder beside larp.exe.",
+          "kind": "Env",
+          "default": "",
+          "value": "",
+          "section": "Runtimes"
+        },
+        {
+          "key": "LARP_DITTOSR_PATH",
+          "label": "DittoSR folder",
+          "desc": "Folder with amd_fidelityfx_dx12.dll and dittosr.ini.",
+          "kind": "Env",
+          "default": "",
+          "value": "",
+          "section": "Runtimes"
+        },
+        {
+          "key": "LARP_STREAMLINE_DIR",
+          "label": "Streamline folder",
+          "desc": "Folder with sl.interposer.dll, for DLSS frame generation.",
+          "kind": "Env",
+          "default": "",
+          "value": "",
+          "section": "Runtimes"
+        },
+        {
+          "key": "LARP_STREAMLINE_LOG",
+          "label": "Streamline log folder",
+          "desc": "Streamline's own verbose log is written here.",
+          "kind": "Env",
+          "default": "",
+          "value": "",
+          "section": "Runtimes"
+        },
+        {
+          "key": "LARP_PIPELINE_CACHE_DIR",
+          "label": "Pipeline cache folder",
+          "desc": "Folder for compiled pipelines only, e.g. on another drive.",
+          "kind": "Env",
+          "default": "",
+          "value": "",
+          "section": "Runtimes"
+        },
+        {
+          "key": "LARP_D3D12_DRED",
+          "label": "Device-removed data (DRED)",
+          "desc": "1 names the command and GPU address in the log when the device is removed.",
+          "kind": "Env",
+          "default": "",
+          "value": "1",
+          "section": "Diagnostics"
+        },
+        {
+          "key": "LARP_D3D12_DEBUG",
+          "label": "D3D12 debug layer",
+          "desc": "1 enables the D3D12 debug layer (needs the Windows Graphics Tools feature).",
+          "kind": "Env",
+          "default": "",
+          "value": "1",
+          "section": "Diagnostics"
+        },
+        {
+          "key": "LARP_NO_ADVISOR",
+          "label": "Silence startup advisor",
+          "desc": "1 silences the NVIDIA shader heap and RAM speed warnings.",
+          "kind": "Env",
+          "default": "",
+          "value": "1",
+          "section": "Diagnostics"
+        },
+        {
+          "key": "LARP_BYTE_VIEWS",
+          "label": "Element buffer views",
+          "desc": "0 makes every buffer view by element instead of byte-offset views (for bisecting).",
+          "kind": "Env",
+          "default": "",
+          "value": "0",
+          "section": "Diagnostics"
+        },
+        {
+          "key": "LARP_FAST_HEAP_TABLES",
+          "label": "Fast heap tables",
+          "desc": "On by default. Untick to disable (restart required).",
+          "kind": "Env",
+          "default": "1",
+          "value": "1",
+          "section": "Diagnostics",
+          "offValue": "0"
+        },
+        {
+          "key": "LARP_OPT_COPY_BATCH",
+          "label": "Batch GPU copies",
+          "desc": "On by default. Untick to disable (restart required).",
+          "kind": "Env",
+          "default": "1",
+          "value": "1",
+          "section": "Diagnostics",
+          "offValue": "0"
+        },
+        {
+          "key": "LARP_OPT_VIEW_MIRROR",
+          "label": "Skip redundant views",
+          "desc": "On by default. Untick to disable (restart required).",
+          "kind": "Env",
+          "default": "1",
+          "value": "1",
+          "section": "Diagnostics",
+          "offValue": "0"
+        },
+        {
+          "key": "LARP_OPT_LIST_REUSE",
+          "label": "Reuse command lists",
+          "desc": "On by default. Untick to disable (restart required).",
+          "kind": "Env",
+          "default": "1",
+          "value": "1",
+          "section": "Diagnostics",
+          "offValue": "0"
+        },
+        {
+          "key": "LARP_OPT_RELEASE_HELD",
+          "label": "Release held resources early",
+          "desc": "On by default. Untick to disable (restart required).",
+          "kind": "Env",
+          "default": "1",
+          "value": "1",
+          "section": "Diagnostics",
+          "offValue": "0"
+        }
+      ],
+      "links": [
+        {
+          "label": "larp-more-better releases and notes",
+          "url": "https://github.com/larp-more-better/larp-more-better/releases"
+        },
+        {
+          "label": "larp-more-better README and setup",
+          "url": "https://github.com/larp-more-better/larp-more-better"
+        }
+      ],
+      "notice": {
+        "title": "First launch compiles shaders",
+        "text": "A Windows x64 runtime for Xbox Series (GDK) GTA VI. On NVIDIA the first start asks for administrator rights once to raise larp.exe's shader heap; the first launch then compiles shaders for several minutes (input is held until the counter reaches 100%, then press Enter or Start). On Linux it runs through Proton with vkd3d-proton.",
+        "url": "https://github.com/larp-more-better/larp-more-better",
+        "link": "larp-more-better README"
+      }
+    }
   }
 ]

@@ -32,6 +32,9 @@ public sealed class ActivityCenter
 {
     public static ActivityCenter Shared { get; } = new();
 
+    /// <summary>A single task already shows its own bar, so the overall header and bar stay hidden.</summary>
+    public static bool ShowOverall(int visibleTasks) => visibleTasks > 1;
+
     private sealed class Entry
     {
         public int Id;

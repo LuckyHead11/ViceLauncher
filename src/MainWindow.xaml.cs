@@ -7165,6 +7165,8 @@ public partial class MainWindow : Window
         }
 
         ActivityPanel.Visibility = Visibility.Visible;
+        var showOverall = ActivityCenter.ShowOverall(visible.Count);
+        ActivityHeader.Visibility = showOverall ? Visibility.Visible : Visibility.Collapsed;
         var keep = new HashSet<int>(visible.Select(i => i.Id));
         foreach (var id in _activityUi.Keys.Where(k => !keep.Contains(k)).ToList())
         {
@@ -7199,7 +7201,6 @@ public partial class MainWindow : Window
                 ActivityOverallBar.Value = Math.Clamp(avg, 0, 100);
                 ActivityPercent.Text = $"{avg:0}%";
             }
-            ActivityOverallBar.Visibility = Visibility.Visible;
         }
         else
         {
@@ -7212,8 +7213,8 @@ public partial class MainWindow : Window
             };
             ActivitySummary.Text = (prefix + last.Title).ToUpperInvariant();
             ActivityPercent.Text = "";
-            ActivityOverallBar.Visibility = Visibility.Collapsed;
         }
+        ActivityOverallBar.Visibility = showOverall && active.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         if (items.Any(i => i.State != ActivityState.Running) && !_activityTimer.IsEnabled)
             _activityTimer.Start();

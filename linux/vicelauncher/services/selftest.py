@@ -2258,6 +2258,8 @@ def run() -> int:
         check("activity keeps done and failed tasks",
               any(t.id == a and t.state == activity.DONE and t.percent == 100.0 for t in snap)
               and any(t.id == b and t.state == activity.FAILED and t.detail == "B failed" for t in snap))
+        check("one task shows only its own bar, two show the overall header and bar",
+              not activity.show_overall(1) and activity.show_overall(2))
         tree = os.path.join(tmp, "delete-progress")
         os.makedirs(os.path.join(tree, "sub"))
         for i in range(5):

@@ -579,7 +579,7 @@
             Background="{DynamicResource PanelBrush}"
             BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0">
       <StackPanel Margin="18,8,18,10">
-        <DockPanel Margin="0,0,0,5">
+        <DockPanel x:Name="ActivityHeader" Margin="0,0,0,5">
           <TextBlock x:Name="ActivityPercent" DockPanel.Dock="Right" Style="{StaticResource Mono}"
                      FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
           <TextBlock x:Name="ActivitySummary" Style="{StaticResource ColHead}" VerticalAlignment="Center"/>

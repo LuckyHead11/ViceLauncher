@@ -64,6 +64,8 @@ public static class SelfTest
         Check("activity center keeps done and failed tasks",
             active.Any(t => t.Id == actA.Id && t.State == ActivityState.Done && t.Percent == 100)
             && active.Any(t => t.Id == actB.Id && t.State == ActivityState.Failed && t.Detail == "B failed"));
+        Check("one task shows only its own bar, two show the overall header and bar",
+            !ActivityCenter.ShowOverall(1) && ActivityCenter.ShowOverall(2));
         var delDir = Path.Combine(Path.GetTempPath(), "vl-delete-test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(delDir, "sub"));
         for (var i = 0; i < 5; i++) File.WriteAllText(Path.Combine(delDir, "sub", $"f{i}.txt"), "x");

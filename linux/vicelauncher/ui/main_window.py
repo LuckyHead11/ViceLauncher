@@ -528,7 +528,8 @@ class MainWindow(Gtk.ApplicationWindow):
         # App-wide task bar: every install, update, uninstall, mod change and check reports here.
         self.activity_panel = box(True, 0, "activitypanel")
         self.activity_panel.set_visible(False)
-        activity_head = box(False, 0)
+        self.activity_head = box(False, 0)
+        activity_head = self.activity_head
         self.activity_summary = label("", "colhead")
         self.activity_summary.set_hexpand(True)
         self.activity_percent = label("", "mono", "muted", "small", xalign=1)
@@ -2153,9 +2154,12 @@ class MainWindow(Gtk.ApplicationWindow):
             self._activity_ui.clear()
             self.activity_overall.set_indeterminate(False)
             self.activity_overall.widget.set_visible(False)
+            self.activity_head.set_visible(False)
             return False
 
         self.activity_panel.set_visible(True)
+        show_overall = activity.show_overall(len(items))
+        self.activity_head.set_visible(show_overall)
         keep_ids = {task.id for task in items}
         for tid in list(self._activity_ui):
             if tid not in keep_ids:
@@ -2205,7 +2209,7 @@ class MainWindow(Gtk.ApplicationWindow):
         if active:
             self.activity_summary.set_text(
                 (active[0].title if len(active) == 1 else f"{len(active)} tasks running").upper())
-            self.activity_overall.widget.set_visible(True)
+            self.activity_overall.widget.set_visible(show_overall)
             if any(task.percent is None for task in active):
                 self.activity_percent.set_text("Working…")
                 self.activity_overall.widget.set_fraction(0.0)

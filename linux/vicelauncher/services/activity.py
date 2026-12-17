@@ -110,6 +110,11 @@ def cancel(task_id: Optional[int], detail: Optional[str] = None) -> None:
     _finish(task_id, CANCELLED, detail)
 
 
+def show_overall(visible_tasks: int) -> bool:
+    """A single task already shows its own bar, so the overall header and bar stay hidden."""
+    return visible_tasks > 1
+
+
 def snapshot(keep_finished_seconds: float = 4.0) -> List[Task]:
     """Running tasks plus recently finished ones, as copies safe to read from the UI."""
     cutoff = time.monotonic() - max(0.0, keep_finished_seconds)
