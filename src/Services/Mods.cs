@@ -570,6 +570,9 @@ public static class ModInstaller
 
     public sealed record InstallResult(int Files, int Skipped, string Folder, string Version, string Note = "");
 
+    /// <summary>Live progress for a mod install or removal: phase, optional 0-100 percent, and the UI line.</summary>
+    public sealed record ModProgress(string Phase, double? Percent, string Detail);
+
     private sealed record PlannedFile(string SourceAbs, string Dest, string Rel);
 
     private sealed record ReleaseInfo(string Tag, List<(string Name, string Url, long Size)> Assets);
@@ -581,8 +584,13 @@ public static class ModInstaller
 
     /// <summary>Install one catalogue mod from its release into a port. Throws with a readable reason on failure.</summary>
     public static async Task<InstallResult> InstallAsync(Settings settings, ModEntry mod, string portId,
-                                                         CancellationToken ct = default)
+                                                         CancellationToken ct = default,
+                                                         IProgress<ModProgress>? progress = null)
     {
+        void Report(string detail, double? percent = null, string phase = "Working") =>
+            progress?.Report(new ModProgress(phase, percent, detail));
+
+        Report("Preparing " + mod.Name + "…");
         var rule = ModRules.For(mod.Id);
         if (rule is not null && rule.Blocked) throw new InvalidOperationException(ModRules.BlockedReason(rule));
         var layout = ModLayout.For(settings, portId);
@@ -601,25 +609,29 @@ public static class ModInstaller
         {
             if (!layout.HasVise)
             {
-                await EnsureViseAsync(settings, portId, layout, ct);
+                Report("Installing the VISE mod loader…");
+                await EnsureViseAsync(settings, portId, layout, ct, progress);
                 notes.Add("VISE mod loader installed on this port");
             }
         }
         if (rule?.Requires == "vicehook" && !layout.HasViceHook)
         {
-            await EnsureViceHookAsync(settings, portId, layout, ct);
+            Report("Installing ViceHook…");
+            await EnsureViceHookAsync(settings, portId, layout, ct, progress);
             notes.Add("ViceHook installed on this port");
         }
         if (rule?.Requires == "vicehook" && layout.LoaderDir is not null && layout.Family != "minixs" &&
             !File.Exists(Path.Combine(layout.LoaderDir, "xinput1_4.dll")))
         {
-            await EnsureViceHookLoaderAsync(layout, ct);
+            Report("Installing the ViceHook loader…");
+            await EnsureViceHookLoaderAsync(layout, ct, progress);
         }
         if (rule?.Requires == "kerosene" && !layout.HasKerosene)
             throw new InvalidOperationException(
                 "This is a Kerosene addon: install Kerosene on this port first (Mods > Kerosene), then add this.");
         if (layout.Family == "darner") EnsureDarnerModsSetting();
 
+        Report("Finding the latest release of " + mod.Name + "…");
         var release = await ResolveReleaseAsync(mod, ct);
         var temp = Path.Combine(Path.GetTempPath(), "vice-mod-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temp);
@@ -633,16 +645,19 @@ public static class ModInstaller
             var asset = release.Assets.FirstOrDefault(a => a.Name.Equals(assetName, StringComparison.OrdinalIgnoreCase));
             if (asset.Name is null) throw new InvalidOperationException($"Release {release.Tag} does not carry {assetName}.");
             var file = Path.Combine(temp, asset.Name);
-            await DownloadToAsync(asset.Url, file, ct);
+            Report("Downloading " + asset.Name + "…", null, "Downloading");
+            await DownloadToAsync(asset.Url, file, ct, progress, asset.Name);
 
             var plan = new List<PlannedFile>();
             var preserveExisting = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (asset.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
             {
+                Report("Extracting " + asset.Name + "…", null, "Extracting");
                 var root = ExtractedRoot(file, temp);
                 if (kind == "auto" && rule?.Requires is null && !layout.HasVise && HasViseShape(root))
                 {
-                    await EnsureViseAsync(settings, portId, layout, ct);
+                    Report("Installing the VISE mod loader…");
+                    await EnsureViseAsync(settings, portId, layout, ct, progress);
                     notes.Add("VISE mod loader installed on this port");
                 }
                 BuildZipPlan(mod, rule, kind, layout, root, plan, preserveExisting, notes);
@@ -668,7 +683,8 @@ public static class ModInstaller
                 var extraName = PickAsset(release, extra.Asset);
                 var extraInfo = release.Assets.First(a => a.Name.Equals(extraName, StringComparison.OrdinalIgnoreCase));
                 var extraFile = Path.Combine(temp, "extra-" + extraName);
-                await DownloadToAsync(extraInfo.Url, extraFile, ct);
+                Report("Downloading " + extraName + "…", null, "Downloading");
+                await DownloadToAsync(extraInfo.Url, extraFile, ct, progress, extraName);
                 plan.Add(new PlannedFile(extraFile, extra.Dest, extra.To ?? extraName));
             }
 
@@ -698,8 +714,13 @@ public static class ModInstaller
             var map = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
             var copied = new List<PlannedFile>();
             var skipped = new List<string>();
-            foreach (var item in plan)
+            var planned = plan.Count;
+            for (var i = 0; i < planned; i++)
             {
+                var item = plan[i];
+                if (i == 0 || i % 8 == 0 || i == planned - 1)
+                    Report($"Copying files — {i + 1} of {planned}",
+                           planned > 0 ? (i + 1) * 100.0 / planned : 100, "Copying");
                 var dir = layout.DirFor(item.Dest);
                 if (dir is null)
                     throw new InvalidOperationException(
@@ -752,6 +773,8 @@ public static class ModInstaller
 
             // Files dropped by the new version (or written by the old installer to the wrong folder) go away.
             var newKeys = new HashSet<string>(copied.Select(c => Key(c.Dest, c.Rel)), StringComparer.OrdinalIgnoreCase);
+            if (previous is not null || replaced.Count > 0)
+                Report("Removing old files…", null, "Removing");
             if (previous is not null)
             {
                 DeleteFiles(settings, layout, previous, newKeys);
@@ -772,6 +795,7 @@ public static class ModInstaller
             installed.Add(entry);
             Save(installed);
             if (!string.IsNullOrWhiteSpace(rule?.Note)) notes.Insert(0, rule!.Note!);
+            Report("Done", 100);
             return new InstallResult(copied.Count, skipped.Count, layout.ModsDir, release.Tag, string.Join(" · ", notes));
         }
         finally
@@ -897,8 +921,12 @@ public static class ModInstaller
     }
 
     /// <summary>Installs a file or zip the user brought, into the port's mods folder.</summary>
-    public static InstallResult InstallCustom(Settings settings, string portId, string sourcePath, string name)
+    public static InstallResult InstallCustom(Settings settings, string portId, string sourcePath, string name,
+                                              IProgress<ModProgress>? progress = null)
     {
+        void Report(string detail, double? percent = null, string phase = "Working") =>
+            progress?.Report(new ModProgress(phase, percent, detail));
+        Report("Preparing the mod file…");
         var layout = ModLayout.For(settings, portId);
         var folder = layout.ModsDir;
         Directory.CreateDirectory(folder);
@@ -920,6 +948,7 @@ public static class ModInstaller
         {
             if (sourcePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
             {
+                Report("Extracting " + Path.GetFileName(sourcePath) + "…", null, "Extracting");
                 extractTemp = Path.Combine(Path.GetTempPath(), "vice-mod-c-" + Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(extractTemp);
                 var root = ExtractedRoot(sourcePath, extractTemp);
@@ -929,8 +958,12 @@ public static class ModInstaller
             {
                 plan.Add(new PlannedFile(sourcePath, "mods", Path.GetFileName(sourcePath)));
             }
-            foreach (var item in plan)
+            var total = plan.Count;
+            for (var i = 0; i < total; i++)
             {
+                var item = plan[i];
+                if (i == 0 || i % 8 == 0 || i == total - 1)
+                    Report($"Copying files — {i + 1} of {total}", total > 0 ? (i + 1) * 100.0 / total : 100, "Copying");
                 var rel = NormalizeRel(item.Rel);
                 if (claimed.Contains(Key("mods", rel))) { skipped.Add(rel); continue; }
                 var target = Path.Combine(folder, rel.Replace('/', Path.DirectorySeparatorChar));
@@ -942,6 +975,7 @@ public static class ModInstaller
             if (files.Count == 0 && skipped.Count == 0) throw new InvalidOperationException("No files found to add.");
             if (previous is not null)
             {
+                Report("Removing old files…", null, "Removing");
                 DeleteFiles(settings, layout, previous, files.Select(f => Key("mods", f)).ToHashSet(StringComparer.OrdinalIgnoreCase));
                 installed.Remove(previous);
             }
@@ -953,6 +987,7 @@ public static class ModInstaller
                 Files = files.Select(f => "mods:" + f).ToList(), FileMap = map
             });
             Save(installed);
+            Report("Done", 100);
             return new InstallResult(files.Count, skipped.Count, folder, "custom");
         }
         finally
@@ -961,14 +996,29 @@ public static class ModInstaller
         }
     }
 
-    public static int Remove(Settings settings, string portId, string modId)
+    public static Task<InstallResult> InstallCustomAsync(Settings settings, string portId, string sourcePath,
+                                                         string name, IProgress<ModProgress>? progress = null,
+                                                         CancellationToken ct = default)
+        => Task.Run(() => InstallCustom(settings, portId, sourcePath, name, progress), ct);
+
+    public static int Remove(Settings settings, string portId, string modId) =>
+        RemoveCore(settings, portId, modId, null, CancellationToken.None);
+
+    public static Task<int> RemoveAsync(Settings settings, string portId, string modId,
+                                        IProgress<ModProgress>? progress = null,
+                                        CancellationToken ct = default)
+        => Task.Run(() => RemoveCore(settings, portId, modId, progress, ct), ct);
+
+    private static int RemoveCore(Settings settings, string portId, string modId,
+                                  IProgress<ModProgress>? progress, CancellationToken ct)
     {
+        progress?.Report(new ModProgress("Removing", null, "Finding the mod's files…"));
         var installed = Installed();
         var entry = installed.FirstOrDefault(m => m.PortId.Equals(portId, StringComparison.OrdinalIgnoreCase)
                                                   && m.ModId.Equals(modId, StringComparison.OrdinalIgnoreCase));
         if (entry is null) return 0;
         var layout = ModLayout.For(settings, portId);
-        var removed = 0;
+        var targets = new List<(string Full, string Root)>();
         if (entry.LayoutVersion >= 2)
         {
             foreach (var kv in entry.FileMap)
@@ -976,25 +1026,39 @@ public static class ModInstaller
                 var dir = layout.DirFor(kv.Key);
                 if (dir is null) continue;
                 foreach (var rel in kv.Value)
-                {
-                    var full = Path.Combine(dir, rel.Replace('/', Path.DirectorySeparatorChar));
-                    if (File.Exists(full)) { TryDeleteFile(full, dir); removed++; }
-                }
+                    targets.Add((Path.Combine(dir, rel.Replace('/', Path.DirectorySeparatorChar)), dir));
             }
         }
         else
         {
             foreach (var dir in layout.LegacyModsDirs().Distinct(StringComparer.OrdinalIgnoreCase))
-            {
                 foreach (var rel in entry.Files)
-                {
-                    var full = Path.Combine(dir, NormalizeRel(rel).Replace('/', Path.DirectorySeparatorChar));
-                    if (File.Exists(full)) { TryDeleteFile(full, dir); removed++; }
-                }
-            }
+                    targets.Add((Path.Combine(dir, NormalizeRel(rel).Replace('/', Path.DirectorySeparatorChar)), dir));
+        }
+
+        var total = targets.Count;
+        var done = 0;
+        var removed = 0;
+        var lastReport = DateTime.MinValue;
+        void Report(bool force = false)
+        {
+            if (!force && (DateTime.UtcNow - lastReport).TotalMilliseconds < 90 && done % 32 != 0 && done != total)
+                return;
+            lastReport = DateTime.UtcNow;
+            progress?.Report(new ModProgress("Removing", total > 0 ? done * 100.0 / total : null,
+                                             $"Removing files — {done} of {total}"));
+        }
+        Report(force: true);
+        foreach (var (full, stopAt) in targets)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (File.Exists(full)) { TryDeleteFile(full, stopAt); removed++; }
+            done++;
+            Report();
         }
         installed.Remove(entry);
         Save(installed);
+        progress?.Report(new ModProgress("Removing", 100, $"Removed {removed} file(s)"));
         return removed;
     }
 
@@ -1112,8 +1176,10 @@ public static class ModInstaller
 
     // ---------------------------------------------------------------- dependencies
 
-    private static async Task EnsureViseAsync(Settings settings, string portId, ModLayout layout, CancellationToken ct)
+    private static async Task EnsureViseAsync(Settings settings, string portId, ModLayout layout, CancellationToken ct,
+                                              IProgress<ModProgress>? progress = null)
     {
+        progress?.Report(new ModProgress("Working", null, "Finding the VISE loader release…"));
         var release = await ResolveReleaseAsync(new ModEntry { Repo = "letilav0/VISE" }, ct);
         var name = PickAsset(release, "VISE-Runner-Bundle-*-windows-x64.zip");
         var info = release.Assets.First(a => a.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
@@ -1122,7 +1188,9 @@ public static class ModInstaller
         try
         {
             var file = Path.Combine(temp, info.Name);
-            await DownloadToAsync(info.Url, file, ct);
+            progress?.Report(new ModProgress("Downloading", null, "Downloading " + name + "…"));
+            await DownloadToAsync(info.Url, file, ct, progress, name);
+            progress?.Report(new ModProgress("Extracting", null, "Extracting " + name + "…"));
             var root = ExtractedRoot(file, temp);
             var plan = new List<PlannedFile>();
             ViseBundlePlan(root, plan);
@@ -1162,8 +1230,10 @@ public static class ModInstaller
         finally { try { Directory.Delete(temp, true); } catch { } }
     }
 
-    private static async Task EnsureViceHookAsync(Settings settings, string portId, ModLayout layout, CancellationToken ct)
+    private static async Task EnsureViceHookAsync(Settings settings, string portId, ModLayout layout, CancellationToken ct,
+                                                  IProgress<ModProgress>? progress = null)
     {
+        progress?.Report(new ModProgress("Working", null, "Finding the ViceHook release…"));
         var release = await ResolveReleaseAsync(new ModEntry { Repo = "ACDevkit/Kerosene" }, ct);
         var name = PickKeroseneAsset(release, layout.Family);
         var info = release.Assets.First(a => a.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
@@ -1172,7 +1242,9 @@ public static class ModInstaller
         try
         {
             var file = Path.Combine(temp, info.Name);
-            await DownloadToAsync(info.Url, file, ct);
+            progress?.Report(new ModProgress("Downloading", null, "Downloading " + name + "…"));
+            await DownloadToAsync(info.Url, file, ct, progress, name);
+            progress?.Report(new ModProgress("Extracting", null, "Extracting " + name + "…"));
             var root = ExtractedRoot(file, temp);
             var hook = Path.Combine(root, "mods", "ViceHook.dll");
             if (!File.Exists(hook)) throw new InvalidOperationException("The ViceHook download did not contain ViceHook.dll.");
@@ -1191,8 +1263,10 @@ public static class ModInstaller
         finally { try { Directory.Delete(temp, true); } catch { } }
     }
 
-    private static async Task EnsureViceHookLoaderAsync(ModLayout layout, CancellationToken ct)
+    private static async Task EnsureViceHookLoaderAsync(ModLayout layout, CancellationToken ct,
+                                                        IProgress<ModProgress>? progress = null)
     {
+        progress?.Report(new ModProgress("Working", null, "Finding the ViceHook loader release…"));
         var release = await ResolveReleaseAsync(new ModEntry { Repo = "ACDevkit/Kerosene" }, ct);
         var name = PickKeroseneAsset(release, layout.Family);
         var info = release.Assets.First(a => a.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
@@ -1201,7 +1275,9 @@ public static class ModInstaller
         try
         {
             var file = Path.Combine(temp, info.Name);
-            await DownloadToAsync(info.Url, file, ct);
+            progress?.Report(new ModProgress("Downloading", null, "Downloading " + name + "…"));
+            await DownloadToAsync(info.Url, file, ct, progress, name);
+            progress?.Report(new ModProgress("Extracting", null, "Extracting " + name + "…"));
             var root = ExtractedRoot(file, temp);
             var loader = Path.Combine(root, "bin", "xinput1_4.dll");
             if (File.Exists(loader) && layout.LoaderDir is not null)
@@ -1574,13 +1650,36 @@ public static class ModInstaller
         return new ReleaseInfo(tag, assets);
     }
 
-    private static async Task DownloadToAsync(string url, string path, CancellationToken ct)
+    private static async Task DownloadToAsync(string url, string path, CancellationToken ct,
+                                              IProgress<ModProgress>? progress = null, string? name = null)
     {
         using var res = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
         res.EnsureSuccessStatusCode();
+        var total = res.Content.Headers.ContentLength ?? 0;
+        var label = string.IsNullOrWhiteSpace(name) ? Path.GetFileName(path) : name!;
         await using var input = await res.Content.ReadAsStreamAsync(ct);
         await using var output = File.Create(path);
-        await input.CopyToAsync(output, ct);
+        var buffer = new byte[81920];
+        long read = 0;
+        var lastReport = DateTime.MinValue;
+        string Mb(long bytes) => (bytes / 1048576.0).ToString("0.0") + " MB";
+        while (true)
+        {
+            var n = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), ct);
+            if (n <= 0) break;
+            await output.WriteAsync(buffer.AsMemory(0, n), ct);
+            read += n;
+            if ((DateTime.UtcNow - lastReport).TotalMilliseconds >= 120 || n < buffer.Length)
+            {
+                lastReport = DateTime.UtcNow;
+                var pct = total > 0 ? Math.Min(100, read * 100.0 / total) : (double?)null;
+                var detail = total > 0
+                    ? $"{label} — {Mb(read)} of {Mb(total)}"
+                    : $"{label} — {Mb(read)}";
+                progress?.Report(new ModProgress("Downloading", pct, detail));
+            }
+        }
+        progress?.Report(new ModProgress("Downloading", 100, $"{label} — {Mb(read)}"));
     }
 
     private static string RateLimitMessage(HttpResponseMessage res)

@@ -2,22 +2,33 @@ using System;
 using System.Collections.ObjectModel;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Threading;
+using ViceLauncher.Services;
 
 namespace ViceLauncher;
 
-/// <summary>The install-all queue, on screen while it runs: order, pause, skip, stop.</summary>
+/// <summary>The install/update queue, on screen while it runs: order, pause, skip, stop and live progress.</summary>
 public partial class InstallQueueWindow : Window
 {
     private readonly ObservableCollection<PortRow> _items;
+    private readonly string _verb;
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(120) };
+    private PortRow? _current;
+    private string _baseText = "";
 
-    public InstallQueueWindow(ObservableCollection<PortRow> items)
+    public InstallQueueWindow(ObservableCollection<PortRow> items, string verb = "Install")
     {
         InitializeComponent();
         SourceInitialized += (_, _) => WindowChrome.Apply(this);
         _items = items;
+        _verb = verb;
+        Title = verb + " queue";
+        QueueTitle.Text = verb + " queue";
         QueueList.ItemsSource = items;
         if (items.Count > 0) QueueList.SelectedIndex = 0;
-        Closed += (_, _) => Stopped = true;
+        _timer.Tick += (_, _) => RefreshActivity();
+        _timer.Start();
+        Closed += (_, _) => { Stopped = true; _timer.Stop(); };
     }
 
     public bool Paused { get; private set; }
@@ -26,9 +37,43 @@ public partial class InstallQueueWindow : Window
     /// <summary>The port the queue is installing right now, for the window's own label.</summary>
     public void SetCurrent(PortRow? row)
     {
-        CurrentText.Text = row is null
+        _current = row;
+        _baseText = row is null
             ? "Nothing left in the queue."
-            : $"Installing {row.Effort.Name}. {_items.Count - 1} more after it.";
+            : $"{_verb}ing {row.Effort.Name}. {_items.Count - 1} more after it.";
+        RefreshActivity();
+    }
+
+    private void RefreshActivity()
+    {
+        ActivityItem? running = null;
+        foreach (var item in ActivityCenter.Shared.Snapshot())
+        {
+            if (item.State != ActivityState.Running) continue;
+            running = item;
+            var stem = _verb == "Update" ? "Updating " : "Installing ";
+            if (item.Title.StartsWith(stem, StringComparison.OrdinalIgnoreCase)
+                && (_current is null || item.Title.Contains(_current.Effort.Name, StringComparison.OrdinalIgnoreCase)))
+                break;
+        }
+        if (running is null)
+        {
+            CurrentText.Text = _baseText.Length > 0 ? _baseText : "Waiting for the queue…";
+            QueueBar.Visibility = Visibility.Collapsed;
+            return;
+        }
+        QueueBar.Visibility = Visibility.Visible;
+        if (running.Percent is null)
+        {
+            QueueBar.IsIndeterminate = true;
+            QueueBar.Value = 0;
+        }
+        else
+        {
+            QueueBar.IsIndeterminate = false;
+            QueueBar.Value = running.Percent.Value;
+        }
+        CurrentText.Text = (_baseText.Length > 0 ? _baseText + "\n" : "") + running.Detail;
     }
 
     /// <summary>Blocks the installer while paused; returns at once when it is not.</summary>

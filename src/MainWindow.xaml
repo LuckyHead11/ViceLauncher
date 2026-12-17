@@ -17,6 +17,7 @@
       <RowDefinition Height="64"/>
       <RowDefinition Height="*"/>
       <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
       <RowDefinition Height="32"/>
     </Grid.RowDefinitions>
 
@@ -230,24 +231,34 @@
         <Border Grid.Column="0" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0">
           <Grid>
             <Grid.RowDefinitions>
-              <RowDefinition Height="30"/>
+              <RowDefinition Height="50"/>
               <RowDefinition Height="34"/>
               <RowDefinition Height="36"/>
               <RowDefinition Height="26"/>
               <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <Grid Margin="16,0,10,0">
-              <TextBlock Text="ALL PORTS" Style="{StaticResource H2}" Margin="0" VerticalAlignment="Center"/>
-              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <TextBlock x:Name="PortCountText" Style="{StaticResource Mono}" FontSize="10.5"
-                           Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+            <Grid Margin="16,4,10,0">
+              <Grid.RowDefinitions>
+                <RowDefinition Height="20"/>
+                <RowDefinition Height="*"/>
+              </Grid.RowDefinitions>
+              <DockPanel Grid.Row="0">
+                <TextBlock x:Name="PortCountText" DockPanel.Dock="Right" Style="{StaticResource Mono}" FontSize="10.5"
+                           Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
+                           HorizontalAlignment="Right"/>
+                <TextBlock Text="ALL PORTS" Style="{StaticResource H2}" Margin="0" VerticalAlignment="Center"/>
+              </DockPanel>
+              <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <Button x:Name="RefreshButton" Style="{StaticResource Ghost}" Content="Refresh" Click="Refresh_Click"
-                        Margin="10,0,0,0" Padding="4,2" FontSize="11"/>
+                        Padding="4,1" FontSize="10.5"/>
                 <Button x:Name="InstallAllButton" Style="{StaticResource Ghost}" Content="Install all" Click="InstallAll_Click"
-                        Margin="8,0,0,0" Padding="4,2" FontSize="11"/>
+                        Margin="6,0,0,0" Padding="4,1" FontSize="10.5"/>
+                <Button x:Name="UpdateAllButton" Style="{StaticResource Ghost}" Content="Update all" Click="UpdateAll_Click"
+                        Margin="6,0,0,0" Padding="4,1" FontSize="10.5"
+                        ToolTip="Check for updates, then update every installed port one after another"/>
                 <Button x:Name="AddRunnerButton" Style="{StaticResource Ghost}" Content="+ Runner" Click="AddRunner_Click"
-                        Margin="6,0,0,0" Padding="4,2" FontSize="11"/>
+                        Margin="6,0,0,0" Padding="4,1" FontSize="10.5"/>
               </StackPanel>
             </Grid>
 
@@ -563,8 +574,25 @@
       </Grid>
     </Grid>
 
+    <!-- app-wide task bar: every install, update, uninstall, mod change and check reports here -->
+    <Border x:Name="ActivityPanel" Grid.Row="2" Visibility="Collapsed"
+            Background="{DynamicResource PanelBrush}"
+            BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0">
+      <StackPanel Margin="18,8,18,10">
+        <DockPanel Margin="0,0,0,5">
+          <TextBlock x:Name="ActivityPercent" DockPanel.Dock="Right" Style="{StaticResource Mono}"
+                     FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+          <TextBlock x:Name="ActivitySummary" Style="{StaticResource ColHead}" VerticalAlignment="Center"/>
+        </DockPanel>
+        <ProgressBar x:Name="ActivityOverallBar" Style="{StaticResource Bar}" Height="4" Margin="0,0,0,6"/>
+        <ScrollViewer MaxHeight="132" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel x:Name="ActivityRows"/>
+        </ScrollViewer>
+      </StackPanel>
+    </Border>
+
     <!-- controller hints: only while a pad is connected, so the letters mean something -->
-    <Border x:Name="PadBar" Grid.Row="2" Visibility="Collapsed"
+    <Border x:Name="PadBar" Grid.Row="3" Visibility="Collapsed"
             Background="{DynamicResource WindowBrush}"
             BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0">
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -610,7 +638,7 @@
     </Border>
 
     <!-- status bar -->
-    <Border Grid.Row="3" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0">
+    <Border Grid.Row="4" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0">
       <Grid Margin="18,0">
         <TextBlock x:Name="StatusText" Style="{StaticResource Meta}" VerticalAlignment="Center"
                    Margin="0,0,300,0" TextTrimming="CharacterEllipsis"/>

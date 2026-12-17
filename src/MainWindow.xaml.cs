@@ -68,8 +68,13 @@ public partial class MainWindow : Window
     private bool _fillingVersions;
     private bool _restoring;
     private string? _installingId;
+    private string? _uninstallingId;
+    private bool _suppressAutoUpdate;
     private InstallProgress? _installProgress;
     private bool _installActive;
+    private readonly DispatcherTimer _activityTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private readonly Dictionary<int, ActivityRowUi> _activityUi = new();
+    private bool _activityRenderQueued;
     private Effort? _launchOwner;
     private System.Diagnostics.Process? _currentProcess;
     private bool _portsChecking;
@@ -81,6 +86,8 @@ public partial class MainWindow : Window
     private string? _listNote;
     private string? _recipeError;
     private bool _autoUpdating;
+    private bool _queueRunning;
+    private ActivityHandle? _portsActivity;
     private ConsoleWindow? _console;
     private SettingsWindow? _settingsPage;
     private PortRow? _playRow;
@@ -96,6 +103,7 @@ public partial class MainWindow : Window
     private string? _shaderLine;
     private bool _shaderPrepRunning;
     private CancellationTokenSource? _shaderCts;
+    private ActivityHandle? _shaderActivity;
     private Button? _primary;
     private Button? _cancel;
     private Button? _uninstall;
@@ -132,6 +140,8 @@ public partial class MainWindow : Window
         SourceInitialized += (_, _) => ApplyWindowTheme();
         Activated += (_, _) => FollowSystemTheme();
         _logTimer.Tick += (_, _) => { _logTimer.Stop(); RefreshLogBox(); };
+        _activityTimer.Tick += (_, _) => RenderActivity();
+        ActivityCenter.Shared.Changed += OnActivityChanged;
         _checkTimer.Tick += async (_, _) => await LoadPortsAsync(true, notify: true);
         _clockTimer.Tick += (_, _) => UpdateCheckText();
 
@@ -142,6 +152,8 @@ public partial class MainWindow : Window
         {
             GamePad.ConnectionChanged -= OnPadStateChanged;
             GamePad.InUseChanged -= OnPadStateChanged;
+            ActivityCenter.Shared.Changed -= OnActivityChanged;
+            _activityTimer.Stop();
         };
         RefreshPadBar();
 
@@ -275,6 +287,8 @@ public partial class MainWindow : Window
         }
 
         ShowCheck(true, force ? "Checking the tracker…" : "Loading…");
+        _portsActivity = ActivityCenter.Shared.Start(force ? "Refreshing ports" : "Loading ports",
+            force ? "Checking the tracker and Build Watch…" : "Reading the port list…");
         try
         {
             var candidates = new List<Effort>();
@@ -491,6 +505,7 @@ public partial class MainWindow : Window
 
             // The board's own numbers: how many reviews each port has, and whether it moved since
             // yesterday. One call, and a failure costs only the reviews column.
+            ActivityCenter.Shared.Update(_portsActivity, null, "Reading the Vice Board…");
             var snapshot = await BoardClient.BoardAsync(_settings);
             if (snapshot is not null)
             {
@@ -508,6 +523,7 @@ public partial class MainWindow : Window
             }
 
             // Build Watch does not publish star counts, so they come from GitHub, cached for a day.
+            ActivityCenter.Shared.Update(_portsActivity, null, "Reading repository stars…");
             await StarCounts.ApplyAsync(candidates);
 
             foreach (var effort in candidates)
@@ -687,6 +703,8 @@ public partial class MainWindow : Window
                 BuildDetail();
             }
 
+            ActivityCenter.Shared.Complete(_portsActivity, ordered.Count + " ports listed");
+            _portsActivity = null;
             await CheckPortUpdatesAsync();
             await CheckAppUpdateAsync();
 
@@ -698,12 +716,19 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            ActivityCenter.Shared.Fail(_portsActivity, ex.Message);
+            _portsActivity = null;
             StatusText.Text = "Tracker failed: " + ex.Message;
             _listNote = "Nothing to list — the tracker could not be read. Press Refresh.";
             if (_effort is null) BuildDetail();
         }
         finally
         {
+            if (_portsActivity is not null)
+            {
+                ActivityCenter.Shared.Complete(_portsActivity, "Port list loaded");
+                _portsActivity = null;
+            }
             ShowCheck(false, null);
         }
     }
@@ -934,6 +959,8 @@ public partial class MainWindow : Window
             CheckBar.IsIndeterminate = true;
             CheckText.Text = label ?? "Checking…";
             CheckText.Foreground = Brush("TextBrush");
+            if (_portsActivity is not null)
+                ActivityCenter.Shared.Update(_portsActivity, null, label ?? "Checking…");
         }
         else
         {
@@ -953,6 +980,8 @@ public partial class MainWindow : Window
         CheckBar.Value = Math.Clamp(percent, 0, 100);
         CheckText.Text = label;
         CheckText.Foreground = Brush("TextBrush");
+        if (_portsActivity is not null)
+            ActivityCenter.Shared.Update(_portsActivity, percent, label);
         StatusText.Text = label;
     }
 
@@ -4021,10 +4050,60 @@ public partial class MainWindow : Window
             "Start installing");
         if (!answer) return;
 
-        var queue = new ObservableCollection<PortRow>(missing);
-        var gate = new InstallQueueWindow(queue) { Owner = this };
+        await RunPortQueueAsync("Install", "Installing", missing);
+    }
+
+    /// <summary>Update every installed port that the update check says is behind.</summary>
+    private async void UpdateAll_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _running)
+        {
+            StatusText.Text = _running
+                ? "Stop the port first, then update."
+                : "An install is already running; wait for it to finish.";
+            return;
+        }
+        if (_portsChecking)
+        {
+            StatusText.Text = "An update check is already running.";
+            return;
+        }
+
+        // A fresh check when nothing is known yet, or some installed ports could not be checked.
+        if (_portsChecked == 0 || _portsUnknown > 0)
+        {
+            _suppressAutoUpdate = true;
+            try { await CheckPortUpdatesAsync(); }
+            finally { _suppressAutoUpdate = false; }
+        }
+        if (_busy || _running) return;
+
+        var outdated = _rows
+            .Where(r => r.NeedsUpdate && PortStore.PortExists(_settings, r.Effort.Id))
+            .ToList();
+        if (outdated.Count == 0)
+        {
+            StatusText.Text = "Every installed port is up to date.";
+            return;
+        }
+
+        var names = string.Join(", ", outdated.Take(5).Select(r => r.Name));
+        if (outdated.Count > 5) names += ", …";
+        var answer = Dialog.Confirm(this, $"Update {outdated.Count} port(s)?",
+            $"Update {names} one after another?\n\nEach update downloads or builds in turn; the task bar shows the port that is updating and lets you skip it.",
+            "Start updating");
+        if (!answer) return;
+
+        await RunPortQueueAsync("Update", "Updating", outdated);
+    }
+
+    private async Task RunPortQueueAsync(string verb, string gerund, List<PortRow> targets)
+    {
+        var queue = new ObservableCollection<PortRow>(targets);
+        var gate = new InstallQueueWindow(queue, verb) { Owner = this };
         gate.SkipRequested += () => _installCts?.Cancel();
         gate.Show();
+        _queueRunning = true;
 
         try
         {
@@ -4044,10 +4123,11 @@ public partial class MainWindow : Window
         }
         finally
         {
+            _queueRunning = false;
             gate.Close();
         }
 
-        StatusText.Text = "Install queue finished.";
+        StatusText.Text = verb == "Update" ? "Update queue finished." : "Install queue finished.";
     }
 
     /// <summary>Runs the port's documented shader warm-up from the card, without opening Tools.</summary>
@@ -4057,6 +4137,8 @@ public partial class MainWindow : Window
         _shaderPrepRunning = true;
         _shaderStart = DateTime.UtcNow;
         _shaderLine = null;
+        _shaderActivity = ActivityCenter.Shared.Start("Preparing shaders for " + (_effort?.Name ?? "this port"),
+            "Warming shaders · 0:00");
 
         if (_bar is not null)
         {
@@ -4093,6 +4175,7 @@ public partial class MainWindow : Window
         }
 
         _phaseText.Text = text;
+        ActivityCenter.Shared.Update(_shaderActivity, null, text);
     }
 
     private void ShaderPrepStop()
@@ -4101,6 +4184,32 @@ public partial class MainWindow : Window
         _shaderTimer?.Stop();
         _shaderTimer = null;
         UpdateProgress(null);
+    }
+
+    private async Task SyncSharedSavesAsync(Effort effort, Recipe recipe, Action<string> marshal, bool push)
+    {
+        var act = ActivityCenter.Shared.Start(
+            (push ? "Saving" : "Loading") + " shared saves for " + effort.Name,
+            push ? "Copying shared saves out…" : "Copying shared saves in…");
+        try
+        {
+            await Task.Run(() =>
+            {
+                void Log(string line)
+                {
+                    ActivityCenter.Shared.Update(act, null, line);
+                    marshal(line);
+                }
+                if (push) PortTools.PushSharedSaves(_settings, effort.Id, recipe, Log);
+                else PortTools.PullSharedSaves(_settings, effort.Id, recipe, Log);
+            });
+            ActivityCenter.Shared.Complete(act, push ? "Shared saves saved" : "Shared saves loaded");
+        }
+        catch (Exception ex)
+        {
+            ActivityCenter.Shared.Fail(act, ex.Message);
+            throw;
+        }
     }
 
     private async Task PrepareShadersAsync(Button button)
@@ -4134,6 +4243,8 @@ public partial class MainWindow : Window
 
             AppendLog("Shader warm-up exited with " + code + ".");
             StatusText.Text = code == 0 ? "Shader warm-up finished." : "Shader warm-up exited with " + code + ".";
+            if (code == 0) ActivityCenter.Shared.Complete(_shaderActivity, "Shader warm-up finished");
+            else ActivityCenter.Shared.Fail(_shaderActivity, "Exited with code " + code);
 
             // The card says when this build's shaders were made, so redraw it with the answer.
             if (code == 0 && ReferenceEquals(_effort, effort))
@@ -4144,16 +4255,19 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException)
         {
+            ActivityCenter.Shared.Cancel(_shaderActivity, "Shader warm-up stopped");
             StatusText.Text = "Shader warm-up stopped.";
             AppendLog("Shader warm-up stopped.");
         }
         catch (Exception ex)
         {
+            ActivityCenter.Shared.Fail(_shaderActivity, ex.Message);
             StatusText.Text = "Shader warm-up failed: " + ex.Message;
             AppendLog("Shader warm-up failed: " + ex.Message);
         }
         finally
         {
+            _shaderActivity = null;
             _shaderCts?.Dispose();
             _shaderCts = null;
             button.Content = "Prepare shaders";
@@ -5251,14 +5365,17 @@ public partial class MainWindow : Window
         _logVisible = false;
         AppendLog("Installing " + effort.Name + " from " + effort.Repo);
         UpdateActions();
+        var act = ActivityCenter.Shared.Start(
+            (wasInstalled ? "Updating " : "Installing ") + effort.Name, "Preparing the download…");
 
         var engine = new InstallEngine(_settings, effort, recipe);
         var progress = new Progress<InstallProgress>(p =>
         {
             // The rail keeps its bar wherever the user has clicked; the card only when this port is
-            // the one on screen.
+            // the one on screen. The app-wide task bar always shows it.
             row?.SetPhase(p.Phase.ToString());
             ShowRowProgress(effort.Id, p);
+            ActivityCenter.Shared.Update(act, p.Percent, p.Detail);
             if (ReferenceEquals(_effort, effort)) UpdateProgress(p);
         });
 
@@ -5269,6 +5386,9 @@ public partial class MainWindow : Window
             state = await Task.Run(() => engine.InstallAsync(state, progress, log, _installCts.Token));
             PortStore.SaveState(_settings, effort.Id, state);
             row?.Update(state, effort);
+            ActivityCenter.Shared.Complete(act,
+                (wasInstalled ? "Updated " : "Installed ") + effort.Name
+                + (string.IsNullOrWhiteSpace(engine.ReleaseTag) ? "" : " — " + engine.ReleaseTag));
 
             if (ReferenceEquals(_effort, effort))
             {
@@ -5290,6 +5410,7 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException)
         {
+            ActivityCenter.Shared.Cancel(act, "Cancelled");
             state.FailInstall("Cancelled.", phaseBefore);
             PortStore.SaveState(_settings, effort.Id, state);
             row?.Update(state, effort);
@@ -5306,6 +5427,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            ActivityCenter.Shared.Fail(act, ex.Message);
             state.FailInstall(ex.Message, phaseBefore);
             PortStore.SaveState(_settings, effort.Id, state);
             row?.Update(state, effort);
@@ -5385,6 +5507,13 @@ public partial class MainWindow : Window
         _portsChecking = true;
         ShowCheck(true, $"Checking {installed.Count} installed ports…");
         StatusText.Text = $"Checking {installed.Count} installed ports for updates…";
+        var act = ActivityCenter.Shared.Start("Checking for port updates",
+            $"Checking {installed.Count} installed ports…");
+        void NoteProgress()
+        {
+            var pct = installed.Count > 0 ? Math.Min(100, _portsChecked * 100.0 / installed.Count) : 100;
+            ActivityCenter.Shared.Update(act, pct, $"Checked {_portsChecked} of {installed.Count} ports");
+        }
 
         using var gate = new System.Threading.SemaphoreSlim(3);
 
@@ -5404,6 +5533,7 @@ public partial class MainWindow : Window
                     {
                         row.SetUpdate(false, "", pinned, pinned + " · pinned", "Pinned to " + pinned);
                         _portsChecked++;
+                        NoteProgress();
                         if (ReferenceEquals(_effort, row.Effort)) BuildDetail();
                     });
                     return;
@@ -5411,7 +5541,13 @@ public partial class MainWindow : Window
 
                 if (string.IsNullOrWhiteSpace(recipe.Repo))
                 {
-                    await Dispatcher.InvokeAsync(() => { row.SetUnknown(); _portsChecked++; _portsUnknown++; });
+                    await Dispatcher.InvokeAsync(() =>
+                    {
+                        row.SetUnknown();
+                        _portsChecked++;
+                        _portsUnknown++;
+                        NoteProgress();
+                    });
                     return;
                 }
 
@@ -5430,13 +5566,20 @@ public partial class MainWindow : Window
                     if (status is null) _portsUnknown++;
                     else if (status.Available) _portsOutdated++;
                     _portsChecked++;
+                    NoteProgress();
 
                     if (ReferenceEquals(_effort, row.Effort)) BuildDetail();
                 });
             }
             catch
             {
-                await Dispatcher.InvokeAsync(() => { row.SetUnknown(); _portsChecked++; _portsUnknown++; });
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    row.SetUnknown();
+                    _portsChecked++;
+                    _portsUnknown++;
+                    NoteProgress();
+                });
             }
             finally
             {
@@ -5448,16 +5591,19 @@ public partial class MainWindow : Window
 
         _portsChecking = false;
         ShowCheck(false, null);
+        ActivityCenter.Shared.Complete(act,
+            $"{_portsChecked} port(s) checked · {_portsOutdated} need update"
+            + (_portsUnknown > 0 ? $" · {_portsUnknown} unknown" : ""));
         UpdateSummary();
         DebugLog.Write("updates", "ports: checked=" + _portsChecked + " behind=" + _portsOutdated
                                   + " unknown=" + _portsUnknown);
 
-        if (_settings.AutoUpdatePorts) await AutoUpdatePortsAsync();
+        if (_settings.AutoUpdatePorts && !_suppressAutoUpdate && !_queueRunning) await AutoUpdatePortsAsync();
     }
 
     private async Task AutoUpdatePortsAsync()
     {
-        if (_autoUpdating || _busy || _running) return;
+        if (_queueRunning || _autoUpdating || _busy || _running) return;
 
         var outdated = _rows.Where(r => r.NeedsUpdate).ToList();
         if (outdated.Count == 0) return;
@@ -5533,6 +5679,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        var act = ActivityCenter.Shared.Start("Checking for app update", "Looking for the latest release…");
         try
         {
             var release = await AppUpdater.LatestAsync(CancellationToken.None);
@@ -5542,12 +5689,14 @@ public partial class MainWindow : Window
             {
                 _appOutdated = false;
                 DebugLog.Write("updates", "app: up to date");
+                ActivityCenter.Shared.Complete(act, "ViceLauncher is up to date");
                 UpdateSummary();
                 return;
             }
 
             _appOutdated = true;
             _appRelease = release;
+            ActivityCenter.Shared.Complete(act, "ViceLauncher " + release.Tag + " is available");
             DebugLog.Write("updates", "app: " + release.Tag + " available (" + release.AssetName + ")");
             Dispatcher.Invoke(() =>
             {
@@ -5559,10 +5708,15 @@ public partial class MainWindow : Window
 
             if (_settings.AutoUpdateApp && IsInstalledCopy() && !_busy && !_running)
             {
+                var dlAct = ActivityCenter.Shared.Start("Downloading ViceLauncher " + release.Tag,
+                    "Starting the download…");
                 try
                 {
                     AppendLog("Installing ViceLauncher " + release.Tag + " automatically…");
-                    var setup = await AppUpdater.DownloadAsync(release, null, CancellationToken.None);
+                    var progress = new Progress<double>(p => ActivityCenter.Shared.Update(dlAct, p,
+                        $"Downloading ViceLauncher {release.Tag} — {p:0}%"));
+                    var setup = await AppUpdater.DownloadAsync(release, progress, CancellationToken.None);
+                    ActivityCenter.Shared.Complete(dlAct, "Installing ViceLauncher " + release.Tag + "…");
                     // The new version reads this and shows what changed; it is the only popup an
                     // automatic update gets.
                     PendingNotesStore.Save(release);
@@ -5571,6 +5725,7 @@ public partial class MainWindow : Window
                 }
                 catch (Exception ex)
                 {
+                    ActivityCenter.Shared.Fail(dlAct, ex.Message);
                     AppendLog("Automatic update failed: " + ex.Message);
                 }
             }
@@ -5578,6 +5733,7 @@ public partial class MainWindow : Window
         catch
         {
             _appChecked = true;
+            ActivityCenter.Shared.Fail(act, "Could not check for app updates");
             DebugLog.Write("updates", "app: could not check");
             UpdateSummary();
         }
@@ -5678,17 +5834,45 @@ public partial class MainWindow : Window
         var state = PortStore.LoadState(_settings, effort.Id);
 
         _busy = true;
+        var act = ActivityCenter.Shared.Start("Repairing " + effort.Name, "Checking game files…");
         UpdateActions();
         StatusText.Text = "Repairing " + effort.Name + "…";
+        if (ReferenceEquals(_effort, effort))
+        {
+            if (_bar is not null)
+            {
+                _bar.Visibility = Visibility.Visible;
+                _bar.IsIndeterminate = true;
+                _bar.Value = 0;
+            }
+            if (_phaseText is not null)
+            {
+                _phaseText.Text = "Checking game files…";
+                _phaseText.Visibility = Visibility.Visible;
+                _phaseText.Foreground = Brush("MutedBrush");
+            }
+        }
         try
         {
-            var log = new Action<string>(line => Dispatcher.BeginInvoke(new Action(() => AppendLog(line))));
+            var log = new Action<string>(line => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                AppendLog(line);
+                var shortLine = line.Length > 100 ? line[..100] : line;
+                ActivityCenter.Shared.Update(act, null, shortLine);
+                if (ReferenceEquals(_effort, effort) && _phaseText is not null)
+                {
+                    _phaseText.Text = shortLine;
+                    _phaseText.Visibility = Visibility.Visible;
+                    _phaseText.Foreground = Brush("MutedBrush");
+                }
+            })));
             var result = await PortTools.RepairAsync(_settings, effort.Id, recipe, state, log, CancellationToken.None);
             var fixedCount = result.Linked + result.Copied;
             var text = fixedCount == 0
                 ? "every game file for this port is already in place."
                 : $"re-linked {result.Linked} and copied {result.Copied} missing file(s).";
             StatusText.Text = "Repair: " + text;
+            ActivityCenter.Shared.Complete(act, "Repair finished");
             AppendLog("Repair: " + text);
 
             if (_effort?.Id == effort.Id)
@@ -5700,6 +5884,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            ActivityCenter.Shared.Fail(act, ex.Message);
             DebugLog.Write("error", "repair: " + ex);
             StatusText.Text = "Repair failed: " + ex.Message;
             AppendLog("Repair failed: " + ex.Message);
@@ -5707,13 +5892,23 @@ public partial class MainWindow : Window
         finally
         {
             _busy = false;
+            if (ReferenceEquals(_effort, effort))
+            {
+                if (_bar is not null)
+                {
+                    _bar.Visibility = Visibility.Collapsed;
+                    _bar.IsIndeterminate = false;
+                }
+                if (_phaseText is not null) _phaseText.Visibility = Visibility.Collapsed;
+            }
             UpdateActions();
         }
     }
 
-    private void Uninstall_Click(object sender, RoutedEventArgs e)
+    private async void Uninstall_Click(object sender, RoutedEventArgs e)
     {
-        if (_effort is null) return;
+        var effort = _effort;
+        if (effort is null) return;
 
         if (_busy || _running)
         {
@@ -5721,42 +5916,107 @@ public partial class MainWindow : Window
             return;
         }
 
-        var answer = Dialog.Confirm(this, $"Remove {_effort.Name} from this PC?",
+        var answer = Dialog.Confirm(this, $"Remove {effort.Name} from this PC?",
             "This deletes its workspace (the port's files, its downloaded release and its saves) but never your GTA VI folder.",
             "Remove", destructive: true);
         if (!answer) return;
 
+        var dir = PathService.PortDir(_settings, effort.Id);
+        var row = _rows.FirstOrDefault(r => string.Equals(r.Effort.Id, effort.Id, StringComparison.OrdinalIgnoreCase)) ?? _row;
+        var act = ActivityCenter.Shared.Start("Uninstalling " + effort.Name, "Counting files…");
+
+        void ShowCard(string detail, double? percent)
+        {
+            if (!ReferenceEquals(_effort, effort)) return;
+            if (_bar is not null)
+            {
+                _bar.Visibility = Visibility.Visible;
+                if (percent is null)
+                {
+                    _bar.IsIndeterminate = true;
+                    _bar.Value = 0;
+                }
+                else
+                {
+                    _bar.IsIndeterminate = false;
+                    _bar.Value = Math.Clamp(percent.Value, 0, 100);
+                }
+            }
+            if (_phaseText is not null)
+            {
+                _phaseText.Text = detail;
+                _phaseText.Visibility = Visibility.Visible;
+                _phaseText.Foreground = Brush("MutedBrush");
+            }
+        }
+
+        _busy = true;
+        _uninstallingId = effort.Id;
+        UpdateActions();
+        row?.SetInstallProgress(true, 0, true, "Counting files…");
+        ShowCard("Counting files…", null);
+
+        var progress = new Progress<DeleteProgress>(d =>
+        {
+            var pct = d.Total > 0 ? Math.Min(100, d.Done * 100.0 / d.Total) : (double?)null;
+            var detail = d.Total > 0 ? $"Removing files — {d.Done} of {d.Total}" : d.Detail;
+            ActivityCenter.Shared.Update(act, pct, detail);
+            row?.SetInstallProgress(true, pct ?? 0, pct is null, detail);
+            ShowCard(detail, pct);
+        });
+
         try
         {
-            var dir = PathService.PortDir(_settings, _effort.Id);
-            if (Directory.Exists(dir))
+            if (Directory.Exists(dir) || File.Exists(dir))
             {
                 // git marks pack files read-only, and one of those makes the delete fail halfway
                 // through, leaving a port that looks uninstalled but is not.
-                FsUtil.DeleteTree(dir);
+                await FsUtil.DeleteTreeAsync(dir, progress);
             }
+            ActivityCenter.Shared.Complete(act, "Removed " + effort.Name);
 
-            _state = new PortState();
-            _row?.Update(_state, _effort);
-            _row?.SetUnknown();
-            _portSizes.Remove(_effort.Id);
+            var fresh = new PortState();
+            row?.Update(fresh, effort);
+            row?.SetUnknown();
+            _portSizes.Remove(effort.Id);
             LoadPortSizes();
             _log.Clear();
             _logVisible = false;
 
             var gone = !Directory.Exists(dir);
-            DebugLog.Write("app", "uninstall " + _effort.Id + " · " + dir + " removed=" + gone);
+            DebugLog.Write("app", "uninstall " + effort.Id + " — " + dir + " removed=" + gone);
             StatusText.Text = gone
-                ? _effort.Name + " uninstalled — its folder, links and downloads are gone."
-                : _effort.Name + " is partly removed — some files in " + dir + " were in use.";
+                ? effort.Name + " uninstalled — its folder, links and downloads are gone."
+                : effort.Name + " is partly removed — some files in " + dir + " were in use.";
 
-            BuildDetail();
+            if (ReferenceEquals(_effort, effort))
+            {
+                _state = fresh;
+                BuildDetail();
+            }
             RefreshVisible();
         }
         catch (Exception ex)
         {
+            ActivityCenter.Shared.Fail(act, ex.Message);
             DebugLog.Write("error", "uninstall: " + ex);
             Dialog.Info(this, "Could not remove it", ex.Message);
+        }
+        finally
+        {
+            _busy = false;
+            _uninstallingId = null;
+            row?.SetInstallProgress(false, 0, false, "");
+            if (ReferenceEquals(_effort, effort))
+            {
+                if (_bar is not null)
+                {
+                    _bar.Visibility = Visibility.Collapsed;
+                    _bar.IsIndeterminate = false;
+                }
+                if (_phaseText is not null) _phaseText.Visibility = Visibility.Collapsed;
+            }
+            UpdateActions();
         }
     }
 
@@ -5889,7 +6149,7 @@ public partial class MainWindow : Window
         var marshal = new Action<string>(line =>
             Dispatcher.BeginInvoke(new Action(() => AppendLog(line))));
         _running = true;
-        await Task.Run(() => PortTools.PullSharedSaves(_settings, effort.Id, recipe, marshal));
+        await SyncSharedSavesAsync(effort, recipe, marshal, push: false);
 
         if (_settings.AutoSaveBackups && _settings.AutoSaveBefore)
         {
@@ -5966,7 +6226,7 @@ public partial class MainWindow : Window
             }
 
             state.Phase = "Stopped";
-            await Task.Run(() => PortTools.PushSharedSaves(_settings, effort.Id, recipe, marshal));
+            await SyncSharedSavesAsync(effort, recipe, marshal, push: true);
 
             var failure = attempt.ExitCode == 0
                 ? null
@@ -6018,7 +6278,7 @@ public partial class MainWindow : Window
             AppendLog("Stopped.");
             state.Phase = "Stopped";
 
-            await Task.Run(() => PortTools.PushSharedSaves(_settings, effort.Id, recipe, marshal));
+            await SyncSharedSavesAsync(effort, recipe, marshal, push: true);
             var stoppedReport = PortTools.WriteRunReport(_settings, effort.Id, effort.Name, -1,
                 DateTime.UtcNow - startedAt, exe + (args.Length > 0 ? " " + args : ""), env,
                 "stopped by you", FailureClassifier.Tail(LogTail(300), 300));
@@ -6692,16 +6952,28 @@ public partial class MainWindow : Window
         if (_primary is null) return;
         UpdateNoModsButton();
 
+        var thisUninstalling = _uninstallingId is not null
+            && string.Equals(_uninstallingId, _effort?.Id, StringComparison.OrdinalIgnoreCase);
         var thisPortBusy = _busy && string.Equals(_installingId, _effort?.Id, StringComparison.Ordinal);
 
         _primary.IsEnabled = true;
-        _cancel!.Visibility = thisPortBusy ? Visibility.Visible : Visibility.Collapsed;
+        _cancel!.Visibility = thisPortBusy && !thisUninstalling ? Visibility.Visible : Visibility.Collapsed;
 
         if (_uninstall is not null && _effort is not null)
+        {
             _uninstall.Visibility = PortStore.PortExists(_settings, _effort.Id) ? Visibility.Visible : Visibility.Collapsed;
+            _uninstall.IsEnabled = !_busy && !_running;
+        }
         // A mod's page belongs to a port that is here: nothing can be installed into a missing one.
         if (_modsBtn is not null && _effort is not null)
             _modsBtn.Visibility = PortStore.PortExists(_settings, _effort.Id) ? Visibility.Visible : Visibility.Collapsed;
+
+        if (thisUninstalling)
+        {
+            _primary.Content = "Uninstalling…";
+            _primary.IsEnabled = false;
+            return;
+        }
 
         if (thisPortBusy)
         {
@@ -6712,7 +6984,7 @@ public partial class MainWindow : Window
 
         if (_busy)
         {
-            _primary.Content = "Installing…";
+            _primary.Content = _uninstallingId is not null ? "Removing…" : "Installing…";
             _primary.IsEnabled = false;
             return;
         }
@@ -6864,6 +7136,195 @@ public partial class MainWindow : Window
         _phaseText!.Text = p.Detail;
         _phaseText.Visibility = Visibility.Visible;
         _phaseText.Foreground = p.Phase is Phase.Failed or Phase.Cancelled ? Brush("DangerBrush") : Brush("MutedBrush");
+    }
+
+    // ---------------------------------------------------------------- app-wide tasks
+
+    private sealed class ActivityRowUi
+    {
+        public Border Root = null!;
+        public TextBlock Title = null!;
+        public TextBlock Detail = null!;
+        public TextBlock Percent = null!;
+        public ProgressBar Bar = null!;
+    }
+
+    private void OnActivityChanged()
+    {
+        if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
+        if (!Dispatcher.CheckAccess())
+        {
+            try { Dispatcher.BeginInvoke(new Action(OnActivityChanged)); } catch { }
+            return;
+        }
+        if (_activityRenderQueued) return;
+        _activityRenderQueued = true;
+        try
+        {
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,
+                new Action(() => { _activityRenderQueued = false; RenderActivity(); }));
+        }
+        catch
+        {
+            _activityRenderQueued = false;
+        }
+    }
+
+    private void RenderActivity()
+    {
+        if (ActivityPanel is null) return;
+        IReadOnlyList<ActivityItem> items;
+        try { items = ActivityCenter.Shared.Snapshot(); }
+        catch { return; }
+
+        var active = items.Where(i => i.State == ActivityState.Running).ToList();
+        var visible = items.OrderBy(i => i.StartedAt).ToList();
+        if (visible.Count == 0)
+        {
+            ActivityPanel.Visibility = Visibility.Collapsed;
+            ActivityRows.Children.Clear();
+            _activityUi.Clear();
+            _activityTimer.Stop();
+            return;
+        }
+
+        ActivityPanel.Visibility = Visibility.Visible;
+        var keep = new HashSet<int>(visible.Select(i => i.Id));
+        foreach (var id in _activityUi.Keys.Where(k => !keep.Contains(k)).ToList())
+        {
+            ActivityRows.Children.Remove(_activityUi[id].Root);
+            _activityUi.Remove(id);
+        }
+
+        foreach (var item in visible)
+        {
+            if (!_activityUi.TryGetValue(item.Id, out var row))
+            {
+                row = BuildActivityRow(item);
+                _activityUi[item.Id] = row;
+                ActivityRows.Children.Add(row.Root);
+            }
+            UpdateActivityRow(row, item);
+        }
+
+        if (active.Count > 0)
+        {
+            ActivitySummary.Text = (active.Count == 1 ? active[0].Title : $"{active.Count} tasks running").ToUpperInvariant();
+            if (active.Any(t => t.Percent is null))
+            {
+                ActivityOverallBar.IsIndeterminate = true;
+                ActivityOverallBar.Value = 0;
+                ActivityPercent.Text = "Working…";
+            }
+            else
+            {
+                var avg = active.Average(t => t.Percent ?? 0);
+                ActivityOverallBar.IsIndeterminate = false;
+                ActivityOverallBar.Value = Math.Clamp(avg, 0, 100);
+                ActivityPercent.Text = $"{avg:0}%";
+            }
+            ActivityOverallBar.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            var last = visible[^1];
+            var prefix = last.State switch
+            {
+                ActivityState.Done => "Done: ",
+                ActivityState.Cancelled => "Cancelled: ",
+                _ => "Failed: "
+            };
+            ActivitySummary.Text = (prefix + last.Title).ToUpperInvariant();
+            ActivityPercent.Text = "";
+            ActivityOverallBar.Visibility = Visibility.Collapsed;
+        }
+
+        if (items.Any(i => i.State != ActivityState.Running) && !_activityTimer.IsEnabled)
+            _activityTimer.Start();
+        else if (active.Count > 0 && items.All(i => i.State == ActivityState.Running))
+            _activityTimer.Stop();
+    }
+
+    private static ActivityRowUi BuildActivityRow(ActivityItem item)
+    {
+        var root = new Border
+        {
+            BorderBrush = (Brush)Application.Current.FindResource("LineBrush"),
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Padding = new Thickness(0, 5, 0, 3)
+        };
+        var stack = new StackPanel();
+        var head = new DockPanel { Margin = new Thickness(0, 0, 0, 2) };
+        var title = new TextBlock
+        {
+            Text = item.Title,
+            FontSize = 12,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = (Brush)Application.Current.FindResource("TextBrush"),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var percent = new TextBlock
+        {
+            Style = (Style)Application.Current.FindResource("Mono"),
+            FontSize = 10.5,
+            Foreground = (Brush)Application.Current.FindResource("MutedBrush"),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(8, 0, 0, 0)
+        };
+        DockPanel.SetDock(percent, Dock.Right);
+        head.Children.Add(percent);
+        head.Children.Add(title);
+        stack.Children.Add(head);
+        var detail = new TextBlock
+        {
+            Style = (Style)Application.Current.FindResource("Meta"),
+            FontSize = 11,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            Margin = new Thickness(0, 0, 0, 4)
+        };
+        stack.Children.Add(detail);
+        var bar = new ProgressBar
+        {
+            Style = (Style)Application.Current.FindResource("Bar"),
+            Height = 4,
+            Minimum = 0,
+            Maximum = 100
+        };
+        stack.Children.Add(bar);
+        root.Child = stack;
+        return new ActivityRowUi { Root = root, Title = title, Detail = detail, Percent = percent, Bar = bar };
+    }
+
+    private static void UpdateActivityRow(ActivityRowUi row, ActivityItem item)
+    {
+        row.Title.Text = item.Title;
+        row.Detail.Text = item.Detail;
+        row.Detail.Foreground = (Brush)Application.Current.FindResource(
+            item.State == ActivityState.Failed ? "DangerBrush" : "MutedBrush");
+        row.Percent.Text = item.State switch
+        {
+            ActivityState.Done => "Done",
+            ActivityState.Failed => "Failed",
+            ActivityState.Cancelled => "Cancelled",
+            _ => item.Percent is null ? "Working…" : $"{item.Percent:0}%"
+        };
+        if (item.State == ActivityState.Failed)
+        {
+            row.Bar.Visibility = Visibility.Collapsed;
+            return;
+        }
+        row.Bar.Visibility = Visibility.Visible;
+        if (item.State == ActivityState.Running && item.Percent is null)
+        {
+            row.Bar.IsIndeterminate = true;
+            row.Bar.Value = 0;
+        }
+        else
+        {
+            row.Bar.IsIndeterminate = false;
+            row.Bar.Value = item.State == ActivityState.Cancelled ? 0 : (item.Percent ?? 100);
+        }
     }
 
     // ---------------------------------------------------------------- settings

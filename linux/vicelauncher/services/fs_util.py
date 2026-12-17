@@ -12,6 +12,7 @@ import hashlib
 import os
 import shutil
 import stat
+import time
 
 
 def _onexc(func, path, exc):
@@ -33,13 +34,70 @@ def _onexc(func, path, exc):
         pass
 
 
-def delete_tree(path: str) -> None:
-    if os.path.islink(path):
-        os.unlink(path)
-    elif os.path.isdir(path):
-        shutil.rmtree(path, onexc=_onexc)
-    elif os.path.lexists(path):
-        os.unlink(path)
+def delete_tree(path: str, progress=None) -> None:
+    if progress is None:
+        if os.path.islink(path):
+            os.unlink(path)
+        elif os.path.isdir(path):
+            shutil.rmtree(path, onexc=_onexc)
+        elif os.path.lexists(path):
+            os.unlink(path)
+        return
+
+    # The uninstall path: walk bottom-up so the bar can count what it has removed. Symlinked
+    # directories stay links and are unlinked, never followed.
+    if os.path.islink(path) or os.path.isfile(path):
+        try:
+            os.unlink(path)
+        except OSError as ex:
+            _onexc(os.unlink, path, ex)
+        progress(1, 1)
+        return
+    if not os.path.isdir(path):
+        return
+
+    total = 0
+    for _root, dirs, names in os.walk(path, followlinks=False):
+        total += len(dirs) + len(names)
+    done = 0
+    last = 0.0
+    progress(0, total)
+
+    def bump(force: bool = False) -> None:
+        nonlocal last
+        now = time.monotonic()
+        if force or done == total or now - last >= 0.08 or done % 64 == 0:
+            last = now
+            progress(done, total)
+
+    for root, dirs, names in os.walk(path, topdown=False, followlinks=False):
+        for name in names:
+            full = os.path.join(root, name)
+            try:
+                os.unlink(full)
+            except OSError as ex:
+                _onexc(os.unlink, full, ex)
+            done += 1
+            bump()
+        for name in dirs:
+            full = os.path.join(root, name)
+            try:
+                if os.path.islink(full):
+                    os.unlink(full)
+                else:
+                    os.rmdir(full)
+            except OSError as ex:
+                if os.path.islink(full):
+                    _onexc(os.unlink, full, ex)
+                else:
+                    _onexc(os.rmdir, full, ex)
+            done += 1
+            bump()
+    try:
+        os.rmdir(path)
+    except OSError as ex:
+        _onexc(os.rmdir, path, ex)
+    bump(force=True)
 
 
 def free_gb(path: str) -> float:

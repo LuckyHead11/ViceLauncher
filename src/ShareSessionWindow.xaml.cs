@@ -261,6 +261,8 @@ public partial class ShareSessionWindow : Window
         var shots = _choices.Where(c => c.Selected).OrderBy(c => c.At < 0 ? 0 : c.At)
             .Select(c => new BoardClient.SessionShot(c.Path, Math.Max(0, c.At)))
             .ToList();
+        var act = ActivityCenter.Shared.Start("Sharing session report",
+            shots.Count > 0 ? $"Uploading the report and {shots.Count} screenshot(s)…" : "Uploading the report…");
         try
         {
             var result = await BoardClient.ShareSessionAsync(_settings, _report, shots);
@@ -268,11 +270,13 @@ public partial class ShareSessionWindow : Window
             Message.Text = result.Message;
             if (!result.Ok)
             {
+                ActivityCenter.Shared.Fail(act, result.Message);
                 Message.Foreground = (Brush)FindResource("WarnBrush");
                 SendButton.IsEnabled = true;
                 CancelButton.IsEnabled = true;
                 return;
             }
+            ActivityCenter.Shared.Complete(act, "Report shared");
             Shared = true;
             Message.Foreground = (Brush)FindResource("SuccessBrush");
             CancelButton.Visibility = Visibility.Collapsed;
@@ -281,6 +285,7 @@ public partial class ShareSessionWindow : Window
         }
         catch (Exception ex)
         {
+            ActivityCenter.Shared.Fail(act, ex.Message);
             Message.Foreground = (Brush)FindResource("WarnBrush");
             Message.Text = "Could not share: " + ex.Message;
             SendButton.IsEnabled = true;

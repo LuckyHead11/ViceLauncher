@@ -12,7 +12,7 @@ from typing import Callable, List, Optional, Sequence, Tuple
 
 from gi.repository import Gdk, Gtk
 
-from ..services import board, port_store, session_reports
+from ..services import activity, board, port_store, session_reports
 from . import theme
 from .chart import ChartSurface
 from .widgets import background, box, button, confirm, divider, label, margins
@@ -407,16 +407,22 @@ def build_session_view(host: Gtk.Box, parent: Gtk.Window, settings, report: sess
     def send() -> None:
         share.set_sensitive(False)
         status.set_text("Sharing…")
+        task = activity.start("Sharing session report", "Uploading the report and its screenshots…")
 
         def done(result) -> None:
             shared, message = result
             status.set_text(message)
+            if shared:
+                activity.complete(task, "Report shared")
+            else:
+                activity.fail(task, message)
             if not shared:
                 share.set_sensitive(True)
             else:
                 share.set_label("Shared")
 
         def failed(ex) -> None:
+            activity.fail(task, str(ex))
             status.set_text("The board could not be reached: " + str(ex))
             share.set_sensitive(True)
 

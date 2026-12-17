@@ -48,6 +48,31 @@ public static class SelfTest
         Check("a save folder the user chose wins over the recipe",
             PortTools.SaveDir(savesTest, "darner", darner) == savesTest.SaveOverrides["darner"]);
 
+        // App-wide tasks: two tasks running together both stay listed with their own detail,
+        // and deleting a tree reports a running file count.
+        var actA = ActivityCenter.Shared.Start("selftest install", "Preparing");
+        var actB = ActivityCenter.Shared.Start("selftest mod install", "Finding release");
+        ActivityCenter.Shared.Update(actA, 25, "A quarter");
+        ActivityCenter.Shared.Update(actB, null, "B working");
+        var active = ActivityCenter.Shared.Snapshot(keepFinishedSeconds: 60);
+        Check("activity center lists two concurrent tasks with their detail",
+            active.Any(t => t.Id == actA.Id && t.State == ActivityState.Running && t.Percent == 25 && t.Detail == "A quarter")
+            && active.Any(t => t.Id == actB.Id && t.State == ActivityState.Running && t.Percent is null && t.Detail == "B working"));
+        ActivityCenter.Shared.Complete(actA, "A done");
+        ActivityCenter.Shared.Fail(actB, "B failed");
+        active = ActivityCenter.Shared.Snapshot(keepFinishedSeconds: 60);
+        Check("activity center keeps done and failed tasks",
+            active.Any(t => t.Id == actA.Id && t.State == ActivityState.Done && t.Percent == 100)
+            && active.Any(t => t.Id == actB.Id && t.State == ActivityState.Failed && t.Detail == "B failed"));
+        var delDir = Path.Combine(Path.GetTempPath(), "vl-delete-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(delDir, "sub"));
+        for (var i = 0; i < 5; i++) File.WriteAllText(Path.Combine(delDir, "sub", $"f{i}.txt"), "x");
+        var reports = new ProgressProbe<DeleteProgress>();
+        FsUtil.DeleteTreeAsync(delDir, reports).GetAwaiter().GetResult();
+        Check("delete with progress reports every file and removes the tree",
+            !Directory.Exists(delDir) && reports.Reports.Any(p => p.Total == 5 && p.Done == 5),
+            string.Join(",", reports.Reports.Select(p => p.Done + "/" + p.Total)));
+
         // Controller: the pad drives the same keys as the keyboard, without repeating a held button.
         var padA = GamePad.MapForTest(0, 0x1000, 0, 0);
         Check("a controller's A is Enter", padA.Count == 1 && padA[0] == System.Windows.Input.Key.Enter,
@@ -600,14 +625,24 @@ public static class SelfTest
             var zip = Path.Combine(modRoot, "testmod.zip");
             System.IO.Compression.ZipFile.CreateFromDirectory(source, zip);
             var modSettings = new Settings { WorkspaceRoot = modRoot };
-            var installed = ModInstaller.InstallCustom(modSettings, "modtest", zip, "Test mod");
+            var installReports = new ProgressProbe<ModInstaller.ModProgress>();
+            var installed = ModInstaller.InstallCustom(modSettings, "modtest", zip, "Test mod", installReports);
             Check("a custom mod zip lands in the larp port's mods folder",
                 installed.Files >= 2 && File.Exists(Path.Combine(app, "mods", "test.asi"))
                 && File.Exists(Path.Combine(app, "mods", "data", "note.txt")),
                 installed.Folder);
-            var removed = ModInstaller.Remove(modSettings, "modtest", "custom-testmod");
+            Check("adding a custom mod reports progress",
+                installReports.Reports.Any(p => p.Detail.Contains("Copying")) && installReports.Reports.Any(p => p.Detail == "Done"),
+                string.Join(" | ", installReports.Reports.Select(p => p.Detail)));
+            var removeReports = new ProgressProbe<ModInstaller.ModProgress>();
+            var removed = ModInstaller.RemoveAsync(modSettings, "modtest", "custom-testmod", removeReports)
+                .GetAwaiter().GetResult();
             Check("removing a mod deletes the files it wrote",
                 removed >= 2 && !File.Exists(Path.Combine(app, "mods", "test.asi")), removed + " removed");
+            Check("removing a mod reports progress",
+                removeReports.Reports.Any(p => p.Detail.Contains("Removing files"))
+                && removeReports.Reports.LastOrDefault()?.Detail.StartsWith("Removed") == true,
+                string.Join(" | ", removeReports.Reports.Select(p => p.Detail)));
         }
         finally
         {
@@ -1289,6 +1324,17 @@ public static class SelfTest
         timer.Start();
         System.Windows.Threading.Dispatcher.PushFrame(frame);
         timer.Stop();
+    }
+
+    /// <summary>Collects progress callbacks synchronously, for self-tests.</summary>
+    private sealed class ProgressProbe<T> : IProgress<T>
+    {
+        public readonly List<T> Reports = new();
+
+        public void Report(T value)
+        {
+            lock (Reports) Reports.Add(value);
+        }
     }
 
     /// <summary>A row's data context for the outline check: IsRunning has to notify like the real one.</summary>

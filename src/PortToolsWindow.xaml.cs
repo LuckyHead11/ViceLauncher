@@ -203,13 +203,16 @@ public partial class PortToolsWindow : Window
 
         ExportBtn.IsEnabled = false;
         StatusText.Text = "Exporting saves…";
+        var act = ActivityCenter.Shared.Start("Exporting saves for " + _effort.Name, "Writing the save archive…");
         try
         {
             var zip = await Task.Run(() => PortTools.ExportSaves(_settings, _effort.Id, _recipe));
+            ActivityCenter.Shared.Complete(act, "Saves exported");
             StatusText.Text = "Saved to " + zip;
         }
         catch (Exception ex)
         {
+            ActivityCenter.Shared.Fail(act, ex.Message);
             StatusText.Text = ex.Message;
         }
         finally
@@ -243,12 +246,18 @@ public partial class PortToolsWindow : Window
         ImportZipBtn.IsEnabled = false;
         ImportFolderBtn.IsEnabled = false;
         StatusText.Text = "Importing saves…";
+        var act = ActivityCenter.Shared.Start("Importing saves into " + _effort.Name, "Restoring save files…");
 
         try
         {
             var backup = await Task.Run(() =>
-                PortTools.ImportSaves(_settings, _effort.Id, _recipe, source, _log));
+                PortTools.ImportSaves(_settings, _effort.Id, _recipe, source, line =>
+                {
+                    ActivityCenter.Shared.Update(act, null, line);
+                    _log(line);
+                }));
 
+            ActivityCenter.Shared.Complete(act, "Saves imported");
             StatusText.Text = backup.Length > 0
                 ? "Imported. Previous saves: " + Path.GetFileName(backup)
                 : "Imported.";
@@ -256,6 +265,7 @@ public partial class PortToolsWindow : Window
         }
         catch (Exception ex)
         {
+            ActivityCenter.Shared.Fail(act, ex.Message);
             StatusText.Text = "Import failed: " + ex.Message;
         }
         finally
@@ -394,20 +404,29 @@ public partial class PortToolsWindow : Window
         StopButton.Visibility = Visibility.Visible;
         _prepStart = DateTime.UtcNow;
         StatusText.Text = "Preparing shaders · 0:00";
+        var act = ActivityCenter.Shared.Start("Preparing shaders for " + _effort.Name, "Warming shaders · 0:00");
         _memTimer.Start();
 
         try
         {
-            var code = await PortTools.PrepareShadersAsync(_settings, _effort.Id, _recipe, _log, _prepCts.Token,
+            var code = await PortTools.PrepareShadersAsync(_settings, _effort.Id, _recipe, line =>
+            {
+                ActivityCenter.Shared.Update(act, null, line.Length > 100 ? line[..100] : line);
+                _log(line);
+            }, _prepCts.Token,
                 p => Dispatcher.BeginInvoke(new Action(() => _prepProcess = p)));
+            if (code == 0) ActivityCenter.Shared.Complete(act, "Shader warm-up finished");
+            else ActivityCenter.Shared.Fail(act, "Exited with code " + code);
             StatusText.Text = code == 0 ? "Shader warm-up finished." : "Shader warm-up exited with " + code + ".";
         }
         catch (OperationCanceledException)
         {
+            ActivityCenter.Shared.Cancel(act, "Shader warm-up cancelled");
             StatusText.Text = "Shader warm-up cancelled.";
         }
         catch (Exception ex)
         {
+            ActivityCenter.Shared.Fail(act, ex.Message);
             StatusText.Text = "Could not prepare shaders: " + ex.Message;
         }
         finally
@@ -521,17 +540,24 @@ public partial class PortToolsWindow : Window
 
         RepairBtn.IsEnabled = false;
         StatusText.Text = "Repairing…";
+        var act = ActivityCenter.Shared.Start("Repairing " + _effort.Name, "Checking game files…");
 
         try
         {
-            var result = await PortTools.RepairAsync(_settings, _effort.Id, _recipe, _state, _log,
-                CancellationToken.None);
+            var result = await PortTools.RepairAsync(_settings, _effort.Id, _recipe, _state,
+                line =>
+                {
+                    ActivityCenter.Shared.Update(act, null, line.Length > 100 ? line[..100] : line);
+                    _log(line);
+                }, CancellationToken.None);
+            ActivityCenter.Shared.Complete(act, "Repair finished");
             CheckText.Text = $"Repair finished: {result.Linked} missing file(s) linked, {result.Copied} copied, " +
                              $"{result.Skipped} skipped.";
             StatusText.Text = "Repair finished.";
         }
         catch (Exception ex)
         {
+            ActivityCenter.Shared.Fail(act, ex.Message);
             StatusText.Text = "Repair failed: " + ex.Message;
         }
         finally
@@ -543,18 +569,29 @@ public partial class PortToolsWindow : Window
     private async void Check_Click(object sender, RoutedEventArgs e)
     {
         CheckText.Text = "Checking…";
+        var act = ActivityCenter.Shared.Start("Checking game files for " + _effort.Name,
+            "Reading the game folder…");
 
         var folder = _settings.GameFolder;
         var scan = _scan;
-        if (!string.IsNullOrWhiteSpace(folder) && Directory.Exists(folder))
-            scan = await Task.Run(() => SystemInfo.Scan(folder!));
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(folder) && Directory.Exists(folder))
+                scan = await Task.Run(() => SystemInfo.Scan(folder!));
 
-        var warnings = Checksums.CheckGameFolder(_settings, _state, scan);
-        if (scan is not null) warnings.AddRange(GameBuildCheck.Check(scan));
+            var warnings = Checksums.CheckGameFolder(_settings, _state, scan);
+            if (scan is not null) warnings.AddRange(GameBuildCheck.Check(scan));
 
-        CheckText.Text = warnings.Count == 0
-            ? "No problems found: the game folder is where the install expects it, and it matches a known build."
-            : string.Join("\n", warnings.Select(w => "• " + w));
+            ActivityCenter.Shared.Complete(act, warnings.Count == 0 ? "No problems found" : $"{warnings.Count} warning(s)");
+            CheckText.Text = warnings.Count == 0
+                ? "No problems found: the game folder is where the install expects it, and it matches a known build."
+                : string.Join("\n", warnings.Select(w => "• " + w));
+        }
+        catch (Exception ex)
+        {
+            ActivityCenter.Shared.Fail(act, ex.Message);
+            CheckText.Text = "Check failed: " + ex.Message;
+        }
     }
 
     // ------------------------------------------------------------------ output

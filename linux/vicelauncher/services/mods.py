@@ -816,10 +816,36 @@ def _pick_main_asset(mod: Mod, rule: Optional[dict], family: str, tag: str, asse
     return pick
 
 
-def _download(url: str, path: str, timeout: int = 240) -> None:
+def _report(progress, detail: str, percent: Optional[float] = None) -> None:
+    if progress is not None:
+        try:
+            progress(detail, percent)
+        except Exception:  # noqa: BLE001 - UI progress must not break an install
+            pass
+
+
+def _download(url: str, path: str, timeout: int = 240, progress=None, label: Optional[str] = None) -> None:
     req = urllib.request.Request(url, headers={"User-Agent": "ViceLauncher/2.4"})
     with urllib.request.urlopen(req, timeout=timeout) as res, open(path, "wb") as out:
-        shutil.copyfileobj(res, out)
+        total = int(res.headers.get("Content-Length") or 0)
+        name = label or os.path.basename(path)
+        read = 0
+        last = 0.0
+        _report(progress, f"Downloading {name}…", None)
+        while True:
+            chunk = res.read(64 * 1024)
+            if not chunk:
+                break
+            out.write(chunk)
+            read += len(chunk)
+            now = time.monotonic()
+            if now - last >= 0.12:
+                last = now
+                pct = min(100.0, read * 100.0 / total) if total > 0 else None
+                detail = (f"{name} — {read / 1048576:.1f} of {total / 1048576:.1f} MB"
+                          if total > 0 else f"{name} — {read / 1048576:.1f} MB")
+                _report(progress, detail, pct)
+        _report(progress, f"{name} — {read / 1048576:.1f} MB", 100.0 if total > 0 else None)
 
 
 # ---------------------------------------------------------------- dependencies
@@ -839,13 +865,15 @@ def _ensure_darner_setting(layout: Layout) -> None:
         pass
 
 
-def _ensure_vise(settings, port_id: str, layout: Layout) -> None:
+def _ensure_vise(settings, port_id: str, layout: Layout, progress=None) -> None:
+    _report(progress, "Finding the VISE loader release…")
     tag, assets = _resolve_release("letilav0/VISE")
     info = _pick_asset(assets, "VISE-Runner-Bundle-*-windows-x64.zip", tag)
     temp = tempfile.mkdtemp(prefix="vice-vise-")
     try:
         file = os.path.join(temp, info["name"])
-        _download(info["browser_download_url"], file)
+        _download(info["browser_download_url"], file, progress=progress, label=str(info["name"]))
+        _report(progress, "Extracting " + str(info["name"]) + "…")
         root = _extract(file, temp)
         plan: list = []
         _vise_bundle_plan(root, plan)
@@ -886,13 +914,15 @@ def _ensure_vise(settings, port_id: str, layout: Layout) -> None:
         shutil.rmtree(temp, ignore_errors=True)
 
 
-def _ensure_vicehook(settings, port_id: str, layout: Layout) -> None:
+def _ensure_vicehook(settings, port_id: str, layout: Layout, progress=None) -> None:
+    _report(progress, "Finding the ViceHook release…")
     tag, assets = _resolve_release("ACDevkit/Kerosene")
     info = _pick_kerosene_asset(assets, tag, layout.family)
     temp = tempfile.mkdtemp(prefix="vice-hook-")
     try:
         file = os.path.join(temp, info["name"])
-        _download(info["browser_download_url"], file)
+        _download(info["browser_download_url"], file, progress=progress, label=str(info["name"]))
+        _report(progress, "Extracting " + str(info["name"]) + "…")
         root = _extract(file, temp)
         hook = os.path.join(root, "mods", "ViceHook.dll")
         if not os.path.isfile(hook):
@@ -908,15 +938,17 @@ def _ensure_vicehook(settings, port_id: str, layout: Layout) -> None:
         shutil.rmtree(temp, ignore_errors=True)
 
 
-def _ensure_vicehook_loader(layout: Layout) -> None:
+def _ensure_vicehook_loader(layout: Layout, progress=None) -> None:
     if not layout.loader_dir:
         return
+    _report(progress, "Finding the ViceHook loader release…")
     tag, assets = _resolve_release("ACDevkit/Kerosene")
     info = _pick_kerosene_asset(assets, tag, layout.family)
     temp = tempfile.mkdtemp(prefix="vice-hook-l-")
     try:
         file = os.path.join(temp, info["name"])
-        _download(info["browser_download_url"], file)
+        _download(info["browser_download_url"], file, progress=progress, label=str(info["name"]))
+        _report(progress, "Extracting " + str(info["name"]) + "…")
         root = _extract(file, temp)
         loader = os.path.join(root, "bin", "xinput1_4.dll")
         if os.path.isfile(loader):
@@ -928,8 +960,9 @@ def _ensure_vicehook_loader(layout: Layout) -> None:
 
 # ---------------------------------------------------------------- install / remove
 
-def install(settings, mod: Mod, port_id: str) -> Tuple[int, int, str, str, str]:
+def install(settings, mod: Mod, port_id: str, progress=None) -> Tuple[int, int, str, str, str]:
     """(files added, files skipped, folder, version, note). Raises with a readable reason."""
+    _report(progress, "Preparing " + mod.name + "…")
     rule = rule_for(mod.id)
     if rule and rule.get("kind") in ("manual", "external", "no-release"):
         raise RuntimeError(blocked_reason(rule))
@@ -942,20 +975,24 @@ def install(settings, mod: Mod, port_id: str) -> Tuple[int, int, str, str, str]:
     kind = str((rule or {}).get("kind") or "auto")
     requires = str((rule or {}).get("requires") or "")
     if (kind == "vise" or requires == "vise") and not layout.has_vise:
-        _ensure_vise(settings, port_id, layout)
+        _report(progress, "Installing the VISE mod loader…")
+        _ensure_vise(settings, port_id, layout, progress)
         notes.append("VISE mod loader installed on this port")
     if requires == "vicehook" and not layout.has_vicehook:
-        _ensure_vicehook(settings, port_id, layout)
+        _report(progress, "Installing ViceHook…")
+        _ensure_vicehook(settings, port_id, layout, progress)
         notes.append("ViceHook installed on this port")
     if (requires == "vicehook" and layout.loader_dir and layout.family != "minixs"
             and not os.path.isfile(os.path.join(layout.loader_dir, "xinput1_4.dll"))):
-        _ensure_vicehook_loader(layout)
+        _report(progress, "Installing the ViceHook loader…")
+        _ensure_vicehook_loader(layout, progress)
     if requires == "kerosene" and not layout.has_kerosene:
         raise RuntimeError(
             "This is a Kerosene addon: install Kerosene on this port first (Mods > Kerosene), then add this.")
     if layout.family == "darner":
         _ensure_darner_setting(layout)
 
+    _report(progress, f"Finding the latest release of {mod.name}…")
     tag, assets = _resolve_release(mod.repo)
     if kind == "kerosene":
         asset = _pick_kerosene_asset(assets, tag, layout.family)
@@ -965,13 +1002,17 @@ def install(settings, mod: Mod, port_id: str) -> Tuple[int, int, str, str, str]:
         asset = _pick_main_asset(mod, rule, layout.family, tag, assets)
     temp = tempfile.mkdtemp(prefix="vice-mod-")
     try:
-        file = os.path.join(temp, os.path.basename(str(asset["name"])))
-        _download(str(asset["browser_download_url"]), file)
+        asset_name = str(asset["name"])
+        file = os.path.join(temp, os.path.basename(asset_name))
+        _report(progress, f"Downloading {asset_name}…")
+        _download(str(asset["browser_download_url"]), file, progress=progress, label=asset_name)
         plan: list = []
         if file.lower().endswith(".zip"):
+            _report(progress, f"Extracting {asset_name}…")
             root = _extract(file, temp)
             if kind == "auto" and not requires and not layout.has_vise and _has_vise_shape(root):
-                _ensure_vise(settings, port_id, layout)
+                _report(progress, "Installing the VISE mod loader…")
+                _ensure_vise(settings, port_id, layout, progress)
                 notes.append("VISE mod loader installed on this port")
             _build_zip_plan(rule, kind, layout, root, plan)
         else:
@@ -987,7 +1028,8 @@ def install(settings, mod: Mod, port_id: str) -> Tuple[int, int, str, str, str]:
         for extra in (rule or {}).get("extraAssets") or []:
             einfo = _pick_asset(assets, str(extra.get("asset") or ""), tag)
             efile = os.path.join(temp, "extra-" + os.path.basename(str(einfo["name"])))
-            _download(str(einfo["browser_download_url"]), efile)
+            _report(progress, f"Downloading {einfo['name']}…")
+            _download(str(einfo["browser_download_url"]), efile, progress=progress, label=str(einfo["name"]))
             plan.append((efile, str(extra.get("dest") or "mods"), _norm(extra.get("to") or "") or os.path.basename(efile)))
         if not plan:
             raise RuntimeError("No installable files were found in that release for this port.")
@@ -1010,7 +1052,11 @@ def install(settings, mod: Mod, port_id: str) -> Tuple[int, int, str, str, str]:
         file_map: dict = {}
         copied: list = []
         skipped: list = []
-        for src, dest, rel in plan:
+        planned = len(plan)
+        for index, (src, dest, rel) in enumerate(plan):
+            if index == 0 or index % 8 == 0 or index == planned - 1:
+                _report(progress, f"Copying files — {index + 1} of {planned}",
+                        (index + 1) * 100.0 / planned if planned else 100.0)
             base = layout.dir_for(dest)
             if not base:
                 raise RuntimeError(f"This port has no {dest} folder for {os.path.basename(_norm(rel))}.")
@@ -1047,6 +1093,8 @@ def install(settings, mod: Mod, port_id: str) -> Tuple[int, int, str, str, str]:
                     raise RuntimeError("The Kerosene package did not contain its xinput1_4.dll loader.")
 
         keep = {_key(d, r) for d, r in copied}
+        if previous is not None or replaced:
+            _report(progress, "Removing old files…")
         if previous is not None:
             _delete_entry(settings, layout, previous, keep)
             items.remove(previous)
@@ -1061,12 +1109,14 @@ def install(settings, mod: Mod, port_id: str) -> Tuple[int, int, str, str, str]:
         note = " · ".join(notes)
         if (rule or {}).get("note"):
             note = str(rule["note"]) if not note else str(rule["note"]) + " · " + note
+        _report(progress, "Done", 100.0)
         return len(copied), len(skipped), layout.mods_dir, tag, note
     finally:
         shutil.rmtree(temp, ignore_errors=True)
 
 
-def install_custom(settings, port_id: str, source: str, name: str) -> Tuple[int, int, str, str]:
+def install_custom(settings, port_id: str, source: str, name: str, progress=None) -> Tuple[int, int, str, str]:
+    _report(progress, "Preparing the mod file…")
     layout = layout_for(settings, port_id)
     folder = layout.mods_dir
     os.makedirs(folder, exist_ok=True)
@@ -1080,6 +1130,7 @@ def install_custom(settings, port_id: str, source: str, name: str) -> Tuple[int,
     temp: Optional[str] = None
     try:
         if source.lower().endswith(".zip"):
+            _report(progress, f"Extracting {os.path.basename(source)}…")
             temp = tempfile.mkdtemp(prefix="vice-mod-c-")
             root = _extract(source, temp)
             _auto_mods_plan(root, plan)
@@ -1087,7 +1138,11 @@ def install_custom(settings, port_id: str, source: str, name: str) -> Tuple[int,
             plan.append((source, "mods", os.path.basename(source)))
         files: List[str] = []
         skipped: List[str] = []
-        for src, _dest, rel in plan:
+        planned = len(plan)
+        for index, (src, _dest, rel) in enumerate(plan):
+            if index == 0 or index % 8 == 0 or index == planned - 1:
+                _report(progress, f"Copying files — {index + 1} of {planned}",
+                        (index + 1) * 100.0 / planned if planned else 100.0)
             rel = _norm(rel)
             if _key("mods", rel) in claimed:
                 skipped.append(rel)
@@ -1100,52 +1155,61 @@ def install_custom(settings, port_id: str, source: str, name: str) -> Tuple[int,
         if not files and not skipped:
             raise RuntimeError("No files found to add.")
         if previous is not None:
+            _report(progress, "Removing old files…")
             _delete_entry(settings, layout, previous, {_key("mods", f) for f in files})
             items.remove(previous)
         items.append({"mod": mod_id, "name": name, "version": "custom", "port": port_id, "source": source,
                       "files": ["mods:" + f for f in files], "installed": int(time.time()), "layout": 2,
                       "file_map": {"mods": files}})
         _save(items)
+        _report(progress, "Done", 100.0)
         return len(files), len(skipped), folder, "custom"
     finally:
         if temp:
             shutil.rmtree(temp, ignore_errors=True)
 
 
-def remove(settings, port_id: str, mod_id: str) -> int:
+def remove(settings, port_id: str, mod_id: str, progress=None) -> int:
+    _report(progress, "Finding the mod's files…")
     items = installed()
     entry = next((m for m in items if str(m.get("port", "")).lower() == port_id.lower()
                   and str(m.get("mod", "")).lower() == mod_id.lower()), None)
     if entry is None:
         return 0
     layout = layout_for(settings, port_id)
-    removed = 0
+    targets: List[tuple] = []
     if int(entry.get("layout") or 1) >= 2 and isinstance(entry.get("file_map"), dict):
         for dest, rels in entry["file_map"].items():
             base = layout.dir_for(dest)
             if not base:
                 continue
             for rel in rels or []:
-                full = os.path.join(base, _norm(rel).replace("/", os.sep))
-                if os.path.isfile(full):
-                    try:
-                        os.remove(full)
-                        _remove_empty(full, base)
-                        removed += 1
-                    except OSError:
-                        pass
+                targets.append((os.path.join(base, _norm(rel).replace("/", os.sep)), base))
     else:
         for base in layout.legacy_mods_dirs():
             for rel in entry.get("files") or []:
-                full = os.path.join(base, _norm(rel).replace("/", os.sep))
-                if os.path.isfile(full):
-                    try:
-                        os.remove(full)
-                        _remove_empty(full, base)
-                        removed += 1
-                    except OSError:
-                        pass
+                targets.append((os.path.join(base, _norm(rel).replace("/", os.sep)), base))
+    total = len(targets)
+    done = 0
+    removed = 0
+    last = 0.0
+    _report(progress, f"Removing files — 0 of {total}", 0.0 if total else None)
+    for full, base in targets:
+        if os.path.isfile(full):
+            try:
+                os.remove(full)
+                _remove_empty(full, base)
+                removed += 1
+            except OSError:
+                pass
+        done += 1
+        now = time.monotonic()
+        if done == total or now - last >= 0.09 or done % 32 == 0:
+            last = now
+            _report(progress, f"Removing files — {done} of {total}",
+                    done * 100.0 / total if total else None)
     _save([m for m in items if m is not entry])
+    _report(progress, f"Removed {removed} file(s)", 100.0)
     return removed
 
 

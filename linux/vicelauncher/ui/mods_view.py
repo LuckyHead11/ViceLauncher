@@ -9,8 +9,8 @@ from urllib.parse import quote
 
 from gi.repository import Gdk, GdkPixbuf, Gio, Gtk
 
-from ..services import http, mods, paths, port_store, runners
-from .widgets import background, box, button, chip, divider, label, margins, open_uri
+from ..services import activity, http, mods, paths, port_store, runners
+from .widgets import Bar, background, box, button, chip, divider, label, margins, open_uri, ui
 
 SORTS = ("Most used", "Most stars", "Newest", "A to Z")
 
@@ -92,9 +92,9 @@ class ModsPage(Gtk.Stack):
         self.list_page.set_child(inner)
         self.add_named(self.list_page, "list")
 
-        inner.append(label("PORTWATCH · COMMUNITY MODS", "colhead"))
+        inner.append(label("PORTWATCH Â· COMMUNITY MODS", "colhead"))
         inner.append(margins(label("Mods", "sessiontitle"), top=4))
-        self.hint = label("Reading the catalogue…", "meta", wrap=True)
+        self.hint = label("Reading the catalogueâ€¦", "meta", wrap=True)
         inner.append(margins(self.hint, top=5))
 
         toolbar = box(False, 10)
@@ -112,7 +112,7 @@ class ModsPage(Gtk.Stack):
         self.port_dd.connect("notify::selected", lambda *_: self._sort_changed())
         toolbar.append(self.port_dd)
 
-        custom = button("Add a mod file…", "secondary", self._custom_clicked)
+        custom = button("Add a mod fileâ€¦", "secondary", self._custom_clicked)
         toolbar.append(custom)
         suggest = button("Suggest a mod", "secondary", self._suggest_clicked,
                          tooltip="Open a GitHub issue with the mod you want to see here")
@@ -150,7 +150,8 @@ class ModsPage(Gtk.Stack):
         if self.all_mods and not force:
             return
         self.loading = True
-        self.hint.set_text("Reading the catalogue…")
+        self.hint.set_text("Reading the catalogueâ€¦")
+        task = activity.start("Refreshing mod catalogue", "Reading PortWatch's mod listâ€¦")
         self._load_ports()
 
         def work():
@@ -159,17 +160,19 @@ class ModsPage(Gtk.Stack):
         def done(result):
             self.loading = False
             self.all_mods, offline, error = result
+            activity.complete(task, f"{len(self.all_mods)} mods listed")
             if not self.all_mods:
                 self.hint.set_text("The mod catalogue could not be read. Check the connection and press Refresh.")
             elif offline:
                 self.hint.set_text(f"{len(self.all_mods)} mods, from the copy saved with the launcher.")
             else:
-                self.hint.set_text(f"{len(self.all_mods)} mods from PortWatch · add one to an installed port.")
+                self.hint.set_text(f"{len(self.all_mods)} mods from PortWatch Â· add one to an installed port.")
             self._fill_ports()
             self._render()
 
         def failed(ex):
             self.loading = False
+            activity.fail(task, str(ex))
             self.hint.set_text("The mod catalogue could not be read: " + str(ex))
 
         background(work, done, failed)
@@ -338,7 +341,7 @@ class ModsPage(Gtk.Stack):
         spacer = Gtk.Box()
         spacer.set_hexpand(True)
         pills.append(spacer)
-        pills.append(label(f"★ {mod.stars}", "modpill"))
+        pills.append(label(f"â˜… {mod.stars}", "modpill"))
         overlay.add_overlay(pills)
         return overlay
 
@@ -502,6 +505,9 @@ class ModsPage(Gtk.Stack):
         remove = button("Remove from this port", "ghost")
         remove.set_sensitive(False)
         install_body.append(margins(remove, top=6))
+        progress = Bar("bar4")
+        progress.set_visible(False)
+        install_body.append(margins(progress.widget, top=6))
         status = label("", "meta", wrap=True)
         install_body.append(margins(status, top=10))
         if rule and rule.get("note"):
@@ -533,6 +539,8 @@ class ModsPage(Gtk.Stack):
                 status.add_css_class(cls)
             status.set_text(text)
 
+        working = False
+
         def sync() -> None:
             port = target_port()
             entry = None
@@ -556,9 +564,11 @@ class ModsPage(Gtk.Stack):
                 if entry is not None:
                     ok, detail = mods.verify(self.settings, port.id, entry)
                     broken = not ok
-            install.set_label("Repair" if broken else ("Update" if update else ("Reinstall" if entry else "Download and add")))
-            install.set_sensitive(port is not None and block is None)
-            remove.set_sensitive(bool(entry))
+            install.set_label("Workingâ€¦" if working else
+                              "Repair" if broken else ("Update" if update else ("Reinstall" if entry else "Download and add")))
+            install.set_sensitive(not working and port is not None and block is None)
+            remove.set_sensitive(not working and bool(entry))
+            chosen.set_sensitive(not working and bool(ranked_ports))
             if port is None:
                 port_note.set_text("")
                 _set_status("")
@@ -585,15 +595,39 @@ class ModsPage(Gtk.Stack):
                 _set_status(f"Installed ({current})" + (f" \u00b7 {mod.release} available" if update else ""))
 
         def do_install(port) -> None:
+            nonlocal working
+            working = True
             install.set_sensitive(False)
+            remove.set_sensitive(False)
+            chosen.set_sensitive(False)
             install.set_label("Downloading\u2026")
-            _set_status("")
+            progress.set_visible(True)
+            progress.set_indeterminate(True)
+            _set_status("Preparingâ€¦")
+            task = activity.start(f"Installing mod {mod.name} into {port.name or port.id}", "Preparingâ€¦")
+
+            def report(detail: str, percent: Optional[float] = None) -> None:
+                activity.update(task, detail, percent)
+
+                def show():
+                    _set_status(detail)
+                    progress.set_visible(True)
+                    if percent is None:
+                        progress.set_indeterminate(True)
+                    else:
+                        progress.set_indeterminate(False)
+                        progress.set_value(percent)
+                ui(show)
 
             def work():
-                return mods.install(self.settings, mod, port.id)
+                return mods.install(self.settings, mod, port.id, progress=report)
 
             def done(result):
+                nonlocal working
                 files, skipped, folder, version, note = result
+                working = False
+                progress.set_visible(False)
+                activity.complete(task, f"Installed {mod.name} â€” {files} file(s)")
                 sync()
                 self._render()
                 if self.on_changed is not None:
@@ -603,6 +637,10 @@ class ModsPage(Gtk.Stack):
                             + (f" {note}" if note else ""))
 
             def failed(ex):
+                nonlocal working
+                working = False
+                progress.set_visible(False)
+                activity.fail(task, str(ex))
                 sync()
                 _set_status("Could not install: " + str(ex), "danger-text")
 
@@ -610,7 +648,7 @@ class ModsPage(Gtk.Stack):
 
         def install_clicked(_b) -> None:
             port = target_port()
-            if port is None:
+            if port is None or working:
                 return
             answer = self._answer(mod, port.id, port.name)
             if not (answer is not None and answer.works):
@@ -626,24 +664,69 @@ class ModsPage(Gtk.Stack):
             do_install(port)
 
         def remove_clicked(_b) -> None:
+            nonlocal working
             port = target_port()
-            if port is None:
+            if port is None or working:
                 return
 
             def answer(ok: bool) -> None:
+                nonlocal working
                 if not ok:
                     return
-                removed = mods.remove(self.settings, port.id, mod.id)
-                status.set_text(f"Removed {removed} file(s).")
+                working = True
                 sync()
-                self._render()
-                if self.on_changed is not None:
-                    self.on_changed()
+                progress.set_visible(True)
+                progress.set_indeterminate(True)
+                _set_status("Finding the mod's filesâ€¦")
+                task = activity.start(f"Removing mod {mod.name} from {port.name or port.id}",
+                                      "Finding the mod's filesâ€¦")
+
+                def report(detail: str, percent: Optional[float] = None) -> None:
+                    activity.update(task, detail, percent)
+
+                    def show():
+                        _set_status(detail)
+                        progress.set_visible(True)
+                        if percent is None:
+                            progress.set_indeterminate(True)
+                        else:
+                            progress.set_indeterminate(False)
+                            progress.set_value(percent)
+                    ui(show)
+
+                def work():
+                    return mods.remove(self.settings, port.id, mod.id, progress=report)
+
+                def done(removed):
+                    nonlocal working
+                    working = False
+                    progress.set_visible(False)
+                    activity.complete(task, f"Removed {mod.name} â€” {removed} file(s)")
+                    sync()
+                    self._render()
+                    if self.on_changed is not None:
+                        self.on_changed()
+                    _set_status(f"Removed {removed} file(s).")
+
+                def failed(ex):
+                    nonlocal working
+                    working = False
+                    progress.set_visible(False)
+                    activity.fail(task, str(ex))
+                    sync()
+                    _set_status("Could not remove: " + str(ex), "danger-text")
+
+                background(work, done, failed)
 
             confirm(self.get_root(), f"Remove {mod.name} from {port.name}?",
                     "Its files are deleted from the mods folder.", "Remove", answer)
 
-        chosen.connect("notify::selected", lambda *_: sync())
+        def on_chosen(*_):
+            if not working:
+                progress.set_visible(False)
+                sync()
+
+        chosen.connect("notify::selected", on_chosen)
         install.connect("clicked", install_clicked)
         remove.connect("clicked", remove_clicked)
         sync()
@@ -691,11 +774,25 @@ class ModsPage(Gtk.Stack):
             self.hint.set_text("Pick a port under SHOW first, then add the file to it.")
             return
         name = os.path.splitext(os.path.basename(path))[0]
-        try:
-            files, skipped, folder, _version = mods.install_custom(self.settings, port_id, path, name)
+        task = activity.start(f"Adding mod file {os.path.basename(path)} to {port_id}", "Preparing the mod fileâ€¦")
+
+        def report(detail: str, percent: Optional[float] = None) -> None:
+            activity.update(task, detail, percent)
+            ui(self.hint.set_text, detail)
+
+        def work():
+            return mods.install_custom(self.settings, port_id, path, name, progress=report)
+
+        def done(result):
+            files, skipped, folder, _version = result
+            activity.complete(task, f"Added {files} file(s)")
             self.hint.set_text(f"{files} file(s) added to {folder}."
                                + (f" {skipped} already belonged to another mod." if skipped else ""))
             self._render()
-        except Exception as ex:  # noqa: BLE001
+
+        def failed(ex):
+            activity.fail(task, str(ex))
             self.hint.set_text("Could not add that file: " + str(ex))
+
+        background(work, done, failed)
 

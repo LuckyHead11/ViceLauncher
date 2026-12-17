@@ -16,9 +16,11 @@
     </Grid.RowDefinitions>
 
     <StackPanel Margin="20,16,20,8">
-      <TextBlock Text="Install queue" FontSize="18" FontWeight="SemiBold"/>
-      <TextBlock x:Name="CurrentText" Style="{StaticResource Meta}" FontSize="11.5" Margin="0,4,0,10"
+      <TextBlock x:Name="QueueTitle" Text="Install queue" FontSize="18" FontWeight="SemiBold"/>
+      <TextBlock x:Name="CurrentText" Style="{StaticResource Meta}" FontSize="11.5" Margin="0,4,0,8"
                  TextWrapping="Wrap" Text="Starting…"/>
+      <ProgressBar x:Name="QueueBar" Style="{StaticResource Bar}" Height="5" Margin="0,0,0,10"
+                   Minimum="0" Maximum="100" Visibility="Collapsed"/>
 
       <ListBox x:Name="QueueList" DisplayMemberPath="Effort.Name" Height="250"
                Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"

@@ -313,6 +313,9 @@ window.vl.deck .goldrank {{ font-size: 30px; }}
 window.vl .warn-card {{ background: {p['panel']}; border: 1px solid {p['warn']}; border-radius: 4px; padding: 11px 14px; }}
 window.vl .warn-tri {{ color: {p['warn']}; font-size: 15px; }}
 window.vl .statusbar {{ border-top: 1px solid {p['line']}; min-height: 32px; padding: 0 18px; }}
+window.vl .activitypanel {{ background: {p['panel']}; border-top: 1px solid {p['line']}; padding: 8px 18px 10px 18px; }}
+window.vl .activityrow {{ border-top: 1px solid {p['line']}; padding-top: 6px; margin-top: 6px; }}
+window.vl .activitytitle {{ font-weight: 600; font-size: 12px; }}
 window.vl .graphs {{ border-left: 1px solid {p['line']}; }}
 window.vl .graphcard {{ border-bottom: 1px solid {p['line']}; padding: 12px 16px 14px 16px; }}
 window.vl .consolehead {{ border-bottom: 1px solid {p['line']}; padding: 15px 20px; }}

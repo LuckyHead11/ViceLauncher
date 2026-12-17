@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
@@ -15,6 +16,7 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using ViceLauncher.Model;
 using ViceLauncher.Services;
+using ModProgress = ViceLauncher.Services.ModInstaller.ModProgress;
 
 namespace ViceLauncher;
 
@@ -176,10 +178,12 @@ public partial class MainWindow
     {
         if (ModCards is null || _modsLoading) return;
         _modsLoading = true;
+        var act = ActivityCenter.Shared.Start("Refreshing mod catalogue", "Reading PortWatch's mod list…");
         try
         {
             ModsHint.Text = "Reading the catalogue…";
             _mods = await ModsCatalog.LoadAsync(force);
+            ActivityCenter.Shared.Complete(act, $"{_mods.Mods.Count} mods listed");
             BuildModPortChoices();
             RenderModCards();
             if (_mods.Mods.Count == 0)
@@ -188,6 +192,12 @@ public partial class MainWindow
                 ModsHint.Text = $"{_mods.Mods.Count} mods, from the copy saved with the launcher (the live one could not be read).";
             else
                 ModsHint.Text = $"{_mods.Mods.Count} mods from PortWatch · add one to an installed port and it lands in that port's mods folder.";
+        }
+        catch (Exception ex)
+        {
+            ActivityCenter.Shared.Fail(act, ex.Message);
+            ModsHint.Text = "The mod catalogue could not be read: " + ex.Message;
+            DebugLog.Write("mods", "catalogue: " + ex.Message);
         }
         finally
         {
@@ -826,6 +836,17 @@ public partial class MainWindow
         installBody.Children.Add(install);
         installBody.Children.Add(remove);
 
+        var modBar = new ProgressBar
+        {
+            Style = (Style)FindResource("Bar"),
+            Height = 5,
+            Minimum = 0,
+            Maximum = 100,
+            Margin = new Thickness(0, 10, 0, 0),
+            Visibility = Visibility.Collapsed
+        };
+        installBody.Children.Add(modBar);
+
         var status = new TextBlock
         {
             Style = (Style)FindResource("Meta"),
@@ -890,6 +911,7 @@ public partial class MainWindow
                 string.Equals(p.Id, (picker.SelectedItem as ComboBoxItem)?.Tag as string,
                               StringComparison.OrdinalIgnoreCase));
 
+        var working = false;
         void SyncButtons(bool writeStatus = true)
         {
             var port = SelectedPort();
@@ -917,9 +939,10 @@ public partial class MainWindow
                     block = "Requires Kerosene: install Kerosene on this port first, then add this.";
                 }
             }
-            install.Content = broken ? "Repair" : update ? "Update" : entry is not null ? "Reinstall" : "Download and add";
-            install.IsEnabled = port is not null && block is null;
-            remove.IsEnabled = entry is not null;
+            install.Content = working ? "Working…" : broken ? "Repair" : update ? "Update" : entry is not null ? "Reinstall" : "Download and add";
+            install.IsEnabled = !working && port is not null && block is null;
+            remove.IsEnabled = !working && entry is not null;
+            picker.IsEnabled = !working && rankedPorts.Count > 0;
 
             if (port is null)
             {
@@ -952,13 +975,20 @@ public partial class MainWindow
             if (broken) status.Foreground = Brush("WarnBrush");
         }
 
-        picker.SelectionChanged += (_, _) => SyncButtons();
+        picker.SelectionChanged += (_, _) =>
+        {
+            if (!working)
+            {
+                modBar.Visibility = Visibility.Collapsed;
+                SyncButtons();
+            }
+        };
         SyncButtons();
 
         install.Click += async (_, _) =>
         {
             var port = SelectedPort();
-            if (port is null) return;
+            if (port is null || working) return;
 
             var answer = AnswerFor(mod, port);
             if (answer?.Works != true)
@@ -976,13 +1006,41 @@ public partial class MainWindow
                     return;
             }
 
+            working = true;
+            SyncButtons(writeStatus: false);
             install.IsEnabled = false;
             install.Content = "Downloading\u2026";
+            modBar.Visibility = Visibility.Visible;
+            modBar.IsIndeterminate = true;
+            modBar.Value = 0;
             status.Foreground = Brush("MutedBrush");
-            status.Text = "";
+            status.Text = "Preparing…";
+            var act = ActivityCenter.Shared.Start($"Installing mod {mod.Name} into {port.Name}", "Preparing…");
+            var progress = new Progress<ModProgress>(p =>
+            {
+                modBar.Visibility = Visibility.Visible;
+                if (p.Percent is null)
+                {
+                    modBar.IsIndeterminate = true;
+                    modBar.Value = 0;
+                }
+                else
+                {
+                    modBar.IsIndeterminate = false;
+                    modBar.Value = Math.Clamp(p.Percent.Value, 0, 100);
+                }
+                status.Foreground = Brush("MutedBrush");
+                status.Text = p.Detail;
+                ActivityCenter.Shared.Update(act, p.Percent, p.Detail);
+            });
             try
             {
-                var result = await ModInstaller.InstallAsync(_settings, mod, port.Id);
+                var result = await ModInstaller.InstallAsync(_settings, mod, port.Id,
+                    CancellationToken.None, progress);
+                ActivityCenter.Shared.Complete(act, $"Installed {mod.Name} — {result.Files} file(s)");
+                modBar.IsIndeterminate = false;
+                modBar.Value = 100;
+                working = false;
                 SyncButtons();
                 UpdateActions();
                 RenderModCards();
@@ -993,31 +1051,81 @@ public partial class MainWindow
             }
             catch (Exception ex)
             {
+                ActivityCenter.Shared.Fail(act, ex.Message);
+                modBar.Visibility = Visibility.Collapsed;
                 status.Foreground = Brush("DangerBrush");
                 status.Text = "Could not install: " + ex.Message;
                 DebugLog.Write("mods", $"install {mod.Id} on {port.Id} failed: {ex.Message}");
             }
             finally
             {
+                working = false;
                 // Put the button back without clearing the result line that was just set.
                 SyncButtons(writeStatus: false);
             }
         };
 
-        remove.Click += (_, _) =>
+        remove.Click += async (_, _) =>
         {
             var port = SelectedPort();
-            if (port is null) return;
+            if (port is null || working) return;
             if (!Dialog.YesNo(this, $"Remove {mod.Name}?",
                     $"Its files are deleted from {port.Name}'s mods folder.", "",
                     "Remove", "Cancel"))
                 return;
-            var removed = ModInstaller.Remove(_settings, port.Id, mod.Id);
+            working = true;
+            SyncButtons(writeStatus: false);
+            install.IsEnabled = false;
+            remove.IsEnabled = false;
+            modBar.Visibility = Visibility.Visible;
+            modBar.IsIndeterminate = true;
+            modBar.Value = 0;
             status.Foreground = Brush("MutedBrush");
-            status.Text = $"Removed {removed} file(s).";
-            SyncButtons();
-            UpdateActions();
-            RenderModCards();
+            status.Text = "Finding the mod's files…";
+            var act = ActivityCenter.Shared.Start($"Removing mod {mod.Name} from {port.Name}",
+                "Finding the mod's files…");
+            var progress = new Progress<ModProgress>(p =>
+            {
+                modBar.Visibility = Visibility.Visible;
+                if (p.Percent is null)
+                {
+                    modBar.IsIndeterminate = true;
+                    modBar.Value = 0;
+                }
+                else
+                {
+                    modBar.IsIndeterminate = false;
+                    modBar.Value = Math.Clamp(p.Percent.Value, 0, 100);
+                }
+                status.Foreground = Brush("MutedBrush");
+                status.Text = p.Detail;
+                ActivityCenter.Shared.Update(act, p.Percent, p.Detail);
+            });
+            try
+            {
+                var removed = await ModInstaller.RemoveAsync(_settings, port.Id, mod.Id, progress);
+                ActivityCenter.Shared.Complete(act, $"Removed {mod.Name} — {removed} file(s)");
+                modBar.Visibility = Visibility.Collapsed;
+                working = false;
+                status.Foreground = Brush("MutedBrush");
+                status.Text = $"Removed {removed} file(s).";
+                SyncButtons(writeStatus: false);
+                UpdateActions();
+                RenderModCards();
+            }
+            catch (Exception ex)
+            {
+                ActivityCenter.Shared.Fail(act, ex.Message);
+                modBar.Visibility = Visibility.Collapsed;
+                status.Foreground = Brush("DangerBrush");
+                status.Text = "Could not remove: " + ex.Message;
+                DebugLog.Write("mods", $"remove {mod.Id} on {port.Id} failed: {ex.Message}");
+            }
+            finally
+            {
+                working = false;
+                SyncButtons(writeStatus: false);
+            }
         };
     }
 
@@ -1110,7 +1218,7 @@ public partial class MainWindow
         catch (Exception ex) { StatusText.Text = "Could not open GitHub: " + ex.Message; }
     }
 
-    private void AddCustomMod_Click(object sender, RoutedEventArgs e)
+    private async void AddCustomMod_Click(object sender, RoutedEventArgs e)
     {
         var ports = InstalledPorts();
         if (ports.Count == 0)
@@ -1138,10 +1246,20 @@ public partial class MainWindow
         ask.ShowDialog();
         var id = ask.Result;
         if (string.IsNullOrEmpty(id) || id == "cancel") return;
+        var portName = ports.FirstOrDefault(p => string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase))?.Name ?? id;
+        var fileName = System.IO.Path.GetFileName(dialog.FileName);
+        var act = ActivityCenter.Shared.Start($"Adding mod file {fileName} to {portName}", "Preparing the mod file…");
+        var progress = new Progress<ModProgress>(p =>
+        {
+            StatusText.Text = p.Detail;
+            ActivityCenter.Shared.Update(act, p.Percent, p.Detail);
+        });
         try
         {
-            var result = ModInstaller.InstallCustom(_settings, id, dialog.FileName,
-                System.IO.Path.GetFileNameWithoutExtension(dialog.FileName));
+            var result = await ModInstaller.InstallCustomAsync(_settings, id, dialog.FileName,
+                System.IO.Path.GetFileNameWithoutExtension(dialog.FileName), progress);
+            ActivityCenter.Shared.Complete(act, $"Added {result.Files} file(s) to {portName}");
+            StatusText.Text = $"{result.Files} file(s) added to {result.Folder}.";
             MessageBox.Show($"{result.Files} file(s) added to {result.Folder}."
                             + (result.Skipped > 0 ? $" {result.Skipped} file(s) already belonged to another mod." : ""),
                 "ViceLauncher", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -1150,6 +1268,8 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
+            ActivityCenter.Shared.Fail(act, ex.Message);
+            StatusText.Text = "Could not add that file: " + ex.Message;
             MessageBox.Show("Could not add that file: " + ex.Message, "ViceLauncher",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }

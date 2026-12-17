@@ -2229,6 +2229,37 @@ def run() -> int:
     fresh.fail_install("no game folder", "NotInstalled")
     check("a failed first install stays failed", fresh.phase == "Failed", fresh.phase)
 
+    def activity_and_progress():
+        from . import activity, fs_util
+        a = activity.start("selftest install", "Preparing")
+        b = activity.start("selftest mod install", "Finding release")
+        activity.update(a, "A quarter", 25.0)
+        activity.update(b, "B working", None)
+        snap = activity.snapshot(keep_finished_seconds=60)
+        check("activity lists two concurrent tasks with their detail",
+              any(t.id == a and t.state == activity.RUNNING and t.percent == 25.0
+                  and t.detail == "A quarter" for t in snap)
+              and any(t.id == b and t.state == activity.RUNNING and t.percent is None
+                      and t.detail == "B working" for t in snap))
+        activity.complete(a, "A done")
+        activity.fail(b, "B failed")
+        snap = activity.snapshot(keep_finished_seconds=60)
+        check("activity keeps done and failed tasks",
+              any(t.id == a and t.state == activity.DONE and t.percent == 100.0 for t in snap)
+              and any(t.id == b and t.state == activity.FAILED and t.detail == "B failed" for t in snap))
+        tree = os.path.join(tmp, "delete-progress")
+        os.makedirs(os.path.join(tree, "sub"))
+        for i in range(5):
+            with open(os.path.join(tree, "sub", "f%d.txt" % i), "w", encoding="utf-8") as f:
+                f.write("x")
+        seen = []
+        fs_util.delete_tree(tree, progress=lambda done, total: seen.append((done, total)))
+        check("delete_tree with progress counts every entry and removes the tree",
+              not os.path.exists(tree) and seen and seen[0][0] == 0 and seen[-1][0] == seen[-1][1] == 6,
+              str(seen[:2] + seen[-2:]))
+
+    guard("activity and progress", activity_and_progress)
+
     shutil.rmtree(root, ignore_errors=True)
     shutil.rmtree(tmp, ignore_errors=True)
 

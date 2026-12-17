@@ -20,7 +20,7 @@ from .. import VERSION, resource
 from ..model import (Effort, FlagOption, GameFolderScan, PortState, Recipe, Rig, ago, fmt0, fmt1,
                     fmt_playtime, looks_private, parse_utc, utc_iso,
                      utc_now)
-from ..services import (app_updater, board, buildwatch, daily_trend, debug_log, diagnostics, error_reporter,
+from ..services import (activity, app_updater, board, buildwatch, daily_trend, debug_log, diagnostics, error_reporter,
                         gamepad, repo_check, failure_classifier, flag_scanner, stars, fs_util, gamecheck, hails,
                         hardlinker, history,
                         install_engine, launcher, mods, paths, pending_notes, play_cache, port_store, prefs, proton,
@@ -120,6 +120,13 @@ class MainWindow(Gtk.ApplicationWindow):
         self.running = False
         self.restoring = False
         self.installing_id: Optional[str] = None
+        self.uninstalling_id: Optional[str] = None
+        self._ports_task: Optional[int] = None
+        self._prep_task: Optional[int] = None
+        self._prep_status = ""
+        self._activity_ui: Dict[int, dict] = {}
+        self._activity_timer = 0
+        self._activity_pending = False
         self.install_progress: Optional[InstallProgress] = None
         self.launch_owner: Optional[Effort] = None
         self.current_runner: Optional[launcher.Runner] = None
@@ -165,12 +172,17 @@ class MainWindow(Gtk.ApplicationWindow):
         self.tools_button: Optional[Gtk.Button] = None
         self.mods_button: Optional[Gtk.Button] = None
         self.install_all_button: Optional[Gtk.Button] = None
+        self.update_all_button: Optional[Gtk.Button] = None
         self.runner_button: Optional[Gtk.Button] = None
         self.queued: List[str] = []
+        self.update_queued: List[str] = []
+        self._manual_update_check = False
+        self._queue_running = False
 
         self._build_chrome()
         self._apply_deck_layout()
         self._update_sort_heads()
+        activity.subscribe(self._activity_changed)
 
         GLib.timeout_add(120, self._flush_queue)
         GLib.timeout_add_seconds(30, lambda: (self._update_check_text(), True)[1])
@@ -364,6 +376,8 @@ class MainWindow(Gtk.ApplicationWindow):
         header.pack_start(brand)
 
         self.install_all_button = button("Install all", "ghost", self._install_all_clicked)
+        self.update_all_button = button("Update all", "ghost", self._update_all_clicked,
+                                        "Check for updates, then update every installed port one after another")
         self.runner_button = button("+ Runner", "ghost", self._add_runner_clicked)
 
         self.refresh_button = button("Refresh", "ghost", self._refresh_clicked)
@@ -412,7 +426,7 @@ class MainWindow(Gtk.ApplicationWindow):
         rail_actions = box(False, 8)
         rail_actions.set_halign(Gtk.Align.END)
         margins(rail_actions, left=14, right=10)
-        for extra in (self.refresh_button, self.install_all_button, self.runner_button):
+        for extra in (self.refresh_button, self.install_all_button, self.update_all_button, self.runner_button):
             extra.add_css_class("smallbtn")
             rail_actions.append(extra)
         table.append(rail_actions)
@@ -510,6 +524,28 @@ class MainWindow(Gtk.ApplicationWindow):
         start = self.settings.start_tab if self.settings.start_tab in ("play", "ports") else "play"
         self.stack.set_visible_child_name(start)
         root.append(self.stack)
+
+        # App-wide task bar: every install, update, uninstall, mod change and check reports here.
+        self.activity_panel = box(True, 0, "activitypanel")
+        self.activity_panel.set_visible(False)
+        activity_head = box(False, 0)
+        self.activity_summary = label("", "colhead")
+        self.activity_summary.set_hexpand(True)
+        self.activity_percent = label("", "mono", "muted", "small", xalign=1)
+        activity_head.append(self.activity_summary)
+        activity_head.append(self.activity_percent)
+        self.activity_panel.append(activity_head)
+        self.activity_overall = Bar("bar4")
+        self.activity_overall.widget.set_visible(False)
+        self.activity_panel.append(margins(self.activity_overall.widget, top=3, bottom=2))
+        self.activity_rows_host = box(True, 0)
+        activity_rows_scroll = Gtk.ScrolledWindow()
+        activity_rows_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        activity_rows_scroll.set_propagate_natural_height(True)
+        activity_rows_scroll.set_max_content_height(150)
+        activity_rows_scroll.set_child(self.activity_rows_host)
+        self.activity_panel.append(activity_rows_scroll)
+        root.append(self.activity_panel)
 
         # Controller hints: shown only when a joystick answers, so the letters mean something.
         self.pad_bar = box(False, 0, "padbar")
@@ -1656,17 +1692,30 @@ class MainWindow(Gtk.ApplicationWindow):
             self.list_note = "Checking the tracker…" if force else "Loading ports…"
             self.build_detail()
         self._show_check(True, "Checking the tracker…" if force else "Loading…")
+        task = activity.start("Refreshing ports" if force else "Loading ports",
+                              "Checking the tracker and Build Watch…" if force else "Reading the port list…")
+        self._ports_task = task
 
         def finish():
+            if self._ports_task is not None:
+                activity.complete(self._ports_task, "Port list loaded")
+                self._ports_task = None
             self._show_check(False, None)
             if on_done is not None:
                 on_done()
 
         def work():
             # Build Watch first: where it and the tracker both carry a port, its numbers stand.
+            if self.settings.source_buildwatch:
+                activity.update(task, "Reading Build Watch…")
             build_watch = buildwatch.load(force) if self.settings.source_buildwatch else ([], False, None)
+            if self.settings.source_portwatch:
+                activity.update(task, "Reading PortWatch…")
             result = tracker_client.load(force) if self.settings.source_portwatch else None
+            if self.settings.hails_sources:
+                activity.update(task, "Reading vi.hails.app…")
             ladder = hails.load(force) if self.settings.hails_sources else ([], False, None)
+            activity.update(task, "Merging listings…")
             return build_watch, result, ladder
 
         def done(payload):
@@ -1674,6 +1723,9 @@ class MainWindow(Gtk.ApplicationWindow):
             try:
                 self._apply_tracker(build_watch, result, ladder, notify, finish)
             except Exception as ex:  # noqa: BLE001
+                if self._ports_task is not None:
+                    activity.fail(self._ports_task, str(ex))
+                    self._ports_task = None
                 self.set_status("Tracker failed: " + str(ex))
                 self.list_note = "Nothing to list — the tracker could not be read. Press Refresh."
                 if self.effort is None:
@@ -1681,6 +1733,9 @@ class MainWindow(Gtk.ApplicationWindow):
                 finish()
 
         def failed(ex):
+            if self._ports_task is not None:
+                activity.fail(self._ports_task, str(ex))
+                self._ports_task = None
             self.set_status("Tracker failed: " + str(ex))
             self.list_note = "Nothing to list — the tracker could not be read. Press Refresh."
             if self.effort is None:
@@ -1924,6 +1979,9 @@ class MainWindow(Gtk.ApplicationWindow):
             self.build_detail()
 
         self._load_board_numbers()
+        if self._ports_task is not None:
+            activity.complete(self._ports_task, f"{len(ordered)} ports listed")
+            self._ports_task = None
 
         def after_ports():
             def after_app():
@@ -2073,12 +2131,117 @@ class MainWindow(Gtk.ApplicationWindow):
         except Exception:  # noqa: BLE001
             pass
 
+    # ---------------------------------------------------------------------------------- app-wide tasks
+
+    def _activity_changed(self) -> None:
+        if self._activity_pending:
+            return
+        self._activity_pending = True
+        GLib.idle_add(self._render_activity)
+
+    def _activity_tick(self) -> bool:
+        self._render_activity()
+        if not self.activity_panel.get_visible():
+            self._activity_timer = 0
+            return False
+        return True
+
+    def _render_activity(self) -> bool:
+        self._activity_pending = False
+        if not hasattr(self, "activity_panel"):
+            return False
+        items = activity.snapshot()
+        if not items:
+            self.activity_panel.set_visible(False)
+            for row in self._activity_ui.values():
+                row["bar"].set_indeterminate(False)
+                self.activity_rows_host.remove(row["root"])
+            self._activity_ui.clear()
+            self.activity_overall.set_indeterminate(False)
+            self.activity_overall.widget.set_visible(False)
+            return False
+
+        self.activity_panel.set_visible(True)
+        keep_ids = {task.id for task in items}
+        for tid in list(self._activity_ui):
+            if tid not in keep_ids:
+                row = self._activity_ui.pop(tid)
+                row["bar"].set_indeterminate(False)
+                self.activity_rows_host.remove(row["root"])
+        for task in items:
+            row = self._activity_ui.get(task.id)
+            if row is None:
+                row_box = box(True, 0, "activityrow")
+                head = box(False, 8)
+                title = label("", "activitytitle", ellipsize=True)
+                title.set_hexpand(True)
+                pct = label("", "mono", "muted", "small", xalign=1)
+                head.append(title)
+                head.append(pct)
+                row_box.append(head)
+                detail = label("", "meta", "small", ellipsize=True)
+                row_box.append(margins(detail, top=1, bottom=3))
+                bar = Bar("bar4")
+                row_box.append(bar.widget)
+                self.activity_rows_host.append(row_box)
+                row = {"root": row_box, "title": title, "detail": detail, "percent": pct, "bar": bar}
+                self._activity_ui[task.id] = row
+            row["title"].set_text(task.title)
+            row["detail"].set_text(task.detail)
+            if task.state == activity.RUNNING:
+                row["percent"].set_text("Working…" if task.percent is None else f"{task.percent:.0f}%")
+                row["bar"].widget.set_visible(True)
+                if task.percent is None:
+                    row["bar"].widget.set_fraction(0.0)
+                    row["bar"].set_indeterminate(True)
+                else:
+                    row["bar"].set_indeterminate(False)
+                    row["bar"].set_value(task.percent)
+            elif task.state == activity.DONE:
+                row["percent"].set_text("Done")
+                row["bar"].set_indeterminate(False)
+                row["bar"].set_value(100.0)
+                row["bar"].widget.set_visible(True)
+            else:
+                row["percent"].set_text("Cancelled" if task.state == activity.CANCELLED else "Failed")
+                row["bar"].set_indeterminate(False)
+                row["bar"].widget.set_visible(False)
+
+        active = [task for task in items if task.state == activity.RUNNING]
+        if active:
+            self.activity_summary.set_text(
+                (active[0].title if len(active) == 1 else f"{len(active)} tasks running").upper())
+            self.activity_overall.widget.set_visible(True)
+            if any(task.percent is None for task in active):
+                self.activity_percent.set_text("Working…")
+                self.activity_overall.widget.set_fraction(0.0)
+                self.activity_overall.set_indeterminate(True)
+            else:
+                avg = sum(task.percent or 0 for task in active) / len(active)
+                self.activity_percent.set_text(f"{avg:.0f}%")
+                self.activity_overall.set_indeterminate(False)
+                self.activity_overall.set_value(avg)
+        else:
+            last = items[-1]
+            prefix = ("Done: " if last.state == activity.DONE else
+                      "Cancelled: " if last.state == activity.CANCELLED else "Failed: ")
+            self.activity_summary.set_text((prefix + last.title).upper())
+            self.activity_percent.set_text("")
+            self.activity_overall.set_indeterminate(False)
+            self.activity_overall.widget.set_visible(False)
+
+        if not self._activity_timer:
+            self._activity_timer = GLib.timeout_add(500, self._activity_tick)
+        return False
+
     def _show_check(self, checking: bool, text: Optional[str]) -> None:
         if checking:
             self.check_bar.set_visible(True)
             self.check_bar.set_indeterminate(True)
             self.check_text.set_text(text or "Checking…")
             self.check_text.remove_css_class("muted")
+            if self._ports_task is not None:
+                activity.update(self._ports_task, text or "Checking…")
         else:
             self.check_bar.set_visible(False)
             self._update_check_text()
@@ -2090,6 +2253,8 @@ class MainWindow(Gtk.ApplicationWindow):
         self.check_bar.set_value(max(0.0, min(100.0, percent)))
         self.check_text.set_text(text)
         self.check_text.remove_css_class("muted")
+        if self._ports_task is not None:
+            activity.update(self._ports_task, text, percent)
 
     def _merge_hails(self, ordered: List[Effort], ladder) -> None:
         """Adds vi.hails.app's top ports that are not already here, matched by repository."""
@@ -3181,10 +3346,16 @@ class MainWindow(Gtk.ApplicationWindow):
                                   lambda line: ui(self.append_log, line),
                                   lambda status: ui(self._shader_status, status))
         self.prep = prep
+        task = activity.start("Preparing shaders for " + self.effort.name, "Warming shaders…")
+        self._prep_task = task
+        self._prep_status = ""
         try:
             prep.start()
         except Exception as ex:  # noqa: BLE001
             self.prep = None
+            if self._prep_task == task:
+                self._prep_task = None
+            activity.fail(task, str(ex))
             self.prep_button.set_label("Prepare shaders")
             self.set_status(str(ex))
             return
@@ -3196,6 +3367,17 @@ class MainWindow(Gtk.ApplicationWindow):
         if not prep.finished:
             return True
         self.prep = None
+        if self._prep_task is not None:
+            task = self._prep_task
+            self._prep_task = None
+            status_text = self._prep_status or ""
+            lower = status_text.lower()
+            if prep.exit_code == 0:
+                activity.complete(task, "Shader warm-up finished")
+            elif "stopped" in lower or "cancel" in lower:
+                activity.cancel(task, status_text or "Shader warm-up stopped")
+            else:
+                activity.fail(task, status_text or "Shader warm-up failed")
         if prep.exit_code == 0 and self.state is not None and self.effort is not None:
             # The caches belong to the build that was warm: record which one, so an update can
             # say they are out of date.
@@ -3213,6 +3395,9 @@ class MainWindow(Gtk.ApplicationWindow):
         return False
 
     def _shader_status(self, text: str) -> None:
+        self._prep_status = text
+        if self._prep_task is not None:
+            activity.update(self._prep_task, text)
         self.set_status(text)
         if self.phase_text is not None:
             self.phase_text.set_text(text)
@@ -3323,6 +3508,7 @@ class MainWindow(Gtk.ApplicationWindow):
             self.set_status("Every port that can be installed is already installed.")
             return
         self.queued = todo
+        self._queue_running = True
         self.set_status(f"Installing {len(todo)} port(s), one at a time.")
         self._install_next_queued()
 
@@ -3337,7 +3523,55 @@ class MainWindow(Gtk.ApplicationWindow):
             self._select(row)
             self.install(on_finished=self._install_next_queued)
             return
+        self._queue_running = False
         self.set_status("Install queue finished.")
+
+    def _update_all_clicked(self) -> None:
+        if self.busy or self.running:
+            self.set_status("Stop the port first, then update." if self.running
+                            else "An install is already running; wait for it to finish.")
+            return
+        if self.ports_checking:
+            self.set_status("An update check is already running.")
+            return
+        if self.ports_checked == 0 or self.ports_unknown > 0:
+            self._manual_update_check = True
+
+            def after_check():
+                self._manual_update_check = False
+                self._start_update_queue()
+            self.check_port_updates(on_done=after_check)
+            return
+        self._start_update_queue()
+
+    def _start_update_queue(self) -> None:
+        if self.busy or self.running:
+            return
+        outdated = [r.effort.id for r in self.rows
+                    if r.needs_update and port_store.port_exists(self.settings, r.effort.id)]
+        if not outdated:
+            self.set_status("Every installed port is up to date.")
+            return
+        self.update_queued = outdated
+        self._queue_running = True
+        self.set_status(f"Updating {len(outdated)} port(s), one after another.")
+        self._update_next_queued()
+
+    def _update_next_queued(self) -> None:
+        if self.busy or self.running:
+            return
+        while self.update_queued:
+            pid = self.update_queued.pop(0)
+            row = self._row_for_id(pid)
+            if row is None or not row.needs_update or not port_store.port_exists(self.settings, pid):
+                continue
+            self.port_list.select_row(row.row)
+            if self.effort is not row.effort:
+                self._select(row)
+            self.install(on_finished=self._update_next_queued)
+            return
+        self._queue_running = False
+        self.set_status("Update queue finished.")
 
     def _row_for_id(self, pid: str) -> Optional[PortRow]:
         return next((r for r in self.rows if r.effort.id == pid), None)
@@ -3387,6 +3621,8 @@ class MainWindow(Gtk.ApplicationWindow):
         self.log_visible = False
         self.append_log(f"Installing {effort.name} from {effort.repo}")
         self._update_actions()
+        task = activity.start(("Updating " if was_installed else "Installing ") + effort.name,
+                              "Preparing the download…")
         engine = InstallEngine(self.settings, effort, recipe)
 
         def progress(p: InstallProgress):
@@ -3398,6 +3634,7 @@ class MainWindow(Gtk.ApplicationWindow):
                     # The bar stays on the installing row even after the user clicks elsewhere.
                     active = p.phase not in ("Ready", "Failed", "Cancelled")
                     current.set_install_progress(active, (p.percent or 0) / 100.0, p.detail)
+                activity.update(task, p.detail, p.percent)
                 if self._is_current(effort):
                     self._update_progress(p)
             ui(apply)
@@ -3420,6 +3657,8 @@ class MainWindow(Gtk.ApplicationWindow):
 
         def done(new_state: PortState):
             self._flush_queue()
+            activity.complete(task, ("Updated to " if was_installed else "Installed ")
+                              + (getattr(engine, "release_tag", "") or effort.name))
             port_store.save_state(self.settings, effort.id, new_state)
             current = self._row_for(effort) or row
             if current is not None:
@@ -3444,6 +3683,10 @@ class MainWindow(Gtk.ApplicationWindow):
         def failed(ex: BaseException):
             self._flush_queue()
             cancelled = isinstance(ex, OperationCancelled)
+            if cancelled:
+                activity.cancel(task, "Cancelled")
+            else:
+                activity.fail(task, str(ex))
             state.fail_install("Cancelled." if cancelled else str(ex), phase_before)
             port_store.save_state(self.settings, effort.id, state)
             current = self._row_for(effort) or row
@@ -3504,6 +3747,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.ports_checking = True
         self._show_check(True, f"Checking {len(installed)} installed ports…")
         self.set_status(f"Checking {len(installed)} installed ports for updates…")
+        task = activity.start("Checking for port updates", f"Checking {len(installed)} installed ports…")
         settings = self.settings
 
         def one(r: PortRow, st: PortState):
@@ -3529,6 +3773,8 @@ class MainWindow(Gtk.ApplicationWindow):
                 if status.available:
                     self.ports_outdated += 1
             self.ports_checked += 1
+            activity.update(task, f"Checked {self.ports_checked} of {len(installed)} ports",
+                            min(100.0, self.ports_checked * 100.0 / max(1, len(installed))))
             debug_log.write("updates", f"{r.effort.id}: " + ("could not check" if status is None else
                                                              ("behind · " if status.available else "current · ")
                                                              + status.version_line))
@@ -3547,17 +3793,19 @@ class MainWindow(Gtk.ApplicationWindow):
         def done(_):
             self.ports_checking = False
             self._show_check(False, None)
+            activity.complete(task, f"{self.ports_checked} port(s) checked · {self.ports_outdated} need update"
+                              + (f" · {self.ports_unknown} unknown" if self.ports_unknown else ""))
             self._update_summary()
             debug_log.write("updates", f"ports: checked={self.ports_checked} behind={self.ports_outdated} "
                                        f"unknown={self.ports_unknown}")
-            if self.settings.auto_update_ports:
+            if self.settings.auto_update_ports and not self._manual_update_check and not self._queue_running:
                 self._auto_update_ports()
             if on_done:
                 on_done()
         background(work, done, lambda _ex: done(None))
 
     def _auto_update_ports(self) -> None:
-        if self.auto_updating or self.busy or self.running:
+        if self._queue_running or self.auto_updating or self.busy or self.running:
             return
         outdated = [r for r in self.rows if r.needs_update]
         if not outdated:
@@ -3601,8 +3849,12 @@ class MainWindow(Gtk.ApplicationWindow):
                 on_done()
             return
 
+        task = activity.start("Checking for app update", "Looking for the latest release…")
+
         def done(release):
             self.app_checked = True
+            activity.complete(task, "ViceLauncher is up to date" if release is None
+                              else f"ViceLauncher {release.tag} is available")
             if release is None:
                 self.app_outdated = False
                 debug_log.write("updates", "app: up to date")
@@ -3614,8 +3866,18 @@ class MainWindow(Gtk.ApplicationWindow):
                 self.app_update_button.set_visible(True)
                 if self.settings.auto_update_app:
                     if app_updater.can_self_update():
-                        background(lambda: app_updater.install_appimage(release),
-                                   lambda result: self._appimage_updated(result, release))
+                        upd = activity.start("Updating ViceLauncher", f"Installing {release.tag}…")
+
+                        def appimage_done(result):
+                            ok = isinstance(result, tuple) and len(result) == 2 and result[0]
+                            if ok:
+                                activity.complete(upd, f"Installed ViceLauncher {release.tag}")
+                            else:
+                                activity.fail(upd, result[1] if isinstance(result, tuple) and len(result) > 1
+                                              else "update failed")
+                            self._appimage_updated(result, release)
+
+                        background(lambda: app_updater.install_appimage(release), appimage_done)
                     else:
                         self.notifier = self.notifier or Notifier()
                         self.notifier.notify("ViceLauncher " + release.tag, "A new release is available. "
@@ -3626,6 +3888,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
         def failed(_ex):
             self.app_checked = True
+            activity.fail(task, "Could not check for app updates")
             debug_log.write("updates", "app: could not check")
             self._update_summary()
             if on_done:
@@ -3717,8 +3980,24 @@ class MainWindow(Gtk.ApplicationWindow):
                 return
             d = paths.port_dir(self.settings, effort.id)
             compat = paths.compat_dir(self.settings, effort.id)
-            self.set_status(f"Removing {effort.name}…")
+            task = activity.start("Uninstalling " + effort.name, "Counting files…")
+            self.busy = True
+            self.uninstalling_id = effort.id
+            r = self._row_for_id(effort.id)
+            self._update_actions()
+            if r is not None:
+                r.set_install_progress(True, 0.0, "Counting files…")
+            self._show_uninstall_progress(effort, "Counting files…", None)
             protons = self.protons
+
+            def report(detail: str, percent: Optional[float]) -> None:
+                activity.update(task, detail, percent)
+
+                def show():
+                    if r is not None:
+                        r.set_install_progress(True, (percent or 0.0) / 100.0, detail)
+                    self._show_uninstall_progress(effort, detail, percent)
+                ui(show)
 
             def work():
                 # A Wine server still holding the prefix would recreate files while we delete them.
@@ -3727,14 +4006,33 @@ class MainWindow(Gtk.ApplicationWindow):
                     if best is not None and best.wineserver:
                         plan = proton.LaunchPlan([], dict(os.environ), True, best, compat, best.wineserver, "proton")
                         proton.kill_wineserver(plan)
+
+                def on_progress(done: int, total: int) -> None:
+                    if total > 0:
+                        report(f"Removing files — {done} of {total}", min(100.0, done * 100.0 / total))
+                    else:
+                        report("Counting files…", None)
+
                 if os.path.lexists(d):
-                    fs_util.delete_tree(d)
+                    fs_util.delete_tree(d, progress=on_progress)
                 return not os.path.exists(d)
 
+            def cleanup() -> None:
+                self.busy = False
+                self.uninstalling_id = None
+                if r is not None:
+                    r.set_install_progress(False, 0.0)
+                self._hide_uninstall_progress(effort)
+                self._update_actions()
+
             def done(gone: bool):
+                activity.complete(task, "Removed " + effort.name)
+                cleanup()
                 self._after_uninstall(effort, d, gone)
 
             def failed(ex):
+                activity.fail(task, str(ex))
+                cleanup()
                 debug_log.write("error", f"uninstall: {ex}")
                 self._after_uninstall(effort, d, not os.path.exists(d))
                 inform(self, "Could not remove it", str(ex))
@@ -3743,6 +4041,30 @@ class MainWindow(Gtk.ApplicationWindow):
         confirm(self, f"Remove {effort.name} from this PC?",
                 "This deletes its workspace (the port's files, its downloaded release, its Proton prefix and its "
                 "saves) but never your GTA VI folder.", "Uninstall", answer)
+
+    def _show_uninstall_progress(self, effort: Effort, detail: str, percent: Optional[float]) -> None:
+        if self.effort is None or self.effort.id != effort.id:
+            return
+        if self.bar is not None:
+            self.bar.set_visible(True)
+            if percent is None:
+                self.bar.set_indeterminate(True)
+            else:
+                self.bar.set_indeterminate(False)
+                self.bar.set_value(percent)
+        if self.phase_text is not None:
+            self.phase_text.remove_css_class("danger-text")
+            self.phase_text.set_text(detail)
+            self.phase_text.set_visible(True)
+
+    def _hide_uninstall_progress(self, effort: Effort) -> None:
+        if self.effort is None or self.effort.id != effort.id:
+            return
+        if self.bar is not None:
+            self.bar.set_indeterminate(False)
+            self.bar.set_visible(False)
+        if self.phase_text is not None:
+            self.phase_text.set_visible(False)
 
     def _after_uninstall(self, effort: Effort, d: str, gone: bool) -> None:
         if self._is_current(effort):
@@ -4317,23 +4639,35 @@ class MainWindow(Gtk.ApplicationWindow):
             return
         if self.no_mods_button is not None:
             self.no_mods_button.set_visible(False)
+        this_uninstalling = (self.uninstalling_id is not None and self.effort is not None
+                             and self.uninstalling_id == self.effort.id)
         this_busy = self.busy and self.effort is not None and self.installing_id == self.effort.id
         self.primary.set_sensitive(True)
-        self.cancel_button.set_visible(this_busy)
+        self.cancel_button.set_visible(this_busy and not this_uninstalling)
+        if self.install_all_button is not None:
+            self.install_all_button.set_sensitive(not self.busy and not self.running)
+        if self.update_all_button is not None:
+            self.update_all_button.set_sensitive(not self.busy and not self.running)
         if self.prep_button is not None:
             self.prep_button.set_visible(self._can_prepare() and not self.busy and not self.running
                                          and self.prep is None)
         if self.uninstall_button is not None and self.effort is not None:
             self.uninstall_button.set_visible(port_store.port_exists(self.settings, self.effort.id))
+            self.uninstall_button.set_sensitive(not self.busy and not self.running)
         if self.mods_button is not None and self.effort is not None:
             # A mod's page belongs to a port that is here: nothing can be installed into a missing one.
             self.mods_button.set_visible(port_store.port_exists(self.settings, self.effort.id))
+            self.mods_button.set_sensitive(not self.busy and not self.running)
+        if this_uninstalling:
+            self.primary.set_label("Uninstalling…")
+            self.primary.set_sensitive(False)
+            return
         if this_busy:
             self.primary.set_label("Working…")
             self.primary.set_sensitive(False)
             return
         if self.busy:
-            self.primary.set_label("Installing…")
+            self.primary.set_label("Removing…" if self.uninstalling_id is not None else "Installing…")
             self.primary.set_sensitive(False)
             return
         if self.running:
@@ -4699,7 +5033,7 @@ class MainWindow(Gtk.ApplicationWindow):
             launcher.kill_tree(runner.proc)
             if plan is not None:
                 proton.kill_wineserver(plan)
-        if self.busy:
+        if self.busy and self.uninstalling_id is None:
             if self.install_cancel is not None:
                 self.install_cancel.cancel()
             if self.installing_id is not None:
@@ -4711,6 +5045,10 @@ class MainWindow(Gtk.ApplicationWindow):
         if self._check_timer:
             GLib.source_remove(self._check_timer)
             self._check_timer = 0
+        activity.unsubscribe(self._activity_changed)
+        if self._activity_timer:
+            GLib.source_remove(self._activity_timer)
+            self._activity_timer = 0
         # Remember where the grip was left, so the split survives a restart.
         if getattr(self, "paned", None) is not None:
             self.settings.table_height = self.paned.get_position()

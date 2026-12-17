@@ -12,7 +12,7 @@ from typing import Callable, List, Optional
 from gi.repository import GLib, Gtk
 
 from ..model import Effort, GameFolderScan, PortState, Recipe, Settings
-from ..services import gamecheck, paths, port_store, prefs, saves, shaders
+from ..services import activity, gamecheck, paths, port_store, prefs, saves, shaders
 from ..services.cancel import CancelToken
 from .widgets import (background, box, button, confirm, copy_text, divider, field_label, fit_to_screen, inform, label, margins, open_uri, pick_folder, scrolled, style_window, text_view, ui)
 
@@ -201,12 +201,24 @@ class ToolsWindow(Gtk.Window):
         content.append(row)
 
     def _export_saves(self) -> None:
-        try:
-            path = saves.export_zip(self.settings, self.effort.id, self.effort.name, self.recipe,
-                                    lambda line: self.log(line))
+        task = activity.start("Exporting saves for " + self.effort.name, "Writing the save archive…")
+
+        def log(line: str) -> None:
+            activity.update(task, line)
+            self.log(line)
+
+        def work():
+            return saves.export_zip(self.settings, self.effort.id, self.effort.name, self.recipe, log)
+
+        def done(path):
+            activity.complete(task, "Saves exported")
             self.status.set_text("Exported to " + path)
-        except Exception as ex:  # noqa: BLE001
+
+        def failed(ex):
+            activity.fail(task, str(ex))
             self.status.set_text("Could not export: " + str(ex))
+
+        background(work, done, failed)
 
     def _pick_file(self, on_pick: Callable[[str], None]) -> None:
         dlg = Gtk.FileDialog()
@@ -229,22 +241,46 @@ class ToolsWindow(Gtk.Window):
 
     def _import_zip(self) -> None:
         def run(path: str) -> None:
-            try:
-                count = saves.import_zip(self.settings, self.effort.id, self.effort.name, path, self.recipe,
-                                         lambda line: self.log(line))
+            task = activity.start("Importing saves into " + self.effort.name, "Restoring save files…")
+
+            def log(line: str) -> None:
+                activity.update(task, line)
+                self.log(line)
+
+            def work():
+                return saves.import_zip(self.settings, self.effort.id, self.effort.name, path, self.recipe, log)
+
+            def done(count):
+                activity.complete(task, "Saves imported")
                 self.status.set_text(f"Imported {count} save file(s).")
-            except Exception as ex:  # noqa: BLE001
+
+            def failed(ex):
+                activity.fail(task, str(ex))
                 self.status.set_text("Could not import: " + str(ex))
+
+            background(work, done, failed)
         self._pick_file(run)
 
     def _import_folder(self) -> None:
         def run(folder: str) -> None:
-            try:
-                count = saves.import_folder(self.settings, self.effort.id, self.effort.name, folder, self.recipe,
-                                            lambda line: self.log(line))
+            task = activity.start("Importing saves into " + self.effort.name, "Restoring save files…")
+
+            def log(line: str) -> None:
+                activity.update(task, line)
+                self.log(line)
+
+            def work():
+                return saves.import_folder(self.settings, self.effort.id, self.effort.name, folder, self.recipe, log)
+
+            def done(count):
+                activity.complete(task, "Saves imported")
                 self.status.set_text(f"Imported {count} save file(s).")
-            except Exception as ex:  # noqa: BLE001
+
+            def failed(ex):
+                activity.fail(task, str(ex))
                 self.status.set_text("Could not import: " + str(ex))
+
+            background(work, done, failed)
         pick_folder(self, "Pick the folder holding the saves", None, run)
 
     # ------------------------------------------------------------------------------- shaders
@@ -306,6 +342,9 @@ class ToolsWindow(Gtk.Window):
         prep = shaders.ShaderPrep(self.settings, self.effort.id, self.recipe,
                                   lambda line: ui(self._line, line), lambda text: ui(self._shader_state, text))
         self.prep = prep
+        task = activity.start("Preparing shaders for " + self.effort.name, "Warming shaders…")
+        self._prep_task = task
+        self._prep_status = ""
         self.shader_button.set_sensitive(False)
         self.pause_button.set_visible(True)
         self.stop_button.set_visible(True)
@@ -313,6 +352,8 @@ class ToolsWindow(Gtk.Window):
             prep.start()
         except Exception as ex:  # noqa: BLE001
             self.prep = None
+            self._prep_task = None
+            activity.fail(task, str(ex))
             self.shader_button.set_sensitive(True)
             self.pause_button.set_visible(False)
             self.stop_button.set_visible(False)
@@ -326,6 +367,17 @@ class ToolsWindow(Gtk.Window):
         if not prep.finished:
             return True
         self.prep = None
+        task = getattr(self, "_prep_task", None)
+        if task is not None:
+            self._prep_task = None
+            status_text = getattr(self, "_prep_status", "") or ""
+            lower = status_text.lower()
+            if prep.exit_code == 0:
+                activity.complete(task, "Shader warm-up finished")
+            elif "stopped" in lower or "cancel" in lower:
+                activity.cancel(task, status_text or "Shader warm-up stopped")
+            else:
+                activity.fail(task, status_text or "Shader warm-up failed")
         self.shader_button.set_sensitive(True)
         self.pause_button.set_visible(False)
         self.stop_button.set_visible(False)
@@ -335,6 +387,10 @@ class ToolsWindow(Gtk.Window):
         self.log(line)
 
     def _shader_state(self, text: str) -> None:
+        self._prep_status = text
+        task = getattr(self, "_prep_task", None)
+        if task is not None:
+            activity.update(task, text)
         self.shader_status.set_text(text)
         self.status.set_text(text)
 
@@ -409,12 +465,21 @@ class ToolsWindow(Gtk.Window):
 
     def _check_files(self) -> None:
         self.files_text.set_text("Checking…")
-        try:
-            findings = gamecheck.check(self.settings, self.effort.id, self.state, self.recipe, self.scan)
+        task = activity.start("Checking game files for " + self.effort.name, "Reading the game folder…")
+
+        def work():
+            return gamecheck.check(self.settings, self.effort.id, self.state, self.recipe, self.scan)
+
+        def done(findings):
+            activity.complete(task, f"{len(findings)} finding(s)")
             lines = [("OK   " if ok else "WARN ") + text for ok, text in findings]
             self.files_text.set_text("\n".join(lines))
-        except Exception as ex:  # noqa: BLE001
+
+        def failed(ex):
+            activity.fail(task, str(ex))
             self.files_text.set_text("Could not check: " + str(ex))
+
+        background(work, done, failed)
 
     def _repair(self) -> None:
         if self.locked:
@@ -422,17 +487,23 @@ class ToolsWindow(Gtk.Window):
         self.repair_button.set_sensitive(False)
         self.files_text.set_text("Repairing…")
         cancel = CancelToken()
+        task = activity.start("Repairing " + self.effort.name, "Checking game files…")
+
+        def log(line: str) -> None:
+            activity.update(task, line if len(line) <= 100 else line[:100])
+            self.log(line)
 
         def work():
-            return gamecheck.repair(self.settings, self.effort.id, self.state, self.recipe,
-                                    lambda line: self.log(line), cancel)
+            return gamecheck.repair(self.settings, self.effort.id, self.state, self.recipe, log, cancel)
 
         def done(count) -> None:
             self.repair_button.set_sensitive(True)
+            activity.complete(task, "Repair finished")
             self.files_text.set_text(f"Repaired {count} file(s).")
 
         def failed(ex) -> None:
             self.repair_button.set_sensitive(True)
+            activity.fail(task, str(ex))
             self.files_text.set_text("Repair failed: " + str(ex))
 
         background(work, done, failed)
