@@ -134,6 +134,9 @@ class Settings(JsonModel):
     # A save folder the user chose for a port, replacing the one its recipe names.
     save_overrides: dict = field(default_factory=dict)
 
+    # Warning cards dismissed per port, keyed by warning kind and text. A changed warning shows again.
+    dismissed_notices: dict = field(default_factory=dict)
+
     # A release tag the user chose for a port; empty means the recipe's newest/stable rule.
     port_versions: dict = field(default_factory=dict)
 

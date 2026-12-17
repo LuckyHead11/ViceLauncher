@@ -66,6 +66,14 @@ public static class SelfTest
             && active.Any(t => t.Id == actB.Id && t.State == ActivityState.Failed && t.Detail == "B failed"));
         Check("one task shows only its own bar, two show the overall header and bar",
             !ActivityCenter.ShowOverall(1) && ActivityCenter.ShowOverall(2));
+
+        // Warning cards can be dismissed per port; an edited warning shows again.
+        var noticeSettings = new Settings();
+        PortStore.DismissNotice(noticeSettings, "selftest-port", "recipe", "Known issue", "Details");
+        Check("a dismissed port warning stays hidden for the same words",
+            PortStore.NoticeDismissed(noticeSettings, "selftest-port", "recipe", "Known issue", "Details")
+            && !PortStore.NoticeDismissed(noticeSettings, "selftest-port", "recipe", "Known issue", "New details")
+            && !PortStore.NoticeDismissed(noticeSettings, "other-port", "recipe", "Known issue", "Details"));
         var delDir = Path.Combine(Path.GetTempPath(), "vl-delete-test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(delDir, "sub"));
         for (var i = 0; i < 5; i++) File.WriteAllText(Path.Combine(delDir, "sub", $"f{i}.txt"), "x");

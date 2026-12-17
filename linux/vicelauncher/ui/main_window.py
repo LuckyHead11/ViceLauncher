@@ -2416,7 +2416,9 @@ class MainWindow(Gtk.ApplicationWindow):
         e = self.effort
         self.detail.append(self._build_header(e))
         if (self.recipe.notice.title or "").strip():
-            self.detail.append(self._build_recipe_notice())
+            card = self._build_recipe_notice()
+            if card is not None:
+                self.detail.append(card)
         if looks_private(e.name):
             self.detail.append(self._build_private_notice(e))
         elif e.repo_gone:
@@ -2432,11 +2434,17 @@ class MainWindow(Gtk.ApplicationWindow):
         self.detail.append(margins(self.live_label, top=4))
         threading.Thread(target=self._load_live, args=(e.id,), daemon=True).start()
         if e.from_hails:
-            self.detail.append(self._build_hails_notice())
+            card = self._build_hails_notice()
+            if card is not None:
+                self.detail.append(card)
         elif not looks_private(e.name) and not recipe_store.has_recipe(e.id):
-            self.detail.append(self._build_unsupported())
+            card = self._build_unsupported()
+            if card is not None:
+                self.detail.append(card)
         if runners.is_user_entry(e.id):
-            self.detail.append(self._build_custom_notice())
+            card = self._build_custom_notice()
+            if card is not None:
+                self.detail.append(card)
         self.detail.append(self._build_actions())
         self.detail.append(self._build_progress())
         self.detail.append(self._build_band(e))
@@ -2525,7 +2533,26 @@ class MainWindow(Gtk.ApplicationWindow):
         stack.append(margins(label("   ·   ".join(meta), "meta", ellipsize=True), top=7))
         return stack
 
-    def _build_unsupported(self) -> Gtk.Widget:
+    def _dismiss_warning_button(self, kind: str, title: str, detail: str) -> Gtk.Widget:
+        btn = button("Dismiss", "ghost", lambda: self._dismiss_warning(kind, title, detail),
+                     tooltip="Hide this warning")
+        btn.set_valign(Gtk.Align.START)
+        btn.set_margin_start(8)
+        return btn
+
+    def _dismiss_warning(self, kind: str, title: str, detail: str) -> None:
+        if self.effort is None:
+            return
+        port_store.dismiss_notice(self.settings, self.effort.id, kind, title, detail)
+        port_store.save_settings(self.settings)
+        self.build_detail()
+
+    def _build_unsupported(self) -> Optional[Gtk.Widget]:
+        title = "This port has not been officially supported by this Launcher"
+        detail = "Expect issues and wait for an update."
+        if self.effort is not None and port_store.notice_dismissed(
+                self.settings, self.effort.id, "unsupported", title, detail):
+            return None
         card = box(False, 12, "warn-card")
         card.set_halign(Gtk.Align.START)
         margins(card, bottom=14)
@@ -2533,14 +2560,20 @@ class MainWindow(Gtk.ApplicationWindow):
         tri.set_valign(Gtk.Align.START)
         card.append(tri)
         col = box(True, 2)
-        col.append(label("This port has not been officially supported by this Launcher", "semibold", wrap=True))
-        col.append(label("Expect issues and wait for an update.", "meta"))
+        col.append(label(title, "semibold", wrap=True))
+        col.append(label(detail, "meta"))
         card.append(col)
+        card.append(self._dismiss_warning_button("unsupported", title, detail))
         return card
 
-    def _build_recipe_notice(self) -> Gtk.Widget:
+    def _build_recipe_notice(self) -> Optional[Gtk.Widget]:
         """The recipe's own caution, e.g. a port whose crashes are known and fixable."""
         notice = self.recipe.notice
+        title = notice.title or ""
+        detail = notice.text or ""
+        if self.effort is not None and port_store.notice_dismissed(
+                self.settings, self.effort.id, "recipe", title, detail):
+            return None
         card = box(False, 12, "warn-card")
         card.set_halign(Gtk.Align.START)
         margins(card, bottom=14)
@@ -2548,17 +2581,24 @@ class MainWindow(Gtk.ApplicationWindow):
         tri.set_valign(Gtk.Align.START)
         card.append(tri)
         col = box(True, 2)
-        col.append(label(notice.title, "semibold", wrap=True))
-        if (notice.text or "").strip():
-            col.append(label(notice.text, "meta", wrap=True))
+        col.append(label(title, "semibold", wrap=True))
+        if detail.strip():
+            col.append(label(detail, "meta", wrap=True))
         if (notice.url or "").strip():
             link = button(notice.link or notice.url, "ghost", lambda: open_uri(self, notice.url))
             link.set_halign(Gtk.Align.START)
             col.append(margins(link, top=2))
         card.append(col)
+        card.append(self._dismiss_warning_button("recipe", title, detail))
         return card
 
-    def _build_custom_notice(self) -> Gtk.Widget:
+    def _build_custom_notice(self) -> Optional[Gtk.Widget]:
+        title = "Custom runner — not verified"
+        detail = ("This port may contain malware — it has not been checked. Only run it if you "
+                  "trust where it came from.")
+        if self.effort is not None and port_store.notice_dismissed(
+                self.settings, self.effort.id, "custom", title, detail):
+            return None
         card = box(False, 12, "warn-card")
         card.set_halign(Gtk.Align.START)
         margins(card, bottom=14)
@@ -2566,10 +2606,10 @@ class MainWindow(Gtk.ApplicationWindow):
         tri.set_valign(Gtk.Align.START)
         card.append(tri)
         col = box(True, 2)
-        col.append(label("Custom runner — not verified", "semibold", wrap=True))
-        col.append(label("This port may contain malware — it has not been checked. Only run it if you "
-                         "trust where it came from.", "meta", wrap=True))
+        col.append(label(title, "semibold", wrap=True))
+        col.append(label(detail, "meta", wrap=True))
         card.append(col)
+        card.append(self._dismiss_warning_button("custom", title, detail))
         return card
 
     def _build_private_notice(self, effort) -> Gtk.Widget:
@@ -2587,7 +2627,14 @@ class MainWindow(Gtk.ApplicationWindow):
                 "You can change the repository link in Tools, or wait for an update.")
         return margins(label(text, "danger-text", wrap=True), bottom=10)
 
-    def _build_hails_notice(self) -> Gtk.Widget:
+    def _build_hails_notice(self) -> Optional[Gtk.Widget]:
+        title = "Listed by vi.hails.app — not tested to work"
+        e = self.effort
+        detail = (e.summary or "") + (" Its ranking comes from players' reports on that site. This "
+                                      "launcher has no recipe for it yet, so add it as a runner if you "
+                                      "want to try it.")
+        if port_store.notice_dismissed(self.settings, e.id, "hails", title, detail):
+            return None
         card = box(False, 12, "warn-card")
         card.set_halign(Gtk.Align.START)
         margins(card, bottom=14)
@@ -2595,13 +2642,10 @@ class MainWindow(Gtk.ApplicationWindow):
         tri.set_valign(Gtk.Align.START)
         card.append(tri)
         col = box(True, 2)
-        col.append(label("Listed by vi.hails.app — not tested to work", "semibold", wrap=True))
-        e = self.effort
-        detail = (e.summary or "") + (" Its ranking comes from players' reports on that site. This "
-                                      "launcher has no recipe for it yet, so add it as a runner if you "
-                                      "want to try it.")
+        col.append(label(title, "semibold", wrap=True))
         col.append(label(detail, "meta", wrap=True))
         card.append(col)
+        card.append(self._dismiss_warning_button("hails", title, detail))
         return card
 
     def _build_actions(self) -> Gtk.Widget:

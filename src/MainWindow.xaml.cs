@@ -4434,28 +4434,41 @@ public partial class MainWindow : Window
 
     private UIElement BuildUnsupportedNotice() =>
         BuildNotice("This port has not been officially supported by this Launcher",
-            "Expect issues and wait for an update.");
+            "Expect issues and wait for an update.", kind: "unsupported");
 
     private UIElement BuildHailsNotice() =>
-        BuildNotice("Listed by vi.hails.app — not tested to work",
+        BuildNotice("Listed by vi.hails.app - not tested to work",
             (_effort?.Summary ?? "") + " Its ranking comes from players' reports on that site. This launcher "
-            + "has no recipe for it yet, so add it as a runner if you want to try it.");
+            + "has no recipe for it yet, so add it as a runner if you want to try it.", kind: "hails");
 
     private UIElement BuildCustomNotice() =>
-        BuildNotice("Custom runner — not verified",
+        BuildNotice("Custom runner - not verified",
             OperatingSystem.IsWindows()
                 ? "This port was not checked by the Vice Board. Windows Defender scans the files it installs, "
                   + "but that is not proof it is safe. Only run it if you trust where it came from."
-                : "This port may contain malware — it has not been checked. Only run it if you trust where it came from.");
+                : "This port may contain malware - it has not been checked. Only run it if you trust where it came from.",
+            kind: "custom");
 
     private UIElement BuildRecipeNotice()
     {
         var notice = _recipe!.Notice;
-        return BuildNotice(notice.Title, notice.Text, notice.Url, notice.Link);
+        return BuildNotice(notice.Title, notice.Text, notice.Url, notice.Link, kind: "recipe");
     }
 
-    private UIElement BuildNotice(string title, string detail, string? url = null, string? linkText = null)
+    private void DismissNotice(string portId, string kind, string title, string detail)
     {
+        PortStore.DismissNotice(_settings, portId, kind, title, detail);
+        PortStore.SaveSettings(_settings);
+        if (string.Equals(_effort?.Id, portId, StringComparison.OrdinalIgnoreCase)) BuildDetail();
+    }
+
+    private UIElement BuildNotice(string title, string detail, string? url = null, string? linkText = null,
+        string kind = "")
+    {
+        var portId = _effort?.Id;
+        if (kind.Length > 0 && portId is not null
+            && PortStore.NoticeDismissed(_settings, portId, kind, title, detail))
+            return new Border { Visibility = Visibility.Collapsed };
         var icon = new Grid
         {
             Width = 18,
@@ -4510,6 +4523,22 @@ public partial class MainWindow : Window
         var row = new DockPanel();
         DockPanel.SetDock(icon, Dock.Left);
         row.Children.Add(icon);
+        if (kind.Length > 0 && portId is not null)
+        {
+            var dismiss = new Button
+            {
+                Style = (Style)FindResource("Ghost"),
+                Content = "Dismiss",
+                FontSize = 10.5,
+                Padding = new Thickness(8, 3, 8, 3),
+                Margin = new Thickness(10, -2, -6, 0),
+                VerticalAlignment = VerticalAlignment.Top,
+                ToolTip = "Hide this warning"
+            };
+            dismiss.Click += (_, _) => DismissNotice(portId, kind, title, detail);
+            DockPanel.SetDock(dismiss, Dock.Right);
+            row.Children.Add(dismiss);
+        }
         row.Children.Add(text);
 
         return new Border

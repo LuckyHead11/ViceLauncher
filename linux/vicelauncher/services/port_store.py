@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as _dt
+import hashlib
 import json
 import os
 from typing import Dict, List, Optional
@@ -55,6 +56,32 @@ def load_settings() -> Settings:
 def save_settings(s: Settings) -> None:
     paths.ensure_local()
     write_atomic(paths.settings_file(), _dump(s.to_json()))
+
+
+def notice_key(kind: str, title: str, detail: str) -> str:
+    """A warning card's identity: its kind and words, so an edited warning shows again."""
+    raw = f"{kind or ''}\n{title or ''}\n{detail or ''}".encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()[:16]
+
+
+def notice_dismissed(s: Settings, pid: str, kind: str, title: str, detail: str) -> bool:
+    groups = getattr(s, "dismissed_notices", None)
+    if not isinstance(groups, dict):
+        return False
+    keys = groups.get(pid)
+    return isinstance(keys, list) and notice_key(kind, title, detail) in keys
+
+
+def dismiss_notice(s: Settings, pid: str, kind: str, title: str, detail: str) -> None:
+    if not isinstance(getattr(s, "dismissed_notices", None), dict):
+        s.dismissed_notices = {}
+    keys = s.dismissed_notices.get(pid)
+    if not isinstance(keys, list):
+        keys = []
+        s.dismissed_notices[pid] = keys
+    key = notice_key(kind, title, detail)
+    if key not in keys:
+        keys.append(key)
 
 
 def load_state(s: Settings, pid: str) -> PortState:

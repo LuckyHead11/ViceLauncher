@@ -64,9 +64,38 @@ public static class PortStore
 
     private static T WithDefaults<T>(T value) where T : class
     {
-        if (value is Settings settings) settings.KnownPorts ??= new List<string>();
+        if (value is Settings settings)
+        {
+            settings.KnownPorts ??= new List<string>();
+            settings.DismissedNotices ??= new Dictionary<string, List<string>>();
+        }
         if (value is PortState state) state.Snapshot ??= new List<FileStamp>();
         return value;
+    }
+
+    /// <summary>A warning card's identity: its kind and words, so an edited warning shows again.</summary>
+    public static string NoticeKey(string kind, string title, string detail)
+    {
+        var bytes = System.Text.Encoding.UTF8.GetBytes(
+            (kind ?? "") + "\n" + (title ?? "") + "\n" + (detail ?? ""));
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes))
+            .ToLowerInvariant()[..16];
+    }
+
+    public static bool NoticeDismissed(Settings s, string id, string kind, string title, string detail)
+    {
+        if (s.DismissedNotices is null) return false;
+        return s.DismissedNotices.TryGetValue(id, out var keys) && keys is not null
+               && keys.Contains(NoticeKey(kind, title, detail));
+    }
+
+    public static void DismissNotice(Settings s, string id, string kind, string title, string detail)
+    {
+        s.DismissedNotices ??= new Dictionary<string, List<string>>();
+        if (!s.DismissedNotices.TryGetValue(id, out var keys) || keys is null)
+            s.DismissedNotices[id] = keys = new List<string>();
+        var key = NoticeKey(kind, title, detail);
+        if (!keys.Contains(key)) keys.Add(key);
     }
 
     public static Settings LoadSettings()

@@ -108,6 +108,9 @@ public sealed class Settings
     /// <summary>A save folder the user chose for a port, replacing the one its recipe names.</summary>
     public Dictionary<string, string> SaveOverrides { get; set; } = new();
 
+    /// <summary>Warning cards dismissed per port, keyed by warning kind and text. A changed warning shows again.</summary>
+    public Dictionary<string, List<string>> DismissedNotices { get; set; } = new();
+
     /// <summary>A release tag the user chose for a port, replacing the recipe's newest/stable rule.
     /// Empty means follow the recipe.</summary>
     public Dictionary<string, string> PortVersions { get; set; } = new();

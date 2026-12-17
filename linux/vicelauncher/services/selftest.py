@@ -429,6 +429,12 @@ def run() -> int:
         fresh = Settings()
         check("a fresh install lists Build Watch only",
               fresh.source_buildwatch and not fresh.source_portwatch and not fresh.hails_sources)
+        port_store.dismiss_notice(s, "p1", "recipe", "Known issue", "Details")
+        check("a dismissed port warning hides only the same warning",
+              port_store.notice_dismissed(s, "p1", "recipe", "Known issue", "Details")
+              and not port_store.notice_dismissed(s, "p1", "recipe", "Known issue", "New details")
+              and not port_store.notice_dismissed(s, "p2", "recipe", "Known issue", "Details")
+              and s.to_json()["dismissedNotices"]["p1"] == [port_store.notice_key("recipe", "Known issue", "Details")])
         flag = FlagOption.from_json({"key": "--x", "kind": 1, "default": "1"})
         check("flags.json accepts numeric and string enum kinds",
               flag.kind == "Value" and FlagOption.from_json({"kind": "env"}).kind == "Env")
