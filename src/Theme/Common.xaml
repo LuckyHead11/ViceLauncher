@@ -307,8 +307,12 @@
                     Opacity="0" IsHitTestVisible="False"/>
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-              <Border x:Name="line" Width="26" Height="4" CornerRadius="2" HorizontalAlignment="Center"
-                      Margin="0,8,0,0" Background="{DynamicResource MutedBrush}" Opacity="0.55"/>
+              <Border x:Name="line" Width="52" Height="4" HorizontalAlignment="Center"
+                      Margin="0,8,0,0" Background="{DynamicResource MutedBrush}" Opacity="0.55">
+                <Border.Clip>
+                  <RectangleGeometry Rect="13,0,26,4" RadiusX="2" RadiusY="2"/>
+                </Border.Clip>
+              </Border>
             </StackPanel>
           </Grid>
           <ControlTemplate.Triggers>
@@ -318,7 +322,6 @@
             </Trigger>
             <Trigger Property="IsChecked" Value="True">
               <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-              <Setter TargetName="line" Property="Width" Value="44"/>
               <Setter TargetName="line" Property="Background" Value="{DynamicResource OutlineBrush}"/>
               <Setter TargetName="line" Property="Opacity" Value="1"/>
             </Trigger>

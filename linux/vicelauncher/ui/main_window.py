@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import collections
 import datetime as _dt
+import math
 import os
 import re
 import subprocess
@@ -14,6 +15,10 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from typing import Callable, Dict, List, Optional, Tuple
 
+try:
+    import cairo
+except ImportError:  # the AppImage may not carry pycairo; selected bars fall back to a solid colour
+    cairo = None
 from gi.repository import Gdk, GLib, Gtk
 
 from .. import VERSION, resource
@@ -601,9 +606,12 @@ class MainWindow(Gtk.ApplicationWindow):
         lbl = label(title, "tablabel", xalign=0.5)
         lbl.set_halign(Gtk.Align.CENTER)
         content.append(lbl)
-        line = box(False, 0, "tabline")
-        line.set_halign(Gtk.Align.CENTER)
+        line = Gtk.DrawingArea()
+        line.set_content_height(4)
         line.set_size_request(26, 4)
+        line.set_halign(Gtk.Align.CENTER)
+        line.set_valign(Gtk.Align.CENTER)
+        line.set_draw_func(lambda area, cr, w, h, n=name: self._draw_tab_line(area, cr, w, h, n))
         content.append(margins(line, top=8))
         self._tab_lines[name] = line
         overlay.set_overlay(content)
@@ -615,11 +623,43 @@ class MainWindow(Gtk.ApplicationWindow):
         btn.add_controller(motion)
         return btn
 
+    def _draw_tab_line(self, _area, cr, w: int, h: int, name: str) -> None:
+        btn = self._tab_buttons.get(name)
+        active = bool(btn is not None and btn.get_active())
+        hovered = name in self._tab_hovered
+        radius = max(0.5, h / 2.0)
+        cr.new_sub_path()
+        cr.arc(w - radius, h / 2.0, radius, -math.pi / 2, math.pi / 2)
+        cr.arc(radius, h / 2.0, radius, math.pi / 2, 3 * math.pi / 2)
+        cr.close_path()
+        palette = theme.palette()
+        if active:
+            if cairo is not None:
+                fixed = 52.0
+                x0 = (w - fixed) / 2.0
+                grad = cairo.LinearGradient(x0, 0, x0 + fixed, 0)
+                for stop in palette["outline"]:
+                    hex_color, pct = stop.rsplit(" ", 1)
+                    rgba = Gdk.RGBA()
+                    rgba.parse(hex_color)
+                    grad.add_color_stop_rgb(float(pct.rstrip("%")) / 100.0, rgba.red, rgba.green, rgba.blue)
+                cr.set_source(grad)
+            else:
+                solid = theme.color("accent")
+                cr.set_source_rgba(solid.red, solid.green, solid.blue, 1.0)
+        else:
+            grey = theme.color("tab")
+            cr.set_source_rgba(grey.red, grey.green, grey.blue, 0.85 if hovered else 0.55)
+        cr.fill()
+
     def _tab_hover(self, name: str, hovered: bool) -> None:
         if hovered:
             self._tab_hovered.add(name)
         else:
             self._tab_hovered.discard(name)
+        line = self._tab_lines.get(name)
+        if line is not None:
+            line.queue_draw()
         btn = self._tab_buttons.get(name)
         target = 44.0 if btn is not None and btn.get_active() else (32.0 if hovered else 26.0)
         self._animate_tab_line(name, target, duration_ms=150)
@@ -635,6 +675,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._tab_widths[name] = target
         if abs(start - target) < 0.01 and not overshoot:
             line.set_size_request(int(round(target)), 4)
+            line.queue_draw()
             return
         gen = self._tab_gen.get(name, 0) + 1
         self._tab_gen[name] = gen
@@ -651,8 +692,10 @@ class MainWindow(Gtk.ApplicationWindow):
                 ease = 1.0 - (1.0 - t) ** 3
             width = start + (target - start) * ease
             line.set_size_request(max(4, int(round(width))), 4)
+            line.queue_draw()
             if t >= 1.0:
                 line.set_size_request(int(round(target)), 4)
+                line.queue_draw()
                 self._tab_widths[name] = target
                 return False
             return True
@@ -672,6 +715,9 @@ class MainWindow(Gtk.ApplicationWindow):
             active = key == name
             if btn.get_active() != active:
                 btn.set_active(active)
+                line = getattr(self, "_tab_lines", {}).get(key)
+                if line is not None:
+                    line.queue_draw()
             target = 44.0 if active else (32.0 if key in self._tab_hovered else 26.0)
             overshoot = active and (key == click_name or (previous is not None and previous != name))
             self._animate_tab_line(key, target, overshoot=overshoot)

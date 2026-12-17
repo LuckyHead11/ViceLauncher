@@ -137,6 +137,7 @@ public partial class MainWindow : Window
         UpdateSortHeads();
         SelectTab(_settings.StartTab == "ports" ? "ports" : "play");
         foreach (var tab in TabButtons()) _tabBarWidths[tab] = tab.IsChecked == true ? 44 : 26;
+        Loaded += (_, _) => ApplyInitialTabBars();
         ApplyCachedPlay();
 
         ApplyTheme(_settings.Theme);
@@ -1129,23 +1130,46 @@ public partial class MainWindow : Window
         bg.BeginAnimation(OpacityProperty, anim);
     }
 
+    private static Rect TabBarClipRect(double width) => new((52 - width) / 2, 0, width, 4);
+
+    private static RectangleGeometry EditableClip(Border line)
+    {
+        if (line.Clip is RectangleGeometry clip && !clip.IsFrozen) return clip;
+        var editable = line.Clip is RectangleGeometry existing
+            ? (RectangleGeometry)existing.Clone()
+            : new RectangleGeometry(new Rect(13, 0, 26, 4), 2, 2);
+        line.Clip = editable;
+        return editable;
+    }
+
+    private void ApplyInitialTabBars()
+    {
+        foreach (var tab in TabButtons())
+        {
+            if (tab.Template?.FindName("line", tab) is not Border line) continue;
+            EditableClip(line).Rect = TabBarClipRect(tab.IsChecked == true ? 44 : 26);
+        }
+    }
+
     private void AnimateTabBar(RadioButton tab, double target, bool overshoot)
     {
         if (tab.Template?.FindName("line", tab) is not Border line) return;
+        var clip = EditableClip(line);
         var from = _tabBarWidths.TryGetValue(tab, out var current)
             ? current
             : tab.IsChecked == true ? 44 : 26;
         if (overshoot) from = Math.Min(from, 26);
         _tabBarWidths[tab] = target;
         if (Math.Abs(from - target) < 0.01 && !overshoot) return;
-        var anim = new DoubleAnimation(from, target, TimeSpan.FromMilliseconds(overshoot ? 320 : 170))
+        var anim = new RectAnimation(TabBarClipRect(from), TabBarClipRect(target),
+            TimeSpan.FromMilliseconds(overshoot ? 320 : 170))
         {
             EasingFunction = overshoot
                 ? new BackEase { Amplitude = 0.45, EasingMode = EasingMode.EaseOut }
                 : new CubicEase { EasingMode = EasingMode.EaseOut },
             FillBehavior = FillBehavior.HoldEnd
         };
-        line.BeginAnimation(FrameworkElement.WidthProperty, anim);
+        clip.BeginAnimation(RectangleGeometry.RectProperty, anim);
     }
 
     private void SelectTab(string key)
