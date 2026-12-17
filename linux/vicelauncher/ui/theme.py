@@ -217,8 +217,10 @@ window.vl headerbar button.tab .tablabel {{
 window.vl headerbar button.tab:hover .tablabel, window.vl headerbar button.tab:checked .tablabel {{
   color: {p['text']};
 }}
-window.vl headerbar button.tab .tabline {{ background-color: {p['muted']}; opacity: 0.38; }}
-window.vl headerbar button.tab:hover .tabline {{ opacity: 0.65; }}
+window.vl headerbar button.tab .tabline {{
+  background-color: {p['muted']}; opacity: 0.32; border-radius: 2px;
+}}
+window.vl headerbar button.tab:hover .tabline {{ opacity: 0.55; }}
 window.vl headerbar button.tab:checked .tabline {{
   background-color: transparent; background-image: linear-gradient(90deg, {outline}); opacity: 1;
 }}

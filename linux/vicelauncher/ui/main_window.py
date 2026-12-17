@@ -510,6 +510,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.stack.add_titled(self._build_settings_page(), "settings", "SETTINGS")
 
         self._tab_buttons = {}
+        self._tab_lines = {}
         for name, title in (("play", "PLAY"), ("ports", "PORTS"), ("mods", "MODS"),
                             ("sessions", "STATISTICS"), ("settings", "SETTINGS")):
             btn = self._make_tab_button(name, title)
@@ -584,17 +585,16 @@ class MainWindow(Gtk.ApplicationWindow):
         btn.set_cursor(Gdk.Cursor.new_from_name("pointer"))
         btn.set_size_request(108, 54)
         content = box(True, 0)
-        content.set_valign(Gtk.Align.FILL)
+        content.set_halign(Gtk.Align.CENTER)
+        content.set_valign(Gtk.Align.CENTER)
         lbl = label(title, "tablabel", xalign=0.5)
         lbl.set_halign(Gtk.Align.CENTER)
-        lbl.set_valign(Gtk.Align.CENTER)
-        lbl.set_hexpand(True)
-        lbl.set_vexpand(True)
         content.append(lbl)
         line = box(False, 0, "tabline")
-        line.set_size_request(-1, 3)
-        line.set_hexpand(True)
-        content.append(line)
+        line.set_halign(Gtk.Align.CENTER)
+        line.set_size_request(18, 4)
+        content.append(margins(line, top=8))
+        self._tab_lines[name] = line
         btn.set_child(content)
         btn.connect("clicked", lambda _b, n=name: self._tab_clicked(n))
         return btn
@@ -609,6 +609,9 @@ class MainWindow(Gtk.ApplicationWindow):
             active = key == name
             if btn.get_active() != active:
                 btn.set_active(active)
+            line = getattr(self, "_tab_lines", {}).get(key)
+            if line is not None:
+                line.set_size_request(32 if active else 18, 4)
 
     def _tab_changed(self, stack, _p) -> None:
         name = stack.get_visible_child_name() or "play"
