@@ -496,6 +496,10 @@ class SettingsWindow(Gtk.Window):
 
         about = card("About")
         about.append(label(f"ViceLauncher {VERSION} (Linux) · {REPO_ROOT}", "meta", "small", wrap=True))
+        about.append(margins(label(
+            "Five tabs: Play, Ports, Mods, Statistics and Settings. The Mods tab is the built-in mod "
+            "manager: browse PortWatch's catalogue, add, update, repair or remove mods per port, add "
+            "your own mod file, and launch with or without mods.", "meta", "small", wrap=True), top=6))
         advanced.append(about)
 
         foot = box(False, 0, "footer")

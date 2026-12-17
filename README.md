@@ -15,6 +15,11 @@ game's drive, and starts it with the flags its own documentation gives — on Wi
 It ships no game files: every port runs against the copy you already own, linked into its folder
 instead of copied.
 
+ViceLauncher has five tabs on both Windows and Linux: **Play**, **Ports**, **Mods**, **Statistics**
+and **Settings**. The **Mods** tab is the built-in mod manager: browse PortWatch's community mod
+catalogue with each port's tester compatibility, add, update, repair or remove a mod on any
+installed port, add your own mod file, and launch a port with or without its mods.
+
 ## Contents
 
 - [Screenshots](#screenshots)
@@ -100,17 +105,18 @@ ViceLauncher turns that into: pick a build, press Install, press Play.
 - **Every play leaves evidence.** A session report records the average, median, 5% and 1% lows, the
   time in each frame-rate band, peak memory and what the build itself reported, with a graph — kept
   on your PC and shared only when you press Share.
-- **Mods, with the testers' answers.** A Mods tab carries PortWatch's community catalogue. Every
-  installed port shows what the testers found, and adding a mod to an unconfirmed or broken port
-  warns first. Launch with or without them, per port.
+- **A built-in Mods tab, with the testers' answers.** Windows and Linux both have a dedicated Mods
+  tab carrying PortWatch's community catalogue. Every installed port shows what the testers found,
+  and adding a mod to an unconfirmed or broken port warns first. Launch with or without them, per
+  port.
 - **Your game stays yours.** The game folder is only ever read. Ports get hardlinks, and a snapshot
   of the tree is taken at install and checked on every launch, naming any file that changed.
 - **No account, no telemetry.** The optional public board is the only thing that talks back. It asks
   once, lists every field it would send before you answer, and a no is permanent.
 - **It runs the build the way its author says.** Flags, environment, series profile and shader
   warm-up come from the project's own docs and are shown in the app, not hidden in a batch file.
-- **One window for everything.** Install, launch, update, saves, shader preparation, desktop
-  shortcuts, Steam entries, logs and the board are in the same place.
+- **One window for everything.** Install, launch, update, the Mods tab, saves, shader preparation,
+  desktop shortcuts, Steam entries, logs and the board are in the same place.
 - **Windows and Linux from the same source.** The same recipes drive both clients, so a port that
   works on one works on the other.
 
