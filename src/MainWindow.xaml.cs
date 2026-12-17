@@ -3201,33 +3201,9 @@ public partial class MainWindow : Window
             Grid.SetColumn(date, 2);
             header.Children.Add(date);
 
-            var body = new StackPanel { Margin = new Thickness(2, 0, 2, 6) };
-            if (!string.Equals(note.Summary, note.Name, StringComparison.OrdinalIgnoreCase))
-            {
-                body.Children.Add(new TextBlock
-                {
-                    Text = note.Summary,
-                    Style = (Style)FindResource("Meta"),
-                    FontSize = 11,
-                    TextWrapping = TextWrapping.Wrap,
-                    Margin = new Thickness(0, 0, 0, 6)
-                });
-            }
-            var full = note.BodyText;
-            var firstLine = full.Split('\n')[0].Trim().TrimStart('#', '-', '*', '>', ' ');
-            if (string.Equals(firstLine, note.Summary, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(firstLine, note.Name, StringComparison.OrdinalIgnoreCase))
-            {
-                var cut = full.IndexOf('\n');
-                full = cut >= 0 ? full[(cut + 1)..].TrimStart('\r', '\n', ' ', '-', '#', '*') : "";
-            }
-            body.Children.Add(new TextBlock
-            {
-                Text = full,
-                FontSize = 11,
-                TextWrapping = TextWrapping.Wrap,
-                Foreground = Brush("TextBrush")
-            });
+            var body = new StackPanel { Margin = new Thickness(2, 6, 2, 8) };
+            body.Children.Add(Markdown.View(
+                string.IsNullOrWhiteSpace(note.Body) ? "No release notes were published." : note.Body, 980));
             var open = new Button
             {
                 Style = (Style)FindResource("Ghost"),

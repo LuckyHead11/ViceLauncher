@@ -1116,14 +1116,8 @@ class MainWindow(Gtk.ApplicationWindow):
             head.set_child(line)
 
             body = box(True, 4)
-            if note.summary.lower() != note.name.lower():
-                body.append(label(note.summary, "meta", "small", wrap=True))
-            full = note.body_text
-            first = full.split("\n", 1)[0].strip().lstrip("#-*> ")
-            if first.lower() in (note.summary.lower(), note.name.lower()):
-                full = full.split("\n", 1)[1].lstrip("\r\n -#*") if "\n" in full else ""
-            if full:
-                body.append(label(full, "small", wrap=True))
+            from . import markdown_view
+            body.append(markdown_view.view(note.body or "No release notes were published."))
             link = button("Open on GitHub \u2197", "ghost", lambda n=note: open_uri(self, n.url))
             link.set_halign(Gtk.Align.START)
             body.append(link)
