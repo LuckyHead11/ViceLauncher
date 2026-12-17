@@ -592,7 +592,7 @@ class MainWindow(Gtk.ApplicationWindow):
         content.append(lbl)
         line = box(False, 0, "tabline")
         line.set_halign(Gtk.Align.CENTER)
-        line.set_size_request(18, 4)
+        line.set_size_request(26, 4)
         content.append(margins(line, top=8))
         self._tab_lines[name] = line
         btn.set_child(content)
@@ -611,7 +611,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 btn.set_active(active)
             line = getattr(self, "_tab_lines", {}).get(key)
             if line is not None:
-                line.set_size_request(32 if active else 18, 4)
+                line.set_size_request(44 if active else 26, 4)
 
     def _tab_changed(self, stack, _p) -> None:
         name = stack.get_visible_child_name() or "play"
