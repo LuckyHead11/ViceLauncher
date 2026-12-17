@@ -271,6 +271,11 @@ def run() -> int:
         check("CNF shows the Linux badge and gets the Linux fit floor",
               cnf.linux_badge is True and cnf.linux_fit >= 90, f"{cnf.linux_badge} {cnf.linux_fit}")
         check("Larpcity's display name matches the board", cnf.display == "Larpcity", cnf.display)
+        for pid in ("cnf", "jaxe", "leila", "whiplash-amd", "whiplash-nvidia"):
+            r = recipe_store.load(pid)
+            copied = [g for g in r.writable
+                      if hardlinker.glob_match("data/ttdb/graphics/ttdb_graphics.ttpf", g)]
+            check(f"{pid} leaves the game's data folder linked, not copied", not copied, str(copied))
         gimzzy = recipe_store.load("gimzzy")
         check("GIMZZY runs larp.exe through Proton on Linux",
               gimzzy.run.exe.endswith("larp.exe") and gimzzy.run.args.startswith("run"),

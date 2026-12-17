@@ -208,8 +208,7 @@
   "writable": [
     "*.log",
     "*.toml",
-    "cache/**",
-    "data/**"
+    "cache/**"
   ],
   "shaderPrep": {
     "exe": "app\\whiplash-nvidia.exe",

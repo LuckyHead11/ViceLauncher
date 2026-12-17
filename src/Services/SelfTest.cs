@@ -695,6 +695,15 @@ public static class SelfTest
             .Select(f => f.Key).ToList();
         Check("every default-on CNF switch can be turned off", cnf.Flags.Count > 50 && stuck.Count == 0,
             string.Join(",", stuck));
+        foreach (var id in new[] { "cnf", "jaxe", "leila", "whiplash-amd", "whiplash-nvidia" })
+        {
+            var writableRecipe = RecipeStore.TryLoad(id);
+            var copied = writableRecipe?.Writable
+                .Where(g => Hardlinker.GlobMatch("data/ttdb/graphics/ttdb_graphics.ttpf", g))
+                .ToList() ?? new List<string>();
+            Check(id + " leaves the game's data folder linked, not copied",
+                writableRecipe is not null && copied.Count == 0, string.Join(",", copied));
+        }
 
         // save manager: a slot is a zip of the save folder; the pre-made layout's "saves" folder is
         // dropped; restoring replaces the save folder rather than merging into it.

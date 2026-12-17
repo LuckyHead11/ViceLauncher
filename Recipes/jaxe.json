@@ -189,7 +189,6 @@
     }
   ],
   "writable": [
-    "data/**",
     "logs/**",
     "*.ini",
     "*.log",

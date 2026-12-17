@@ -642,7 +642,6 @@
   ],
   "writable": [
     "cache/**",
-    "data/**",
     "logs/**",
     "mods/**",
     "mfg/**",

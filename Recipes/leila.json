@@ -62,7 +62,6 @@
     }
   ],
   "writable": [
-    "data/**",
     "logs/**",
     "*.log"
   ],
