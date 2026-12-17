@@ -451,6 +451,29 @@ public partial class App : Application
             return;
         }
 
+        // Development: capture the tab hover/click animations as frames for a GIF.
+        var animAt = Array.FindIndex(e.Args,
+            a => string.Equals(a, "--ui-anim-preview", StringComparison.OrdinalIgnoreCase));
+        if (animAt >= 0)
+        {
+            ApplyTheme(SystemDark());
+            var folder = animAt + 1 < e.Args.Length && !e.Args[animAt + 1].StartsWith("--")
+                ? e.Args[animAt + 1]
+                : Path.Combine(Path.GetTempPath(), "vl-ui-anim");
+            Directory.CreateDirectory(folder);
+            var preview = new MainWindow();
+            MainWindow = preview;
+            preview.Loaded += async (_, _) =>
+            {
+                await Task.Delay(1200);
+                try { await preview.PreviewTabAnimation(folder); }
+                catch (Exception ex) { LogCrash(ex); }
+                Shutdown(0);
+            };
+            preview.Show();
+            return;
+        }
+
         // Development: draw the port detail (its VERSION picker) to a PNG.
         var portAt = Array.FindIndex(e.Args,
             a => string.Equals(a, "--port-preview", StringComparison.OrdinalIgnoreCase));

@@ -511,6 +511,10 @@ class MainWindow(Gtk.ApplicationWindow):
 
         self._tab_buttons = {}
         self._tab_lines = {}
+        self._tab_widths = {}
+        self._tab_gen = {}
+        self._tab_hovered = set()
+        self._active_tab_name = None
         for name, title in (("play", "PLAY"), ("ports", "PORTS"), ("mods", "MODS"),
                             ("sessions", "STATISTICS"), ("settings", "SETTINGS")):
             btn = self._make_tab_button(name, title)
@@ -583,7 +587,14 @@ class MainWindow(Gtk.ApplicationWindow):
         btn = Gtk.ToggleButton()
         btn.add_css_class("tab")
         btn.set_cursor(Gdk.Cursor.new_from_name("pointer"))
-        btn.set_size_request(108, 54)
+        btn.set_size_request(94, 54)
+        overlay = Gtk.Overlay()
+        bg = box(False, 0, "tabbg")
+        bg.set_margin_top(10)
+        bg.set_margin_bottom(10)
+        bg.set_margin_start(3)
+        bg.set_margin_end(3)
+        overlay.set_child(bg)
         content = box(True, 0)
         content.set_halign(Gtk.Align.CENTER)
         content.set_valign(Gtk.Align.CENTER)
@@ -595,23 +606,75 @@ class MainWindow(Gtk.ApplicationWindow):
         line.set_size_request(26, 4)
         content.append(margins(line, top=8))
         self._tab_lines[name] = line
-        btn.set_child(content)
+        overlay.set_overlay(content)
+        btn.set_child(overlay)
         btn.connect("clicked", lambda _b, n=name: self._tab_clicked(n))
+        motion = Gtk.EventControllerMotion()
+        motion.connect("enter", lambda _c, _x, _y, n=name: self._tab_hover(n, True))
+        motion.connect("leave", lambda _c, n=name: self._tab_hover(n, False))
+        btn.add_controller(motion)
         return btn
+
+    def _tab_hover(self, name: str, hovered: bool) -> None:
+        if hovered:
+            self._tab_hovered.add(name)
+        else:
+            self._tab_hovered.discard(name)
+        btn = self._tab_buttons.get(name)
+        target = 44.0 if btn is not None and btn.get_active() else (32.0 if hovered else 26.0)
+        self._animate_tab_line(name, target, duration_ms=150)
+
+    def _animate_tab_line(self, name: str, target: float, duration_ms: int = 170,
+                          overshoot: bool = False) -> None:
+        line = self._tab_lines.get(name)
+        btn = self._tab_buttons.get(name)
+        if line is None or btn is None:
+            return
+        current = float(self._tab_widths.get(name, 44.0 if btn.get_active() else 26.0))
+        start = min(current, 26.0) if overshoot else current
+        self._tab_widths[name] = target
+        if abs(start - target) < 0.01 and not overshoot:
+            line.set_size_request(int(round(target)), 4)
+            return
+        gen = self._tab_gen.get(name, 0) + 1
+        self._tab_gen[name] = gen
+        started = time.monotonic()
+
+        def tick() -> bool:
+            if self._tab_gen.get(name) != gen:
+                return False
+            t = min(1.0, (time.monotonic() - started) * 1000.0 / max(1, duration_ms))
+            if overshoot:
+                c1 = 1.70158
+                ease = 1.0 + (c1 + 1.0) * (t - 1.0) ** 3 + c1 * (t - 1.0) ** 2
+            else:
+                ease = 1.0 - (1.0 - t) ** 3
+            width = start + (target - start) * ease
+            line.set_size_request(max(4, int(round(width))), 4)
+            if t >= 1.0:
+                line.set_size_request(int(round(target)), 4)
+                self._tab_widths[name] = target
+                return False
+            return True
+
+        GLib.timeout_add(15, tick)
 
     def _tab_clicked(self, name: str) -> None:
         if self.stack.get_visible_child_name() != name:
             self.stack.set_visible_child_name(name)
-        self._sync_tab_buttons(name)
+        else:
+            self._sync_tab_buttons(name, click_name=name)
 
-    def _sync_tab_buttons(self, name: str) -> None:
+    def _sync_tab_buttons(self, name: str, click_name: Optional[str] = None) -> None:
+        previous = getattr(self, "_active_tab_name", None)
+        self._active_tab_name = name
         for key, btn in getattr(self, "_tab_buttons", {}).items():
             active = key == name
             if btn.get_active() != active:
                 btn.set_active(active)
-            line = getattr(self, "_tab_lines", {}).get(key)
-            if line is not None:
-                line.set_size_request(44 if active else 26, 4)
+            target = 44.0 if active else (32.0 if key in self._tab_hovered else 26.0)
+            overshoot = active and (key == click_name or (previous is not None and previous != name))
+            self._animate_tab_line(key, target, overshoot=overshoot)
 
     def _tab_changed(self, stack, _p) -> None:
         name = stack.get_visible_child_name() or "play"

@@ -294,25 +294,27 @@
     <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/>
     <Setter Property="FontSize" Value="11.5"/>
     <Setter Property="FontWeight" Value="SemiBold"/>
-    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+    <Setter Property="Foreground" Value="{DynamicResource TabBrush}"/>
     <Setter Property="Cursor" Value="Hand"/>
     <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
     <Setter Property="Margin" Value="0"/>
-    <Setter Property="MinWidth" Value="108"/>
+    <Setter Property="MinWidth" Value="94"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="RadioButton">
           <Grid Background="Transparent">
+            <Border x:Name="hoverBg" Margin="3,10" CornerRadius="8" Background="{DynamicResource Panel2Brush}"
+                    Opacity="0" IsHitTestVisible="False"/>
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
               <Border x:Name="line" Width="26" Height="4" CornerRadius="2" HorizontalAlignment="Center"
-                      Margin="0,8,0,0" Background="{DynamicResource MutedBrush}" Opacity="0.32"/>
+                      Margin="0,8,0,0" Background="{DynamicResource MutedBrush}" Opacity="0.55"/>
             </StackPanel>
           </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
               <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-              <Setter TargetName="line" Property="Opacity" Value="0.55"/>
+              <Setter TargetName="line" Property="Opacity" Value="0.85"/>
             </Trigger>
             <Trigger Property="IsChecked" Value="True">
               <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>

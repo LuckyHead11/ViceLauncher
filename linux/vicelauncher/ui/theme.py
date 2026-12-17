@@ -6,7 +6,7 @@ from gi.repository import Gdk, Gtk
 
 DARK = {
     "window": "#111316", "panel": "#171A1E", "panel2": "#1D2126", "line": "#2A2F36",
-    "text": "#E6E8EA", "muted": "#9AA2AD", "accent": "#7B5CFF", "accent_text": "#FFFFFF",
+    "text": "#E6E8EA", "muted": "#9AA2AD", "tab": "#C4CBD5", "accent": "#7B5CFF", "accent_text": "#FFFFFF",
     "success": "#4F9E6A", "danger": "#D2554A", "warn": "#C9A227", "nvidia": "#76B900", "amd": "#F05252",
     "chart1": "#7B5CFF", "chart2": "#5B8DEF", "chart3": "#9C6BFF", "chart4": "#4FC3F7",
     "progress": ("#7B5CFF 0%", "#B44BE4 38%", "#F2508C 70%", "#F6C67C 100%"),
@@ -16,7 +16,7 @@ DARK = {
 
 LIGHT = {
     "window": "#F7F7F5", "panel": "#FFFFFF", "panel2": "#F0F0ED", "line": "#E2E2DD",
-    "text": "#14161A", "muted": "#6B7280", "accent": "#5B3FE0", "accent_text": "#FFFFFF",
+    "text": "#14161A", "muted": "#6B7280", "tab": "#3D444E", "accent": "#5B3FE0", "accent_text": "#FFFFFF",
     "success": "#2F7D4F", "danger": "#B23B30", "warn": "#8A6A12", "nvidia": "#4C7A00", "amd": "#B42318",
     "chart1": "#5B3FE0", "chart2": "#1F6FB8", "chart3": "#7A3FD1", "chart4": "#0E7C86",
     "progress": ("#6A4BF0 0%", "#A13BD0 38%", "#DD3C78 70%", "#D89A45 100%"),
@@ -67,7 +67,7 @@ window.vl, window.vl.background, window.vl > .background {{
   background-color: {p['window']}; color: {p['text']}; font-family: {SANS}; font-size: 13px;
 }}
 window.vl headerbar {{
-  background: {p['window']}; color: {p['text']}; border-bottom: 1px solid {p['line']};
+  background: {p['panel']}; color: {p['text']}; border-bottom: 1px solid {p['line']};
   box-shadow: none; min-height: 56px; padding: 0 10px;
 }}
 window.vl headerbar windowcontrols button {{ color: {p['muted']}; }}
@@ -211,16 +211,22 @@ window.vl headerbar button.tab {{
   min-height: 0; min-width: 0;
 }}
 window.vl headerbar button.tab:hover, window.vl headerbar button.tab:checked {{ background: transparent; }}
+window.vl headerbar button.tab .tabbg {{
+  background-color: {p['panel2']}; border-radius: 8px; opacity: 0;
+  transition: opacity 140ms ease-out;
+}}
+window.vl headerbar button.tab:hover .tabbg {{ opacity: 0.55; }}
 window.vl headerbar button.tab .tablabel {{
-  font-size: 11.5px; font-weight: 600; color: {p['muted']};
+  font-size: 11.5px; font-weight: 600; color: {p['tab']};
+  transition: color 140ms ease-out;
 }}
 window.vl headerbar button.tab:hover .tablabel, window.vl headerbar button.tab:checked .tablabel {{
   color: {p['text']};
 }}
 window.vl headerbar button.tab .tabline {{
-  background-color: {p['muted']}; opacity: 0.32; border-radius: 2px;
+  background-color: {p['tab']}; opacity: 0.55; border-radius: 2px;
 }}
-window.vl headerbar button.tab:hover .tabline {{ opacity: 0.55; }}
+window.vl headerbar button.tab:hover .tabline {{ opacity: 0.85; }}
 window.vl headerbar button.tab:checked .tabline {{
   background-color: transparent; background-image: linear-gradient(90deg, {outline}); opacity: 1;
 }}

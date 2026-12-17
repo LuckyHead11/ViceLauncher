@@ -22,7 +22,8 @@
     </Grid.RowDefinitions>
 
     <!-- header: brand, the centered tab bar, what the app and the tracker are doing -->
-    <Border Grid.Row="0" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+    <Border Grid.Row="0" Background="{DynamicResource PanelBrush}"
+            BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
       <Grid>
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="Auto"/>
@@ -43,15 +44,20 @@
 
         <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Stretch">
           <RadioButton x:Name="TabPlay" Style="{StaticResource Tab}" Content="PLAY"
-                       GroupName="tabs" IsChecked="True" Checked="Tab_Checked" Tag="play"/>
+                       GroupName="tabs" IsChecked="True" Checked="Tab_Checked" Click="Tab_Click"
+                       MouseEnter="Tab_MouseEnter" MouseLeave="Tab_MouseLeave" Tag="play"/>
           <RadioButton x:Name="TabPorts" Style="{StaticResource Tab}" Content="PORTS"
-                       GroupName="tabs" Checked="Tab_Checked" Tag="ports"/>
+                       GroupName="tabs" Checked="Tab_Checked" Click="Tab_Click"
+                       MouseEnter="Tab_MouseEnter" MouseLeave="Tab_MouseLeave" Tag="ports"/>
           <RadioButton x:Name="TabMods" Style="{StaticResource Tab}" Content="MODS"
-                       GroupName="tabs" Checked="Tab_Checked" Tag="mods"/>
+                       GroupName="tabs" Checked="Tab_Checked" Click="Tab_Click"
+                       MouseEnter="Tab_MouseEnter" MouseLeave="Tab_MouseLeave" Tag="mods"/>
           <RadioButton x:Name="TabSessions" Style="{StaticResource Tab}" Content="STATISTICS"
-                       GroupName="tabs" Checked="Tab_Checked" Tag="sessions"/>
+                       GroupName="tabs" Checked="Tab_Checked" Click="Tab_Click"
+                       MouseEnter="Tab_MouseEnter" MouseLeave="Tab_MouseLeave" Tag="sessions"/>
           <RadioButton x:Name="TabSettings" Style="{StaticResource Tab}" Content="SETTINGS"
-                       GroupName="tabs" Checked="Tab_Checked" Tag="settings"/>
+                       GroupName="tabs" Checked="Tab_Checked" Click="Tab_Click"
+                       MouseEnter="Tab_MouseEnter" MouseLeave="Tab_MouseLeave" Tag="settings"/>
         </StackPanel>
 
         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,18,0">

@@ -6,6 +6,7 @@
   <SolidColorBrush x:Key="LineBrush" Color="#2A2F36"/>
   <SolidColorBrush x:Key="TextBrush" Color="#E6E8EA"/>
   <SolidColorBrush x:Key="MutedBrush" Color="#9AA2AD"/>
+  <SolidColorBrush x:Key="TabBrush" Color="#C4CBD5"/>
   <SolidColorBrush x:Key="AccentBrush" Color="#7B5CFF"/>
   <SolidColorBrush x:Key="AccentTextBrush" Color="#FFFFFF"/>
   <SolidColorBrush x:Key="SuccessBrush" Color="#4F9E6A"/>

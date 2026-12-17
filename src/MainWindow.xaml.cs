@@ -15,6 +15,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using ViceLauncher.Controls;
@@ -30,6 +31,8 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<PortRow> _visible = new();
     private string _filter = "all";
     private bool _uiReady;
+    private readonly Dictionary<RadioButton, double> _tabBarWidths = new();
+    private RadioButton? _selectAnimatingTab;
     private readonly StringBuilder _log = new();
     private readonly List<FlagOption> _flags = new();
     private readonly DispatcherTimer _checkTimer = new() { Interval = TimeSpan.FromHours(1) };
@@ -133,6 +136,7 @@ public partial class MainWindow : Window
         _uiReady = true;
         UpdateSortHeads();
         SelectTab(_settings.StartTab == "ports" ? "ports" : "play");
+        foreach (var tab in TabButtons()) _tabBarWidths[tab] = tab.IsChecked == true ? 44 : 26;
         ApplyCachedPlay();
 
         ApplyTheme(_settings.Theme);
@@ -1057,10 +1061,91 @@ public partial class MainWindow : Window
 
     // ---------------------------------------------------------------- tabs
 
+    private IEnumerable<RadioButton> TabButtons()
+    {
+        yield return TabPlay;
+        yield return TabPorts;
+        yield return TabMods;
+        yield return TabSessions;
+        yield return TabSettings;
+    }
+
     private void Tab_Checked(object sender, RoutedEventArgs e)
     {
         if (!_uiReady) return;
         ShowTab((sender as RadioButton)?.Tag as string ?? "play");
+        var selected = sender as RadioButton;
+        foreach (var tab in TabButtons())
+        {
+            var active = ReferenceEquals(tab, selected);
+            var target = active ? 44 : tab.IsMouseOver ? 32 : 26;
+            AnimateTabBar(tab, target, overshoot: active);
+        }
+        if (selected is not null)
+        {
+            _selectAnimatingTab = selected;
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
+            {
+                if (ReferenceEquals(_selectAnimatingTab, selected)) _selectAnimatingTab = null;
+            }));
+        }
+    }
+
+    private void Tab_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not RadioButton tab || ReferenceEquals(_selectAnimatingTab, tab)) return;
+        if (tab.IsChecked == true)
+        {
+            AnimateTabBar(tab, 44, overshoot: true);
+            AnimateTabBg(tab, tab.IsMouseOver);
+        }
+    }
+
+    private void Tab_MouseEnter(object sender, MouseEventArgs e)
+    {
+        if (sender is RadioButton tab) TabHover(tab, true);
+    }
+
+    private void Tab_MouseLeave(object sender, MouseEventArgs e)
+    {
+        if (sender is RadioButton tab) TabHover(tab, false);
+    }
+
+    private void TabHover(RadioButton tab, bool hovered)
+    {
+        AnimateTabBg(tab, hovered);
+        AnimateTabBar(tab, tab.IsChecked == true ? 44 : hovered ? 32 : 26, overshoot: false);
+    }
+
+    private void AnimateTabBg(RadioButton tab, bool hovered)
+    {
+        if (tab.Template?.FindName("hoverBg", tab) is not Border bg) return;
+        var target = hovered ? (tab.IsChecked == true ? 0.35 : 0.55) : 0.0;
+        var anim = new DoubleAnimation(bg.Opacity, target, TimeSpan.FromMilliseconds(140))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            FillBehavior = FillBehavior.HoldEnd
+        };
+        bg.BeginAnimation(OpacityProperty, anim);
+    }
+
+    private void AnimateTabBar(RadioButton tab, double target, bool overshoot)
+    {
+        if (tab.Template?.FindName("line", tab) is not Border line) return;
+        var from = _tabBarWidths.TryGetValue(tab, out var current)
+            ? current
+            : tab.IsChecked == true ? 44 : 26;
+        if (overshoot) from = Math.Min(from, 26);
+        _tabBarWidths[tab] = target;
+        if (Math.Abs(from - target) < 0.01 && !overshoot) return;
+        var anim = new DoubleAnimation(from, target, TimeSpan.FromMilliseconds(overshoot ? 320 : 170))
+        {
+            EasingFunction = overshoot
+                ? new BackEase { Amplitude = 0.45, EasingMode = EasingMode.EaseOut }
+                : new CubicEase { EasingMode = EasingMode.EaseOut },
+            FillBehavior = FillBehavior.HoldEnd
+        };
+        line.BeginAnimation(FrameworkElement.WidthProperty, anim);
     }
 
     private void SelectTab(string key)
@@ -1804,6 +1889,139 @@ public partial class MainWindow : Window
         if (!string.IsNullOrWhiteSpace(tab)) SelectTab(tab);
         Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Render);
         RenderContent(path);
+    }
+
+    /// <summary>Drive the tab hover and click animations, saving frames and a cursor track (frames.csv).</summary>
+    public async Task PreviewTabAnimation(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        SelectTab("play");
+        await Task.Delay(350);
+        if (Content is not FrameworkElement root) return;
+        var clock = Stopwatch.StartNew();
+        var frames = new List<string>();
+        var frame = 0;
+        var cursor = new Point(root.ActualWidth * 0.5, 135);
+        var lastHover = "";
+        var firstTab = TabPlay.TranslatePoint(new Point(0, 0), root);
+        var lastTab = TabSettings.TranslatePoint(new Point(TabSettings.ActualWidth, 0), root);
+        var cropX = Math.Max(0, firstTab.X - 24);
+        var cropW = Math.Min(root.ActualWidth - cropX, lastTab.X - firstTab.X + 48);
+        var crop = new Rect(cropX, 0, cropW, 150);
+        File.WriteAllText(Path.Combine(folder, "crop.txt"),
+            $"{crop.X.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}," +
+            $"{crop.Y.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}," +
+            $"{crop.Width.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}," +
+            $"{crop.Height.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}");
+
+        Point TabCenter(RadioButton tab) =>
+            tab.TranslatePoint(new Point(tab.ActualWidth / 2, tab.ActualHeight / 2), root);
+
+        void RenderCrop(string path)
+        {
+            var visual = new DrawingVisual();
+            using (var dc = visual.RenderOpen())
+            {
+                dc.DrawRectangle((Brush)FindResource("WindowBrush"), null,
+                    new Rect(0, 0, crop.Width, crop.Height));
+                var brush = new VisualBrush(root)
+                {
+                    Viewbox = crop,
+                    ViewboxUnits = BrushMappingMode.Absolute,
+                    Viewport = new Rect(0, 0, crop.Width, crop.Height),
+                    ViewportUnits = BrushMappingMode.Absolute,
+                    Stretch = Stretch.Fill
+                };
+                dc.DrawRectangle(brush, null, new Rect(0, 0, crop.Width, crop.Height));
+            }
+            var bmp = new RenderTargetBitmap((int)Math.Round(crop.Width), (int)Math.Round(crop.Height),
+                96, 96, PixelFormats.Pbgra32);
+            bmp.Render(visual);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(bmp));
+            using var stream = File.Create(path);
+            encoder.Save(stream);
+        }
+
+        void UpdateHover(Point p)
+        {
+            RadioButton? hit = null;
+            foreach (var tab in TabButtons())
+            {
+                if (!tab.IsVisible) continue;
+                var origin = tab.TranslatePoint(new Point(0, 0), root);
+                if (p.X >= origin.X && p.X <= origin.X + tab.ActualWidth
+                    && p.Y >= origin.Y && p.Y <= origin.Y + tab.ActualHeight)
+                {
+                    hit = tab;
+                    break;
+                }
+            }
+            var key = hit?.Tag as string ?? "";
+            if (key == lastHover) return;
+            var oldTab = TabButtons().FirstOrDefault(t => string.Equals(t.Tag as string, lastHover, StringComparison.Ordinal));
+            if (oldTab is not null) TabHover(oldTab, false);
+            if (hit is not null) TabHover(hit, true);
+            lastHover = key;
+        }
+
+        async Task Shot(bool click)
+        {
+            root.UpdateLayout();
+            RenderCrop(Path.Combine(folder, $"frame_{frame:000}.png"));
+            frames.Add(string.Join(",",
+                clock.ElapsedMilliseconds.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                cursor.X.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture),
+                cursor.Y.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture),
+                click ? "1" : "0"));
+            frame++;
+            await Task.Delay(18);
+        }
+
+        async Task MoveTo(Point to, int ms)
+        {
+            var from = cursor;
+            var sw = Stopwatch.StartNew();
+            while (true)
+            {
+                var t = Math.Min(1.0, sw.Elapsed.TotalMilliseconds / ms);
+                var ease = 1 - Math.Pow(1 - t, 3);
+                cursor = new Point(from.X + (to.X - from.X) * ease, from.Y + (to.Y - from.Y) * ease);
+                UpdateHover(cursor);
+                await Shot(false);
+                if (t >= 1) break;
+            }
+        }
+
+        async Task Hold(int ms, bool click = false)
+        {
+            var sw = Stopwatch.StartNew();
+            while (sw.ElapsedMilliseconds < ms || sw.ElapsedMilliseconds == 0)
+            {
+                UpdateHover(cursor);
+                await Shot(click && sw.ElapsedMilliseconds < 140);
+            }
+        }
+
+        cursor = new Point(root.ActualWidth * 0.5, 135);
+        await Hold(140);
+        await MoveTo(TabCenter(TabPorts), 500);
+        await Hold(520);
+        TabPorts.IsChecked = true;
+        await Hold(680, click: true);
+        await MoveTo(TabCenter(TabMods), 450);
+        await Hold(520);
+        TabMods.IsChecked = true;
+        await Hold(680, click: true);
+        await MoveTo(TabCenter(TabSettings), 620);
+        await Hold(420);
+        TabSettings.IsChecked = true;
+        await Hold(680, click: true);
+        await MoveTo(TabCenter(TabPlay), 620);
+        await Hold(380);
+        TabPlay.IsChecked = true;
+        await Hold(620, click: true);
+        File.WriteAllLines(Path.Combine(folder, "frames.csv"), frames);
     }
 
     /// <summary>True once the tracker list has drawn at least one row, for the navigation test.</summary>
