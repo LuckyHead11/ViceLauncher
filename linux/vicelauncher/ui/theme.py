@@ -93,8 +93,8 @@ window.vl .mono12 {{ font-family: {MONO}; font-size: 12px; }}
 window.vl .bold {{ font-weight: 700; }}
 window.vl .semibold {{ font-weight: 600; }}
 window.vl .bigvalue {{ font-size: 26px; font-weight: 600; }}
-window.vl .brand {{ font-size: 12.5px; font-weight: 700; }}
-window.vl .brand-sub {{ font-size: 8.5px; font-weight: 600; color: {p['muted']}; }}
+window.vl .brand {{ font-size: 13px; font-weight: 700; }}
+window.vl .brand-sub {{ font-size: 10.5px; font-weight: 600; color: {p['tab']}; }}
 
 /* buttons */
 window.vl button {{

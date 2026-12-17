@@ -28,10 +28,10 @@
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="18,0,0,0">
           <Image Source="logo.png" Width="24" Height="24" VerticalAlignment="Center"
                  RenderOptions.BitmapScalingMode="HighQuality"/>
-          <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="10,0,0,0">
-            <TextBlock Text="VICE" FontSize="12.5" FontWeight="Bold" HorizontalAlignment="Center"/>
-            <TextBlock Text="LAUNCHER" FontSize="8.5" FontWeight="SemiBold"
-                       Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" Margin="0,-1,0,0"/>
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+            <TextBlock Text="VICE" FontSize="13" FontWeight="Bold" VerticalAlignment="Center"/>
+            <TextBlock Text="LAUNCHER" FontSize="10.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource TabBrush}" VerticalAlignment="Center" Margin="5,0,0,0"/>
           </StackPanel>
         </StackPanel>
 
