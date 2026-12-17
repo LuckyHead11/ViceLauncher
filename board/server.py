@@ -1411,12 +1411,28 @@ def snapshot(conn: sqlite3.Connection, now: int) -> bool:
     return True
 
 
-def history(conn: sqlite3.Connection, now: int, hours: int) -> dict:
-    """The last few hours as a dense grid: one slot per quarter hour, null where nothing was recorded."""
-    hours = max(1, min(hours, MAX_HOURS))
+def history(conn: sqlite3.Connection, now: int, hours: int, full: bool = False) -> dict:
+    """The last few hours as a dense grid: one slot per quarter hour, null where nothing was recorded.
+
+    full=True starts at the earliest snapshot still kept, so Full data shows every point the board
+    has rather than a fixed rolling window (and does not pad the left with empty slots before the
+    board first recorded anything).
+    """
     end = now - (now % SNAPSHOT_STEP)
-    start = end - (hours * 3600)
-    slots = [start + i * SNAPSHOT_STEP for i in range(int(hours * 3600 / SNAPSHOT_STEP) + 1)]
+    if full:
+        first = conn.execute("SELECT min(at) FROM snapshot").fetchone()[0]
+        if first is None:
+            first = end
+        first = min(first, end)
+        steps = max(0, (end - first + SNAPSHOT_STEP - 1) // SNAPSHOT_STEP)
+        start = end - steps * SNAPSHOT_STEP
+        slots = [start + i * SNAPSHOT_STEP for i in range(steps + 1)]
+        hours_out = max(1, int(round((end - start) / 3600)))
+    else:
+        hours = max(1, min(hours, MAX_HOURS))
+        start = end - (hours * 3600)
+        slots = [start + i * SNAPSHOT_STEP for i in range(int(hours * 3600 / SNAPSHOT_STEP) + 1)]
+        hours_out = hours
     index = {at: i for i, at in enumerate(slots)}
 
     online = [None] * len(slots)
@@ -1483,7 +1499,7 @@ def history(conn: sqlite3.Connection, now: int, hours: int) -> dict:
 
     return {
         "step": SNAPSHOT_STEP,
-        "hours": hours,
+        "hours": hours_out,
         "from": start,
         "to": end,
         "at": slots,
@@ -1878,11 +1894,14 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(200, site_views(conn, int(time.time()), days))
                 if url.path == "/api/history":
                     query = parse_qs(url.query)
+                    raw_hours = (query.get("hours") or ["24"])[0]
+                    full = (query.get("full") or [""])[0].lower() in ("1", "true", "yes", "full", "all") \
+                        or raw_hours.lower() in ("full", "all")
                     try:
-                        hours = int((query.get("hours") or ["24"])[0])
+                        hours = int(raw_hours)
                     except ValueError:
                         hours = 24
-                    return self.send(200, history(conn, int(time.time()), hours))
+                    return self.send(200, history(conn, int(time.time()), hours, full=full))
                 if url.path == "/api/reviews":
                     port = ident((parse_qs(url.query).get("port") or [""])[0], "port", minimum=1)
                     return self.send(200, reviews(conn, port))

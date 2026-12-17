@@ -5,9 +5,8 @@ const API = new URLSearchParams(location.search).get("api") || "https://vice.kir
 /* A colour per port, in order of how busy they are. Violet first, since it is the house colour. */
 const COLOURS = ["#7B5CFF", "#F2508C", "#F6C67C", "#4FC3F7", "#4F9E6A", "#B44BE4", "#F05252", "#5B8DEF"];
 
-const FETCHED_HOURS = 168;
 const MIN_SPAN = 15 * 60;          // a quarter hour, the width of one point
-const STATE = { data: null, from: 0, to: 0, min: 0, max: 0, hours: 24 };
+const STATE = { data: null, from: 0, to: 0, min: 0, max: 0, preset: 24 };
 
 function el(tag, cls, text) {
   const node = document.createElement(tag);
@@ -28,11 +27,15 @@ async function get(path) {
   }
 }
 
-function clock(epoch, long) {
+function clock(epoch, long, withDate) {
   const date = new Date(epoch * 1000);
   const hh = String(date.getHours()).padStart(2, "0");
   const mm = String(date.getMinutes()).padStart(2, "0");
   if (!long) return hh + ":" + mm;
+  if (withDate) {
+    const day = date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    return day + " " + hh + ":" + mm;
+  }
   const day = date.toLocaleDateString(undefined, { weekday: "short" });
   return day + " " + hh + ":" + mm;
 }
@@ -187,7 +190,7 @@ function drawPlot(host, series, colour, options) {
     label.setAttribute("y", String(height - 6));
     label.setAttribute("class", "tick");
     label.setAttribute("text-anchor", i === 0 ? "start" : i === ticks ? "end" : "middle");
-    label.textContent = clock(t, span > 36 * 3600);
+    label.textContent = clock(t, span > 36 * 3600, span > 2 * 86400);
     svg.append(label);
   }
 
@@ -224,7 +227,7 @@ function drawPlot(host, series, colour, options) {
     readout.hidden = false;
     const first = v === null || v === undefined ? "no data" : v;
     const other = second === null || second === undefined ? "no data" : second;
-    readout.textContent = clock(best, true) + " · " + first + " open" +
+    readout.textContent = clock(best, true, span > 2 * 86400) + " · " + first + " open" +
       (overlay ? ", " + other + " in a port" : "");
     const left = Math.min(Math.max(8, bx - 46), width - 110);
     readout.style.left = left + "px";
@@ -387,8 +390,10 @@ function render() {
     }));
   });
 
-  document.getElementById("range-note").textContent =
-    `the last ${labelFor(STATE.to - STATE.from)}, one point every fifteen minutes`;
+  const spanLabel = labelFor(STATE.to - STATE.from);
+  document.getElementById("range-note").textContent = STATE.preset === "full"
+    ? `all recorded data (${spanLabel}), one point every fifteen minutes`
+    : `the last ${spanLabel}, one point every fifteen minutes`;
 }
 
 function labelFor(seconds) {
@@ -398,19 +403,24 @@ function labelFor(seconds) {
   return Math.round(hours / 24) + " days";
 }
 
-function setPreset(hours) {
-  STATE.hours = hours;
+function setPreset(range) {
+  const full = range === "full";
+  STATE.preset = full ? "full" : Number(range);
   for (const button of document.querySelectorAll("[data-range]")) {
-    button.setAttribute("aria-pressed", String(Number(button.dataset.range) === hours));
+    button.setAttribute("aria-pressed", String(button.dataset.range) === String(range));
   }
-  const end = STATE.max;
-  setWindow(end - hours * 3600, end);
+  if (full) {
+    setWindow(STATE.min, STATE.max);
+  } else {
+    const end = STATE.max;
+    setWindow(end - Number(STATE.preset) * 3600, end);
+  }
 }
 
 async function main() {
   let data;
   try {
-    data = await get("/api/history?hours=" + FETCHED_HOURS);
+    data = await get("/api/history?full=1");
     try {
       const board = await get("/api/board");
       STATE.live = new Map((board.ports || []).map((port) => [port.id, Number(port.playing) || 0]));
@@ -426,11 +436,12 @@ async function main() {
   STATE.data = data;
   STATE.min = data.at[0];
   STATE.max = data.at[data.at.length - 1];
-  STATE.hours = 24;
+  STATE.preset = 24;
   setPreset(24);
 
   for (const button of document.querySelectorAll("[data-range]")) {
-    button.addEventListener("click", () => setPreset(Number(button.dataset.range)));
+    button.addEventListener("click", () =>
+      setPreset(button.dataset.range === "full" ? "full" : Number(button.dataset.range)));
   }
 
   let resizeTimer = null;

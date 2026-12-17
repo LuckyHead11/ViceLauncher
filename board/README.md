@@ -66,7 +66,10 @@ The timer does it even when nobody is using the board:
 
 `/api/history?hours=24` returns `step`, `from`, `to`, `at` (the slot timestamps), `online`,
 `playing`, `windows`, `linux`, and one entry per port with its series and its `uptime` — the
-share of recorded slots that had at least one person in it.
+share of recorded slots that had at least one person in it. `hours` is capped at 720 (one month,
+the Activity page's `1M` tag). `/api/history?full=1` (or `?hours=full`) starts at the earliest
+snapshot still kept instead of a fixed rolling window; the Activity page fetches that once and
+switches between 6 h, 24 h, 3 d, 7 d, 1M and Full data in the browser.
 
 ## How it is deployed
 

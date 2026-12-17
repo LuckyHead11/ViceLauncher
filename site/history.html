@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Activity — Vice Board</title>
-<meta name="description" content="How many launchers were open, and which ports had people in them, over the last week.">
+<meta name="description" content="How many launchers were open, and which ports had people in them, over the last hour, day, week, month or all recorded data.">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="assets/logo.png" type="image/png">
 <link rel="apple-touch-icon" href="assets/logo.png">
@@ -40,6 +40,8 @@
         <button data-range="24" aria-pressed="true">24 h</button>
         <button data-range="72" aria-pressed="false">3 d</button>
         <button data-range="168" aria-pressed="false">7 d</button>
+        <button data-range="720" aria-pressed="false" title="The last 30 days">1M</button>
+        <button data-range="full" aria-pressed="false" title="Every point the board still keeps">Full data</button>
       </div>
     </div>
   </div>
@@ -73,7 +75,8 @@
   </div>
 
   <p class="note" style="margin-top:18px">
-    A point is written every fifteen minutes and kept for a month. “Uptime” is the share of those
+    A point is written every fifteen minutes and kept for a month. 1M shows the last 30 days;
+    Full data starts at the earliest point the board still keeps. “Uptime” is the share of those
     points with at least one person in the port; a break in a line means the board recorded nothing
     then, not that nobody was playing.
   </p>
@@ -87,7 +90,7 @@
   </div>
 </footer>
 
-<script src="assets/history.js"></script>
+<script src="assets/history.js?v=2"></script>
   <script src="assets/views.js?v=1" defer></script>
 </body>
 </html>

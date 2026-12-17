@@ -243,6 +243,20 @@ def main() -> int:
           port["uptime"] == 0.25, str(port["uptime"]))
     check("every series is as long as the grid",
           all(len(p["playing"]) == len(got["at"]) for p in got["ports"]))
+    # Full data starts at the earliest kept snapshot and includes every recorded slot.
+    old_at = now - 4 * 3600
+    check("a snapshot can be filed for an earlier slot", server.snapshot(conn, old_at))
+    full = server.history(conn, now + 45 * 60, 1, full=True)
+    check("full history starts at the earliest snapshot",
+          full["from"] == old_at - (old_at % server.SNAPSHOT_STEP)
+          and full["at"][0] == full["from"] and full["at"][-1] == full["to"]
+          and len(full["at"]) == 20, f"{full['from']} {len(full['at'])}")
+    check("full history keeps the same grid step",
+          all(full["at"][i + 1] - full["at"][i] == server.SNAPSHOT_STEP for i in range(len(full["at"]) - 1)))
+    clamped = server.history(conn, now + 45 * 60, 99999)
+    check("a range past a month is clamped to 1M",
+          clamped["hours"] == server.MAX_HOURS
+          and len(clamped["at"]) == server.MAX_HOURS * 4 + 1, str(clamped["hours"]))
 
     # --- text handling ---
     check("control characters are stripped", server.text("a\x00b\nc", 10, "x") == "abc")
