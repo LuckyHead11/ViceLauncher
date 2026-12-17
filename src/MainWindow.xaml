@@ -21,17 +21,16 @@
       <RowDefinition Height="32"/>
     </Grid.RowDefinitions>
 
-    <!-- header: brand, the three tabs, what the app and the tracker are doing -->
+    <!-- header: brand, the centered tab bar, what the app and the tracker are doing -->
     <Border Grid.Row="0" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
-      <Grid Margin="18,0">
+      <Grid>
         <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="Auto"/>
           <ColumnDefinition Width="Auto"/>
           <ColumnDefinition Width="*"/>
           <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
 
-        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="18,0,0,0">
           <Image Source="logo.png" Width="26" Height="26" VerticalAlignment="Center"
                  RenderOptions.BitmapScalingMode="HighQuality"/>
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="11,0,0,0">
@@ -42,33 +41,20 @@
           </StackPanel>
         </StackPanel>
 
-        <Border Grid.Column="1" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
-                BorderThickness="1" CornerRadius="11" Padding="4,3" Margin="34,0,0,0" VerticalAlignment="Center">
-          <StackPanel Orientation="Horizontal">
-            <RadioButton x:Name="TabPlay" Style="{StaticResource Tab}" Content="Play"
-                         GroupName="tabs" IsChecked="True" Checked="Tab_Checked" Tag="play"/>
-            <RadioButton x:Name="TabPorts" Style="{StaticResource Tab}" Content="Ports"
-                         GroupName="tabs" Checked="Tab_Checked" Tag="ports"/>
-            <RadioButton x:Name="TabMods" Style="{StaticResource Tab}" Content="Mods"
-                         GroupName="tabs" Checked="Tab_Checked" Tag="mods"/>
-            <RadioButton x:Name="TabSessions" Style="{StaticResource Tab}" Content="Statistics"
-                         GroupName="tabs" Checked="Tab_Checked" Tag="sessions"/>
-            <RadioButton x:Name="TabSettings" Style="{StaticResource Tab}" Content="Settings"
-                         GroupName="tabs" Checked="Tab_Checked" Tag="settings"/>
-          </StackPanel>
-        </Border>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Stretch">
+          <RadioButton x:Name="TabPlay" Style="{StaticResource Tab}" Content="PLAY"
+                       GroupName="tabs" IsChecked="True" Checked="Tab_Checked" Tag="play"/>
+          <RadioButton x:Name="TabPorts" Style="{StaticResource Tab}" Content="PORTS"
+                       GroupName="tabs" Checked="Tab_Checked" Tag="ports"/>
+          <RadioButton x:Name="TabMods" Style="{StaticResource Tab}" Content="MODS"
+                       GroupName="tabs" Checked="Tab_Checked" Tag="mods"/>
+          <RadioButton x:Name="TabSessions" Style="{StaticResource Tab}" Content="STATISTICS"
+                       GroupName="tabs" Checked="Tab_Checked" Tag="sessions"/>
+          <RadioButton x:Name="TabSettings" Style="{StaticResource Tab}" Content="SETTINGS"
+                       GroupName="tabs" Checked="Tab_Checked" Tag="settings"/>
+        </StackPanel>
 
-        <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
-          <Button x:Name="BoardButton" Style="{StaticResource Ghost}" Click="ViceBoard_Click"
-                  Padding="8,4" Margin="0,0,14,0" Cursor="Hand"
-                  ToolTip="Who is in each port right now, and what people said about how it ran">
-            <StackPanel Orientation="Horizontal">
-              <TextBlock Text="Vice Board" Foreground="{DynamicResource MutedBrush}"
-                         FontSize="12" VerticalAlignment="Center"/>
-              <TextBlock Text="↗" Foreground="{DynamicResource AccentBrush}" FontSize="12"
-                         Margin="5,0,0,0" VerticalAlignment="Center"/>
-            </StackPanel>
-          </Button>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,18,0">
           <StackPanel x:Name="CheckHost" VerticalAlignment="Center" Margin="0,0,14,0" Width="170">
             <TextBlock x:Name="CheckText" Text="" Style="{StaticResource Meta}" FontSize="11"
                        HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"/>
@@ -180,9 +166,15 @@
                   <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
                 <DockPanel>
-                  <TextBlock Text="VICE BOARD · LAST 48 HOURS" Style="{StaticResource ColHead}"/>
+                  <TextBlock Text="VICE BOARD · LAST 48 HOURS" Style="{StaticResource ColHead}"
+                             VerticalAlignment="Center"/>
+                  <Button x:Name="BoardButton" Style="{StaticResource Ghost}" Click="ViceBoard_Click"
+                          DockPanel.Dock="Right" Padding="4,1" Margin="8,0,0,0" FontSize="10.5"
+                          Foreground="{DynamicResource AccentBrush}" Cursor="Hand"
+                          Content="Vice Board ↗"
+                          ToolTip="Who is in each port right now, and what people said about how it ran"/>
                   <TextBlock x:Name="ActivityLine" Text="reading the board…" Style="{StaticResource Meta}"
-                             FontSize="10.5" HorizontalAlignment="Right"/>
+                             FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                 </DockPanel>
                 <Canvas x:Name="ActivityChart" Grid.Row="1" Height="104" Margin="0,10,0,0"
                         Background="Transparent" SizeChanged="ActivityChart_SizeChanged" ClipToBounds="True"/>

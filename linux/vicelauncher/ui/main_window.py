@@ -363,7 +363,10 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _build_chrome(self) -> None:
         header = Gtk.HeaderBar()
-        header.set_title_widget(Gtk.Box())
+        self.tab_host = box(False, 0, "tabbar")
+        self.tab_host.set_halign(Gtk.Align.CENTER)
+        self.tab_host.set_valign(Gtk.Align.FILL)
+        header.set_title_widget(self.tab_host)
         brand = box(False, 0)
         brand.append(logo(26))
         names = box(False, 8)
@@ -398,14 +401,6 @@ class MainWindow(Gtk.ApplicationWindow):
         check_host.append(self.check_bar.widget)
         header.pack_end(self.app_update_button)
         header.pack_end(check_host)
-        self.board_button = button("Vice Board \u2197", "star",
-                                   lambda: open_uri(self, board.WEBSITE),
-                                   "Who is in each port right now, and what people said about how it ran")
-        self.board_button.set_margin_end(10)
-        header.pack_end(self.board_button)
-        self.tab_host = box(False, 0)
-        self.tab_host.set_margin_start(30)
-        header.pack_start(self.tab_host)
         self.set_titlebar(header)
 
         root = box(True)
@@ -507,22 +502,23 @@ class MainWindow(Gtk.ApplicationWindow):
         self.stack.set_vhomogeneous(False)
         self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
         self.stack.set_transition_duration(140)
-        self.stack.add_titled(self._build_play_page(), "play", "Play")
-        self.stack.add_titled(self.paned, "ports", "Ports")
+        self.stack.add_titled(self._build_play_page(), "play", "PLAY")
+        self.stack.add_titled(self.paned, "ports", "PORTS")
         self.mods_page = ModsPage(self.settings, on_changed=self._update_actions)
-        self.stack.add_titled(self.mods_page, "mods", "Mods")
-        self.stack.add_titled(self._build_sessions_page(), "sessions", "Statistics")
-        self.stack.add_titled(self._build_settings_page(), "settings", "Settings")
+        self.stack.add_titled(self.mods_page, "mods", "MODS")
+        self.stack.add_titled(self._build_sessions_page(), "sessions", "STATISTICS")
+        self.stack.add_titled(self._build_settings_page(), "settings", "SETTINGS")
 
-        switcher = Gtk.StackSwitcher(stack=self.stack)
-        switcher.add_css_class("tabs")
-        switcher.set_halign(Gtk.Align.START)
-        switcher.set_hexpand(False)
-        self.tab_host.set_hexpand(False)
-        self.tab_host.append(switcher)
+        self._tab_buttons = {}
+        for name, title in (("play", "PLAY"), ("ports", "PORTS"), ("mods", "MODS"),
+                            ("sessions", "STATISTICS"), ("settings", "SETTINGS")):
+            btn = self._make_tab_button(name, title)
+            self._tab_buttons[name] = btn
+            self.tab_host.append(btn)
         self.stack.connect("notify::visible-child-name", self._tab_changed)
         start = self.settings.start_tab if self.settings.start_tab in ("play", "ports") else "play"
         self.stack.set_visible_child_name(start)
+        self._sync_tab_buttons(start)
         root.append(self.stack)
 
         # App-wide task bar: every install, update, uninstall, mod change and check reports here.
@@ -582,10 +578,43 @@ class MainWindow(Gtk.ApplicationWindow):
 
     # ---------------------------------------------------------------------------------- play & tabs
 
+    def _make_tab_button(self, name: str, title: str) -> Gtk.ToggleButton:
+        btn = Gtk.ToggleButton()
+        btn.add_css_class("tab")
+        btn.set_cursor(Gdk.Cursor.new_from_name("pointer"))
+        btn.set_size_request(108, 54)
+        content = box(True, 0)
+        content.set_valign(Gtk.Align.FILL)
+        lbl = label(title, "tablabel", xalign=0.5)
+        lbl.set_halign(Gtk.Align.CENTER)
+        lbl.set_valign(Gtk.Align.CENTER)
+        lbl.set_hexpand(True)
+        lbl.set_vexpand(True)
+        content.append(lbl)
+        line = box(False, 0, "tabline")
+        line.set_size_request(-1, 3)
+        line.set_hexpand(True)
+        content.append(line)
+        btn.set_child(content)
+        btn.connect("clicked", lambda _b, n=name: self._tab_clicked(n))
+        return btn
+
+    def _tab_clicked(self, name: str) -> None:
+        if self.stack.get_visible_child_name() != name:
+            self.stack.set_visible_child_name(name)
+        self._sync_tab_buttons(name)
+
+    def _sync_tab_buttons(self, name: str) -> None:
+        for key, btn in getattr(self, "_tab_buttons", {}).items():
+            active = key == name
+            if btn.get_active() != active:
+                btn.set_active(active)
+
     def _tab_changed(self, stack, _p) -> None:
         name = stack.get_visible_child_name() or "play"
         if name not in ("play", "ports", "mods", "sessions", "settings"):
             return
+        self._sync_tab_buttons(name)
         self.settings.last_tab = name
         port_store.save_settings(self.settings)
         if name == "play":
@@ -676,6 +705,12 @@ class MainWindow(Gtk.ApplicationWindow):
         self.activity_line = label("reading the board\u2026", "meta", "tiny", xalign=1)
         self.activity_line.set_hexpand(True)
         ch.append(self.activity_line)
+        self.board_button = button("Vice Board \u2197", "star",
+                                   lambda: open_uri(self, board.WEBSITE),
+                                   "Who is in each port right now, and what people said about how it ran")
+        self.board_button.add_css_class("smallbtn")
+        self.board_button.set_margin_start(8)
+        ch.append(self.board_button)
         chart.append(ch)
         self.activity_area = Gtk.DrawingArea()
         self.activity_area.set_content_height(92)

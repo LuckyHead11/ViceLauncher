@@ -1798,6 +1798,14 @@ public partial class MainWindow : Window
         RenderContent(path);
     }
 
+    /// <summary>Draw the whole window on one tab to PNG, for a layout preview.</summary>
+    public void PreviewUi(string path, string? tab = null)
+    {
+        if (!string.IsNullOrWhiteSpace(tab)) SelectTab(tab);
+        Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Render);
+        RenderContent(path);
+    }
+
     /// <summary>True once the tracker list has drawn at least one row, for the navigation test.</summary>
     public bool HasRows => _rows.Count > 0;
 

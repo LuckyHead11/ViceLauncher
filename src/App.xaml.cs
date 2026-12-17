@@ -421,6 +421,36 @@ public partial class App : Application
             return;
         }
 
+        // Development: draw the whole window (top bar and a tab) to a PNG.
+        var uiAt = Array.FindIndex(e.Args,
+            a => string.Equals(a, "--ui-preview", StringComparison.OrdinalIgnoreCase));
+        if (uiAt >= 0)
+        {
+            ApplyTheme(SystemDark());
+            var outPath = uiAt + 1 < e.Args.Length && !e.Args[uiAt + 1].StartsWith("--")
+                ? e.Args[uiAt + 1]
+                : Path.Combine(PathService.LocalRoot, "screenshots", "ui.png");
+            var tab = uiAt + 2 < e.Args.Length && !e.Args[uiAt + 2].StartsWith("--")
+                ? e.Args[uiAt + 2] : "play";
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outPath))!);
+            var preview = new MainWindow();
+            MainWindow = preview;
+            preview.Loaded += async (_, _) =>
+            {
+                for (var i = 0; i < 200; i++)
+                {
+                    await Task.Delay(100);
+                    if (i > 15 && preview.HasRows && ActivityCenter.Shared.Snapshot(0).Count == 0) break;
+                }
+                await Task.Delay(700);
+                try { preview.PreviewUi(outPath, tab); }
+                catch (Exception ex) { LogCrash(ex); }
+                Shutdown(0);
+            };
+            preview.Show();
+            return;
+        }
+
         // Development: draw the port detail (its VERSION picker) to a PNG.
         var portAt = Array.FindIndex(e.Args,
             a => string.Equals(a, "--port-preview", StringComparison.OrdinalIgnoreCase));

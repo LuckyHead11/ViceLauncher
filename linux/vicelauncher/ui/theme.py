@@ -204,17 +204,24 @@ window.vl .dot.danger {{ background: {p['danger']}; }}
 window.vl .dot.warn {{ background: {p['warn']}; }}
 window.vl .dot.muted {{ background: {p['muted']}; }}
 
-/* tabs */
-window.vl stackswitcher.tabs {{ margin: 0; background: {p['panel']}; border: 1px solid {p['line']};
-  border-radius: 11px; padding: 3px; }}
-window.vl stackswitcher.tabs button {{
-  background: transparent; color: {p['muted']}; border: 1px solid transparent; border-radius: 8px;
-  padding: 5px 11px; font-size: 12.5px; font-weight: 500; box-shadow: none; min-height: 0; min-width: 0;
+/* tabs: centered all-caps labels with a gray line, or the accent gradient when selected */
+window.vl .tabbar {{ margin: 0; }}
+window.vl headerbar button.tab {{
+  background: transparent; border: none; border-radius: 0; padding: 0; box-shadow: none;
+  min-height: 0; min-width: 0;
 }}
-window.vl stackswitcher.tabs button:hover {{ background: {p['panel2']}; border-color: {p['line']}; }}
-window.vl stackswitcher.tabs button:checked {{ background: {p['panel2']}; color: {p['text']}; font-weight: 600;
-  border-color: {p['line']}; box-shadow: none; }}
-window.vl stackswitcher.tabs underline {{ background-image: none; }}
+window.vl headerbar button.tab:hover, window.vl headerbar button.tab:checked {{ background: transparent; }}
+window.vl headerbar button.tab .tablabel {{
+  font-size: 11.5px; font-weight: 600; color: {p['muted']};
+}}
+window.vl headerbar button.tab:hover .tablabel, window.vl headerbar button.tab:checked .tablabel {{
+  color: {p['text']};
+}}
+window.vl headerbar button.tab .tabline {{ background-color: {p['muted']}; opacity: 0.38; }}
+window.vl headerbar button.tab:hover .tabline {{ opacity: 0.65; }}
+window.vl headerbar button.tab:checked .tabline {{
+  background-color: transparent; background-image: linear-gradient(90deg, {outline}); opacity: 1;
+}}
 
 /* play screen */
 window.vl .playpage {{
