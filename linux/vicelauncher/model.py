@@ -369,32 +369,62 @@ class Recipe(JsonModel):
     _extra: dict = field(default_factory=dict, repr=False)
 
     @property
-    def is_url(self) -> bool:
-        """A port normally lives on GitHub as "owner/name"; a full URL is a mirror elsewhere."""
+    def _has_scheme(self) -> bool:
         return "://" in (self.repo or "")
 
     @property
+    def _is_forge_path(self) -> bool:
+        """A host path written without its scheme, such as git.gtahub.st/owner/name."""
+        if self._has_scheme:
+            return False
+        parts = [p for p in (self.repo or "").strip().rstrip("/").split("/") if p]
+        return len(parts) >= 3 and "." in parts[0]
+
+    @property
+    def is_url(self) -> bool:
+        """A port normally lives on GitHub as "owner/name"; a full or host path is elsewhere."""
+        return self._has_scheme or self._is_forge_path
+
+    @property
+    def _repo_base_url(self) -> str:
+        repo = (self.repo or "").strip().rstrip("/")
+        if not repo:
+            return ""
+        if not self._has_scheme:
+            repo = ("https://" if self._is_forge_path else "https://github.com/") + repo
+        return repo[:-4] if repo.lower().endswith(".git") else repo
+
+    @property
     def clone_url(self) -> str:
-        source = (self.clone or "").strip() or (self.repo or "")
+        source = (self.clone or "").strip() or (self.repo or "").strip()
+        if not source:
+            return ""
         if "://" not in source:
-            return f"https://github.com/{source}.git"
+            source = ("https://" if self._is_forge_path and not (self.clone or "").strip()
+                      else "https://github.com/") + source
         base = source.rstrip("/")
-        return base if base.endswith(".git") else base + ".git"
+        return base if base.lower().endswith(".git") else base + ".git"
 
     @property
     def web_url(self) -> str:
         if (self.homepage or "").strip():
             return self.homepage.strip()
-        if not self.is_url:
-            return f"https://github.com/{self.repo}"
-        base = (self.repo or "").rstrip("/")
-        return base[:-4] if base.lower().endswith(".git") else base
+        return self._repo_base_url
 
     @property
     def readme_url(self) -> str:
-        if not self.is_url:
-            return f"https://raw.githubusercontent.com/{self.repo}/{self.branch}/{self.readme}"
-        return f"{self.web_url}/raw/branch/{self.branch}/{self.readme}"
+        repo = (self.repo or "").strip().rstrip("/")
+        if not repo:
+            return ""
+        if self._has_scheme:
+            lower = repo.lower()
+            marker = lower.find("github.com/")
+            if marker >= 0:
+                return f"https://raw.githubusercontent.com/{repo[marker + len('github.com/'):]}/{self.branch}/{self.readme}"
+            return f"{self._repo_base_url}/raw/branch/{self.branch}/{self.readme}"
+        if self._is_forge_path:
+            return f"{self._repo_base_url}/raw/branch/{self.branch}/{self.readme}"
+        return f"https://raw.githubusercontent.com/{repo}/{self.branch}/{self.readme}"
 
 
 @dataclass

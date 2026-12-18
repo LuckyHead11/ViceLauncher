@@ -3510,7 +3510,7 @@ public partial class MainWindow : Window
         var url = "";
         try
         {
-            if (RecipeStore.HasRecipe(row.Effort.Id)) url = RecipeStore.Load(row.Effort.Id).Homepage;
+            if (RecipeStore.HasRecipe(row.Effort.Id)) url = RecipeStore.Load(row.Effort.Id).WebUrl;
         }
         catch
         {
@@ -3518,9 +3518,8 @@ public partial class MainWindow : Window
         }
         if (string.IsNullOrWhiteSpace(url)) url = row.Effort.Repo;
         if (string.IsNullOrWhiteSpace(url)) return null;
-        url = url.Trim();
         url = RepoWeb(url);
-        return url.Contains("://", StringComparison.Ordinal) ? url : "https://github.com/" + url;
+        return url.Length > 0 ? url : null;
     }
 
     /// <summary>Load the port, then run the same install-or-launch path the card uses.</summary>
@@ -4106,11 +4105,9 @@ public partial class MainWindow : Window
         };
         secondaryRow.Children.Add(shortcut);
 
-        var repoUrl = _recipe?.Homepage;
+        var repoUrl = _recipe?.WebUrl;
         if (string.IsNullOrWhiteSpace(repoUrl) && !string.IsNullOrWhiteSpace(_effort?.Repo))
-            repoUrl = _effort!.Repo!.Contains("://", StringComparison.Ordinal)
-                ? _effort.Repo
-                : "https://github.com/" + _effort.Repo;
+            repoUrl = RepoWeb(_effort.Repo);
         if (!string.IsNullOrWhiteSpace(repoUrl))
         {
             var repo = new Button
@@ -5511,10 +5508,9 @@ public partial class MainWindow : Window
                 || string.Equals(_recipe.Source.Type, "manual", StringComparison.OrdinalIgnoreCase)
                 || !RecipeStore.HasRecipe(_effort.Id)))
         {
-            var page = _recipe is null || string.IsNullOrWhiteSpace(_recipe.Homepage)
-                ? "https://github.com/" + _effort.Repo
-                : _recipe.Homepage;
-            OpenPath(page);
+            var page = _recipe?.WebUrl;
+            if (string.IsNullOrWhiteSpace(page)) page = RepoWeb(_effort.Repo);
+            if (!string.IsNullOrWhiteSpace(page)) OpenPath(page);
             return;
         }
         await PrimaryInstallOrLaunch();

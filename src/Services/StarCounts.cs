@@ -64,24 +64,40 @@ public static class StarCounts
     /// "owner/name" out of whatever the port stores: a plain pair, a github.com URL, or a mirror
     /// that spells the repository as github/&lt;owner&gt;--&lt;name&gt;.git.
     /// </summary>
-    private static string ApiRepo(string repo)
+    internal static string ApiRepo(string repo)
     {
-        var text = repo.Trim();
-        var marker = text.IndexOf("github.com/", StringComparison.OrdinalIgnoreCase);
-        if (marker >= 0)
-        {
-            text = text[(marker + "github.com/".Length)..];
-        }
-        else
-        {
-            var mirror = text.IndexOf("/github/", StringComparison.OrdinalIgnoreCase);
-            if (mirror >= 0) text = text[(mirror + "/github/".Length)..].Replace("--", "/");
-        }
+        var text = (repo ?? "").Trim();
+        if (text.Length == 0) return "";
+        var scheme = text.IndexOf("://", StringComparison.Ordinal);
+        if (scheme >= 0) text = text[(scheme + 3)..];
+        var parts = text.Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0) return "";
 
-        text = text.Trim('/', ' ');
-        if (text.EndsWith(".git", StringComparison.OrdinalIgnoreCase)) text = text[..^4];
-        var parts = text.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        return parts.Length >= 2 ? parts[0] + "/" + parts[1] : "";
+        string owner, name;
+        if (parts.Length >= 3 && parts[0].Contains('.'))
+        {
+            if (parts[1].Equals("github", StringComparison.OrdinalIgnoreCase) && parts[2].Contains("--"))
+            {
+                var sep = parts[2].IndexOf("--", StringComparison.Ordinal);
+                if (sep <= 0) return "";
+                owner = parts[2][..sep];
+                name = parts[2][(sep + 2)..];
+            }
+            else
+            {
+                owner = parts[1];
+                name = parts[2];
+            }
+        }
+        else if (parts.Length >= 2)
+        {
+            owner = parts[0];
+            name = parts[1];
+        }
+        else return "";
+
+        if (name.EndsWith(".git", StringComparison.OrdinalIgnoreCase)) name = name[..^4];
+        return owner.Length > 0 && name.Length > 0 ? owner + "/" + name : "";
     }
 
     /// <summary>Fills every effort's Stars from the cache, refreshing only what has gone stale.</summary>

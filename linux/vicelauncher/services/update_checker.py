@@ -47,6 +47,8 @@ def is_gitea(repo: str) -> bool:
 
 def _release_page(repo: str) -> str:
     repo = (repo or "").strip().rstrip("/")
+    if repo.lower().endswith(".git"):
+        repo = repo[:-4]
     if "://" in repo:
         return repo + "/releases"
     return ("https://" + repo if len(repo.split("/")) >= 3 else "https://github.com/" + repo) + "/releases"

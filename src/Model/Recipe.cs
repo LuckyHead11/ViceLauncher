@@ -192,7 +192,31 @@ public sealed class Recipe
     /// A port normally lives on GitHub as "owner/name". A full URL is used as it is, which is how a
     /// port that only survives on a mirror (Forgejo, GitLab, a private server) can be installed.
     /// </summary>
-    public bool IsUrl => Repo.Contains("://", System.StringComparison.Ordinal);
+    private bool HasScheme => Repo.Contains("://", System.StringComparison.Ordinal);
+
+    /// <summary>A host path written without its scheme, such as git.gtahub.st/owner/name.</summary>
+    private bool IsForgePath
+    {
+        get
+        {
+            if (HasScheme) return false;
+            var parts = Repo.Trim().TrimEnd('/').Split('/', System.StringSplitOptions.RemoveEmptyEntries);
+            return parts.Length >= 3 && parts[0].Contains('.');
+        }
+    }
+
+    public bool IsUrl => HasScheme || IsForgePath;
+
+    private string RepoBaseUrl
+    {
+        get
+        {
+            var repo = (Repo ?? "").Trim().TrimEnd('/');
+            if (repo.Length == 0) return "";
+            if (!HasScheme) repo = (IsForgePath ? "https://" : "https://github.com/") + repo;
+            return repo.EndsWith(".git", System.StringComparison.OrdinalIgnoreCase) ? repo[..^4] : repo;
+        }
+    }
 
     /// <summary>
     /// The environment variable a port reads to choose its own adapter, when it has one. The launcher
@@ -200,28 +224,38 @@ public sealed class Recipe
     /// </summary>
     public string GpuEnv { get; set; } = "";
 
-    public string CloneUrl => !string.IsNullOrWhiteSpace(Clone)
-        ? Clone.TrimEnd('/') + (Clone.EndsWith(".git", System.StringComparison.OrdinalIgnoreCase) ? "" : ".git")
-        : IsUrl
-            ? Repo.TrimEnd('/') + (Repo.EndsWith(".git", System.StringComparison.OrdinalIgnoreCase) ? "" : ".git")
-            : $"https://github.com/{Repo}.git";
-
-    /// <summary>The page a user opens in a browser: the repository itself on any host.</summary>
-    public string WebUrl
+    public string CloneUrl
     {
         get
         {
-            if (!string.IsNullOrWhiteSpace(Homepage)) return Homepage;
-            if (!IsUrl) return $"https://github.com/{Repo}";
-            var baseUrl = Repo.TrimEnd('/');
-            return baseUrl.EndsWith(".git", System.StringComparison.OrdinalIgnoreCase)
-                ? baseUrl[..^4]
-                : baseUrl;
+            if (!string.IsNullOrWhiteSpace(Clone))
+                return Clone.TrimEnd('/') + (Clone.EndsWith(".git", System.StringComparison.OrdinalIgnoreCase) ? "" : ".git");
+            var repo = (Repo ?? "").Trim().TrimEnd('/');
+            if (repo.Length == 0) return "";
+            if (!HasScheme) repo = (IsForgePath ? "https://" : "https://github.com/") + repo;
+            return repo.EndsWith(".git", System.StringComparison.OrdinalIgnoreCase) ? repo : repo + ".git";
         }
     }
 
+    /// <summary>The page a user opens in a browser: the repository itself on any host.</summary>
+    public string WebUrl => !string.IsNullOrWhiteSpace(Homepage) ? Homepage : RepoBaseUrl;
+
     /// <summary>The README as plain text, read for the options a build documents.</summary>
-    public string ReadmeUrl => IsUrl
-        ? $"{WebUrl}/raw/branch/{Branch}/{Readme}"
-        : $"https://raw.githubusercontent.com/{Repo}/{Branch}/{Readme}";
+    public string ReadmeUrl
+    {
+        get
+        {
+            var repo = (Repo ?? "").Trim().TrimEnd('/');
+            if (repo.Length == 0) return "";
+            if (HasScheme)
+            {
+                var gh = repo.IndexOf("github.com/", System.StringComparison.OrdinalIgnoreCase);
+                if (gh >= 0)
+                    return $"https://raw.githubusercontent.com/{repo[(gh + "github.com/".Length)..]}/{Branch}/{Readme}";
+                return $"{RepoBaseUrl}/raw/branch/{Branch}/{Readme}";
+            }
+            if (IsForgePath) return $"{RepoBaseUrl}/raw/branch/{Branch}/{Readme}";
+            return $"https://raw.githubusercontent.com/{repo}/{Branch}/{Readme}";
+        }
+    }
 }

@@ -70,12 +70,14 @@ public static class RepoCheck
     }
 
     /// <summary>The page to ask about, or null for a port that has no repository to check.</summary>
-    private static string? RepoUrl(string repo)
+    internal static string? RepoUrl(string repo)
     {
         repo = (repo ?? "").Trim();
         if (repo.Length == 0) return null;
         if (repo.Contains("://")) return repo;              // a mirror: ask it directly
-        if (repo.Count(c => c == '/') != 1) return null;    // not owner/name
+        var parts = repo.Split('/');
+        if (parts.Length >= 3 && parts[0].Contains('.')) return "https://" + repo;
+        if (parts.Length != 2) return null;                 // not owner/name
         return "https://github.com/" + repo;
     }
 

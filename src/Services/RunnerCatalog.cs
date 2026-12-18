@@ -85,7 +85,7 @@ public static class RunnerCatalog
             Merge(Path.Combine(PathService.Assets, "runners.json"));
             // The save folder ships with this build's recipes: a cached list (often a few minutes
             // behind the repository) must not put a port back on an older one.
-            Merge(CacheFile, keepSaveFolder: true);
+            Merge(CacheFile, keepSaveFolder: true, freshCache: CacheIsFresh());
             Merge(IndexFile);
         }
     }
@@ -106,7 +106,22 @@ public static class RunnerCatalog
         return one is null ? new List<RunnerEntry>() : new List<RunnerEntry> { one };
     }
 
-    private static void Merge(string path, bool keepSaveFolder = false)
+    /// <summary>A cache downloaded after this build's shipped list may carry newer repository links.</summary>
+    private static bool CacheIsFresh()
+    {
+        try
+        {
+            var shipped = Path.Combine(PathService.Assets, "runners.json");
+            return File.Exists(CacheFile) && File.Exists(shipped)
+                && File.GetLastWriteTimeUtc(CacheFile) > File.GetLastWriteTimeUtc(shipped);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static void Merge(string path, bool keepSaveFolder = false, bool freshCache = false)
     {
         try
         {
@@ -153,10 +168,20 @@ public static class RunnerCatalog
                         // never offered an update.
                         if (!string.IsNullOrWhiteSpace(previous.Name)) entry.Name = previous.Name;
                         // Repository links move (Larpcity to git.larpcity.xyz, Vodka and Larp-AMD to
-                        // git.gtahub.st): a stale cached list must not put the old link back.
-                        if (!string.IsNullOrWhiteSpace(previous.Repo)) entry.Repo = previous.Repo;
-                        if (!string.IsNullOrWhiteSpace(previous.Recipe.Repo)) entry.Recipe.Repo = previous.Recipe.Repo;
-                        if (!string.IsNullOrWhiteSpace(previous.Recipe.Homepage)) entry.Recipe.Homepage = previous.Recipe.Homepage;
+                        // git.gtahub.st): a stale cached list must not put the old link back, while
+                        // a cache downloaded after this build can bring a newer link in.
+                        if (freshCache)
+                        {
+                            if (string.IsNullOrWhiteSpace(entry.Repo)) entry.Repo = previous.Repo;
+                            if (string.IsNullOrWhiteSpace(entry.Recipe.Repo)) entry.Recipe.Repo = previous.Recipe.Repo;
+                            if (string.IsNullOrWhiteSpace(entry.Recipe.Homepage)) entry.Recipe.Homepage = previous.Recipe.Homepage;
+                        }
+                        else
+                        {
+                            if (!string.IsNullOrWhiteSpace(previous.Repo)) entry.Repo = previous.Repo;
+                            if (!string.IsNullOrWhiteSpace(previous.Recipe.Repo)) entry.Recipe.Repo = previous.Recipe.Repo;
+                            if (!string.IsNullOrWhiteSpace(previous.Recipe.Homepage)) entry.Recipe.Homepage = previous.Recipe.Homepage;
+                        }
                         if (previous.Recipe.Links.Count > 0) entry.Recipe.Links = previous.Recipe.Links;
                         if (!string.IsNullOrWhiteSpace(previous.Recipe.Notice.Title) ||
                             !string.IsNullOrWhiteSpace(previous.Recipe.Notice.Text) ||

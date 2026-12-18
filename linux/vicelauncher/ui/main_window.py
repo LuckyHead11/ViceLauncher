@@ -47,6 +47,17 @@ from .mods_view import ModsPage
 from .session_view import build_session_view, duration_text, fps_block, session_when
 
 
+def _repo_web(url: str) -> str:
+    """A repository as a web address: github owner/name, or host/owner/name on another forge."""
+    url = (url or "").strip()
+    if not url:
+        return ""
+    if "://" in url:
+        return url
+    parts = url.rstrip("/").split("/")
+    return "https://" + url if len(parts) >= 3 and "." in parts[0] else "https://github.com/" + url
+
+
 def _session_weighted(rows, pick) -> float:
     """A length-weighted average, so a short run cannot outvote a long one."""
     total = weight = 0.0
@@ -872,13 +883,11 @@ class MainWindow(Gtk.ApplicationWindow):
             return ""
         url = ""
         try:
-            url = recipe_store.load(row.effort.id).homepage
+            url = recipe_store.load(row.effort.id).web_url
         except Exception:  # noqa: BLE001 - a broken recipe keeps the effort's own link
             pass
         url = (url or row.effort.repo or "").strip()
-        if not url:
-            return ""
-        return url if "://" in url else "https://github.com/" + url
+        return _repo_web(url)
 
     def _play_repo(self) -> None:
         url = self._repo_url(getattr(self, "_play_row", None))
@@ -1803,6 +1812,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 rig = Rig()
             done((rig, []))
 
+        background(runners.refresh)
         background(detect, done, failed)
         return False
 
@@ -2852,10 +2862,9 @@ class MainWindow(Gtk.ApplicationWindow):
                               lambda: open_uri(self, paths.port_dir(self.settings, self.effort.id))))
         utility.append(margins(button("Desktop shortcut", "ghost", self._make_shortcut,
                                       tooltip="Put a shortcut on the Desktop that starts this port"), left=8))
-        repo_url = ((self.recipe.homepage if self.recipe is not None else "") or self.effort.repo or "").strip()
+        repo_url = _repo_web((self.recipe.web_url if self.recipe is not None else "")
+                             or self.effort.repo or "")
         if repo_url:
-            if "://" not in repo_url:
-                repo_url = "https://github.com/" + repo_url
             utility.append(margins(self._repo_button(repo_url), left=8))
         # Only when sharing is on: a review is a public post, and it is one per port per day.
         if self.settings.share_data is True and port_store.port_exists(self.settings, self.effort.id):
@@ -2983,7 +2992,7 @@ class MainWindow(Gtk.ApplicationWindow):
                                   "meta"), top=3, bottom=10))
         buttons = box(False, 8)
         buttons.append(button("Open release", "secondary",
-                              lambda: open_uri(self, self.row.update_url or "https://github.com/" + self.effort.repo)))
+                              lambda: open_uri(self, self.row.update_url or _repo_web(self.effort.repo))))
         go = PrimaryButton("Update now", self.install)
         buttons.append(go.widget)
         card.append(buttons)
@@ -3485,7 +3494,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 and (self.recipe is None or (self.recipe.source.type or "") == "manual"
                      or not recipe_store.has_recipe(self.effort.id))):
             link = ((self.recipe.homepage or self.recipe.web_url) if self.recipe is not None else "") or \
-                   ("https://github.com/" + (self.effort.repo or ""))
+                   _repo_web(self.effort.repo or "")
             if link:
                 open_uri(self, link)
             return
@@ -4752,7 +4761,7 @@ class MainWindow(Gtk.ApplicationWindow):
         try:
             ErrorReportWindow(self, f"Install failed for {effort.name}", body,
                               failure.explanation + " " + failure.advice, offer_issue=False,
-                              external_url=("https://github.com/" + effort.repo) if effort.repo.strip() else None,
+                              external_url=_repo_web(effort.repo) or None,
                               header=("This is the project, not the launcher" if failure.kind == "Port"
                                       else "This is the machine or the network, not the launcher"),
                               settings=self.settings, effort=effort).present()
@@ -4769,7 +4778,7 @@ class MainWindow(Gtk.ApplicationWindow):
         try:
             ErrorReportWindow(self, f"Launch failed for {effort.name}", body, failure.explanation + " " + failure.advice,
                               offer_issue=False,
-                              external_url=("https://github.com/" + effort.repo) if effort.repo.strip() else None,
+                              external_url=_repo_web(effort.repo) or None,
                               header=("This is the port, not the launcher" if failure.kind == "Port"
                                       else "A dependency is missing, not a launcher bug"),
                               settings=self.settings, effort=effort,

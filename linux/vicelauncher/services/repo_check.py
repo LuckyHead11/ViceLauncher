@@ -48,7 +48,10 @@ def _url(repo: str) -> Optional[str]:
         return None
     if "://" in repo:
         return repo
-    if repo.count("/") != 1:
+    parts = repo.split("/")
+    if len(parts) >= 3 and "." in parts[0]:
+        return "https://" + repo
+    if len(parts) != 2:
         return None
     return "https://github.com/" + repo
 

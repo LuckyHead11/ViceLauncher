@@ -270,6 +270,12 @@ def main() -> int:
           server.repo_of("https://git.gtahub.st/o/r/releases") == "git.gtahub.st/o/r")
     check("a forum link is not a repository",
           server.repo_of("https://discord.gg/abc") == "" and server.repo_of("") == "")
+    check("a Gitea mirror path matches its GitHub pair",
+          server.repo_identity("git.gtahub.st/gimzzy/GimzzyLarp") == "gimzzy/gimzzylarp"
+          and server.repo_identity("https://git.gtahub.st/github/lobomfz--VIctory-xmem")
+          == "lobomfz/victory-xmem"
+          and server.repo_identity("https://github.com/gimzzy/GimzzyLarp") == "gimzzy/gimzzylarp",
+          server.repo_identity("git.gtahub.st/gimzzy/GimzzyLarp"))
 
     # --- the catalogue's tracker matching (the project was renamed to larpcity, #108) ---
     def catalogue_rules():

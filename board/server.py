@@ -99,7 +99,7 @@ def repo_identity(repo: str) -> str:
         if host == "git.gtahub.st" and owner == "github" and "--" in name:
             left, right = name.split("--", 1)
             return left + "/" + right
-        if host in ("github.com", "git.larpcity.xyz"):
+        if host in ("github.com", "git.larpcity.xyz", "git.gtahub.st", "gitlab.com", "codeberg.org"):
             return owner + "/" + name
         return host + "/" + owner + "/" + name
     return text

@@ -59,20 +59,26 @@ def _stars(repo: str, timeout: float = 5.0) -> int | None:
 
 
 def api_repo(repo: str) -> str:
-    """owner/name out of whatever the port stores: a pair, a github.com URL, or a mirror URL."""
+    """owner/name out of a pair, a github.com URL, or a Gitea/GitLab/Codeberg URL."""
     text = (repo or "").strip()
-    marker = text.lower().find("github.com/")
-    if marker >= 0:
-        text = text[marker + len("github.com/"):]
+    if "://" in text:
+        text = text.split("://", 1)[1]
+    parts = [part for part in text.strip("/").split("/") if part]
+    if not parts:
+        return ""
+    if len(parts) >= 3 and "." in parts[0]:
+        if parts[1].lower() == "github" and "--" in parts[2]:
+            left, right = parts[2].split("--", 1)
+            owner, name = left, right
+        else:
+            owner, name = parts[1], parts[2]
+    elif len(parts) >= 2:
+        owner, name = parts[0], parts[1]
     else:
-        mirror = text.lower().find("/github/")
-        if mirror >= 0:
-            text = text[mirror + len("/github/"):].replace("--", "/")
-    text = text.strip("/ ")
-    if text.lower().endswith(".git"):
-        text = text[:-4]
-    parts = [part for part in text.split("/") if part]
-    return f"{parts[0]}/{parts[1]}" if len(parts) >= 2 else ""
+        return ""
+    if name.lower().endswith(".git"):
+        name = name[:-4]
+    return f"{owner}/{name}" if owner and name else ""
 
 
 def apply(efforts: Iterable[Effort]) -> None:

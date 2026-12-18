@@ -207,6 +207,31 @@ public static class SelfTest
               && xmem?.Recipe.CloneUrl == "https://git.gtahub.st/github/lobomfz--VIctory-xmem.git"
               && xmem?.Recipe.ReadmeUrl == "https://git.gtahub.st/github/lobomfz--VIctory-xmem/raw/branch/main/README.md",
               xmem?.Recipe.CloneUrl ?? "none");
+        var gimzzyForge = RecipeStore.TryLoad("gimzzy");
+        Check("a Gitea repo written without a scheme clones and reads its README there",
+              gimzzyForge is not null && gimzzyForge.IsUrl
+              && gimzzyForge.CloneUrl == "https://git.gtahub.st/gimzzy/GimzzyLarp.git"
+              && gimzzyForge.ReadmeUrl == "https://git.gtahub.st/gimzzy/GimzzyLarp/raw/branch/main/README.md",
+              gimzzyForge?.ReadmeUrl ?? "none");
+        var plainGitHub = new Recipe { Repo = "owner/name" };
+        Check("a plain GitHub pair still clones and reads its README from GitHub",
+              !plainGitHub.IsUrl
+              && plainGitHub.CloneUrl == "https://github.com/owner/name.git"
+              && plainGitHub.ReadmeUrl == "https://raw.githubusercontent.com/owner/name/main/README.md",
+              plainGitHub.ReadmeUrl);
+        Check("star counts read owner/name from Gitea mirrors and host paths",
+              StarCounts.ApiRepo("https://git.gtahub.st/github/lobomfz--VIctory-xmem") == "lobomfz/VIctory-xmem"
+              && StarCounts.ApiRepo("git.gtahub.st/gimzzy/GimzzyLarp") == "gimzzy/GimzzyLarp"
+              && StarCounts.ApiRepo("https://github.com/owner/name.git") == "owner/name"
+              && StarCounts.ApiRepo("owner/name") == "owner/name",
+              StarCounts.ApiRepo("https://git.gtahub.st/github/lobomfz--VIctory-xmem"));
+        Check("gone-repo checks ask a Gitea host path directly",
+              RepoCheck.RepoUrl("git.gtahub.st/gimzzy/GimzzyLarp") == "https://git.gtahub.st/gimzzy/GimzzyLarp"
+              && RepoCheck.RepoUrl("https://git.gtahub.st/github/skuza-oss--vodka") == "https://git.gtahub.st/github/skuza-oss--vodka"
+              && RepoCheck.RepoUrl("owner/name") == "https://github.com/owner/name"
+              && RepoCheck.RepoUrl("https://discord.gg/abc") is not null
+              && RepoCheck.RepoUrl("") is null,
+              RepoCheck.RepoUrl("git.gtahub.st/gimzzy/GimzzyLarp") ?? "none");
         Check("a moved repository still matches its old GitHub link",
               RecipeStore.IdForRepo("https://github.com/larpcity/larp") == "cnf"
               && RecipeStore.IdForRepo("https://github.com/skuza-oss/vodka") == "vodka"
@@ -215,6 +240,10 @@ public static class SelfTest
               && HailsClient.RepoKey("https://git.gtahub.st/github/skuza-oss--vodka") == "skuza-oss/vodka"
               && HailsClient.RepoKey("https://git.gtahub.st/github/lobomfz--VIctory-xmem") == "lobomfz/victory-xmem",
               RecipeStore.IdForRepo("https://github.com/skuza-oss/vodka") ?? "none");
+        Check("a Gitea host path resolves to its recipe as well",
+              RecipeStore.IdForRepo("https://git.gtahub.st/gimzzy/GimzzyLarp") == "gimzzy"
+              && RecipeStore.IdForRepo("git.gtahub.st/gimzzy/GimzzyLarp") == "gimzzy",
+              RecipeStore.IdForRepo("https://git.gtahub.st/gimzzy/GimzzyLarp") ?? "none");
         var gimzzyReleases = PortReleases.Parse(
             "[{\"tag_name\":\"v4.5.2\",\"assets\":[{\"name\":\"GimzzyLarpV4.5.2.zip\"}]}," +
             "{\"tag_name\":\"v4.5.1\",\"prerelease\":true,\"assets\":[{\"name\":\"GIMZZY-larp-V4.5.1.zip\"}]}]");

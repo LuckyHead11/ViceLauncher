@@ -133,6 +133,7 @@ public static class UpdateChecker
     private static string ReleasePageUrl(string repo)
     {
         repo = (repo ?? "").Trim().TrimEnd('/');
+        if (repo.EndsWith(".git", StringComparison.OrdinalIgnoreCase)) repo = repo[..^4];
         if (repo.Length == 0) return "";
         if (repo.Contains("://")) return repo + "/releases";
         return (repo.Split('/').Length >= 3 ? "https://" + repo : "https://github.com/" + repo) + "/releases";

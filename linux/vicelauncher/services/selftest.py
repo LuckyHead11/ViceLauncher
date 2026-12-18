@@ -19,6 +19,39 @@ from . import (error_reporter, failure_classifier, flag_scanner, hardlinker, ins
                port_store, proton, recipe_store, score, shaders, system_info, system_monitor, tracker_client)
 
 
+def _runner_cache_freshness() -> bool:
+    """A cache downloaded after the shipped list may move a repo link; a stale cache may not."""
+    from . import runners
+    saved = (runners.shipped_file, runners.cache_file, runners.dir_path)
+    tmp = tempfile.mkdtemp(prefix="vl-runners-")
+    try:
+        shipped = os.path.join(tmp, "shipped.json")
+        cache = os.path.join(tmp, "cache.json")
+
+        def entry(repo):
+            return [{"id": "demo", "name": "Demo", "repo": repo,
+                     "recipe": {"id": "demo", "repo": repo, "homepage": repo}}]
+
+        with open(shipped, "w", encoding="utf-8") as f:
+            json.dump(entry("owner/old"), f)
+        with open(cache, "w", encoding="utf-8") as f:
+            json.dump(entry("https://git.gtahub.st/github/owner--new"), f)
+        os.utime(shipped, (1000, 1000))
+        os.utime(cache, (2000, 2000))
+        runners.shipped_file = lambda: shipped
+        runners.cache_file = lambda: cache
+        runners.dir_path = lambda: tmp
+        fresh = {e.id: e for e in runners.all_entries()}["demo"]
+        if fresh.repo != "https://git.gtahub.st/github/owner--new":
+            return False
+        os.utime(cache, (500, 500))
+        stale = {e.id: e for e in runners.all_entries()}["demo"]
+        return stale.repo == "owner/old"
+    finally:
+        runners.shipped_file, runners.cache_file, runners.dir_path = saved
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def run() -> int:
     lines: List[str] = []
     failures = 0
@@ -347,6 +380,39 @@ def run() -> int:
               and xmem.recipe.clone_url == "https://git.gtahub.st/github/lobomfz--VIctory-xmem.git"
               and xmem.recipe.readme_url == "https://git.gtahub.st/github/lobomfz--VIctory-xmem/raw/branch/main/README.md",
               xmem.recipe.clone_url if xmem else "none")
+        from ..model import Recipe as _Recipe
+        from . import stars, repo_check
+        forge = _Recipe(repo="git.gtahub.st/gimzzy/GimzzyLarp", homepage="https://git.gtahub.st/gimzzy/GimzzyLarp/releases")
+        check("a Gitea repo written without a scheme clones and reads its README there",
+              forge.is_url and forge.clone_url == "https://git.gtahub.st/gimzzy/GimzzyLarp.git"
+              and forge.readme_url == "https://git.gtahub.st/gimzzy/GimzzyLarp/raw/branch/main/README.md",
+              forge.readme_url)
+        plain = _Recipe(repo="owner/name")
+        check("a plain GitHub pair still clones and reads its README from GitHub",
+              not plain.is_url and plain.clone_url == "https://github.com/owner/name.git"
+              and plain.readme_url == "https://raw.githubusercontent.com/owner/name/main/README.md",
+              plain.readme_url)
+        check("star counts read owner/name from Gitea mirrors and host paths",
+              stars.api_repo("https://git.gtahub.st/github/lobomfz--VIctory-xmem") == "lobomfz/VIctory-xmem"
+              and stars.api_repo("git.gtahub.st/gimzzy/GimzzyLarp") == "gimzzy/GimzzyLarp"
+              and stars.api_repo("https://github.com/owner/name.git") == "owner/name"
+              and stars.api_repo("owner/name") == "owner/name",
+              stars.api_repo("https://git.gtahub.st/github/lobomfz--VIctory-xmem"))
+        check("gone-repo checks ask a Gitea host path directly",
+              repo_check._url("git.gtahub.st/gimzzy/GimzzyLarp") == "https://git.gtahub.st/gimzzy/GimzzyLarp"
+              and repo_check._url("https://git.gtahub.st/github/skuza-oss--vodka")
+              == "https://git.gtahub.st/github/skuza-oss--vodka"
+              and repo_check._url("owner/name") == "https://github.com/owner/name"
+              and repo_check._url("") is None,
+              repo_check._url("git.gtahub.st/gimzzy/GimzzyLarp"))
+        from . import buildwatch as _buildwatch
+        check("a Gitea host path resolves to its recipe and old GitHub link",
+              _buildwatch.id_for_repo("https://git.gtahub.st/gimzzy/GimzzyLarp") == "gimzzy"
+              and _buildwatch.id_for_repo("git.gtahub.st/gimzzy/GimzzyLarp") == "gimzzy"
+              and _buildwatch.id_for_repo("https://github.com/lobomfz/VIctory-xmem") == "victory-xmem",
+              _buildwatch.id_for_repo("https://git.gtahub.st/gimzzy/GimzzyLarp"))
+        check("a cached runner list fresher than the shipped one can move a repo link",
+              _runner_cache_freshness())
         from . import app_updater
         was = os.environ.pop("APPIMAGE", None)
         try:

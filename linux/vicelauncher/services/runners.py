@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 from typing import List, Optional
 
 from .. import REPO_ROOT
@@ -68,8 +69,17 @@ def shipped_file() -> str:
     return os.path.join(REPO_ROOT, "runners.json")
 
 
+def _cache_fresh() -> bool:
+    """A cache downloaded after the shipped list may carry newer repository links."""
+    try:
+        return os.path.getmtime(cache_file()) > os.path.getmtime(shipped_file())
+    except OSError:
+        return False
+
+
 def all_entries() -> List[RunnerEntry]:
     merged: dict = {}
+    fresh_cache = _cache_fresh()
     for path in (shipped_file(), cache_file(), index_file()):
         for entry in _read(path):
             previous = merged.get(entry.id.lower())
@@ -81,13 +91,22 @@ def all_entries() -> List[RunnerEntry]:
                 if previous.name.strip():
                     entry.name = previous.name
                 # Repository links move (Larpcity to git.larpcity.xyz, Vodka and Larp-AMD to
-                # git.gtahub.st): a stale cached list must not put the old link back.
-                if previous.repo.strip():
-                    entry.repo = previous.repo
-                if previous.recipe.repo.strip():
-                    entry.recipe.repo = previous.recipe.repo
-                if previous.recipe.homepage.strip():
-                    entry.recipe.homepage = previous.recipe.homepage
+                # git.gtahub.st): a stale cached list must not put the old link back, while a
+                # cache downloaded after this build can bring a newer link in.
+                if fresh_cache:
+                    if not entry.repo.strip():
+                        entry.repo = previous.repo
+                    if not entry.recipe.repo.strip():
+                        entry.recipe.repo = previous.recipe.repo
+                    if not entry.recipe.homepage.strip():
+                        entry.recipe.homepage = previous.recipe.homepage
+                else:
+                    if previous.repo.strip():
+                        entry.repo = previous.repo
+                    if previous.recipe.repo.strip():
+                        entry.recipe.repo = previous.recipe.repo
+                    if previous.recipe.homepage.strip():
+                        entry.recipe.homepage = previous.recipe.homepage
                 if previous.recipe.links:
                     entry.recipe.links = previous.recipe.links
                 if previous.recipe.notice.title or previous.recipe.notice.text or previous.recipe.notice.url:
@@ -156,7 +175,7 @@ def remove_user_entry(pid: str) -> None:
 def refresh() -> bool:
     """Downloads the maintained list; failure keeps whatever is cached or shipped."""
     try:
-        status, _h, body = http.request(REMOTE_URL, timeout=20)
+        status, _h, body = http.request(REMOTE_URL + f"?v={int(time.time())}", timeout=20)
         if status != 200:
             return False
         data = json.loads(body.decode("utf-8", errors="replace"))
