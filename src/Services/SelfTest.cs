@@ -194,16 +194,26 @@ public static class SelfTest
               && PortReleases.ApiUrl("https://git.larpcity.xyz/larpcity/larp")
                  == "https://git.larpcity.xyz/api/v1/repos/larpcity/larp/releases?limit=50",
               PortReleases.ApiUrl("https://git.larpcity.xyz/larpcity/larp"));
-        Check("Larpcity, Vodka and Larp-AMD links moved to their new hosts",
+        Check("Larpcity, Vodka, Larp-AMD and VIctory xmem links moved to their new hosts",
               RecipeStore.TryLoad("cnf")?.Repo == "https://git.larpcity.xyz/larpcity/larp"
               && RunnerCatalog.Find("vodka")?.Recipe.Repo == "https://git.gtahub.st/github/skuza-oss--vodka"
-              && RunnerCatalog.Find("cnf-amd")?.Recipe.Repo == "https://git.gtahub.st/github/iceboerg00--larp-amd",
+              && RunnerCatalog.Find("cnf-amd")?.Recipe.Repo == "https://git.gtahub.st/github/iceboerg00--larp-amd"
+              && RunnerCatalog.Find("victory-xmem")?.Recipe.Repo == "https://git.gtahub.st/github/lobomfz--VIctory-xmem",
               RecipeStore.TryLoad("cnf")?.Repo ?? "none");
+        var xmem = RunnerCatalog.Find("victory-xmem");
+        Check("VIctory xmem clones and reads its README from the Gitea mirror",
+              xmem?.Repo == "https://git.gtahub.st/github/lobomfz--VIctory-xmem"
+              && xmem?.Recipe.Homepage == "https://git.gtahub.st/github/lobomfz--VIctory-xmem"
+              && xmem?.Recipe.CloneUrl == "https://git.gtahub.st/github/lobomfz--VIctory-xmem.git"
+              && xmem?.Recipe.ReadmeUrl == "https://git.gtahub.st/github/lobomfz--VIctory-xmem/raw/branch/main/README.md",
+              xmem?.Recipe.CloneUrl ?? "none");
         Check("a moved repository still matches its old GitHub link",
               RecipeStore.IdForRepo("https://github.com/larpcity/larp") == "cnf"
               && RecipeStore.IdForRepo("https://github.com/skuza-oss/vodka") == "vodka"
               && RecipeStore.IdForRepo("https://github.com/iceboerg00/larp-amd") == "cnf-amd"
-              && HailsClient.RepoKey("https://git.gtahub.st/github/skuza-oss--vodka") == "skuza-oss/vodka",
+              && RecipeStore.IdForRepo("https://github.com/lobomfz/VIctory-xmem") == "victory-xmem"
+              && HailsClient.RepoKey("https://git.gtahub.st/github/skuza-oss--vodka") == "skuza-oss/vodka"
+              && HailsClient.RepoKey("https://git.gtahub.st/github/lobomfz--VIctory-xmem") == "lobomfz/victory-xmem",
               RecipeStore.IdForRepo("https://github.com/skuza-oss/vodka") ?? "none");
         var gimzzyReleases = PortReleases.Parse(
             "[{\"tag_name\":\"v4.5.2\",\"assets\":[{\"name\":\"GimzzyLarpV4.5.2.zip\"}]}," +

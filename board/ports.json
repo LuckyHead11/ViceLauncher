@@ -68,7 +68,7 @@
     "id": "victory-xmem",
     "name": "VIctory xmem",
     "gpu": "AMD",
-    "repo": "lobomfz/VIctory-xmem",
+    "repo": "https://git.gtahub.st/github/lobomfz--VIctory-xmem",
     "score": 84,
     "verified": false,
     "source": "buildwatch"

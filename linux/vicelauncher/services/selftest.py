@@ -338,6 +338,15 @@ def run() -> int:
         check("VODKA's switch picks the console profile",
               "series-s" in vodka_run and "series-x" in vodka_run and "--execute" in vodka_run,
               vodka_run[:60])
+        xmem = _runners.find("victory-xmem")
+        check("VIctory xmem uses its Gitea mirror for its repo, link, clone and README",
+              xmem is not None
+              and xmem.repo == "https://git.gtahub.st/github/lobomfz--VIctory-xmem"
+              and xmem.recipe.repo == "https://git.gtahub.st/github/lobomfz--VIctory-xmem"
+              and xmem.recipe.homepage == "https://git.gtahub.st/github/lobomfz--VIctory-xmem"
+              and xmem.recipe.clone_url == "https://git.gtahub.st/github/lobomfz--VIctory-xmem.git"
+              and xmem.recipe.readme_url == "https://git.gtahub.st/github/lobomfz--VIctory-xmem/raw/branch/main/README.md",
+              xmem.recipe.clone_url if xmem else "none")
         from . import app_updater
         was = os.environ.pop("APPIMAGE", None)
         try:
