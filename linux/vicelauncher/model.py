@@ -131,6 +131,7 @@ class Settings(JsonModel):
     # --- PortWatch-only migration (source switches were removed from the UI; old settings keys are ignored)
     portwatch_migration_done: bool = False
     legacy_ports_enabled: bool = False    # show old PortWatch/legacy ports; installed ones always stay
+    hide_buildwatch_ports: bool = False   # hide every outdated Build Watch-only port except installed ones
     old_ports_reset_done: bool = False    # one-time switch-off of both old lists for existing installs
     show_buildwatch_ports: bool = False   # show the saved 2026-12-17 Build Watch ports, deduplicated against PortWatch
 
@@ -545,6 +546,13 @@ class Effort:
     board_reviews: int = 0          # reviews the Vice Board carries for this port
     board_verdict: float = 0        # the board's mean verdict for it, out of five; 0 when none
     trend: int = 0                  # +1 up since yesterday, -1 down, 0 unchanged
+
+    def mark_buildwatch_only(self) -> None:
+        """Marks a port that is not carried by PortWatch as old Build Watch data."""
+        self.from_buildwatch = True
+        self.legacy = True
+        self.percent = 0
+        self.manual_score = None
 
     @property
     def gpu_text(self) -> str:

@@ -434,6 +434,16 @@ public static class SelfTest
             Score.Fit(nvidia, rig) > Score.Fit(amd, rig) + 20,
             $"{Score.Fit(nvidia, rig)} vs {Score.Fit(amd, rig)}");
         Check("fit is zero for a build that does not run", Score.Fit(new Effort { Fps = 0 }, rig) == 0);
+        var vodkaFit = new Effort { Id = "vodka", Fps = 28.8, Gpu = new[] { "NVIDIA", "AMD" }, Playable = 1, Percent = 92.5 };
+        var kelvFit = new Effort { Id = "kelvaroq", Fps = 22.2, Stability = 0.8, Story = 0.25, Gpu = new[] { "NVIDIA", "AMD" }, Playable = 1, Percent = 86 };
+        Check("best speed and progress beats lower stats with extra fields",
+            Score.Fit(vodkaFit, rig) > Score.Fit(kelvFit, rig) + 3,
+            $"{Score.Fit(vodkaFit, rig)} vs {Score.Fit(kelvFit, rig)}");
+        var minixsFit = new Effort { Id = "minixs", Fps = 30, Stability = 0.85, Story = 0.5, Gpu = new[] { "NVIDIA", "AMD" }, Playable = 1 };
+        var genericFit = new Effort { Id = "other", Fps = 30, Stability = 0.85, Story = 0.5, Gpu = new[] { "NVIDIA", "AMD" }, Playable = 1 };
+        Check("MiniXS fit is rated below the same raw stats",
+            Score.Fit(minixsFit, rig) <= Score.Fit(genericFit, rig) - 10,
+            $"{Score.Fit(minixsFit, rig)} vs {Score.Fit(genericFit, rig)}");
 
         // The combination that matters: the best build for each card and platform.
         var radeon = new Rig { GpuVendor = "AMD", GpuName = "test Radeon", VramGb = 16 };
@@ -562,6 +572,8 @@ public static class SelfTest
         Check("PortWatch trims the list to the front-page top ten plus victory-xmem",
             topIds.Count == 11 && topIds.Contains("b0") && !topIds.Contains("b11") && topIds.Contains("victory-xmem"),
             string.Join(",", topIds));
+        Check("PortWatch rows are not marked as Build Watch",
+            topTen.All(e => e.FromPortwatch && !e.FromBuildWatch));
         var gpuMerged = PortWatchClient.Parse(
             "{\"efforts\":[{\"id\":\"larp-more-better\",\"name\":\"larp-more-better\",\"repo\":\"larp-more-better/larp-more-better\",\"tier\":\"tracked\",\"gpu\":[\"NVIDIA\"]}]}",
             "{\"builds\":{\"larp-more-better\":{\"name\":\"larp-more-better\",\"repo\":\"larp-more-better/larp-more-better\",\"status\":\"testing\",\"rt\":\"on\",\"testers\":30,\"lab\":{\"score\":88,\"playable\":false},\"modes\":{\"on\":{\"testers\":30}},\"byVendor\":{\"NVIDIA\":{\"reports\":4}}}}}",
@@ -578,6 +590,9 @@ public static class SelfTest
             && new[] { "vesper", "shadder", "jaxe", "oceandrive", "revictory", "mandy", "darner" }.All(bwIds.Contains)
             && bwIds.Count(id => id == "cnf") == 1,
             string.Join(",", bwIds.OrderBy(x => x)));
+        Check("Build Watch-only ports carry no progress score and are marked Build Watch",
+            bwSnapshot.All(e => e.FromBuildWatch && !e.FromPortwatch && e.Percent == 0 && e.ManualScore is null),
+            string.Join(",", bwSnapshot.Where(e => e.Percent != 0 || !e.FromBuildWatch).Select(e => e.Id)));
 
         var legacyTemp = Path.Combine(Path.GetTempPath(), "vl-legacy-" + Guid.NewGuid().ToString("N")[..6]);
         try
@@ -603,11 +618,31 @@ public static class SelfTest
             reset.LegacyPortsEnabled = true;
             LegacyPorts.HideOldOnce(reset);
             Check("the old port list reset leaves a later choice alone", reset.LegacyPortsEnabled);
+            var bwFilter = new Settings { WorkspaceRoot = legacyWorkspace, HideBuildwatchPorts = true };
+            var rows = new List<Effort>
+            {
+                new() { Id = "pw", FromPortwatch = true },
+                new() { Id = "cnf", FromBuildWatch = true },
+                new() { Id = "vesper", FromBuildWatch = true }
+            };
+            var visibleRows = LegacyPorts.FilterOutdatedBuildWatch(bwFilter, rows);
+            Check("hiding outdated Build Watch ports keeps PortWatch and installed ones",
+                string.Join(",", visibleRows.Select(e => e.Id)) == "pw,cnf",
+                string.Join(",", visibleRows.Select(e => e.Id)));
+            bwFilter.HideBuildwatchPorts = false;
+            Check("Build Watch ports return when the hide option is off",
+                LegacyPorts.FilterOutdatedBuildWatch(bwFilter, rows).Count == 3);
         }
         finally
         {
             try { Directory.Delete(legacyTemp, true); } catch { }
         }
+
+        var runnerOld = new Effort { Id = "whiskey", Percent = 94, ManualScore = 94 };
+        runnerOld.MarkBuildWatchOnly();
+        Check("a runner not on PortWatch is marked Build Watch-only with no progress",
+            runnerOld.FromBuildWatch && !runnerOld.FromPortwatch && runnerOld.Percent == 0
+            && runnerOld.ManualScore is null);
 
         // The LARP ports were renamed for display only: the id and save folder are what existing
         // installs and save backups are keyed by, so neither may move with the name.

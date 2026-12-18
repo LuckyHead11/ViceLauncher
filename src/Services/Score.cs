@@ -141,28 +141,34 @@ public static class Score
         // the one mistake this score exists to prevent. A build with no target runs anywhere.
         var gpu = e.Gpu.Length == 0 ? 82 : WrongVendor(e, rig) ? 18 : 100;
 
-        var fps = Clamp(e.Fps / 30.0, 0, 1) * 100;
-        var stability = Clamp(e.Stability, 0, 1) * 100;
-        var story = Clamp(e.Story, 0, 1) * 100;
+        // PortWatch does not publish stability or story for every row. Missing values get a neutral
+        // middle instead of zero, or a row with fewer published fields would lose for that alone.
+        var stability = e.Stability > 0 ? Clamp(e.Stability, 0, 1) : 0.6;
+        var story = e.Story > 0 ? Clamp(e.Story, 0, 1) : 0.4;
 
-        // A build that is further along is worth more than one that runs a few frames faster but
-        // goes nowhere: the project's own progress is a fifth of the score.
-        var progress = Clamp(e.Percent / 100.0, 0, 1) * 100;
-
-        var fit = 0.36 * gpu + 0.25 * fps + 0.12 * stability + 0.07 * story + 0.20 * progress;
+        // Progress is the biggest signal after the GPU and speed: a port further along is a better
+        // pick on this PC, and a Build Watch-only port with no progress score scores zero here.
+        var fit = 0.35 * gpu
+                + 0.20 * Clamp(e.Fps / 30.0, 0, 1) * 100
+                + 0.30 * Clamp(e.Percent / 100.0, 0, 1) * 100
+                + 0.10 * stability * 100
+                + 0.05 * story * 100;
 
         // A native Linux build skips Proton entirely, which is worth a few points on Linux.
         if (!OperatingSystem.IsWindows()
             && string.Equals(e.Platform, "linux", StringComparison.OrdinalIgnoreCase)) fit += 4;
 
-        // A build tuned for a small card is the one that keeps inside it. Above that card size it
-        // is simply a good fit; well below it, its tuning is what works against this PC.
+        // A build tuned for a small card fits that card best; a card far above it gains nothing,
+        // and a card below the tuning is penalised.
         if (e.Vram > 0 && rig.VramGb > 0)
         {
-            if (rig.VramGb + 1 < e.Vram) fit -= 10;
-            else if (rig.VramGb >= e.Vram + 4) fit += 4;
-            else fit += 7;
+            if (rig.VramGb < e.Vram) fit -= 10;
+            else if (rig.VramGb <= e.Vram + 3) fit += 10;
         }
+
+        // MiniXS reports a city-only low-memory figure and drops to about 19 fps in heavy draws;
+        // its raw 30 fps claim otherwise puts it level with the full builds.
+        if (string.Equals(e.Id, "minixs", StringComparison.OrdinalIgnoreCase)) fit -= 10;
 
         return Math.Clamp((int)Math.Round(fit), 0, 100);
     }

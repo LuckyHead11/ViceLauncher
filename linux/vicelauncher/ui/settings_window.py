@@ -560,15 +560,15 @@ class SettingsWindow(Gtk.Window):
         sources.append(old_legacy)
         sources.append(note("Old ports from before the PortWatch switch. Installed ports always stay in the "
                             "list, even with this off."))
-        old_bw = check("Build Watch ports (as of 17 December 2026)",
-                       bool(getattr(settings, "show_buildwatch_ports", False)),
-                       self._buildwatch_snapshot_changed)
-        old_bw.set_tooltip_text("Also show every port Build Watch listed on 17 December 2026. Ports already on "
-                                "PortWatch are hidden so nothing appears twice. Installed ports always stay shown.")
-        sources.append(old_bw)
-        sources.append(note("Saved Build Watch list from 17 December 2026. Old ports not on PortWatch are shown "
-                            "alongside it; matching PortWatch ports are not duplicated. Installed ports always "
-                            "stay in the list."))
+        hide_bw = check("Remove all outdated Build Watch ports",
+                        bool(getattr(settings, "hide_buildwatch_ports", False)),
+                        self._hide_buildwatch_changed)
+        hide_bw.set_tooltip_text("Hide every Build Watch-only port. Ports installed on this PC always stay in "
+                                 "the list.")
+        sources.append(hide_bw)
+        sources.append(note("Hides every Build Watch-only port, including old runner entries not on PortWatch. "
+                            "Installed ports always stay in the list. When PortWatch and Build Watch list the same "
+                            "port, PortWatch wins."))
         advanced.append(margins(sources, bottom=14))
 
         logs = card("Debug logs")
@@ -854,8 +854,8 @@ class SettingsWindow(Gtk.Window):
         if self.ports_changed is not None:
             self.ports_changed()
 
-    def _buildwatch_snapshot_changed(self, active: bool) -> None:
-        self.settings.show_buildwatch_ports = bool(active)
+    def _hide_buildwatch_changed(self, active: bool) -> None:
+        self.settings.hide_buildwatch_ports = bool(active)
         port_store.save_settings(self.settings)
         if self.ports_changed is not None:
             self.ports_changed()

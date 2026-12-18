@@ -121,25 +121,31 @@ def fit(e: Effort, rig: Rig) -> int:
     # The card the build was made for decides most of it: an NVIDIA-only build on a Radeon is the
     # one mistake this score exists to prevent. A build with no target runs anywhere.
     gpu = 82 if not e.gpu else (100 if _vendor_match(e, rig) else 18)
-    fps = clamp(e.fps / 30.0, 0, 1) * 100
-    stability = clamp(e.stability, 0, 1) * 100
-    story = clamp(e.story, 0, 1) * 100
-    # A build that is further along is worth more than one that runs a few frames faster but
-    # goes nowhere: the project's own progress is a fifth of the score.
-    progress = clamp(e.percent / 100.0, 0, 1) * 100
-    value = 0.36 * gpu + 0.25 * fps + 0.12 * stability + 0.07 * story + 0.20 * progress
-    # A native Linux build skips Proton entirely, which is worth a few points here.
+    # PortWatch does not publish stability or story for every row. Missing values get a neutral
+    # middle instead of zero, or a row with fewer published fields would lose for that alone.
+    stability = clamp(e.stability, 0, 1) if (e.stability or 0) > 0 else 0.6
+    story = clamp(e.story, 0, 1) if (e.story or 0) > 0 else 0.4
+    # Progress is the biggest signal after the GPU and speed: a port further along is a better
+    # pick on this PC, and a Build Watch-only port with no progress score scores zero here.
+    value = (0.35 * gpu
+             + 0.20 * clamp(e.fps / 30.0, 0, 1) * 100
+             + 0.30 * clamp((e.percent or 0) / 100.0, 0, 1) * 100
+             + 0.10 * stability * 100
+             + 0.05 * story * 100)
+    # A native Linux build skips Proton entirely, which is worth a few points on Linux.
     if (e.platform or "").lower() == "linux":
         value += 4
-    # A build tuned for a small card is the one that keeps inside it. Above that card size it is
-    # simply a good fit; well below it, its tuning is what works against this PC.
+    # A build tuned for a small card fits that card best; a card far above it gains nothing,
+    # and a card below the tuning is penalised.
     if e.vram > 0 and rig.vram_gb > 0:
-        if rig.vram_gb + 1 < e.vram:
+        if rig.vram_gb < e.vram:
             value -= 10
-        elif rig.vram_gb >= e.vram + 4:
-            value += 4
-        else:
-            value += 7
+        elif rig.vram_gb <= e.vram + 3:
+            value += 10
+    # MiniXS reports a city-only low-memory figure and drops to about 19 fps in heavy draws;
+    # its raw 30 fps claim otherwise puts it level with the full builds.
+    if (e.id or "").lower() == "minixs":
+        value -= 10
     return max(0, min(100, int(round(value))))
 
 

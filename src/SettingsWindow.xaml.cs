@@ -62,7 +62,7 @@ public partial class SettingsWindow : Window
         StartCheck.IsChecked = settings.CheckOnStart;
         ShareCheck.IsChecked = settings.ShareData == true;
         LegacyPortsCheck.IsChecked = settings.LegacyPortsEnabled;
-        BuildWatchSnapshotCheck.IsChecked = settings.ShowBuildwatchPorts;
+        HideBuildwatchCheck.IsChecked = settings.HideBuildwatchPorts;
         AutoPorts.IsChecked = settings.AutoUpdatePorts;
         AutoApp.IsChecked = settings.AutoUpdateApp;
         MinimiseCheck.IsChecked = settings.MinimiseOnLaunch;
@@ -370,7 +370,7 @@ public partial class SettingsWindow : Window
     {
         if (!_ready) return;
         _settings.LegacyPortsEnabled = LegacyPortsCheck.IsChecked == true;
-        _settings.ShowBuildwatchPorts = BuildWatchSnapshotCheck.IsChecked == true;
+        _settings.HideBuildwatchPorts = HideBuildwatchCheck.IsChecked == true;
         PortStore.SaveSettings(_settings);
         SourcesChanged?.Invoke();
     }
@@ -613,7 +613,7 @@ public partial class SettingsWindow : Window
         try
         {
             LegacyPortsCheck.IsChecked = _settings.LegacyPortsEnabled;
-            BuildWatchSnapshotCheck.IsChecked = _settings.ShowBuildwatchPorts;
+            HideBuildwatchCheck.IsChecked = _settings.HideBuildwatchPorts;
             StartCheck.IsChecked = _settings.CheckOnStart;
             AutoPorts.IsChecked = _settings.AutoUpdatePorts;
             AutoApp.IsChecked = _settings.AutoUpdateApp;

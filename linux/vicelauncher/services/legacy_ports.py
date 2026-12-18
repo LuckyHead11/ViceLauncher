@@ -98,6 +98,9 @@ def build_snapshot(settings) -> List[Effort]:
                 rid = _match_existing_id(effort.name, effort.repo) or effort.id
                 effort.legacy = True
                 effort.from_portwatch = False
+                if effort.from_buildwatch:
+                    effort.percent = 0
+                    effort.manual_score = None
                 if rid:
                     effort.id = rid
                     try:
@@ -195,6 +198,9 @@ def buildwatch_snapshot() -> List[Effort]:
                     effort.platform = r.platform
             except Exception:  # noqa: BLE001
                 pass
+        effort.from_buildwatch = True
+        effort.percent = 0
+        effort.manual_score = None
         found[rid.lower()] = effort
     return list(found.values())
 
@@ -228,6 +234,15 @@ def installed(settings, effort: Effort) -> bool:
 
 def keep_installed(settings, efforts: List[Effort]) -> List[Effort]:
     return [e for e in efforts if installed(settings, e)]
+
+
+def filter_outdated_buildwatch(settings, efforts: List[Effort]) -> List[Effort]:
+    """Optionally hides outdated Build Watch-only ports; installed ones always stay."""
+    efforts = list(efforts)
+    if not getattr(settings, "hide_buildwatch_ports", False):
+        return efforts
+    return [e for e in efforts
+            if not (e.from_buildwatch and not e.from_portwatch) or installed(settings, e)]
 
 
 def save_snapshot(efforts: List[Effort], path: str = "") -> None:

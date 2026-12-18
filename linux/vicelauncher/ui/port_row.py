@@ -289,13 +289,16 @@ class PortRow:
         self.rank_label.set_text(self.rank)
         self.update_chip.set_visible(self.needs_update)
 
-        # Only the untested ladder and a retired port carry a warning; Build Watch and the tracker
-        # are measured sources.
-        warned = bool(e.from_hails or e.retired)
+        # The untested ladder, a retired port and old Build Watch-only ports carry a warning.
+        buildwatch = bool(e.from_buildwatch and not e.from_portwatch)
+        warned = bool(e.from_hails or e.retired or buildwatch)
         self.warn.set_visible(warned)
         if e.retired:
-            self.warn.set_tooltip_text("No longer supported. Nothing was removed from your PC — "
+            self.warn.set_tooltip_text("No longer supported. Nothing was removed from your PC - "
                                        "the install is untouched.")
+        elif buildwatch:
+            self.warn.set_tooltip_text("From Build Watch - may be outdated. Build Watch has shut down, "
+                                       "so this port's information may be outdated.")
         elif e.from_hails:
             self.warn.set_tooltip_text(hails.WARNING)
         else:
@@ -325,6 +328,7 @@ class PortRow:
             self.trend_label.set_tooltip_text(None)
 
         self.fit_label.set_text(str(e.fit) if runs else "–")
+        self.pct_label.set_visible(not buildwatch)
         self.pct_label.set_text("—" if (e.percent or 0) <= 0 else f"{fmt0(e.percent)}%")
         self.reviews_label.set_text(f"{e.board_reviews} rev" if e.board_reviews else "")
         self.reviews_label.set_tooltip_text("Reviews on the Vice Board" if e.board_reviews else None)

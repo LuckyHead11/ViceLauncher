@@ -349,23 +349,18 @@ public partial class MainWindow : Window
             var candidates = new List<Effort>();
             candidates.AddRange(result.Top);
 
-            // Every shipped or user runner stays a first-class port row, merged by id/repo.
-            RunnerCatalog.MergeInto(candidates);
-
-            // One-time legacy Build Watch snapshot, plus the saved 2026-12-17 Build Watch list when enabled.
-            // With either switch off only installed old ports stay, so nothing installed ever disappears.
-            var legacy = LegacyPorts.Load(_settings);
-            var buildwatch = LegacyPorts.BuildWatchSnapshot();
-            legacy.AddRange(_settings.ShowBuildwatchPorts
-                ? buildwatch
-                : LegacyPorts.InstalledOnly(_settings, buildwatch));
-            if (legacy.Count > 0)
+            // Every old Build Watch port stays listed; PortWatch rows already in candidates take
+            // priority by id or repository. Then the old migration snapshot, then runners/users.
+            var extras = new List<Effort>();
+            extras.AddRange(LegacyPorts.BuildWatchSnapshot());
+            extras.AddRange(LegacyPorts.Load(_settings));
+            if (extras.Count > 0)
             {
                 var ids = new HashSet<string>(candidates.Select(e => e.Id), StringComparer.OrdinalIgnoreCase);
                 var repos = new HashSet<string>(
                     candidates.Select(e => PortWatchClient.RepoKey(e.Repo)).Where(k => k.Length > 0),
                     StringComparer.OrdinalIgnoreCase);
-                foreach (var extra in legacy)
+                foreach (var extra in extras)
                 {
                     if (ids.Contains(extra.Id)) continue;
                     var key = PortWatchClient.RepoKey(extra.Repo);
@@ -377,6 +372,9 @@ public partial class MainWindow : Window
                     if (key.Length > 0) repos.Add(key);
                 }
             }
+
+            // Every shipped or user runner stays a first-class port row, merged by id/repo.
+            RunnerCatalog.MergeInto(candidates);
 
             // A port this launcher dropped is still listed when it is installed, so the warning
             // gets seen. Nothing is deleted: the folder is the user's.
@@ -414,6 +412,8 @@ public partial class MainWindow : Window
 
             foreach (var effort in candidates)
             {
+                if (!effort.FromPortwatch && !effort.Retired && !RunnerCatalog.IsUserEntry(effort.Id))
+                    effort.MarkBuildWatchOnly();
                 var recipe = RecipeStore.TryLoad(effort.Id);
                 effort.Vram = recipe?.Vram ?? 0;
                 if (recipe is { LinuxBadge: true })
@@ -440,6 +440,7 @@ public partial class MainWindow : Window
                     && !string.IsNullOrWhiteSpace(chosen))
                     effort.Repo = chosen;
 
+            candidates = LegacyPorts.FilterOutdatedBuildWatch(_settings, candidates);
             var ordered = candidates
                 .OrderByDescending(e => e.Fit)
                 .ThenByDescending(e => e.Percent)
@@ -3624,6 +3625,8 @@ public partial class MainWindow : Window
         var e = _effort;
 
         DetailPanel.Children.Add(BuildHeader(e));
+        if (e.FromBuildWatch && !e.FromPortwatch)
+            DetailPanel.Children.Add(BuildBuildWatchNotice());
         if (e.Private) DetailPanel.Children.Add(BuildPrivateNotice(e));
         else if (e.RepoGone) DetailPanel.Children.Add(BuildNukedNotice(e));
         if (string.Equals(e.Platform, "linux", StringComparison.OrdinalIgnoreCase) && OperatingSystem.IsWindows())
@@ -3678,12 +3681,38 @@ public partial class MainWindow : Window
     private UIElement BuildBody(Effort e)
     {
         UpdateDetailWidth();
-        var left = new StackPanel();
-        left.Children.Add(BuildAbout(e));
-
         var prosCons = BuildProsCons(e);
-        if (prosCons is not null) left.Children.Add(prosCons);
+        var hasAbout = !string.IsNullOrWhiteSpace(e.Summary);
         var side = (FrameworkElement)BuildSideCard();
+
+        // No summary or lists to fill the left column: do not leave the metadata card stranded
+        // across an empty gap. Put it under the heading at a readable width instead.
+        if (!hasAbout && prosCons is null)
+        {
+            var solo = new StackPanel
+            {
+                MaxWidth = 1080,
+                HorizontalAlignment = _detailNarrow ? HorizontalAlignment.Stretch : HorizontalAlignment.Left,
+                Margin = new Thickness(0, 2, 0, 0)
+            };
+            solo.Children.Add(new TextBlock { Text = "ABOUT THIS BUILD", Style = (Style)FindResource("H2") });
+            side.Margin = new Thickness(0, 8, 0, 0);
+            if (_detailNarrow)
+            {
+                side.HorizontalAlignment = HorizontalAlignment.Stretch;
+            }
+            else
+            {
+                side.Width = 520;
+                side.HorizontalAlignment = HorizontalAlignment.Left;
+            }
+            solo.Children.Add(side);
+            return solo;
+        }
+
+        var left = new StackPanel();
+        left.Children.Add(BuildAbout(e, hasAbout));
+        if (prosCons is not null) left.Children.Add(prosCons);
 
         if (_detailNarrow)
         {
@@ -4435,39 +4464,47 @@ public partial class MainWindow : Window
     private UIElement BuildStatusBand(Effort e)
     {
         var hasBuild = e.Fps > 0;
+        var isBuildWatch = e.FromBuildWatch && !e.FromPortwatch;
+        var columns = isBuildWatch ? 4 : 5;
 
         var grid = new Grid { MaxWidth = 1200, HorizontalAlignment = HorizontalAlignment.Left };
-        for (var i = 0; i < 5; i++)
+        for (var i = 0; i < columns; i++)
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-        grid.Children.Add(BandCell("FIT FOR THIS PC", hasBuild ? e.Fit.ToString() : "–",
-            hasBuild ? Score.FitLabel(e.Fit) : "no playable build", hasBuild, true));
+        var col = 0;
+        var fit = BandCell("FIT FOR THIS PC", hasBuild ? e.Fit.ToString() : "–",
+            hasBuild ? Score.FitLabel(e.Fit) : "no playable build", hasBuild, true);
+        Grid.SetColumn(fit, col++);
+        grid.Children.Add(fit);
 
-        var bar = new ProgressBar
+        if (!isBuildWatch)
         {
-            Style = (Style)FindResource("Bar"),
-            Height = 4,
-            Minimum = 0,
-            Maximum = 100,
-            Value = e.Percent,
-            Margin = new Thickness(0, 6, 0, 4),
-            Width = 120,
-            HorizontalAlignment = HorizontalAlignment.Left
-        };
-        // Fills up from zero on its first appearance; later values are set as usual.
-        BarFill.Reveal(bar);
-        var progress = BandCell("PROGRESS", e.Percent > 0 ? $"{e.Percent:0.#}%" : "—", "to a finished port", true, false, bar);
-        Grid.SetColumn(progress, 1);
-        grid.Children.Add(progress);
+            var bar = new ProgressBar
+            {
+                Style = (Style)FindResource("Bar"),
+                Height = 4,
+                Minimum = 0,
+                Maximum = 100,
+                Value = e.Percent,
+                Margin = new Thickness(0, 6, 0, 4),
+                Width = 120,
+                HorizontalAlignment = HorizontalAlignment.Left
+            };
+            // Fills up from zero on its first appearance; later values are set as usual.
+            BarFill.Reveal(bar);
+            var progress = BandCell("PROGRESS", e.Percent > 0 ? $"{e.Percent:0.#}%" : "—", "to a finished port", true, false, bar);
+            Grid.SetColumn(progress, col++);
+            grid.Children.Add(progress);
+        }
 
         var speed = BandCell("SPEED", hasBuild ? $"{e.Fps:0} fps" : "–",
             hasBuild ? "on the test rig" : "no playable build", hasBuild, false);
-        Grid.SetColumn(speed, 2);
+        Grid.SetColumn(speed, col++);
         grid.Children.Add(speed);
 
         var graphics = BandCell("GRAPHICS", hasBuild && e.Render > 0 ? $"{e.Render * 100:0}%" : "–",
             hasBuild ? Score.RenderLabel(e.Render) : "no playable build", hasBuild, false);
-        Grid.SetColumn(graphics, 3);
+        Grid.SetColumn(graphics, col++);
         grid.Children.Add(graphics);
 
         var hasMemory = e.VramGb > 0 || e.RamGb > 0;
@@ -4488,7 +4525,7 @@ public partial class MainWindow : Window
             memorySub = "not measured";
         }
         var memory = BandCell("MEMORY USE", memoryValue, memorySub, hasMemory, false);
-        Grid.SetColumn(memory, 4);
+        Grid.SetColumn(memory, col);
         grid.Children.Add(memory);
 
         var stack = new StackPanel();
@@ -4601,6 +4638,10 @@ public partial class MainWindow : Window
         box.Child = stack;
         return box;
     }
+
+    private UIElement BuildBuildWatchNotice() =>
+        BuildNotice("From Build Watch - may be outdated",
+            "Build Watch has shut down, so this port's information may be outdated. It is shown because it was on the old Build Watch list. Ports on PortWatch take priority.");
 
     private UIElement BuildUnsupportedNotice() =>
         BuildNotice("This port has not been officially supported by this Launcher",
@@ -4833,10 +4874,11 @@ public partial class MainWindow : Window
 
         var scanNow = new Button
         {
-            Style = (Style)FindResource("Ghost"),
+            Style = (Style)FindResource("Secondary"),
             Content = "Scan now",
             HorizontalAlignment = HorizontalAlignment.Left,
-            Margin = new Thickness(0, 6, 0, 0)
+            Padding = new Thickness(12, 5, 12, 5),
+            Margin = new Thickness(0, 10, 0, 0)
         };
         scanNow.Click += (_, _) =>
         {
@@ -4849,8 +4891,8 @@ public partial class MainWindow : Window
             Background = Brush("PanelBrush"),
             BorderBrush = Brush("LineBrush"),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(4),
-            Padding = new Thickness(14, 12, 14, 12),
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(16, 14, 16, 14),
             VerticalAlignment = VerticalAlignment.Top,
             Child = stack
         };
@@ -5154,7 +5196,7 @@ public partial class MainWindow : Window
         return _logBox;
     }
 
-    private UIElement BuildAbout(Effort e)
+    private UIElement BuildAbout(Effort e, bool hasSummary)
     {
         var stack = new StackPanel
         {
@@ -5162,14 +5204,17 @@ public partial class MainWindow : Window
         };
 
         stack.Children.Add(new TextBlock { Text = "ABOUT THIS BUILD", Style = (Style)FindResource("H2") });
-        stack.Children.Add(new TextBlock
+        if (hasSummary)
         {
-            Text = e.Summary,
-            TextWrapping = TextWrapping.Wrap,
-            FontSize = 12.5,
-            LineHeight = 19,
-            HorizontalAlignment = HorizontalAlignment.Left
-        });
+            stack.Children.Add(new TextBlock
+            {
+                Text = e.Summary,
+                TextWrapping = TextWrapping.Wrap,
+                FontSize = 12.5,
+                LineHeight = 19,
+                HorizontalAlignment = HorizontalAlignment.Left
+            });
+        }
 
         return stack;
     }
@@ -7930,11 +7975,15 @@ public sealed class PortRow : INotifyPropertyChanged
     /// <summary>A port the tracker lists that this build has no recipe for.</summary>
     public bool Unsupported => !RecipeStore.HasRecipe(Effort.Id);
 
-    public bool Warned => Effort.Retired;
+    private bool IsBuildWatch => Effort.FromBuildWatch && !Effort.FromPortwatch;
+
+    public bool Warned => Effort.Retired || IsBuildWatch;
 
     public string WarnTip => Effort.Retired
         ? "No longer supported. Nothing was removed from your PC — the install is untouched."
-        : "";
+        : IsBuildWatch
+            ? "From Build Watch - may be outdated. Build Watch has shut down, so this port's information may be outdated."
+            : "";
 
     public string GpuText => Effort.Gpu.Length > 0 ? string.Join(" / ", Effort.Gpu) : "any";
 
@@ -7969,7 +8018,7 @@ public sealed class PortRow : INotifyPropertyChanged
     public string FitTip => "";
     public string SpeedTip => "";
     public string GraphicsTip => "";
-    public string PercentText => Effort.Percent > 0 ? $"{Effort.Percent:0.#}%" : "\u2014";
+    public string PercentText => IsBuildWatch ? "" : Effort.Percent > 0 ? $"{Effort.Percent:0.#}%" : "\u2014";
     public string SizeText { get; private set; } = "–";
 
     private double _installPercent;
@@ -8024,6 +8073,11 @@ public sealed class PortRow : INotifyPropertyChanged
     {
         get
         {
+            if (IsBuildWatch)
+            {
+                if (Effort.Fps <= 0 && Effort.Playable < 1) return "no build";
+                return $"fit {Effort.Fit} · {Effort.Fps:0} fps";
+            }
             if (Effort.Fps <= 0 && Effort.Playable < 1)
                 return $"no build · {Effort.Percent:0.#}%";
             return $"fit {Effort.Fit} · {Effort.Fps:0} fps · {Effort.Percent:0.#}%";

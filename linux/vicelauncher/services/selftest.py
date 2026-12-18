@@ -263,6 +263,16 @@ def run() -> int:
         check("fit rewards the matching GPU vendor", score.fit(nv, rig) > score.fit(amd, rig) + 20,
               f"{score.fit(nv, rig)} vs {score.fit(amd, rig)}")
         check("fit is zero for a build that does not run", score.fit(Effort(fps=0), rig) == 0)
+        vodka_fit = Effort(id="vodka", fps=28.8, gpu=["NVIDIA", "AMD"], playable=1, percent=92.5)
+        kelv_fit = Effort(id="kelvaroq", fps=22.2, stability=0.8, story=0.25, gpu=["NVIDIA", "AMD"], playable=1, percent=86)
+        check("best speed and progress beats lower stats with extra fields",
+              score.fit(vodka_fit, rig) > score.fit(kelv_fit, rig) + 3,
+              f"{score.fit(vodka_fit, rig)} vs {score.fit(kelv_fit, rig)}")
+        mini_fit = Effort(id="minixs", fps=30, stability=0.85, story=0.5, gpu=["NVIDIA", "AMD"], playable=1)
+        generic_fit = Effort(id="other", fps=30, stability=0.85, story=0.5, gpu=["NVIDIA", "AMD"], playable=1)
+        check("MiniXS fit is rated below the same raw stats",
+              score.fit(mini_fit, rig) <= score.fit(generic_fit, rig) - 10,
+              f"{score.fit(mini_fit, rig)} vs {score.fit(generic_fit, rig)}")
         radeon = Rig(gpu_vendor="AMD", gpu_name="test Radeon", vram_gb=16)
         check("an AMD build wins on an AMD card", score.fit(amd, radeon) > score.fit(nv, radeon),
               f"{score.fit(amd, radeon)} vs {score.fit(nv, radeon)}")
@@ -285,7 +295,7 @@ def run() -> int:
               score.wrong_vendor(amd, rig) and not score.wrong_vendor(amd, radeon))
         vodka = Effort(id="vodka", fps=20, stability=0.8, gpu=["NVIDIA"], playable=1)
         check("VODKA counts as AMD-capable in the fit score",
-              not score.wrong_vendor(vodka, radeon) and score.fit(vodka, radeon) > 60,
+              not score.wrong_vendor(vodka, radeon) and score.fit(vodka, radeon) >= 55,
               str(score.fit(vodka, radeon)))
         linux_amd = Effort(id="linux", fps=22, gpu=["AMD"], playable=1, platform="linux")
         check("the native Linux floor skips wrong-vendor and unmeasured builds",
@@ -738,6 +748,15 @@ def run() -> int:
             reset.legacy_ports_enabled = True
             legacy_ports.hide_old_once(reset)
             check("the old port list reset leaves a later choice alone", reset.legacy_ports_enabled)
+            hide_bw = Settings(workspace_root=workspace, hide_buildwatch_ports=True)
+            rows = [Effort(id="pw", from_portwatch=True), Effort(id="cnf", from_buildwatch=True),
+                    Effort(id="vesper", from_buildwatch=True)]
+            visible_rows = legacy_ports.filter_outdated_buildwatch(hide_bw, rows)
+            check("hiding outdated Build Watch ports keeps PortWatch and installed ones",
+                  [e.id for e in visible_rows] == ["pw", "cnf"], str([e.id for e in visible_rows]))
+            hide_bw.hide_buildwatch_ports = False
+            check("Build Watch ports return when the hide option is off",
+                  len(legacy_ports.filter_outdated_buildwatch(hide_bw, rows)) == 3)
             done = Settings(portwatch_migration_done=True)
             check("migration prompt is only shown once", not legacy_ports.needs_prompt(done))
         finally:
@@ -757,6 +776,17 @@ def run() -> int:
               len(bw) >= 12 and len(ids) == len(set(ids))
               and {"vesper", "shadder", "jaxe", "oceandrive", "revictory", "mandy", "darner"}.issubset(set(ids))
               and ids.count("cnf") == 1, str(sorted(ids)))
+        check("Build Watch-only ports carry no progress score and are marked Build Watch",
+              all(e.from_buildwatch and not e.from_portwatch and not e.percent and e.manual_score is None
+                  for e in bw),
+              str([(e.id, e.percent, e.from_buildwatch) for e in bw if e.percent or e.manual_score is not None]))
+        check("fallback PortWatch rows are not marked as Build Watch",
+              all(e.from_portwatch and not e.from_buildwatch for e in pw))
+        old_runner = Effort(id="whiskey", percent=94, manual_score=94)
+        old_runner.mark_buildwatch_only()
+        check("a runner not on PortWatch is marked Build Watch-only with no progress",
+              old_runner.from_buildwatch and not old_runner.from_portwatch and not old_runner.percent
+              and old_runner.manual_score is None)
         merged = list(pw)
         legacy_ports.merge_into(merged, bw)
         merged_ids = [e.id.lower() for e in merged]

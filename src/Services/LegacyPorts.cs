@@ -78,6 +78,9 @@ public static class LegacyPorts
                             effort.Repo = !string.IsNullOrWhiteSpace(recipe.Repo) ? recipe.Repo : recipe.Homepage;
                     }
                 }
+                effort.FromBuildWatch = true;
+                effort.Percent = 0;
+                effort.ManualScore = null;
                 found[rid] = effort;
             }
             result.AddRange(found.Values);
@@ -119,6 +122,11 @@ public static class LegacyPorts
                     }
                     effort.Legacy = true;
                     effort.FromPortwatch = false;
+                    if (effort.FromBuildWatch)
+                    {
+                        effort.Percent = 0;
+                        effort.ManualScore = null;
+                    }
                     found[effort.Id] = effort;
                 }
             }
@@ -208,6 +216,14 @@ public static class LegacyPorts
 
     public static List<Effort> InstalledOnly(Settings settings, IEnumerable<Effort> efforts) =>
         efforts.Where(e => Installed(settings, e)).ToList();
+
+    /// <summary>Optionally hides outdated Build Watch-only ports; installed ones always stay.</summary>
+    public static List<Effort> FilterOutdatedBuildWatch(Settings settings, IEnumerable<Effort> efforts)
+    {
+        var list = efforts.ToList();
+        if (!settings.HideBuildwatchPorts) return list;
+        return list.Where(e => !(e.FromBuildWatch && !e.FromPortwatch) || Installed(settings, e)).ToList();
+    }
 
     /// <summary>Hides the old lists once for existing installs; installed ports always stay listed.</summary>
     public static bool HideOldOnce(Settings settings)

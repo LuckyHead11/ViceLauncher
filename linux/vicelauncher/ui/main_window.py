@@ -2025,21 +2025,19 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _apply_tracker(self, result, notify: bool, finish: Callable[[], None]) -> None:
         ordered = list(getattr(result, "efforts", None) or [])
+        # Every old Build Watch port stays listed; PortWatch rows already in ordered take priority
+        # by id or repository. Then the old migration snapshot, then runners/users.
+        legacy_ports.merge_into(ordered, legacy_ports.buildwatch_snapshot())
+        legacy_ports.merge_into(ordered, list(legacy_ports.load(self.settings)))
         # Every shipped or user runner stays a first-class port row, merged by id/repo.
         runners.merge_into(ordered)
-        # Optional old ports: the migration snapshot and/or the saved 2026-12-17 Build Watch list.
-        # With either switch off only installed old ports stay, so nothing installed disappears.
-        extras = list(legacy_ports.load(self.settings))
-        buildwatch = legacy_ports.buildwatch_snapshot()
-        if not getattr(self.settings, "show_buildwatch_ports", False):
-            buildwatch = legacy_ports.keep_installed(self.settings, buildwatch)
-        extras += buildwatch
-        legacy_ports.merge_into(ordered, extras)
 
         # Build Watch does not publish star counts, so they come from GitHub, cached for a day.
         stars.apply_cached(ordered)
 
         for e in ordered:
+            if not e.from_portwatch and not e.retired and not runners.is_user_entry(e.id):
+                e.mark_buildwatch_only()
             try:
                 recipe = recipe_store.load(e.id)
                 e.vram = int(recipe.vram or 0)
@@ -2050,6 +2048,8 @@ class MainWindow(Gtk.ApplicationWindow):
             except Exception:  # noqa: BLE001 - a missing or broken recipe just leaves the fit alone
                 e.vram = 0
             e.fit = score.fit(e, self.rig)
+
+        ordered = legacy_ports.filter_outdated_buildwatch(self.settings, ordered)
 
         # A native Linux build is the best fit that platform can get: no Proton, no translation.
         # On Windows it is listed so it can be seen, but it has nothing to run. The floor only
@@ -2616,6 +2616,8 @@ class MainWindow(Gtk.ApplicationWindow):
             return
         e = self.effort
         self.detail.append(self._build_header(e))
+        if e.from_buildwatch and not e.from_portwatch:
+            self.detail.append(self._build_buildwatch_notice())
         if (self.recipe.notice.title or "").strip():
             card = self._build_recipe_notice()
             if card is not None:
@@ -2693,10 +2695,12 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _progress_place(self, e: Effort) -> int:
         """1..3 for the furthest-along ports that have a repository, else 0."""
-        if not (e.repo or "").strip() or (e.percent or 0) <= 0:
+        if (not (e.repo or "").strip() or (e.percent or 0) <= 0
+                or (e.from_buildwatch and not e.from_portwatch)):
             return 0
         ranked = sorted((r.effort for r in self.rows
-                         if (r.effort.repo or "").strip() and (r.effort.percent or 0) > 0),
+                         if (r.effort.repo or "").strip() and (r.effort.percent or 0) > 0
+                         and not (r.effort.from_buildwatch and not r.effort.from_portwatch)),
                         key=lambda item: -(item.percent or 0))[:3]
         for index, item in enumerate(ranked, start=1):
             if item.id == e.id:
@@ -2745,7 +2749,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.build_detail()
 
     def _warning_card(self, kind: str, title: str, detail: str,
-                      link: Optional[Tuple[str, str]] = None) -> Gtk.Widget:
+                      link: Optional[Tuple[str, str]] = None, dismissible: bool = True) -> Gtk.Widget:
         """One layout for every dismissable warning: full width, text growing, Dismiss at the right."""
         card = box(False, 12, "warn-card")
         margins(card, bottom=14)
@@ -2763,8 +2767,16 @@ class MainWindow(Gtk.ApplicationWindow):
             link_button.set_halign(Gtk.Align.START)
             col.append(margins(link_button, top=2))
         card.append(col)
-        card.append(self._dismiss_warning_button(kind, title, detail))
+        if dismissible:
+            card.append(self._dismiss_warning_button(kind, title, detail))
         return card
+
+    def _build_buildwatch_notice(self) -> Gtk.Widget:
+        return self._warning_card(
+            "buildwatch", "From Build Watch - may be outdated",
+            "Build Watch has shut down, so this port's information may be outdated. It is shown "
+            "because it was on the old Build Watch list. Ports on PortWatch take priority.",
+            dismissible=False)
 
     def _build_unsupported(self) -> Optional[Gtk.Widget]:
         title = "This port has not been officially supported by this Launcher"
@@ -2928,27 +2940,33 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _build_band(self, e: Effort) -> Gtk.Widget:
         has_build = e.fps > 0
+        is_buildwatch = bool(e.from_buildwatch and not e.from_portwatch)
         grid = Gtk.Grid()
         grid.set_column_homogeneous(True)
-        bar = Bar("bar4")
-        bar.set_value(e.percent)
-        bar.widget.set_size_request(120, -1)
-        bar.widget.set_halign(Gtk.Align.START)
-        margins(bar.widget, top=6, bottom=4)
         fit = self._band_cell("FIT FOR THIS PC", str(e.fit) if has_build else "\u2013",
                               score.fit_label(e.fit) if has_build else "no playable build", has_build, True)
-        progress = self._band_cell("PROGRESS", f"{fmt1(e.percent)}%" if (e.percent or 0) > 0 else "—",
-                                   "to a finished port", True, False,
-                                   bar.widget)
+        cells = [fit]
+        if not is_buildwatch:
+            bar = Bar("bar4")
+            bar.set_value(e.percent)
+            bar.widget.set_size_request(120, -1)
+            bar.widget.set_halign(Gtk.Align.START)
+            margins(bar.widget, top=6, bottom=4)
+            progress = self._band_cell("PROGRESS", f"{fmt1(e.percent)}%" if (e.percent or 0) > 0 else "\u2014",
+                                       "to a finished port", True, False,
+                                       bar.widget)
+            cells.append(progress)
         speed = self._band_cell("SPEED", f"{fmt0(e.fps)} fps" if has_build else "\u2013",
                                 "on the test rig" if has_build else "no playable build", has_build, False)
+        cells.append(speed)
         graphics = self._band_cell("GRAPHICS", f"{fmt0(e.render * 100)}%" if has_build and e.render > 0 else "\u2013",
                                    score.render_label(e.render) if has_build else "no playable build", has_build,
                                    False)
+        cells.append(graphics)
         has_memory = e.vram_gb > 0 or e.ram_gb > 0
         if e.vram_gb > 0:
             memory_value = f"{e.vram_gb:g} GB"
-            memory_sub = (f"VRAM · {e.ram_gb:g} GB RAM" if e.ram_gb > 0
+            memory_sub = (f"VRAM \u00b7 {e.ram_gb:g} GB RAM" if e.ram_gb > 0
                           else "VRAM used on the test rig")
         elif e.ram_gb > 0:
             memory_value = f"{e.ram_gb:g} GB"
@@ -2956,20 +2974,15 @@ class MainWindow(Gtk.ApplicationWindow):
         else:
             memory_value, memory_sub = "\u2013", "not measured"
         memory = self._band_cell("MEMORY USE", memory_value, memory_sub, has_memory, False)
+        cells.append(memory)
         if self.deck_layout:
-            # Two columns at 1280x800; the fifth metric sits below them.
+            # Two columns at 1280x800; any fifth metric sits below them.
             grid.set_row_spacing(12)
-            grid.attach(fit, 0, 0, 1, 1)
-            grid.attach(progress, 1, 0, 1, 1)
-            grid.attach(speed, 0, 1, 1, 1)
-            grid.attach(graphics, 1, 1, 1, 1)
-            grid.attach(memory, 0, 2, 1, 1)
+            for index, cell in enumerate(cells):
+                grid.attach(cell, index % 2, index // 2, 1, 1)
         else:
-            grid.attach(fit, 0, 0, 1, 1)
-            grid.attach(progress, 1, 0, 1, 1)
-            grid.attach(speed, 2, 0, 1, 1)
-            grid.attach(graphics, 3, 0, 1, 1)
-            grid.attach(memory, 4, 0, 1, 1)
+            for index, cell in enumerate(cells):
+                grid.attach(cell, index, 0, 1, 1)
         stack = box(True, 0, "band")
         margins(stack, bottom=16)
         stack.append(grid)
@@ -3008,25 +3021,44 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _build_body(self, e: Effort) -> Gtk.Widget:
         narrow = bool(self.deck_layout) or bool(getattr(self, "_narrow_body", False))
+        has_about = bool((e.summary or "").strip())
+        has_pros = bool(e.highlights or e.blockers)
+        side = self._build_side_card()
+        side.set_valign(Gtk.Align.START)
+        if not has_about and not has_pros:
+            # No summary or lists to fill the left column: keep the card under the heading instead
+            # of leaving it stranded across an empty gap.
+            solo = box(True, 0)
+            margins(solo, top=2)
+            solo.append(label("ABOUT THIS BUILD", "h2"))
+            if narrow:
+                side.set_hexpand(True)
+            else:
+                side.set_size_request(520, -1)
+                side.set_halign(Gtk.Align.START)
+            solo.append(margins(side, top=8))
+            return solo
         grid = box(narrow, 24)
         margins(grid, top=2)
         left = box(True, 0)
         left.set_hexpand(True)
         left.append(label("ABOUT THIS BUILD", "h2"))
-        left.append(margins(label(e.summary, wrap=True, max_chars=100), top=8))
-        pros = box(False, 28)
-        margins(pros, top=18)
-        works = self._build_list("WORKS", e.highlights)
-        limits = self._build_list("LIMITS", e.blockers)
-        works.set_hexpand(True)
-        limits.set_hexpand(True)
-        pros.append(works)
-        pros.append(limits)
-        left.append(pros)
+        if has_about:
+            left.append(margins(label(e.summary, wrap=True, max_chars=100), top=8))
+        if has_pros:
+            pros = box(False, 28)
+            margins(pros, top=18)
+            if e.highlights:
+                works = self._build_list("WORKS", e.highlights)
+                works.set_hexpand(True)
+                pros.append(works)
+            if e.blockers:
+                limits = self._build_list("LIMITS", e.blockers)
+                limits.set_hexpand(True)
+                pros.append(limits)
+            left.append(pros)
         grid.append(left)
-        side = self._build_side_card()
         side.set_size_request(-1 if narrow else 280, -1)
-        side.set_valign(Gtk.Align.START)
         if narrow:
             side.set_hexpand(True)
             side.set_margin_top(16)

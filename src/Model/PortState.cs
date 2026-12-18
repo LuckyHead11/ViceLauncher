@@ -73,6 +73,7 @@ public sealed class Settings
     /// <summary>One-time Build Watch shutdown migration prompt state.</summary>
     public bool PortwatchMigrationDone { get; set; }
     public bool LegacyPortsEnabled { get; set; }
+    public bool HideBuildwatchPorts { get; set; }
     public bool OldPortsResetDone { get; set; }
 
     /// <summary>Show the saved 2026-12-17 Build Watch ports, deduplicated against PortWatch.</summary>

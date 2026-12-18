@@ -41,6 +41,15 @@ public sealed class Effort
     /// <summary>Kept from the old Build Watch list by the migration choice.</summary>
     public bool Legacy { get; set; }
 
+    /// <summary>Marks a port that is not carried by PortWatch as old Build Watch data.</summary>
+    public void MarkBuildWatchOnly()
+    {
+        FromBuildWatch = true;
+        Legacy = true;
+        Percent = 0;
+        ManualScore = null;
+    }
+
     /// <summary>PortWatch Lab's measured Memory use: VRAM GB, RAM GB and memory track 0-1.</summary>
     public double VramGb { get; set; }
     public double RamGb { get; set; }
