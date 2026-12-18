@@ -51,19 +51,13 @@ public partial class SaveManagerWindow : Window
     /// <summary>Lets the user point a port's saves at the folder it really writes to.</summary>
     private void ChangeFolder()
     {
-        using var dialog = new Forms.FolderBrowserDialog
-        {
-            Description = "Choose the folder this port keeps its saves in",
-            UseDescriptionForTitle = true,
-            ShowNewFolderButton = true
-        };
         var current = SaveManager.SaveFolder(_settings, _effort.Id, _recipe);
-        if (Directory.Exists(current)) dialog.SelectedPath = current;
-        if (dialog.ShowDialog() != Forms.DialogResult.OK) return;
-        _settings.SaveOverrides[_effort.Id] = dialog.SelectedPath;
+        var picked = ModernPicker.PickFolder(this, "Choose the folder this port keeps its saves in", current);
+        if (string.IsNullOrWhiteSpace(picked)) return;
+        _settings.SaveOverrides[_effort.Id] = picked;
         PortStore.SaveSettings(_settings);
         UpdateFolderLineForChosen();
-        SetStatus("Saves for this port now come from " + dialog.SelectedPath);
+        SetStatus("Saves for this port now come from " + picked);
     }
 
     private void UseRecipeFolder()
@@ -215,7 +209,7 @@ public partial class SaveManagerWindow : Window
         buttons.Children.Add(RowButton("Restore", "Secondary", () => Restore(slot)));
         buttons.Children.Add(RowButton("Export…", "Ghost", () => Export(slot)));
         buttons.Children.Add(RowButton("Rename…", "Ghost", () => Rename(slot)));
-        buttons.Children.Add(RowButton("Delete", "Ghost", () => Delete(slot)));
+        buttons.Children.Add(RowButton("Delete", "Danger", () => Delete(slot)));
         Grid.SetColumn(buttons, 1);
         grid.Children.Add(buttons);
 
@@ -292,7 +286,7 @@ public partial class SaveManagerWindow : Window
         };
         buttons.Children.Add(RowButton("Restore", "Secondary", () => RestoreAuto(backup)));
         buttons.Children.Add(RowButton("Export…", "Ghost", () => ExportAuto(backup)));
-        buttons.Children.Add(RowButton("Delete", "Ghost", () => DeleteAuto(backup)));
+        buttons.Children.Add(RowButton("Delete", "Danger", () => DeleteAuto(backup)));
         Grid.SetColumn(buttons, 1);
         grid.Children.Add(buttons);
 
@@ -301,9 +295,15 @@ public partial class SaveManagerWindow : Window
 
     private void RestoreAuto(AutoBackup backup)
     {
+        var shared = PortTools.SaveRootOwners(_settings, _effort.Id, _recipe);
+        var sharedNote = shared.Count > 0
+            ? "\n\nThis save folder is also used by: " + string.Join(", ", shared.Take(8))
+              + (shared.Count > 8 ? $" and {shared.Count - 8} more" : "")
+              + ". Restoring here replaces their saves too."
+            : "";
         var answer = Dialog.Confirm(this, "Restore the backup?",
             $"Replace this port's saves with the backup from {backup.CreatedText}?\n\n" +
-            "The saves in place now are kept as an export first, and the port can be closed while this runs.",
+            "The saves in place now are kept as an export first, and the port can be closed while this runs." + sharedNote,
             "Restore", destructive: true);
         if (!answer) return;
 
@@ -319,13 +319,13 @@ public partial class SaveManagerWindow : Window
 
     private void ExportAuto(AutoBackup backup)
     {
-        using var dialog = new Forms.SaveFileDialog
+        var dialog = new Microsoft.Win32.SaveFileDialog
         {
             Title = "Export this backup",
             FileName = "backup-" + backup.Created.LocalDateTime.ToString("yyyyMMdd-HHmm") + ".zip",
             Filter = "Zip archive (*.zip)|*.zip"
         };
-        if (dialog.ShowDialog() != Forms.DialogResult.OK) return;
+        if (dialog.ShowDialog(this) != true) return;
 
         try
         {
@@ -399,7 +399,7 @@ public partial class SaveManagerWindow : Window
             Child = new TextBlock
             {
                 Text = text,
-                FontSize = 8.5,
+                FontSize = 11,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = (Brush)FindResource("AccentBrush")
             }
@@ -431,12 +431,12 @@ public partial class SaveManagerWindow : Window
 
     private void ImportZip()
     {
-        using var dialog = new Forms.OpenFileDialog
+        var dialog = new Microsoft.Win32.OpenFileDialog
         {
             Title = "Choose a save archive",
             Filter = "Zip archive (*.zip)|*.zip|All files (*.*)|*.*"
         };
-        if (dialog.ShowDialog() != Forms.DialogResult.OK) return;
+        if (dialog.ShowDialog(this) != true) return;
 
         var asked = SaveNameWindow.Ask(this, "Add this save",
             Path.GetFileNameWithoutExtension(dialog.FileName), "");
@@ -453,16 +453,16 @@ public partial class SaveManagerWindow : Window
 
     private void ImportFolder()
     {
-        using var dialog = new Forms.FolderBrowserDialog { Description = "Choose the folder holding the saves" };
-        if (dialog.ShowDialog() != Forms.DialogResult.OK) return;
+        var folder = ModernPicker.PickFolder(this, "Choose the folder holding the saves");
+        if (string.IsNullOrWhiteSpace(folder)) return;
 
         var asked = SaveNameWindow.Ask(this, "Add this save",
-            new DirectoryInfo(dialog.SelectedPath).Name, "");
+            new DirectoryInfo(folder).Name, "");
         if (asked is null) return;
 
         try
         {
-            var slot = SaveManager.Import(_settings, _effort.Id, dialog.SelectedPath, asked.Value.Name, asked.Value.Note);
+            var slot = SaveManager.Import(_settings, _effort.Id, folder, asked.Value.Name, asked.Value.Note);
             SetStatus($"Added “{slot.Name}” to your saves.");
             Reload();
         }
@@ -483,9 +483,15 @@ public partial class SaveManagerWindow : Window
 
     private void Restore(SaveSlot slot)
     {
+        var shared = PortTools.SaveRootOwners(_settings, _effort.Id, _recipe);
+        var sharedNote = shared.Count > 0
+            ? "\n\nThis save folder is also used by: " + string.Join(", ", shared.Take(8))
+              + (shared.Count > 8 ? $" and {shared.Count - 8} more" : "")
+              + ". Restoring here replaces their saves too."
+            : "";
         var answer = Dialog.Confirm(this, "Restore this save?",
-            $"Replace this port's saves with “{slot.Name}”?\n\n" +
-            "The saves in place now are kept as an export first, and the port can be closed while this runs.",
+            $"Replace this port's saves with \u201c{slot.Name}\u201d?\n\n" +
+            "The saves in place now are kept as an export first, and the port can be closed while this runs." + sharedNote,
             "Restore", destructive: true);
         if (!answer) return;
 
@@ -501,13 +507,13 @@ public partial class SaveManagerWindow : Window
 
     private void Export(SaveSlot slot)
     {
-        using var dialog = new Forms.SaveFileDialog
+        var dialog = new Microsoft.Win32.SaveFileDialog
         {
             Title = "Export this save",
             FileName = slot.Name + ".zip",
             Filter = "Zip archive (*.zip)|*.zip"
         };
-        if (dialog.ShowDialog() != Forms.DialogResult.OK) return;
+        if (dialog.ShowDialog(this) != true) return;
 
         try
         {

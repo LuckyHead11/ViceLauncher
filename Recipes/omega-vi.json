@@ -1,0 +1,31 @@
+{
+  "id": "omega-vi",
+  "display": "Omega-VI",
+  "repo": "NitricAcidDev/Omega-VI",
+  "branch": "master",
+  "homepage": "https://github.com/NitricAcidDev/Omega-VI/releases",
+  "source": {
+    "type": "git",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "cargo",
+    "args": ""
+  },
+  "run": {
+    "exe": "app\\target\\release\\Launcher.exe",
+    "args": "run \"{gameExe}\" --execute",
+    "workingDir": "app"
+  },
+  "flags": [],
+  "writable": [
+    "*.log",
+    "*.cfg",
+    "Saves/**",
+    "cache/**",
+    "state/**",
+    "logs/**"
+  ],
+  "notes": "PortWatch port. Recipe assembled from the project README; adjust install/run details in Tools if the project changes layout.",
+  "saves": "%LOCALAPPDATA%/Omega/data/7952987A/saves"
+}

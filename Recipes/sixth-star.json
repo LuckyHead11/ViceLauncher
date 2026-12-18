@@ -1,0 +1,31 @@
+{
+  "id": "sixth-star",
+  "display": "Sixth Star",
+  "repo": "ihaterockstargames/sixth-star",
+  "branch": "main",
+  "homepage": "https://github.com/ihaterockstargames/sixth-star/releases",
+  "source": {
+    "type": "git",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "cargo",
+    "args": ""
+  },
+  "run": {
+    "exe": "app\\target\\release\\sixth-star.exe",
+    "args": "run \"{gameExe}\" --execute",
+    "workingDir": "app"
+  },
+  "flags": [],
+  "writable": [
+    "*.log",
+    "*.cfg",
+    "Saves/**",
+    "cache/**",
+    "state/**",
+    "logs/**"
+  ],
+  "notes": "PortWatch port. Recipe assembled from the project README; adjust install/run details in Tools if the project changes layout.",
+  "saves": "%LOCALAPPDATA%/victory/data/7952987A/saves"
+}

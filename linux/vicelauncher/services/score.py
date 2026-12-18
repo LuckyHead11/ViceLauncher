@@ -9,6 +9,9 @@ from ..model import Effort, Rig, fmt0
 
 LADDER = (("loads", 10), ("boots", 20), ("menu", 30), ("world", 40), ("playable", 50))
 
+# Builds whose own documentation covers more cards than the tracker's original list.
+WIDENED_VENDORS = {"vodka"}
+
 
 def furthest_along(rows) -> Optional[Effort]:
     """The gold outline's port: the furthest along that has a repository to install from."""
@@ -84,8 +87,31 @@ def stability_label(v: float) -> str:
     return "Crashes constantly"
 
 
+def _vendor_family(value) -> str:
+    text = str(value or "").strip().upper()
+    if not text:
+        return ""
+    if "NVIDIA" in text or "GEFORCE" in text or "RTX" in text or "GTX" in text:
+        return "NVIDIA"
+    if "AMD" in text or "RADEON" in text:
+        return "AMD"
+    if "INTEL" in text or "ARC" in text:
+        return "INTEL"
+    return text
+
+
+def wrong_vendor(e: Effort, rig: Rig) -> bool:
+    """A build whose GPU list does not include this PC's card."""
+    # VODKA 0.7.0 and newer also run on Radeon (experimental), whatever the tracker says.
+    targets = {_vendor_family(g) for g in (e.gpu or []) if _vendor_family(g)}
+    if (e.id or "").lower() in WIDENED_VENDORS:
+        targets.add("AMD")
+    vendor = _vendor_family(rig.gpu_vendor)
+    return bool(targets and vendor and vendor != "UNKNOWN" and vendor not in targets)
+
+
 def _vendor_match(e: Effort, rig: Rig) -> bool:
-    return any(rig.gpu_vendor.lower() in g.lower() for g in e.gpu)
+    return not wrong_vendor(e, rig)
 
 
 def fit(e: Effort, rig: Rig) -> int:
@@ -115,6 +141,15 @@ def fit(e: Effort, rig: Rig) -> int:
         else:
             value += 7
     return max(0, min(100, int(round(value))))
+
+
+def native_linux_fit(e: Effort, rig: Rig) -> Optional[int]:
+    """The fit floor for a native Linux build, or None when it should not apply."""
+    if not ((e.platform or "").lower() == "linux" or getattr(e, "linux_badge", False)):
+        return None
+    if e.fps <= 0 or wrong_vendor(e, rig):
+        return None
+    return int(e.linux_fit or 92)
 
 
 def fit_label(f: int) -> str:

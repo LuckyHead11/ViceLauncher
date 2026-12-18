@@ -1,0 +1,31 @@
+{
+  "id": "extreme",
+  "display": "extreme",
+  "repo": "extremista13/extreme",
+  "branch": "main",
+  "homepage": "https://github.com/extremista13/extreme/releases",
+  "source": {
+    "type": "git",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "cargo",
+    "args": ""
+  },
+  "run": {
+    "exe": "app\\target\\release\\extreme.exe",
+    "args": "run \"{gameExe}\" --execute",
+    "workingDir": "app"
+  },
+  "flags": [],
+  "writable": [
+    "*.log",
+    "*.cfg",
+    "Saves/**",
+    "cache/**",
+    "state/**",
+    "logs/**"
+  ],
+  "notes": "PortWatch port. Recipe assembled from the project README; adjust install/run details in Tools if the project changes layout.",
+  "saves": "%LOCALAPPDATA%/revictory/data/7952987A/saves"
+}

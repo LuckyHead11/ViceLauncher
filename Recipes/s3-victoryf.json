@@ -1,0 +1,31 @@
+{
+  "id": "s3-victoryf",
+  "display": "MiniVI (S3-VIctoryF)",
+  "repo": "NexusSAI/S3-VIctoryF",
+  "branch": "main",
+  "homepage": "https://github.com/NexusSAI/S3-VIctoryF/releases",
+  "source": {
+    "type": "git",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "cargo",
+    "args": ""
+  },
+  "run": {
+    "exe": "app\\target\\release\\victory.exe",
+    "args": "run \"{gameExe}\" --execute",
+    "workingDir": "app"
+  },
+  "flags": [],
+  "writable": [
+    "*.log",
+    "*.cfg",
+    "Saves/**",
+    "cache/**",
+    "state/**",
+    "logs/**"
+  ],
+  "notes": "PortWatch port. Recipe assembled from the project README; adjust install/run details in Tools if the project changes layout.",
+  "saves": "%LOCALAPPDATA%/victory/data/7952987A/saves"
+}

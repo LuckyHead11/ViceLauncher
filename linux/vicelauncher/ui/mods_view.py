@@ -10,9 +10,23 @@ from urllib.parse import quote
 from gi.repository import Gdk, GdkPixbuf, Gio, Gtk
 
 from ..services import activity, http, mods, paths, port_store, runners
-from .widgets import Bar, background, box, button, chip, divider, label, margins, open_uri, ui
+from .widgets import (Bar, background, box, button, chip, count_text, divider, label, margins, open_uri, style_window, ui)
 
 SORTS = ("Most used", "Most stars", "Newest", "A to Z")
+
+
+def mod_web_url(repo: str) -> str:
+    text = (repo or "").strip()
+    if not text:
+        return ""
+    if "://" in text:
+        return text
+    parts = text.split("/")
+    if len(parts) >= 3 and "." in parts[0]:
+        return "https://" + text
+    if text.startswith("rad:"):
+        return text
+    return "https://github.com/" + text
 
 
 def build_ids(port_id: str) -> List[str]:
@@ -92,40 +106,63 @@ class ModsPage(Gtk.Stack):
         self.list_page.set_child(inner)
         self.add_named(self.list_page, "list")
 
-        inner.append(label("PORTWATCH Â· COMMUNITY MODS", "colhead"))
+        inner.append(label("PORTWATCH · COMMUNITY MODS", "colhead"))
         inner.append(margins(label("Mods", "sessiontitle"), top=4))
-        self.hint = label("Reading the catalogueâ€¦", "meta", wrap=True)
+        self.hint = label("Reading the catalogue…", "meta", wrap=True)
         inner.append(margins(self.hint, top=5))
 
-        toolbar = box(False, 10)
+        self.summary_outer = box(True, 0, "summarycard")
+        self.summary_outer.set_hexpand(True)
+        self.summary_row = box(False, 20)
+        self.summary_outer.append(self.summary_row)
+        inner.append(margins(self.summary_outer, top=12))
+
+        toolbar = Gtk.FlowBox()
+        toolbar.set_selection_mode(Gtk.SelectionMode.NONE)
+        toolbar.set_min_children_per_line(1)
+        toolbar.set_max_children_per_line(6)
+        toolbar.set_homogeneous(False)
+        toolbar.set_column_spacing(10)
+        toolbar.set_row_spacing(8)
+
+        def field(caption: str, widget: Gtk.Widget) -> Gtk.Widget:
+            col = box(True, 3)
+            col.append(label(caption, "colhead"))
+            col.append(widget)
+            return col
+
         self.search_entry = Gtk.SearchEntry()
         self.search_entry.set_placeholder_text("Search mods")
         self.search_entry.set_size_request(240, -1)
+        self.search_entry.set_hexpand(True)
+        self.search_entry.update_property([Gtk.AccessibleProperty.LABEL], ["Search mods"])
         self.search_entry.connect("search-changed", lambda *_: self._typed())
-        toolbar.append(self.search_entry)
+        toolbar.append(field("SEARCH", self.search_entry))
 
         self.sort_dd = Gtk.DropDown.new_from_strings(SORTS)
+        self.sort_dd.update_property([Gtk.AccessibleProperty.LABEL], ["Sort mods"])
         self.sort_dd.connect("notify::selected", lambda *_: self._sort_changed())
-        toolbar.append(self.sort_dd)
+        toolbar.append(field("SORT", self.sort_dd))
 
         self.port_dd = Gtk.DropDown.new_from_strings(["All mods"])
+        self.port_dd.update_property([Gtk.AccessibleProperty.LABEL], ["Show mods for port"])
         self.port_dd.connect("notify::selected", lambda *_: self._sort_changed())
-        toolbar.append(self.port_dd)
+        toolbar.append(field("SHOW", self.port_dd))
 
-        custom = button("Add a mod fileâ€¦", "secondary", self._custom_clicked)
-        toolbar.append(custom)
+        custom = button("Add a mod file\u2026", "secondary", self._custom_clicked)
+        toolbar.append(field(" ", custom))
         suggest = button("Suggest a mod", "secondary", self._suggest_clicked,
                          tooltip="Open a GitHub issue with the mod you want to see here")
-        toolbar.append(suggest)
+        toolbar.append(field(" ", suggest))
         refresh = button("Refresh", "ghost", lambda: self.refresh(force=True))
-        toolbar.append(refresh)
+        toolbar.append(field(" ", refresh))
         inner.append(margins(toolbar, top=12))
 
         self.cards = Gtk.FlowBox()
         self.cards.set_selection_mode(Gtk.SelectionMode.NONE)
         self.cards.set_min_children_per_line(1)
         self.cards.set_max_children_per_line(3)
-        self.cards.set_homogeneous(False)
+        self.cards.set_homogeneous(True)
         self.cards.set_column_spacing(12)
         self.cards.set_row_spacing(12)
         self.cards.set_valign(Gtk.Align.START)
@@ -150,8 +187,8 @@ class ModsPage(Gtk.Stack):
         if self.all_mods and not force:
             return
         self.loading = True
-        self.hint.set_text("Reading the catalogueâ€¦")
-        task = activity.start("Refreshing mod catalogue", "Reading PortWatch's mod listâ€¦")
+        self.hint.set_text("Reading the catalogue…")
+        task = activity.start("Refreshing mod catalogue", "Reading PortWatch's mod list…")
         self._load_ports()
 
         def work():
@@ -166,7 +203,7 @@ class ModsPage(Gtk.Stack):
             elif offline:
                 self.hint.set_text(f"{len(self.all_mods)} mods, from the copy saved with the launcher.")
             else:
-                self.hint.set_text(f"{len(self.all_mods)} mods from PortWatch Â· add one to an installed port.")
+                self.hint.set_text(f"{len(self.all_mods)} mods from PortWatch · add one to an installed port.")
             self._fill_ports()
             self._render()
 
@@ -241,6 +278,7 @@ class ModsPage(Gtk.Stack):
         self._render()
 
     def _render(self) -> None:
+        self._render_summary()
         while self.cards.get_first_child() is not None:
             self.cards.remove(self.cards.get_first_child())
         chosen = next((p for p in self.ports if p.id == self.port_key), None)
@@ -267,8 +305,40 @@ class ModsPage(Gtk.Stack):
         self.count_label.set_text(f"MODS FOR {chosen.name or chosen.id} \u00b7 {len(shown)} SHOWN".upper()
                                   if chosen is not None else f"ALL MODS \u00b7 {len(shown)} SHOWN")
         if not shown and self.all_mods:
-            self.cards.append(label(f"No mod works on {chosen.name or chosen.id} yet."
-                                    if chosen is not None else "No mods match this search and port.", "meta"))
+            empty = box(True, 8, "card")
+            empty.append(label(f"No mod works on {chosen.name or chosen.id} yet."
+                               if chosen is not None else "No mods match this search and port.", "h-big",
+                               wrap=True))
+            empty.append(label("Change the search or SHOW filter, or refresh the catalogue.",
+                               "meta", wrap=True))
+            refresh = button("Refresh catalogue", "secondary", lambda: self.refresh(force=True))
+            refresh.set_halign(Gtk.Align.START)
+            empty.append(margins(refresh, top=8))
+            self.cards.append(empty)
+
+    def _render_summary(self) -> None:
+        while self.summary_row.get_first_child() is not None:
+            self.summary_row.remove(self.summary_row.get_first_child())
+        all_mods = [m for m in self.all_mods if m.installable]
+        works = sum(1 for m in all_mods
+                    if any((self._answer(m, p.id, p.name or "") or mods.ModAnswer()).works
+                           for p in self.ports))
+        entries = mods.installed()
+        with_mods = len({str(m.get("port", "")).lower() for m in entries})
+        cells = (
+            (str(len(all_mods)), "INSTALLABLE MODS", "accent-text"),
+            (str(works), "WORK ON YOUR PC", "success-text"),
+            (str(len(entries)), "INSTALLED", "text"),
+            (str(with_mods), "PORT WITH MODS" if with_mods == 1 else "PORTS WITH MODS", "muted"),
+        )
+        for value, caption, colour in cells:
+            cell = box(True, 1)
+            cell.set_hexpand(True)
+            v = label(value, "h-big", "mono")
+            v.add_css_class(colour)
+            cell.append(v)
+            cell.append(label(caption, "colhead"))
+            self.summary_row.append(cell)
 
     def _load_image(self, url: str, area: Gtk.DrawingArea) -> None:
         if not url:
@@ -337,11 +407,11 @@ class ModsPage(Gtk.Stack):
         pills.set_valign(Gtk.Align.START)
         margins(pills, top=8, left=10, right=10)
         category = mod.category[:1].upper() + mod.category[1:] if mod.category else ""
-        pills.append(label(category, "modpill"))
+        pills.append(label(category, "modpill", selectable=False))
         spacer = Gtk.Box()
         spacer.set_hexpand(True)
         pills.append(spacer)
-        pills.append(label(f"â˜… {mod.stars}", "modpill"))
+        pills.append(label(f"★ {mod.stars}", "modpill", selectable=False))
         overlay.add_overlay(pills)
         return overlay
 
@@ -349,8 +419,9 @@ class ModsPage(Gtk.Stack):
         card = Gtk.Button()
         card.add_css_class("modcard")
         card.set_hexpand(True)
+        card.set_vexpand(True)
         card.set_size_request(340, -1)
-        card.set_valign(Gtk.Align.START)
+        card.set_valign(Gtk.Align.FILL)
         card.set_overflow(Gtk.Overflow.HIDDEN)
         card.connect("clicked", lambda *_: self._open(mod))
 
@@ -358,10 +429,13 @@ class ModsPage(Gtk.Stack):
         content.append(self._banner(mod, 104))
 
         body = box(True, 0, "modbody")
-        body.append(label(mod.name, "cardtitle", ellipsize=True, max_chars=24))
+        body.append(label(mod.name, "cardtitle", ellipsize=True, max_chars=24, selectable=False))
         owner = mod.repo.split("/")[0] if "/" in mod.repo else mod.repo
-        body.append(margins(label("by " + owner, "meta", ellipsize=True), top=2))
-        body.append(margins(label(mod.blurb, "meta", wrap=True, max_chars=40), top=7))
+        body.append(margins(label("by " + owner, "meta", ellipsize=True, selectable=False), top=2))
+        blurb = label(mod.blurb, "meta", wrap=True, max_chars=40, ellipsize=True, selectable=False)
+        blurb.set_lines(3)
+        blurb.set_tooltip_text(mod.blurb)
+        body.append(margins(blurb, top=7))
 
         works = [p.name or p.id for p in self.ports
                  if (self._answer(mod, p.id, p.name) or mods.ModAnswer()).works]
@@ -372,16 +446,23 @@ class ModsPage(Gtk.Stack):
             # Installed mods keep a green ring wherever they are shown, so the grid reads at a glance.
             card.add_css_class("modcard-installed")
         if works:
-            line = label("Works on " + ", ".join(works[:4]), "meta")
+            text = "Works on " + ", ".join(works[:4])
+            line = label(text, "meta", ellipsize=True, max_chars=40, selectable=False)
             line.add_css_class("success-text")
         elif broken:
-            line = label("Reported broken on " + ", ".join(broken[:3]), "meta")
+            text = "Reported broken on " + ", ".join(broken[:3])
+            line = label(text, "meta", ellipsize=True, max_chars=40, selectable=False)
             line.add_css_class("danger-text")
         else:
-            line = label("No installed port has a tester answer yet", "meta")
+            text = "No installed port has a tester answer yet"
+            line = label(text, "meta", ellipsize=True, max_chars=40, selectable=False)
+        line.set_tooltip_text(text)
         body.append(margins(line, top=8))
         if installed:
-            body.append(margins(label("Installed on " + ", ".join(installed), "meta"), top=4))
+            installed_text = "Installed on " + ", ".join(installed)
+            installed_line = label(installed_text, "meta", ellipsize=True, max_chars=40, selectable=False)
+            installed_line.set_tooltip_text(installed_text)
+            body.append(margins(installed_line, top=4))
         content.append(body)
         card.set_child(content)
         return card
@@ -402,8 +483,11 @@ class ModsPage(Gtk.Stack):
         spacer = Gtk.Box()
         spacer.set_hexpand(True)
         top.append(spacer)
-        top.append(button("Open on GitHub", "secondary",
-                          lambda: open_uri(self.get_root(), "https://github.com/" + mod.repo)))
+        raw = (mod.repo or "").strip()
+        host = raw.split("/", 1)[0].lower() if "://" in raw or ("." in raw.split("/", 1)[0]) else ""
+        is_github = not raw.startswith("rad:") and (not host or host.endswith("github.com"))
+        top.append(button("Open on GitHub" if is_github else "Open repository", "secondary",
+                          lambda: open_uri(self.get_root(), mod_web_url(mod.repo))))
         self.detail.append(margins(top, bottom=14))
 
         # ---- hero: banner, name, facts ----
@@ -502,7 +586,7 @@ class ModsPage(Gtk.Stack):
         install.add_css_class("success")
         install.set_sensitive(bool(ranked_ports))
         install_body.append(margins(install, top=12))
-        remove = button("Remove from this port", "ghost")
+        remove = button("Remove from this port", "danger")
         remove.set_sensitive(False)
         install_body.append(margins(remove, top=6))
         progress = Bar("bar4")
@@ -564,7 +648,7 @@ class ModsPage(Gtk.Stack):
                 if entry is not None:
                     ok, detail = mods.verify(self.settings, port.id, entry)
                     broken = not ok
-            install.set_label("Workingâ€¦" if working else
+            install.set_label("Working…" if working else
                               "Repair" if broken else ("Update" if update else ("Reinstall" if entry else "Download and add")))
             install.set_sensitive(not working and port is not None and block is None)
             remove.set_sensitive(not working and bool(entry))
@@ -603,8 +687,8 @@ class ModsPage(Gtk.Stack):
             install.set_label("Downloading\u2026")
             progress.set_visible(True)
             progress.set_indeterminate(True)
-            _set_status("Preparingâ€¦")
-            task = activity.start(f"Installing mod {mod.name} into {port.name or port.id}", "Preparingâ€¦")
+            _set_status("Preparing…")
+            task = activity.start(f"Installing mod {mod.name} into {port.name or port.id}", "Preparing…")
 
             def report(detail: str, percent: Optional[float] = None) -> None:
                 activity.update(task, detail, percent)
@@ -627,13 +711,13 @@ class ModsPage(Gtk.Stack):
                 files, skipped, folder, version, note = result
                 working = False
                 progress.set_visible(False)
-                activity.complete(task, f"Installed {mod.name} â€” {files} file(s)")
+                activity.complete(task, f"Installed {mod.name} - {count_text(files, 'file')}")
                 sync()
                 self._render()
                 if self.on_changed is not None:
                     self.on_changed()
-                _set_status(f"{files} file(s) added to {folder} ({version})."
-                            + (f" {skipped} file(s) already belonged to another mod." if skipped else "")
+                _set_status(f"{count_text(files, 'file')} added to {folder} ({version})."
+                            + (f" {count_text(skipped, 'file')} already belonged to another mod." if skipped else "")
                             + (f" {note}" if note else ""))
 
             def failed(ex):
@@ -677,9 +761,9 @@ class ModsPage(Gtk.Stack):
                 sync()
                 progress.set_visible(True)
                 progress.set_indeterminate(True)
-                _set_status("Finding the mod's filesâ€¦")
+                _set_status("Finding the mod's files…")
                 task = activity.start(f"Removing mod {mod.name} from {port.name or port.id}",
-                                      "Finding the mod's filesâ€¦")
+                                      "Finding the mod's files…")
 
                 def report(detail: str, percent: Optional[float] = None) -> None:
                     activity.update(task, detail, percent)
@@ -701,12 +785,12 @@ class ModsPage(Gtk.Stack):
                     nonlocal working
                     working = False
                     progress.set_visible(False)
-                    activity.complete(task, f"Removed {mod.name} â€” {removed} file(s)")
+                    activity.complete(task, f"Removed {mod.name} - {count_text(removed, 'file')}")
                     sync()
                     self._render()
                     if self.on_changed is not None:
                         self.on_changed()
-                    _set_status(f"Removed {removed} file(s).")
+                    _set_status(f"Removed {count_text(removed, 'file')}.")
 
                 def failed(ex):
                     nonlocal working
@@ -769,12 +853,31 @@ class ModsPage(Gtk.Stack):
         path = file.get_path() if file is not None else None
         if not path:
             return
-        port_id = self._port_id(self.port_dd.get_selected())
-        if not port_id:
-            self.hint.set_text("Pick a port under SHOW first, then add the file to it.")
-            return
+        # Always ask which port, regardless of the current SHOW filter, with the trust warning.
+        picker = Gtk.Window(title="Add to which port?", transient_for=self.get_root(), modal=True)
+        style_window(picker)
+        picker.set_default_size(460, -1)
+        picker.set_resizable(False)
+        root = margins(box(True, 10), 20, 20, 16, 20)
+        root.append(label(os.path.basename(path), "h-big", wrap=True))
+        root.append(label("The file is copied into that port's mods folder. Only do this with a mod you "
+                          "trust.", "meta", wrap=True))
+        for port in sorted(self.ports, key=lambda p: (p.name or p.id).lower()):
+            def choose(_b, chosen=port) -> None:
+                picker.close()
+                self._start_custom_install(path, chosen.id)
+            b = button(port.name or port.id, "secondary", choose)
+            b.set_halign(Gtk.Align.FILL)
+            root.append(b)
+        cancel = button("Cancel", "ghost", picker.close)
+        cancel.set_halign(Gtk.Align.END)
+        root.append(margins(cancel, top=4))
+        picker.set_child(root)
+        picker.present()
+
+    def _start_custom_install(self, path: str, port_id: str) -> None:
         name = os.path.splitext(os.path.basename(path))[0]
-        task = activity.start(f"Adding mod file {os.path.basename(path)} to {port_id}", "Preparing the mod fileâ€¦")
+        task = activity.start(f"Adding mod file {os.path.basename(path)} to {port_id}", "Preparing the mod file…")
 
         def report(detail: str, percent: Optional[float] = None) -> None:
             activity.update(task, detail, percent)
@@ -785,9 +888,9 @@ class ModsPage(Gtk.Stack):
 
         def done(result):
             files, skipped, folder, _version = result
-            activity.complete(task, f"Added {files} file(s)")
-            self.hint.set_text(f"{files} file(s) added to {folder}."
-                               + (f" {skipped} already belonged to another mod." if skipped else ""))
+            activity.complete(task, f"Added {count_text(files, 'file')}")
+            self.hint.set_text(f"{count_text(files, 'file')} added to {folder}."
+                               + (f" {count_text(skipped, 'file')} already belonged to another mod." if skipped else ""))
             self._render()
 
         def failed(ex):

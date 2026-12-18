@@ -1,0 +1,31 @@
+{
+  "id": "palmline",
+  "display": "Palmline",
+  "repo": "DismalWraps/Palmline",
+  "branch": "main",
+  "homepage": "https://github.com/DismalWraps/Palmline/releases",
+  "source": {
+    "type": "git",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "cargo",
+    "args": ""
+  },
+  "run": {
+    "exe": "app\\target\\release\\palmline.exe",
+    "args": "run \"{gameExe}\" --execute",
+    "workingDir": "app"
+  },
+  "flags": [],
+  "writable": [
+    "*.log",
+    "*.cfg",
+    "Saves/**",
+    "cache/**",
+    "state/**",
+    "logs/**"
+  ],
+  "notes": "PortWatch port. Recipe assembled from the project README; adjust install/run details in Tools if the project changes layout.",
+  "saves": "%LOCALAPPDATA%/larp/data/7952987A/saves"
+}

@@ -1,0 +1,30 @@
+{
+  "id": "gta-vi-astral",
+  "display": "gta-vi-astral (ASTRAL)",
+  "repo": "Archivist-Atlas/gta-vi-astral",
+  "branch": "main",
+  "homepage": "https://github.com/Archivist-Atlas/gta-vi-astral/releases",
+  "source": {
+    "type": "git",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "none"
+  },
+  "run": {
+    "exe": "app\\astral.exe",
+    "args": "",
+    "workingDir": "app"
+  },
+  "flags": [],
+  "writable": [
+    "*.log",
+    "*.cfg",
+    "Saves/**",
+    "cache/**",
+    "state/**",
+    "logs/**"
+  ],
+  "notes": "PortWatch port. Recipe assembled from the project README; adjust install/run details in Tools if the project changes layout.",
+  "saves": "%LOCALAPPDATA%/victory/data/7952987A/saves"
+}

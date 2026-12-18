@@ -21,6 +21,8 @@ from . import debug_log, paths
 
 URL = "https://buildwatch.online/builds.js"
 FRESH = 10 * 60
+SNAPSHOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data",
+                        "buildwatch-2026-12-17.json")
 
 _by_repo: Optional[Dict[str, str]] = None
 
@@ -209,7 +211,8 @@ def parse(text: str) -> List[Effort]:
             repo=repo,
             summary=_text(project.get("desc")),
             approach=_text(project.get("status")),
-            gpu=[label for key, label in (("amd", "AMD"), ("nvidia", "NVIDIA")) if key in vendors],
+            gpu=[label for key, label in (("amd", "AMD"), ("nvidia", "NVIDIA"), ("intel", "Intel"))
+                 if key in vendors],
             highlights=[_tidy(line) for line in (project.get("pros") or []) if isinstance(line, str)],
             blockers=[_tidy(line) for line in (project.get("cons") or []) if isinstance(line, str)],
             fps=_number(metrics.get("fps", "")),
@@ -228,6 +231,14 @@ def parse(text: str) -> List[Effort]:
 
     ports.sort(key=lambda e: -e.percent)
     return ports
+
+
+def load_snapshot() -> List[Effort]:
+    """The Build Watch list as it stood on 2026-12-17, saved with this version."""
+    try:
+        return parse(open(SNAPSHOT, encoding="utf-8").read())
+    except OSError:
+        return []
 
 
 def load(force: bool = False) -> Tuple[List[Effort], bool, Optional[str]]:

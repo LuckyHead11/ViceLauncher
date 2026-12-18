@@ -293,22 +293,8 @@ public partial class FirstRunWindow : Window
         return PathService.Workspace(new Settings { GameFolder = _gameFolder });
     }
 
-    private static string? PickFolder(string description, string current)
-    {
-        using var dialog = new Forms.FolderBrowserDialog
-        {
-            Description = description,
-            UseDescriptionForTitle = true,
-            ShowNewFolderButton = true
-        };
-
-        if (!string.IsNullOrWhiteSpace(current) && Directory.Exists(current))
-            dialog.SelectedPath = current;
-
-        return dialog.ShowDialog() == Forms.DialogResult.OK && !string.IsNullOrWhiteSpace(dialog.SelectedPath)
-            ? dialog.SelectedPath
-            : null;
-    }
+    private static string? PickFolder(string description, string current) =>
+        ModernPicker.PickFolder(Application.Current?.MainWindow, description, current);
 
     private static System.Windows.Media.SolidColorBrush Brush(string key) =>
         (System.Windows.Media.SolidColorBrush)Application.Current.FindResource(key);

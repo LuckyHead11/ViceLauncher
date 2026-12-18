@@ -1,0 +1,30 @@
+{
+  "id": "pengvin",
+  "display": "PengVIn",
+  "repo": "rad:z2K8fticzSEZb5PF9YDFk2GHY3V3b@iris.radicle.network",
+  "branch": "main",
+  "homepage": "rad:z2K8fticzSEZb5PF9YDFk2GHY3V3b@iris.radicle.network",
+  "source": {
+    "type": "git",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "none"
+  },
+  "run": {
+    "exe": "app\\pengvin.exe",
+    "args": "",
+    "workingDir": "app"
+  },
+  "flags": [],
+  "writable": [
+    "*.log",
+    "*.cfg",
+    "Saves/**",
+    "cache/**",
+    "state/**",
+    "logs/**"
+  ],
+  "notes": "PortWatch port. Recipe assembled from the project README; adjust install/run details in Tools if the project changes layout.",
+  "saves": "%LOCALAPPDATA%/victory/data/7952987A/saves"
+}

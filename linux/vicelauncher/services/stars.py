@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -19,6 +20,8 @@ from . import debug_log, paths
 
 FRESH = 24 * 3600
 BUDGET = 4.0          # seconds a refresh may take before the list is shown without the rest
+GITHUB_HOSTS = {"github.com", "www.github.com", "git.gtahub.st"}
+_lock = threading.Lock()
 
 
 def cache_path() -> str:
@@ -81,52 +84,71 @@ def api_repo(repo: str) -> str:
     return f"{owner}/{name}" if owner and name else ""
 
 
-def apply(efforts: Iterable[Effort]) -> None:
-    """Fills every effort's stars from the cache, refreshing only what has gone stale."""
-    items = [(e, api_repo(e.repo)) for e in efforts]
-    items = [(e, api) for e, api in items if api]
+def lookup_repo(repo: str) -> str:
+    """owner/name for repositories GitHub can answer for; empty for other forges."""
+    text = (repo or "").strip()
+    if not text:
+        return ""
+    plain = text.split("://", 1)[1] if "://" in text else text
+    parts = [part for part in plain.strip("/").split("/") if part]
+    if len(parts) < 2:
+        return ""
+    if len(parts) >= 3 and "." in parts[0] and parts[0].lower() not in GITHUB_HOSTS:
+        return ""
+    return api_repo(text)
+
+
+def _items(efforts: Iterable[Effort]) -> list[tuple[Effort, str]]:
+    items = [(e, lookup_repo(e.repo)) for e in efforts]
+    return [(e, api) for e, api in items if api]
+
+
+def apply_cached(efforts: Iterable[Effort]) -> None:
+    """Fills star counts from the cache only; no request touches the UI thread."""
+    items = _items(efforts)
     if not items:
         return
-
     cache = _load()
-    now = int(time.time())
-    stale: list[str] = []
-
     for effort, api in items:
         entry = cache.get(api)
-        if entry:
-            count = entry.get("n") or 0
-            if count:
-                effort.stars = int(count)
-            if now - int(entry.get("at") or 0) > FRESH:
-                stale.append(api)
-        else:
-            stale.append(api)
+        count = int((entry or {}).get("n") or 0)
+        if count:
+            effort.stars = count
 
-    if not stale:
-        return
 
-    started = time.time()
-    changed = False
-    for repo in dict.fromkeys(stale):
-        if time.time() - started > BUDGET:
-            break
-        try:
-            count = _stars(repo)
-        except urllib.error.HTTPError as ex:
-            if ex.code in (403, 429):   # out of quota: try again tomorrow
+def fetch(efforts: Iterable[Effort], budget: float = BUDGET) -> dict:
+    """Fetches stale or missing star counts in the background and returns api -> count."""
+    items = _items(efforts)
+    if not items:
+        return {}
+    with _lock:
+        cache = _load()
+        now = int(time.time())
+        stale: list[str] = []
+        for _effort, api in items:
+            entry = cache.get(api)
+            if not entry or now - int(entry.get("at") or 0) > FRESH:
+                if api not in stale:
+                    stale.append(api)
+        changed = False
+        started = time.time()
+        for repo in stale:
+            if time.time() - started > budget:
                 break
-            continue
-        except Exception as ex:  # noqa: BLE001 - no network, or the repository is gone
-            debug_log.write("stars", f"{repo}: {ex}")
-            continue
-        if count is None:
-            continue
-        cache[repo] = {"n": count, "at": now}
-        changed = True
-        for effort, api in items:
-            if api == repo:
-                effort.stars = count
-
-    if changed:
-        _save(cache)
+            try:
+                count = _stars(repo)
+            except urllib.error.HTTPError as ex:
+                if ex.code in (403, 429):   # out of quota: try again tomorrow
+                    break
+                debug_log.write("stars", f"{repo}: {ex}")
+                count = None
+            except Exception as ex:  # noqa: BLE001 - no network, or the repository is gone
+                debug_log.write("stars", f"{repo}: {ex}")
+                count = None
+            # Cache a failed lookup too, so a missing repository is not retried on every start.
+            cache[repo] = {"n": int(count) if count is not None else 0, "at": now}
+            changed = True
+        if changed:
+            _save(cache)
+        return {api: int((cache.get(api) or {}).get("n") or 0)
+                for _effort, api in items if cache.get(api)}

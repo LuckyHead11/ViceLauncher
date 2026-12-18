@@ -1,0 +1,30 @@
+{
+  "id": "openscarlett-ce",
+  "display": "OpenScarlett (Community Edition)",
+  "repo": "OpenCommunityEdition/OpenScarlett",
+  "branch": "main",
+  "homepage": "https://github.com/OpenCommunityEdition/OpenScarlett/releases",
+  "source": {
+    "type": "git",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "none"
+  },
+  "run": {
+    "exe": "app\\openscarlett.exe",
+    "args": "",
+    "workingDir": "app"
+  },
+  "flags": [],
+  "writable": [
+    "*.log",
+    "*.cfg",
+    "Saves/**",
+    "cache/**",
+    "state/**",
+    "logs/**"
+  ],
+  "notes": "PortWatch port. Recipe assembled from the project README; adjust install/run details in Tools if the project changes layout.",
+  "saves": "%USERPROFILE%/../Public/OpenScarlett/7952987A/Drives/C"
+}

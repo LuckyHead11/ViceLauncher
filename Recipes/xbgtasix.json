@@ -1,0 +1,30 @@
+{
+  "id": "xbgtasix",
+  "display": "Xbgtasix",
+  "repo": "ljm-233/Xbgtasix",
+  "branch": "main",
+  "homepage": "https://github.com/ljm-233/Xbgtasix/releases",
+  "source": {
+    "type": "git",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "none"
+  },
+  "run": {
+    "exe": "app\\Xbgtasix.exe",
+    "args": "",
+    "workingDir": "app"
+  },
+  "flags": [],
+  "writable": [
+    "*.log",
+    "*.cfg",
+    "Saves/**",
+    "cache/**",
+    "state/**",
+    "logs/**"
+  ],
+  "notes": "PortWatch port. Recipe assembled from the project README; adjust install/run details in Tools if the project changes layout.",
+  "saves": "%LOCALAPPDATA%/larp/data/7952987A/saves"
+}

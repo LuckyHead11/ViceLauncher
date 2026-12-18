@@ -1,0 +1,31 @@
+{
+  "id": "vigilante",
+  "display": "vigilante",
+  "repo": "vi-gilante/vigilante",
+  "branch": "main",
+  "homepage": "https://github.com/vi-gilante/vigilante/releases",
+  "source": {
+    "type": "git",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "cargo",
+    "args": ""
+  },
+  "run": {
+    "exe": "app\\target\\release\\vigilante.exe",
+    "args": "run \"{gameExe}\" --execute",
+    "workingDir": "app"
+  },
+  "flags": [],
+  "writable": [
+    "*.log",
+    "*.cfg",
+    "Saves/**",
+    "cache/**",
+    "state/**",
+    "logs/**"
+  ],
+  "notes": "PortWatch port. Recipe assembled from the project README; adjust install/run details in Tools if the project changes layout.",
+  "saves": "app/data/7952987A/saves"
+}

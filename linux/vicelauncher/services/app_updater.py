@@ -113,7 +113,7 @@ def can_self_update() -> bool:
     return bool(os.environ.get("APPIMAGE")) and os.access(os.environ["APPIMAGE"], os.W_OK)
 
 
-def install_appimage(release: AppRelease) -> tuple:
+def install_appimage(release: AppRelease, progress=None) -> tuple:
     """Download, verify and swap the running AppImage. The old file is only replaced on success."""
     target = os.environ.get("APPIMAGE") or ""
     if not target or not release.asset_url:
@@ -135,11 +135,19 @@ def install_appimage(release: AppRelease) -> tuple:
         with os.fdopen(fd, "wb") as out:
             request = urllib.request.Request(release.asset_url, headers={"User-Agent": f"ViceLauncher/{VERSION}"})
             with urllib.request.urlopen(request, timeout=120) as res:
+                total = int(release.size or res.headers.get("Content-Length") or 0)
+                got = 0
                 while True:
                     chunk = res.read(1 << 20)
                     if not chunk:
                         break
                     out.write(chunk)
+                    got += len(chunk)
+                    if progress is not None and total > 0:
+                        try:
+                            progress(min(100.0, got * 100.0 / total))
+                        except Exception:  # noqa: BLE001
+                            pass
         got = hashlib.sha256(open(temp, "rb").read()).hexdigest()
         if got != expected:
             os.unlink(temp)

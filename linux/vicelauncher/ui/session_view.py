@@ -8,14 +8,17 @@ and the pad keeps its place.
 from __future__ import annotations
 
 import datetime as _dt
+import os
 from typing import Callable, List, Optional, Sequence, Tuple
 
-from gi.repository import Gdk, Gtk
+from gi.repository import Gdk, GdkPixbuf, Gtk
 
+from .. import VERSION
 from ..services import activity, board, port_store, session_reports
 from . import theme
 from .chart import ChartSurface
-from .widgets import background, box, button, confirm, divider, label, margins
+from .widgets import (background, box, button, confirm, divider, fit_to_screen, label, margins, open_uri,
+                      scrolled, style_window)
 
 
 def duration_text(seconds: float) -> str:
@@ -383,6 +386,41 @@ def build_session_view(host: Gtk.Box, parent: Gtk.Window, settings, report: sess
             notes.append(margins(label("·  " + note, "meta", wrap=True), top=2, bottom=2))
         _section(host, "WHAT THE RUN REPORTED", "", notes)
 
+    shot_entries: List[Tuple[str, float]] = []
+    for index, name in enumerate(getattr(report, "shots", None) or []):
+        path = session_reports.shot_path(report, name)
+        if os.path.isfile(path):
+            at = report.shot_seconds[index] if index < len(report.shot_seconds or []) else -1.0
+            shot_entries.append((path, at))
+    if shot_entries:
+        shots_flow = Gtk.FlowBox()
+        shots_flow.set_selection_mode(Gtk.SelectionMode.NONE)
+        shots_flow.set_min_children_per_line(1)
+        shots_flow.set_max_children_per_line(3)
+        shots_flow.set_column_spacing(10)
+        shots_flow.set_row_spacing(10)
+        for index, (path, at) in enumerate(shot_entries):
+            shot_btn = Gtk.Button()
+            shot_btn.add_css_class("sessioncard")
+            shot_body = box(True, 4)
+            try:
+                picture = Gtk.Picture.new_for_filename(path)
+                picture.set_content_fit(Gtk.ContentFit.COVER)
+                picture.set_size_request(220, 126)
+                shot_body.append(picture)
+            except Exception:  # noqa: BLE001 - a broken image still opens the file
+                shot_body.append(label(os.path.basename(path), "meta"))
+            caption = (f"{clock_text(at)} into the session" if at >= 0
+                       else f"Screenshot {index + 1}")
+            shot_body.append(label(caption, "meta", "small"))
+            shot_btn.set_child(shot_body)
+            shot_btn.set_tooltip_text("Open " + os.path.basename(path))
+            shot_btn.connect("clicked", lambda _b, p=path: open_uri(parent, p))
+            shots_flow.append(shot_btn)
+        _section(host, "SCREENSHOTS",
+                 f"{len(shot_entries)} kept on this PC. Click one to open it; when sharing, pick up to five.",
+                 shots_flow)
+
     def share_clicked() -> None:
         # A port report is anonymous only. With sharing off there is no install for the board to
         # count, and nothing leaves the PC under a setting the player turned away from.
@@ -393,7 +431,7 @@ def build_session_view(host: Gtk.Box, parent: Gtk.Window, settings, report: sess
                     "name, file path or save.",
                     "Turn on and share", lambda ok: turn_on_and_share(ok))
             return
-        send()
+        open_share_dialog()
 
     def turn_on_and_share(ok: bool) -> None:
         if not ok:
@@ -402,9 +440,115 @@ def build_session_view(host: Gtk.Box, parent: Gtk.Window, settings, report: sess
         board.install_id(settings)
         port_store.save_settings(settings)
         board.start(settings)
-        send()
+        open_share_dialog()
 
-    def send() -> None:
+    def open_share_dialog() -> None:
+        win = Gtk.Window(title="Share " + report.port_name, transient_for=parent, modal=True)
+        style_window(win)
+        fit_to_screen(win, 620, 660)
+        root = margins(box(True, 10), 20, 22, 16, 22)
+        root.append(label("Share " + report.port_name, "h-big", wrap=True))
+        root.append(label(f"{session_when(report.started)} · {duration_text(report.seconds)} · "
+                          f"build {report.build or 'unknown'}", "meta", wrap=True))
+        facts = box(True, 3, "card")
+        parts = [p.strip() for p in (report.machine or "").split("·")]
+        for key, value in (("LAUNCHER", VERSION), ("PLAYTIME", duration_text(report.seconds)),
+                           ("SYSTEM", "Linux"), ("GPU", parts[0] if parts else report.gpu),
+                           ("CPU", parts[1] if len(parts) > 1 else "-"),
+                           ("RAM", parts[2] if len(parts) > 2 else "-")):
+            row = box(False, 10)
+            k = label(key, "colhead")
+            k.set_size_request(96, -1)
+            row.append(k)
+            row.append(label(value or "-", "meta", wrap=True))
+            facts.append(row)
+        root.append(facts)
+
+        chosen: dict = {}
+        count_label = label("", "colhead")
+        msg = label("", "warn", wrap=True)
+        update_count: Callable[[], None] = lambda: None
+        if shot_entries:
+            head = box(False, 8)
+            t = label("SCREENSHOTS", "colhead")
+            t.set_hexpand(True)
+            head.append(t)
+            head.append(count_label)
+            root.append(margins(head, top=10))
+            root.append(label("Tick up to five. Only the ticked frames are sent; every screenshot stays "
+                              "on this PC.", "meta", "small", wrap=True))
+            flow = Gtk.FlowBox()
+            flow.set_selection_mode(Gtk.SelectionMode.NONE)
+            flow.set_min_children_per_line(1)
+            flow.set_max_children_per_line(2)
+            flow.set_column_spacing(8)
+            flow.set_row_spacing(8)
+            scroll = scrolled(flow)
+            scroll.set_vexpand(True)
+            scroll.set_min_content_height(220)
+
+            def update_count() -> None:
+                picked = sum(1 for v in chosen.values() if v)
+                count_label.set_text(f"{picked} of 5 chosen" if picked else f"{len(shot_entries)} kept")
+            for path, at in shot_entries:
+                toggle = Gtk.ToggleButton()
+                toggle.add_css_class("sessioncard")
+                body = box(True, 4)
+                try:
+                    pic = Gtk.Picture.new_for_filename(path)
+                    pic.set_content_fit(Gtk.ContentFit.COVER)
+                    pic.set_size_request(240, 130)
+                    body.append(pic)
+                except Exception:  # noqa: BLE001
+                    body.append(label(os.path.basename(path), "meta"))
+                body.append(label(f"{clock_text(at)} into the session" if at >= 0 else os.path.basename(path),
+                                  "meta", "small"))
+                toggle.set_child(body)
+                chosen[path] = False
+
+                def on_toggle(btn, p=path) -> None:
+                    if btn.get_active() and sum(1 for v in chosen.values() if v) >= 5:
+                        btn.set_active(False)
+                        msg.set_text("Five is the most one session can carry. Untick one to choose another.")
+                        return
+                    chosen[p] = bool(btn.get_active())
+                    msg.set_text("")
+                    update_count()
+                toggle.connect("toggled", on_toggle)
+                flow.append(toggle)
+            update_count()
+            root.append(scroll)
+        else:
+            root.append(margins(label("This session has no screenshots. The launcher takes them while a port "
+                                      "runs; choose how often in Settings, Statistics.", "meta", wrap=True),
+                                top=10))
+        root.append(msg)
+        buttons = box(False, 8)
+        buttons.set_halign(Gtk.Align.END)
+        buttons.append(button("Cancel", "ghost", win.close))
+
+        def do_send(_b=None) -> None:
+            selected = [(path, at) for path, at in shot_entries if chosen.get(path)]
+            win.close()
+            send(selected)
+
+        send_btn = button("Share report", "primary", do_send)
+        if shot_entries:
+            base_update = update_count
+
+            def labelled_update() -> None:
+                base_update()
+                picked = sum(1 for v in chosen.values() if v)
+                send_btn.set_label("Share report" if not picked else
+                                   f"Share {picked} screenshot{'s' if picked != 1 else ''}")
+            update_count = labelled_update
+            labelled_update()
+        buttons.append(send_btn)
+        root.append(buttons)
+        win.set_child(root)
+        win.present()
+
+    def send(shots=None) -> None:
         share.set_sensitive(False)
         status.set_text("Sharing…")
         task = activity.start("Sharing session report", "Uploading the report and its screenshots…")
@@ -426,7 +570,7 @@ def build_session_view(host: Gtk.Box, parent: Gtk.Window, settings, report: sess
             status.set_text("The board could not be reached: " + str(ex))
             share.set_sensitive(True)
 
-        background(lambda: board.share_session(settings, report), done, failed)
+        background(lambda: board.share_session(settings, report, shots), done, failed)
 
     share.connect("clicked", lambda _b: share_clicked())
     return back

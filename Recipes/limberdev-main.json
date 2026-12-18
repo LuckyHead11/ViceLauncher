@@ -1,0 +1,31 @@
+{
+  "id": "limberdev-main",
+  "display": "LimberDev-main",
+  "repo": "rxmanocontact-del/LimberDev-main",
+  "branch": "main",
+  "homepage": "https://github.com/rxmanocontact-del/LimberDev-main/releases",
+  "source": {
+    "type": "git",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "cargo",
+    "args": ""
+  },
+  "run": {
+    "exe": "app\\target\\release\\LimberDevLauncher.exe",
+    "args": "run \"{gameExe}\" --execute",
+    "workingDir": "app"
+  },
+  "flags": [],
+  "writable": [
+    "*.log",
+    "*.cfg",
+    "Saves/**",
+    "cache/**",
+    "state/**",
+    "logs/**"
+  ],
+  "notes": "PortWatch port. Recipe assembled from the project README; adjust install/run details in Tools if the project changes layout.",
+  "saves": "%LOCALAPPDATA%/larp/data/7952987A/saves"
+}

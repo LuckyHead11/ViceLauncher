@@ -1,0 +1,31 @@
+{
+  "id": "fatality",
+  "display": "fatality",
+  "repo": "MiguelSilva34/fatality",
+  "branch": "main",
+  "homepage": "https://github.com/MiguelSilva34/fatality/releases",
+  "source": {
+    "type": "git",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "cargo",
+    "args": ""
+  },
+  "run": {
+    "exe": "app\\target\\release\\fatality.exe",
+    "args": "run \"{gameExe}\" --execute",
+    "workingDir": "app"
+  },
+  "flags": [],
+  "writable": [
+    "*.log",
+    "*.cfg",
+    "Saves/**",
+    "cache/**",
+    "state/**",
+    "logs/**"
+  ],
+  "notes": "PortWatch port. Recipe assembled from the project README; adjust install/run details in Tools if the project changes layout.",
+  "saves": "%LOCALAPPDATA%/Fatality/data/7952987A/saves"
+}

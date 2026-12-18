@@ -1,0 +1,30 @@
+{
+  "id": "darlinglucia",
+  "display": "DarlingLucia",
+  "repo": "Praisser/DarlingLucia",
+  "branch": "main",
+  "homepage": "https://github.com/Praisser/DarlingLucia/releases",
+  "source": {
+    "type": "git",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "none"
+  },
+  "run": {
+    "exe": "app\\darlinglucia.exe",
+    "args": "",
+    "workingDir": "app"
+  },
+  "flags": [],
+  "writable": [
+    "*.log",
+    "*.cfg",
+    "Saves/**",
+    "cache/**",
+    "state/**",
+    "logs/**"
+  ],
+  "notes": "PortWatch port. Recipe assembled from the project README; adjust install/run details in Tools if the project changes layout.",
+  "saves": "%LOCALAPPDATA%/DarlingLucia/data/7952987A/saves"
+}

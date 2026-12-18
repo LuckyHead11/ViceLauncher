@@ -38,6 +38,11 @@ RANK_STOPS = {
     2: ((0.0, "#6E7278"), (0.35, "#C9CDD4"), (0.5, "#F4F6F8"), (0.7, "#A9AEB6"), (1.0, "#6E7278")),
     3: ((0.0, "#6B3A1A"), (0.35, "#C97B3A"), (0.5, "#F0B27A"), (0.7, "#B96B34"), (1.0, "#6B3A1A")),
 }
+LIGHT_RANK_STOPS = {
+    1: ((0.0, "#6B4708"), (0.35, "#A06A14"), (0.5, "#8A5A12"), (0.7, "#A06A14"), (1.0, "#6B4708")),
+    2: ((0.0, "#4F5358"), (0.35, "#70757D"), (0.5, "#5F6368"), (0.7, "#70757D"), (1.0, "#4F5358")),
+    3: ((0.0, "#5A2E12"), (0.35, "#8B4513"), (0.5, "#6B3A1A"), (0.7, "#8B4513"), (1.0, "#5A2E12")),
+}
 
 
 class GoldRank(Gtk.Widget):
@@ -46,7 +51,9 @@ class GoldRank(Gtk.Widget):
     def __init__(self, text: str, place: int = 1) -> None:
         super().__init__()
         self._text = text
-        self._stops = RANK_STOPS.get(place, RANK_STOPS[1])
+        from . import theme as _theme
+        stops = RANK_STOPS if _theme.current_dark() else LIGHT_RANK_STOPS
+        self._stops = stops.get(place, stops[1])
         self.add_css_class("goldrank")
         self.set_valign(Gtk.Align.CENTER)
         self.set_can_target(False)
@@ -90,22 +97,12 @@ class GoldRing(Gtk.Widget):
         super().__init__()
         self.set_can_target(False)
         self._phase = 0.0
-        self._last_frame = 0
-        self.add_tick_callback(self._tick)
+        # The outline is static: no perpetual tick callback, so reduced-motion users and
+        # long-running lists do not repaint every port row on every frame.
+        self.queue_draw()
 
     def _tick(self, _widget, clock) -> bool:
-        now = clock.get_frame_time()
-        if not self.get_mapped():
-            self._last_frame = 0   # begin from a fresh step when the ring comes back
-            return GLib.SOURCE_CONTINUE
-        if self._last_frame:
-            # One full spin every eight seconds, measured between frames: frame_time is the
-            # clock's uptime, not a step, so adding it directly made the ring jump.
-            step = min((now - self._last_frame) / 8_000_000.0, 0.05)
-            self._phase = (self._phase + step) % 1.0
-            self.queue_draw()
-        self._last_frame = now
-        return GLib.SOURCE_CONTINUE
+        return False
 
     def do_snapshot(self, snapshot) -> None:
         width, height = self.get_width(), self.get_height()
@@ -177,11 +174,18 @@ class PortRow:
 
     @property
     def is_nvidia(self) -> bool:
-        return any("nvidia" in g.lower() for g in self.effort.gpu)
+        from ..services.score import _vendor_family
+        return any(_vendor_family(g) == "NVIDIA" for g in self.effort.gpu)
 
     @property
     def is_amd(self) -> bool:
-        return any("amd" in g.lower() or "radeon" in g.lower() for g in self.effort.gpu)
+        from ..services.score import _vendor_family
+        return any(_vendor_family(g) == "AMD" for g in self.effort.gpu)
+
+    @property
+    def is_intel(self) -> bool:
+        from ..services.score import _vendor_family
+        return any(_vendor_family(g) == "INTEL" for g in self.effort.gpu)
 
     @property
     def unsupported(self) -> bool:
@@ -230,7 +234,7 @@ class PortRow:
         overlay.add_overlay(self.gold)
         self.row.set_child(overlay)
 
-        self.rank_label = sized(label("", "mono", "muted", "tiny"), 26)
+        self.rank_label = sized(label("", "mono", "muted", "tiny", selectable=False), 26)
         self.rank_label.set_valign(Gtk.Align.START)
         self.rank_label.set_margin_top(8)
         cells.append(self.rank_label)
@@ -240,38 +244,37 @@ class PortRow:
         cells.append(stack)
 
         top = box(False, 0)
-        self.name_label = label(e.name, "semibold", ellipsize=True)
+        self.name_label = label(e.name, "semibold", ellipsize=True, selectable=False)
         self.name_label.set_hexpand(True)
         top.append(self.name_label)
-        self.warn = label("▲", "warn-text", "small")
+        self.warn = label("\u26a0", "warn-text", "small", selectable=False)
         self.warn.set_margin_start(6)
         top.append(self.warn)
         self.update_chip = chip("UPDATE", "warn-text")
         self.update_chip.set_margin_start(6)
         top.append(self.update_chip)
-        self.trend_label = label("", "success-text", "small")
+        self.trend_label = label("", "success-text", "small", selectable=False)
         self.trend_label.set_margin_start(6)
         top.append(self.trend_label)
-        self.best_chip = chip("BEST", "accent-text")
-        self.best_chip.set_margin_start(6)
-        top.append(self.best_chip)
+        top.append(label("FIT", "mono", "muted", "tiny", selectable=False))
+        self.fit_label = label("", "mono12", selectable=False)
+        top.append(self.fit_label)
         stack.append(top)
 
         bottom = box(False, 6)
         self.nv_chip = chip("NVIDIA", "nvidia-text")
         self.amd_chip = chip("AMD", "amd-text")
+        self.intel_chip = chip("INTEL", "intel-text")
         self.linux_chip = chip("NATIVE LINUX", "accent-text")
-        self.nuked_chip = chip("☣ NUKED", "danger-text")
+        self.nuked_chip = chip("\u2623 NUKED", "danger-text")
         bottom.append(self.nv_chip)
         bottom.append(self.amd_chip)
+        bottom.append(self.intel_chip)
         bottom.append(self.linux_chip)
         bottom.append(self.nuked_chip)
-        bottom.append(label("FIT", "mono", "muted", "tiny"))
-        self.fit_label = label("", "mono12")
-        bottom.append(self.fit_label)
-        self.pct_label = label("", "mono", "muted")
+        self.pct_label = label("", "mono", "muted", selectable=False)
         bottom.append(self.pct_label)
-        self.reviews_label = label("", "mono", "muted", "tiny")
+        self.reviews_label = label("", "mono", "muted", "tiny", selectable=False)
         bottom.append(self.reviews_label)
 
         spacer = box(False)
@@ -284,7 +287,6 @@ class PortRow:
         runs = e.fps > 0 or e.playable >= 1 or e.from_hails
 
         self.rank_label.set_text(self.rank)
-        self.best_chip.set_visible(self.is_best)
         self.update_chip.set_visible(self.needs_update)
 
         # Only the untested ladder and a retired port carry a warning; Build Watch and the tracker
@@ -301,6 +303,7 @@ class PortRow:
 
         self.nv_chip.set_visible(self.is_nvidia)
         self.amd_chip.set_visible(self.is_amd)
+        self.intel_chip.set_visible(self.is_intel)
         self.linux_chip.set_visible(e.platform == "linux" or getattr(e, "linux_badge", False))
         self.nuked_chip.set_visible(bool(e.repo_gone))
         self.nuked_chip.set_tooltip_text(

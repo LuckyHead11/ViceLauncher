@@ -1,0 +1,31 @@
+{
+  "id": "jlvi",
+  "display": "JLVI",
+  "repo": "Alekesiii/JLVI",
+  "branch": "main",
+  "homepage": "https://github.com/Alekesiii/JLVI/releases",
+  "source": {
+    "type": "release",
+    "asset": "JLVI-0.6.4-windows-x64.zip",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "none"
+  },
+  "run": {
+    "exe": "app\\jlvi.exe",
+    "args": "run \"{gameExe}\" --execute",
+    "workingDir": "app"
+  },
+  "flags": [],
+  "writable": [
+    "*.log",
+    "*.cfg",
+    "Saves/**",
+    "cache/**",
+    "state/**",
+    "logs/**"
+  ],
+  "notes": "PortWatch port. Recipe assembled from the project README; adjust install/run details in Tools if the project changes layout.",
+  "saves": "%LOCALAPPDATA%/JLVI/profile/saves"
+}

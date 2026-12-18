@@ -1,0 +1,30 @@
+{
+  "id": "vilocity",
+  "display": "vilocity",
+  "repo": "gitlab.com/voidopcode0x/vilocity",
+  "branch": "main",
+  "homepage": "gitlab.com/voidopcode0x/vilocity",
+  "source": {
+    "type": "git",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "none"
+  },
+  "run": {
+    "exe": "app\\vilocity.exe",
+    "args": "",
+    "workingDir": "app"
+  },
+  "flags": [],
+  "writable": [
+    "*.log",
+    "*.cfg",
+    "Saves/**",
+    "cache/**",
+    "state/**",
+    "logs/**"
+  ],
+  "notes": "PortWatch port. Recipe assembled from the project README; adjust install/run details in Tools if the project changes layout.",
+  "saves": "%LOCALAPPDATA%/victory/data/7952987A/saves"
+}

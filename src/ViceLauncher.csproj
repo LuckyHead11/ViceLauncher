@@ -11,7 +11,7 @@
     <RootNamespace>ViceLauncher</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>2.5.3</Version>
+    <Version>2.5.4</Version>
     <Product>ViceLauncher</Product>
     <AssemblyTitle>ViceLauncher</AssemblyTitle>
     <Company>ViceLauncher</Company>
@@ -41,6 +41,14 @@
       <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
     </None>
     <None Include="..\Data\tracker-fallback.json" Link="Data\tracker-fallback.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+    </None>
+    <None Include="..\Data\portwatch-fallback.json" Link="Data\portwatch-fallback.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+    </None>
+    <None Include="..\Data\buildwatch-2026-12-17.json" Link="Data\buildwatch-2026-12-17.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
     </None>

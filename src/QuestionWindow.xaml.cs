@@ -34,10 +34,17 @@ public partial class QuestionWindow : Window
         {
             var button = new Button
             {
-                Content = choice.Label,
+                Content = new TextBlock
+                {
+                    Text = choice.Label,
+                    TextWrapping = TextWrapping.Wrap,
+                    TextAlignment = TextAlignment.Center
+                },
                 Style = (Style)FindResource(choice.Primary ? "Primary" : "Secondary"),
-                MinWidth = 104,
-                Margin = new Thickness(8, 0, 0, 0)
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 0, 0, 8),
+                Padding = new Thickness(14, 9, 14, 9)
             };
             if (choice.Primary) button.IsDefault = true;
             if (choice.Cancel) button.IsCancel = true;
@@ -52,8 +59,7 @@ public partial class QuestionWindow : Window
             ButtonRow.Children.Add(button);
         }
 
-        _cancelValue = choices.FirstOrDefault(c => c.Cancel)?.Value
-                       ?? choices.FirstOrDefault(c => c.Primary)?.Value;
+        _cancelValue = choices.FirstOrDefault(c => c.Cancel)?.Value;
 
         Loaded += (_, _) =>
         {

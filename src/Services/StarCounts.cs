@@ -100,11 +100,27 @@ public static class StarCounts
         return owner.Length > 0 && name.Length > 0 ? owner + "/" + name : "";
     }
 
+    /// <summary>The GitHub API only answers for GitHub-hosted repositories (and its Gitea mirror).</summary>
+    internal static string LookupRepo(string repo)
+    {
+        var text = (repo ?? "").Trim();
+        if (text.Length == 0) return "";
+        var plain = text.Contains("://") ? text[(text.IndexOf("://", StringComparison.Ordinal) + 3)..] : text;
+        var parts = plain.Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 2) return "";
+        if (parts.Length >= 3 && parts[0].Contains('.')
+            && !parts[0].Equals("github.com", StringComparison.OrdinalIgnoreCase)
+            && !parts[0].Equals("www.github.com", StringComparison.OrdinalIgnoreCase)
+            && !parts[0].Equals("git.gtahub.st", StringComparison.OrdinalIgnoreCase))
+            return "";
+        return ApiRepo(text);
+    }
+
     /// <summary>Fills every effort's Stars from the cache, refreshing only what has gone stale.</summary>
     public static async Task ApplyAsync(IEnumerable<Effort> efforts, CancellationToken ct = default)
     {
         var pairs = efforts
-            .Select(e => (Effort: e, Api: ApiRepo(e.Repo)))
+            .Select(e => (Effort: e, Api: LookupRepo(e.Repo)))
             .Where(p => p.Api.Length > 0)
             .ToList();
         if (pairs.Count == 0) return;
@@ -143,11 +159,21 @@ public static class StarCounts
 
                 // Out of quota: stop asking, keep what is cached, try again tomorrow.
                 if ((int)res.StatusCode == 403 || (int)res.StatusCode == 429) break;
-                if (!res.IsSuccessStatusCode) continue;
+                if (!res.IsSuccessStatusCode)
+                {
+                    cache[repo] = new Entry { N = 0, At = now };
+                    changed = true;
+                    continue;
+                }
 
                 using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
                 if (!doc.RootElement.TryGetProperty("stargazers_count", out var stars) ||
-                    !stars.TryGetInt32(out var count)) continue;
+                    !stars.TryGetInt32(out var count))
+                {
+                    cache[repo] = new Entry { N = 0, At = now };
+                    changed = true;
+                    continue;
+                }
 
                 cache[repo] = new Entry { N = count, At = now };
                 changed = true;
@@ -157,7 +183,9 @@ public static class StarCounts
             }
             catch
             {
-                // A repository that has gone, or no network: the row shows no stars and moves on.
+                // Cache a failed lookup too, so a missing repository is not retried on every start.
+                cache[repo] = new Entry { N = 0, At = now };
+                changed = true;
             }
         }
 

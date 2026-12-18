@@ -70,14 +70,13 @@ public sealed class Settings
     /// <summary>Closing the window hides it to the tray; checks and updates keep running.</summary>
     public bool KeepInTray { get; set; }
 
-    /// <summary>Build Watch is the primary source: its numbers win when a port appears twice.</summary>
-    public bool SourceBuildWatch { get; set; } = true;
+    /// <summary>One-time Build Watch shutdown migration prompt state.</summary>
+    public bool PortwatchMigrationDone { get; set; }
+    public bool LegacyPortsEnabled { get; set; }
+    public bool OldPortsResetDone { get; set; }
 
-    /// <summary>The PortWatch tracker, on by default so a fresh install lists every port.</summary>
-    public bool SourcePortWatch { get; set; } = true;
-
-    /// <summary>Also list the top ports of vi.hails.app's ladder, marked as untested. On by default.</summary>
-    public bool HailsSources { get; set; } = true;
+    /// <summary>Show the saved 2026-12-17 Build Watch ports, deduplicated against PortWatch.</summary>
+    public bool ShowBuildwatchPorts { get; set; }
 
     /// <summary>The disk-space note shown before the first run was read.</summary>
     public bool SeenHardlinkNotice { get; set; }

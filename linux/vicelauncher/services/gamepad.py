@@ -251,29 +251,30 @@ class Reader(threading.Thread):
             # Stick axes use -32768..32767; hat (d-pad) axes only -1..1.
             pair = ("left", "right") if code in (0, 0x10) else ("up", "down")
             hat = code in (0x10, 0x11)
-            released = value == 0 if hat else abs(value) < AXIS_RELEASE
-            if released:
-                # Clear whichever direction this axis was holding, whatever sign the rest value
-                # has: a stick resting slightly off-centre left "up" repeating forever (#266).
+            if hat and value == 0:
                 if self._last_direction in pair:
                     self._last_direction = ""
                 return
             if not hat and abs(value) < AXIS_PRESS:
+                # Clear inside the whole below-press gap, not only below AXIS_RELEASE, or the
+                # previous direction repeats forever while the stick rests in the gap.
+                if self._last_direction in pair:
+                    self._last_direction = ""
                 return
             self._start_direction(pair[1] if value > 0 else pair[0])
             return
         if code == 4:  # ABS_RY: the right stick scrolls the page
-            if abs(value) < AXIS_RELEASE:
+            if abs(value) < AXIS_PRESS:
                 if self._last_direction in ("scroll-up", "scroll-down"):
                     self._last_direction = ""
-            elif abs(value) >= AXIS_PRESS:
+            else:
                 self._start_direction("scroll-down" if value > 0 else "scroll-up")
             return
         if code in (2, 5):  # ABS_Z / ABS_RZ: the triggers scroll
             action = "scroll-down" if code == 5 else "scroll-up"
             if value > 128:
                 self._start_direction(action)
-            elif value < 64 and self._last_direction == action:
+            elif self._last_direction == action:
                 self._last_direction = ""
             return
 
@@ -314,12 +315,11 @@ class Reader(threading.Thread):
     def _axis(self, number: int, value: int) -> None:
         if number in (0, 1):
             pair = ("left", "right") if number == 0 else ("up", "down")
-            if abs(value) < AXIS_RELEASE:
+            if abs(value) < AXIS_PRESS:
                 if self._last_direction in pair:
                     self._last_direction = ""
                 return
-            if abs(value) >= AXIS_PRESS:
-                self._start_direction(pair[1] if value > 0 else pair[0])
+            self._start_direction(pair[1] if value > 0 else pair[0])
             return
         if number in (6, 7):
             pair = ("left", "right") if number == 6 else ("up", "down")
@@ -330,17 +330,17 @@ class Reader(threading.Thread):
             self._start_direction(pair[1] if value > 0 else pair[0])
             return
         if number == 4:  # the right stick's vertical axis scrolls the page
-            if abs(value) < AXIS_RELEASE:
+            if abs(value) < AXIS_PRESS:
                 if self._last_direction in ("scroll-up", "scroll-down"):
                     self._last_direction = ""
-            elif abs(value) >= AXIS_PRESS:
+            else:
                 self._start_direction("scroll-down" if value > 0 else "scroll-up")
             return
         if number in (2, 5):  # the triggers scroll
             action = "scroll-down" if number == 5 else "scroll-up"
             if value >= AXIS_PRESS:
                 self._start_direction(action)
-            elif value < AXIS_RELEASE and self._last_direction == action:
+            elif self._last_direction == action:
                 self._last_direction = ""
             return
 

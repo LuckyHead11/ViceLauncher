@@ -219,7 +219,8 @@ public partial class MainWindow
             {
                 changed = Hardlinker.Verify(state.GameRoot!, state.Snapshot);
                 if (changed.Count > 0)
-                    issues.Add($"{changed.Count} game file(s) changed since install: " + string.Join(", ", changed.Take(5)));
+                    issues.Add((changed.Count == 1 ? "1 game file" : $"{changed.Count} game files")
+                   + " changed since install: " + string.Join(", ", changed.Take(5)));
             }
             catch (Exception ex)
             {
@@ -276,9 +277,9 @@ public partial class MainWindow
             ["output_folder"] = s.OutputFolder ?? "",
             ["log_level"] = s.LogLevel,
             ["share_data"] = s.ShareData,
-            ["source_buildwatch"] = s.SourceBuildWatch,
-            ["source_portwatch"] = s.SourcePortWatch,
-            ["hails_sources"] = s.HailsSources,
+            ["portwatch_migration_done"] = s.PortwatchMigrationDone,
+            ["legacy_ports_enabled"] = s.LegacyPortsEnabled,
+            ["show_buildwatch_ports"] = s.ShowBuildwatchPorts,
             ["mcp_enabled"] = s.McpEnabled,
             ["mcp_port"] = s.McpPort,
             ["mcp_running"] = mcp?.Running == true,

@@ -1,0 +1,31 @@
+{
+  "id": "larp-nomesh-patch",
+  "display": "larp-nomesh-patch",
+  "repo": "cgz12345/larp-nomesh-patch",
+  "branch": "main",
+  "homepage": "https://github.com/cgz12345/larp-nomesh-patch/releases",
+  "source": {
+    "type": "release",
+    "asset": "larp-nomesh-v0.7.0-win64.zip",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "none"
+  },
+  "run": {
+    "exe": "app\\larp.exe",
+    "args": "",
+    "workingDir": "app"
+  },
+  "flags": [],
+  "writable": [
+    "*.log",
+    "*.cfg",
+    "Saves/**",
+    "cache/**",
+    "state/**",
+    "logs/**"
+  ],
+  "notes": "PortWatch port. Recipe assembled from the project README; adjust install/run details in Tools if the project changes layout.",
+  "saves": "app/data/7952987A/saves"
+}

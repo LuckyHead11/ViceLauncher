@@ -99,6 +99,34 @@ public static class Score
         _ => "Crashes constantly"
     };
 
+    private static readonly HashSet<string> WidenedVendors = new(StringComparer.OrdinalIgnoreCase) { "vodka" };
+
+    public static bool WrongVendor(Effort e, Rig rig)
+    {
+        static string Family(string? value)
+        {
+            var text = (value ?? "").Trim().ToUpperInvariant();
+            if (text.Length == 0) return "";
+            if (text.Contains("NVIDIA") || text.Contains("GEFORCE") || text.Contains("RTX") || text.Contains("GTX"))
+                return "NVIDIA";
+            if (text.Contains("AMD") || text.Contains("RADEON")) return "AMD";
+            if (text.Contains("INTEL") || text.Contains("ARC")) return "INTEL";
+            return text;
+        }
+
+        var targets = (e.Gpu ?? Array.Empty<string>()).Select(Family).Where(x => x.Length > 0).ToHashSet();
+        if (WidenedVendors.Contains(e.Id ?? "")) targets.Add("AMD");
+        var vendor = Family(rig.GpuVendor);
+        return targets.Count > 0 && vendor.Length > 0 && vendor != "UNKNOWN" && !targets.Contains(vendor);
+    }
+
+    public static int? NativeLinuxFit(Effort e, Rig rig)
+    {
+        var native = string.Equals(e.Platform, "linux", StringComparison.OrdinalIgnoreCase) || e.LinuxBadge;
+        if (!native || e.Fps <= 0 || WrongVendor(e, rig)) return null;
+        return e.LinuxFit > 0 ? e.LinuxFit : 92;
+    }
+
     // 0-100: how well this build is likely to behave on the machine we are running on.
     public static int Fit(Effort e, Rig rig)
     {
@@ -111,9 +139,7 @@ public static class Score
 
         // The card the build was made for decides most of it: an NVIDIA-only build on a Radeon is
         // the one mistake this score exists to prevent. A build with no target runs anywhere.
-        var gpu = e.Gpu.Length == 0
-            ? 82
-            : e.Gpu.Any(g => g.Contains(rig.GpuVendor, StringComparison.OrdinalIgnoreCase)) ? 100 : 18;
+        var gpu = e.Gpu.Length == 0 ? 82 : WrongVendor(e, rig) ? 18 : 100;
 
         var fps = Clamp(e.Fps / 30.0, 0, 1) * 100;
         var stability = Clamp(e.Stability, 0, 1) * 100;
@@ -156,9 +182,9 @@ public static class Score
 
         var vendor = e.Gpu.Length == 0
             ? "no GPU target listed"
-            : e.Gpu.Any(g => g.Contains(rig.GpuVendor, StringComparison.OrdinalIgnoreCase))
-                ? $"built for {string.Join("/", e.Gpu)}"
-                : $"{string.Join("/", e.Gpu)}-only build on your {rig.GpuVendor} card";
+            : WrongVendor(e, rig)
+                ? $"{string.Join("/", e.Gpu)}-only build on your {rig.GpuVendor} card"
+                : $"built for {string.Join("/", e.Gpu)}";
 
         if (!OperatingSystem.IsWindows()
             && string.Equals(e.Platform, "linux", StringComparison.OrdinalIgnoreCase))

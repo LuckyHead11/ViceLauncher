@@ -261,12 +261,12 @@ public partial class ConsoleWindow : Window
         var fpsHead = new Grid();
         fpsHead.Children.Add(new TextBlock
         {
-            Text = "FRAME RATE", FontSize = 10.5, FontWeight = FontWeights.SemiBold,
+            Text = "FRAME RATE", FontSize = 11, FontWeight = FontWeights.SemiBold,
             Foreground = Brush("MutedBrush")
         });
         fpsHead.Children.Add(new TextBlock
         {
-            Text = "LIVE", FontSize = 9.5, FontWeight = FontWeights.SemiBold,
+            Text = "LIVE", FontSize = 11, FontWeight = FontWeights.SemiBold,
             Foreground = Brush("MutedBrush"), HorizontalAlignment = HorizontalAlignment.Right
         });
         fpsBody.Children.Add(fpsHead);
@@ -321,19 +321,19 @@ public partial class ConsoleWindow : Window
         _fpsMetaText = new TextBlock
         {
             Text = "Waiting for the port's frame-rate line.",
-            Style = (Style)FindResource("Meta"), FontSize = 10.5, Margin = new Thickness(0, 8, 0, 0)
+            Style = (Style)FindResource("Meta"), FontSize = 11, Margin = new Thickness(0, 8, 0, 0)
         };
         fpsBody.Children.Add(_fpsMetaText);
 
         fpsBody.Children.Add(new TextBlock
         {
-            Text = "TIME IN BANDS", FontSize = 9.5, FontWeight = FontWeights.SemiBold,
+            Text = "TIME IN BANDS", FontSize = 11, FontWeight = FontWeights.SemiBold,
             Foreground = Brush("MutedBrush"), Margin = new Thickness(0, 14, 0, 0)
         });
         _bandEmpty = new TextBlock
         {
             Text = "Frame-rate readings will fill this in.",
-            Style = (Style)FindResource("Meta"), FontSize = 10.5, Margin = new Thickness(0, 5, 0, 0)
+            Style = (Style)FindResource("Meta"), FontSize = 11, Margin = new Thickness(0, 5, 0, 0)
         };
         fpsBody.Children.Add(_bandEmpty);
         _bandBox = new Border
@@ -372,7 +372,7 @@ public partial class ConsoleWindow : Window
         var sessionBody = new StackPanel();
         sessionBody.Children.Add(new TextBlock
         {
-            Text = "SESSION", FontSize = 10.5, FontWeight = FontWeights.SemiBold,
+            Text = "SESSION", FontSize = 11, FontWeight = FontWeights.SemiBold,
             Foreground = Brush("MutedBrush")
         });
         _sessionStartedText = AddInfoRow(sessionBody, "Started");
@@ -408,12 +408,12 @@ public partial class ConsoleWindow : Window
         scale.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         maxLabel = new TextBlock
         {
-            Text = "", FontSize = 9, Foreground = Brush("MutedBrush"),
+            Text = "", FontSize = 11, Foreground = Brush("MutedBrush"),
             HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top
         };
         var bottom = new TextBlock
         {
-            Text = bottomLabel, FontSize = 9, Foreground = Brush("MutedBrush"),
+            Text = bottomLabel, FontSize = 11, Foreground = Brush("MutedBrush"),
             HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom
         };
         Grid.SetRow(bottom, 1);
@@ -431,7 +431,7 @@ public partial class ConsoleWindow : Window
         var cell = new StackPanel();
         cell.Children.Add(new TextBlock
         {
-            Text = caption, FontSize = 9.5, FontWeight = FontWeights.SemiBold, Foreground = Brush("MutedBrush")
+            Text = caption, FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Brush("MutedBrush")
         });
         var value = new TextBlock
         {
@@ -451,7 +451,7 @@ public partial class ConsoleWindow : Window
         var body = new StackPanel();
         body.Children.Add(new TextBlock
         {
-            Text = title, FontSize = 9.5, FontWeight = FontWeights.SemiBold, Foreground = Brush("MutedBrush")
+            Text = title, FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Brush("MutedBrush")
         });
         var value = new TextBlock
         {
@@ -472,7 +472,7 @@ public partial class ConsoleWindow : Window
 
         var detail = new TextBlock
         {
-            Text = "avg —  ·  peak —", Style = (Style)FindResource("Meta"), FontSize = 9.5,
+            Text = "avg —  ·  peak —", Style = (Style)FindResource("Meta"), FontSize = 11,
             Foreground = Brush("MutedBrush"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0)
         };
         body.Children.Add(detail);
@@ -490,11 +490,11 @@ public partial class ConsoleWindow : Window
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.Children.Add(new TextBlock
         {
-            Text = label, Style = (Style)FindResource("Meta"), FontSize = 10.5, Foreground = Brush("MutedBrush")
+            Text = label, Style = (Style)FindResource("Meta"), FontSize = 11, Foreground = Brush("MutedBrush")
         });
         var value = new TextBlock
         {
-            Text = "—", Style = (Style)FindResource("Mono"), FontSize = 10.5, TextWrapping = TextWrapping.Wrap
+            Text = "—", Style = (Style)FindResource("Mono"), FontSize = 11, TextWrapping = TextWrapping.Wrap
         };
         Grid.SetColumn(value, 1);
         row.Children.Add(value);
@@ -606,12 +606,12 @@ public partial class ConsoleWindow : Window
             });
             legend.Children.Add(new TextBlock
             {
-                Text = band.Label, Style = (Style)FindResource("Meta"), FontSize = 10.5,
+                Text = band.Label, Style = (Style)FindResource("Meta"), FontSize = 11,
                 VerticalAlignment = VerticalAlignment.Center
             });
             legend.Children.Add(new TextBlock
             {
-                Text = $" {band.Percent:0}%", Style = (Style)FindResource("Mono"), FontSize = 10,
+                Text = $" {band.Percent:0}%", Style = (Style)FindResource("Mono"), FontSize = 11,
                 Foreground = Brush("MutedBrush"), VerticalAlignment = VerticalAlignment.Center
             });
             _bandLegend.Children.Add(legend);

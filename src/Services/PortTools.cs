@@ -200,6 +200,29 @@ public static class PortTools
         return Environment.ExpandEnvironmentVariables(expanded);
     }
 
+    /// <summary>Other port ids whose save folder resolves to the same absolute path as this one.</summary>
+    public static List<string> SaveRootOwners(Settings s, string id, Recipe recipe)
+    {
+        var owners = new List<string>();
+        try
+        {
+            var target = Path.GetFullPath(SaveDir(s, id, recipe)).TrimEnd('\\', '/').ToLowerInvariant();
+            foreach (var other in RecipeStore.AllIds())
+            {
+                if (other.Equals(id, StringComparison.OrdinalIgnoreCase)) continue;
+                var otherRecipe = RecipeStore.TryLoad(other);
+                if (otherRecipe is null) continue;
+                var root = Path.GetFullPath(SaveDir(s, other, otherRecipe)).TrimEnd('\\', '/').ToLowerInvariant();
+                if (root == target) owners.Add(other);
+            }
+        }
+        catch
+        {
+            // an unresolvable recipe cannot be judged shared
+        }
+        return owners.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
     /// <summary>Copies shared saves into the port before it starts, newest file wins.</summary>
     public static void PullSharedSaves(Settings s, string id, Recipe recipe, Action<string> log)
     {

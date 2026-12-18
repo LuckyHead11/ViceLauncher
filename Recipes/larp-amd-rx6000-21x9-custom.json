@@ -1,0 +1,30 @@
+{
+  "id": "larp-amd-rx6000-21x9-custom",
+  "display": "larp-amd-rx6000-21x9-custom",
+  "repo": "Jarvis-69/larp-amd-rx6000-21x9-custom",
+  "branch": "main",
+  "homepage": "https://github.com/Jarvis-69/larp-amd-rx6000-21x9-custom/releases",
+  "source": {
+    "type": "git",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "none"
+  },
+  "run": {
+    "exe": "app\\larp.exe",
+    "args": "",
+    "workingDir": "app"
+  },
+  "flags": [],
+  "writable": [
+    "*.log",
+    "*.cfg",
+    "Saves/**",
+    "cache/**",
+    "state/**",
+    "logs/**"
+  ],
+  "notes": "PortWatch port. Recipe assembled from the project README; adjust install/run details in Tools if the project changes layout.",
+  "saves": "app/data/7952987A/saves"
+}

@@ -35,7 +35,18 @@ public sealed class Effort
     /// <summary>Carried by buildwatch.online, whose numbers win over any other source.</summary>
     public bool FromBuildWatch { get; set; }
 
-    /// <summary>buildwatch.online has run this build itself, rather than estimating it.</summary>
+    /// <summary>Carried by PortWatch's tracker/Lab data files.</summary>
+    public bool FromPortwatch { get; set; }
+
+    /// <summary>Kept from the old Build Watch list by the migration choice.</summary>
+    public bool Legacy { get; set; }
+
+    /// <summary>PortWatch Lab's measured Memory use: VRAM GB, RAM GB and memory track 0-1.</summary>
+    public double VramGb { get; set; }
+    public double RamGb { get; set; }
+    public double MemoryScore { get; set; }
+
+    /// <summary>The source has run this build itself, rather than estimating it.</summary>
     public bool Verified { get; set; }
 
     /// <summary>No longer supported: still shown when it is installed, so the warning is visible.</summary>

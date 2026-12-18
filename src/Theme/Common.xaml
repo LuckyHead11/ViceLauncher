@@ -6,6 +6,7 @@
     <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/>
     <Setter Property="FontSize" Value="13"/>
     <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
     <Setter Property="TextOptions.TextFormattingMode" Value="Ideal"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
   </Style>
@@ -29,7 +30,7 @@
   </Style>
 
   <Style x:Key="ColHead" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="9.5"/>
+    <Setter Property="FontSize" Value="11"/>
     <Setter Property="FontWeight" Value="SemiBold"/>
     <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
@@ -53,6 +54,7 @@
     <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/>
     <Setter Property="FontSize" Value="13"/>
     <Setter Property="Padding" Value="16,8"/>
+    <Setter Property="MinHeight" Value="32"/>
     <Setter Property="Cursor" Value="Hand"/>
     <Setter Property="BorderThickness" Value="0"/>
     <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
@@ -66,37 +68,18 @@
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
 
-            <!-- Every button based on this template wears the same turning gradient on hover. -->
+            <!-- Hover keeps the theme's outline without continuous motion. -->
             <Border x:Name="ring" CornerRadius="8" BorderThickness="1.5" IsHitTestVisible="False"
-                    Visibility="Collapsed">
-              <Border.BorderBrush>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                  <LinearGradientBrush.RelativeTransform>
-                    <RotateTransform x:Name="spin" CenterX="0.5" CenterY="0.5" Angle="0"/>
-                  </LinearGradientBrush.RelativeTransform>
-                  <GradientStop Color="#8468FF" Offset="0"/>
-                  <GradientStop Color="#C64BEC" Offset="0.38"/>
-                  <GradientStop Color="#FF4F8B" Offset="0.7"/>
-                  <GradientStop Color="#FFBE66" Offset="1"/>
-                </LinearGradientBrush>
-              </Border.BorderBrush>
-            </Border>
+                    BorderBrush="{DynamicResource OutlineBrush}" Visibility="Collapsed"/>
           </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
               <Setter TargetName="b" Property="Opacity" Value="0.86"/>
               <Setter TargetName="ring" Property="Visibility" Value="Visible"/>
-              <Trigger.EnterActions>
-                <BeginStoryboard x:Name="spinStory">
-                  <Storyboard RepeatBehavior="Forever">
-                    <DoubleAnimation Storyboard.TargetName="spin" Storyboard.TargetProperty="Angle"
-                                     From="0" To="360" Duration="0:0:4"/>
-                  </Storyboard>
-                </BeginStoryboard>
-              </Trigger.EnterActions>
-              <Trigger.ExitActions>
-                <StopStoryboard BeginStoryboardName="spinStory"/>
-              </Trigger.ExitActions>
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+              <Setter TargetName="b" Property="BorderThickness" Value="1"/>
             </Trigger>
             <Trigger Property="IsPressed" Value="True">
               <Setter TargetName="b" Property="Opacity" Value="0.72"/>
@@ -136,19 +119,7 @@
               animated and every other button would turn with it.
             -->
             <Border x:Name="ring" CornerRadius="8" BorderThickness="2" IsHitTestVisible="False"
-                    Visibility="Collapsed">
-              <Border.BorderBrush>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                  <LinearGradientBrush.RelativeTransform>
-                    <RotateTransform x:Name="spin" CenterX="0.5" CenterY="0.5" Angle="0"/>
-                  </LinearGradientBrush.RelativeTransform>
-                  <GradientStop Color="#8468FF" Offset="0"/>
-                  <GradientStop Color="#C64BEC" Offset="0.38"/>
-                  <GradientStop Color="#FF4F8B" Offset="0.7"/>
-                  <GradientStop Color="#FFBE66" Offset="1"/>
-                </LinearGradientBrush>
-              </Border.BorderBrush>
-            </Border>
+                    BorderBrush="{DynamicResource OutlineBrush}" Visibility="Collapsed"/>
           </Grid>
 
           <ControlTemplate.Triggers>
@@ -172,12 +143,6 @@
                     </DoubleAnimation>
                   </Storyboard>
                 </BeginStoryboard>
-                <BeginStoryboard x:Name="spinStory">
-                  <Storyboard RepeatBehavior="Forever">
-                    <DoubleAnimation Storyboard.TargetName="spin" Storyboard.TargetProperty="Angle"
-                                     From="0" To="360" Duration="0:0:4"/>
-                  </Storyboard>
-                </BeginStoryboard>
               </Trigger.EnterActions>
               <Trigger.ExitActions>
                 <BeginStoryboard>
@@ -196,8 +161,10 @@
                     </DoubleAnimation>
                   </Storyboard>
                 </BeginStoryboard>
-                <StopStoryboard BeginStoryboardName="spinStory"/>
               </Trigger.ExitActions>
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="ring" Property="Visibility" Value="Visible"/>
             </Trigger>
 
             <Trigger Property="IsEnabled" Value="False">
@@ -220,7 +187,16 @@
   <Style x:Key="Ghost" TargetType="Button" BasedOn="{StaticResource BtnBase}">
     <Setter Property="Background" Value="Transparent"/>
     <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
-    <Setter Property="Padding" Value="8,5"/>
+    <Setter Property="Padding" Value="10,6"/>
+    <Setter Property="MinHeight" Value="32"/>
+  </Style>
+
+  <Style x:Key="Danger" TargetType="Button" BasedOn="{StaticResource BtnBase}">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
   </Style>
 
   <!-- Quick Play card: the whole tile is the button -->
@@ -230,6 +206,7 @@
     <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
     <Setter Property="Padding" Value="14,12"/>
+    <Setter Property="MinHeight" Value="44"/>
     <Setter Property="Cursor" Value="Hand"/>
     <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
@@ -250,6 +227,10 @@
             <Trigger Property="IsPressed" Value="True">
               <Setter TargetName="tile" Property="Background" Value="{DynamicResource Panel2Brush}"/>
             </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="tile" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+              <Setter TargetName="tile" Property="BorderThickness" Value="2"/>
+            </Trigger>
             <Trigger Property="IsEnabled" Value="False">
               <Setter TargetName="tile" Property="Opacity" Value="0.55"/>
             </Trigger>
@@ -269,13 +250,16 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="RadioButton">
-          <Border x:Name="b" Background="Transparent" CornerRadius="3" Padding="10,4"
+          <Border x:Name="b" Background="Transparent" CornerRadius="3" Padding="10,6" MinHeight="32"
                   BorderThickness="1" BorderBrush="Transparent">
             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
               <Setter TargetName="b" Property="Background" Value="{DynamicResource Panel2Brush}"/>
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
             </Trigger>
             <Trigger Property="IsChecked" Value="True">
               <Setter TargetName="b" Property="Background" Value="{DynamicResource Panel2Brush}"/>
@@ -325,6 +309,11 @@
               <Setter TargetName="line" Property="Background" Value="{DynamicResource OutlineBrush}"/>
               <Setter TargetName="line" Property="Opacity" Value="1"/>
             </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="hoverBg" Property="Opacity" Value="1"/>
+              <Setter TargetName="line" Property="Background" Value="{DynamicResource AccentBrush}"/>
+              <Setter TargetName="line" Property="Opacity" Value="1"/>
+            </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
@@ -341,12 +330,16 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="RadioButton">
-          <Border x:Name="b" Background="Transparent" CornerRadius="7" Padding="11,8">
+          <Border x:Name="b" Background="Transparent" CornerRadius="7" Padding="11,8" MinHeight="32"
+                  BorderThickness="1" BorderBrush="Transparent">
             <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/>
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
               <Setter TargetName="b" Property="Background" Value="{DynamicResource Panel2Brush}"/>
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
             </Trigger>
             <Trigger Property="IsChecked" Value="True">
               <Setter TargetName="b" Property="Background" Value="{DynamicResource Panel2Brush}"/>
@@ -369,7 +362,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="CheckBox">
-          <StackPanel Orientation="Horizontal" Background="Transparent">
+          <StackPanel Orientation="Horizontal" Background="Transparent" MinHeight="32">
             <Border x:Name="box" Width="15" Height="15" CornerRadius="3" BorderThickness="1"
                     BorderBrush="{DynamicResource LineBrush}" Background="Transparent"
                     VerticalAlignment="Top" Margin="0,2,9,0">
@@ -385,6 +378,10 @@
               <Setter TargetName="box" Property="Background" Value="{DynamicResource AccentBrush}"/>
               <Setter TargetName="box" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
               <Setter TargetName="tick" Property="Visibility" Value="Visible"/>
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="box" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+              <Setter TargetName="box" Property="BorderThickness" Value="2"/>
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
               <Setter Property="Opacity" Value="0.45"/>
@@ -446,19 +443,6 @@
             </Border>
           </Grid>
           <ControlTemplate.Triggers>
-            <Trigger Property="IsIndeterminate" Value="False">
-              <Trigger.EnterActions>
-                <BeginStoryboard x:Name="shineStory">
-                  <Storyboard RepeatBehavior="Forever">
-                    <DoubleAnimation Storyboard.TargetName="shine" Storyboard.TargetProperty="X"
-                                     From="0" To="1" Duration="0:0:2.8"/>
-                  </Storyboard>
-                </BeginStoryboard>
-              </Trigger.EnterActions>
-              <Trigger.ExitActions>
-                <StopStoryboard BeginStoryboardName="shineStory"/>
-              </Trigger.ExitActions>
-            </Trigger>
             <Trigger Property="IsIndeterminate" Value="True">
               <Setter TargetName="PART_Indicator" Property="Visibility" Value="Collapsed"/>
               <Setter TargetName="marquee" Property="Visibility" Value="Visible"/>
@@ -514,8 +498,8 @@
   <Style x:Key="SortHead" TargetType="Button">
     <Setter Property="Background" Value="Transparent"/>
     <Setter Property="BorderThickness" Value="0"/>
-    <Setter Property="Padding" Value="0"/>
-    <Setter Property="FontSize" Value="9.5"/>
+    <Setter Property="Padding" Value="2,3"/>
+    <Setter Property="FontSize" Value="11"/>
     <Setter Property="FontWeight" Value="SemiBold"/>
     <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
     <Setter Property="Cursor" Value="Hand"/>
@@ -523,18 +507,22 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="Button">
-          <Border Background="Transparent" Padding="{TemplateBinding Padding}">
+          <Border x:Name="b" Background="Transparent" BorderBrush="Transparent" BorderThickness="1"
+                  CornerRadius="3" Padding="{TemplateBinding Padding}">
             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                               VerticalAlignment="Center"/>
           </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
     </Setter>
-    <Style.Triggers>
-      <Trigger Property="IsMouseOver" Value="True">
-        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-      </Trigger>
-    </Style.Triggers>
   </Style>
 
   <Style x:Key="PortRow" TargetType="ListBoxItem">
@@ -547,22 +535,16 @@
       <Setter.Value>
         <ControlTemplate TargetType="ListBoxItem">
           <Grid Margin="0,1">
-            <Border x:Name="sel" Background="Transparent" CornerRadius="4"/>
+            <Border x:Name="sel" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="4"/>
             <Rectangle x:Name="rail" Width="3" RadiusX="1.5" RadiusY="1.5"
                        Fill="{DynamicResource RailBrush}" HorizontalAlignment="Left"
                        Margin="0,7" Visibility="Collapsed"/>
             <ContentPresenter Margin="16,0,10,0" VerticalAlignment="Center"/>
-            <!--
-              The port that is furthest along wears gold: a gradient outline with a highlight
-              turning around it. It sits under the running mark, so activity still wins.
-            -->
+            <!-- The port that is furthest along wears a static gold outline (no perpetual spin). -->
             <Border x:Name="gold" CornerRadius="4" BorderThickness="1.5"
                     IsHitTestVisible="False" Visibility="Collapsed">
               <Border.BorderBrush>
                 <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                  <LinearGradientBrush.RelativeTransform>
-                    <RotateTransform x:Name="goldSpin" CenterX="0.5" CenterY="0.5" Angle="0"/>
-                  </LinearGradientBrush.RelativeTransform>
                   <GradientStop Color="#7A4E0E" Offset="0"/>
                   <GradientStop Color="#E9A93C" Offset="0.32"/>
                   <GradientStop Color="#FFF4C9" Offset="0.5"/>
@@ -574,24 +556,9 @@
                 <DropShadowEffect Color="#FFC24D" BlurRadius="12" ShadowDepth="0" Opacity="0.5"/>
               </Border.Effect>
             </Border>
-            <!--
-              The running mark: the outline's gradient, turning around the row, so a glance at the
-              board says which port is up. Its own brush, because the shared one must not be animated.
-            -->
+            <!-- The running mark: a static theme outline while the port is up. -->
             <Border x:Name="ring" CornerRadius="4" BorderThickness="1.5"
-                    IsHitTestVisible="False" Visibility="Collapsed">
-              <Border.BorderBrush>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                  <LinearGradientBrush.RelativeTransform>
-                    <RotateTransform x:Name="spin" CenterX="0.5" CenterY="0.5" Angle="0"/>
-                  </LinearGradientBrush.RelativeTransform>
-                  <GradientStop Color="#8468FF" Offset="0"/>
-                  <GradientStop Color="#C64BEC" Offset="0.38"/>
-                  <GradientStop Color="#FF4F8B" Offset="0.7"/>
-                  <GradientStop Color="#FFBE66" Offset="1"/>
-                </LinearGradientBrush>
-              </Border.BorderBrush>
-            </Border>
+                    BorderBrush="{DynamicResource OutlineBrush}" IsHitTestVisible="False" Visibility="Collapsed"/>
           </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
@@ -605,33 +572,15 @@
               <Setter TargetName="sel" Property="BorderThickness" Value="1"/>
               <Setter TargetName="rail" Property="Visibility" Value="Visible"/>
             </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="sel" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+              <Setter TargetName="sel" Property="BorderThickness" Value="2"/>
+            </Trigger>
             <DataTrigger Binding="{Binding IsBest}" Value="True">
               <Setter TargetName="gold" Property="Visibility" Value="Visible"/>
-              <DataTrigger.EnterActions>
-                <BeginStoryboard x:Name="goldStory">
-                  <Storyboard RepeatBehavior="Forever">
-                    <DoubleAnimation Storyboard.TargetName="goldSpin" Storyboard.TargetProperty="Angle"
-                                     From="0" To="360" Duration="0:0:6"/>
-                  </Storyboard>
-                </BeginStoryboard>
-              </DataTrigger.EnterActions>
-              <DataTrigger.ExitActions>
-                <StopStoryboard BeginStoryboardName="goldStory"/>
-              </DataTrigger.ExitActions>
             </DataTrigger>
             <DataTrigger Binding="{Binding IsRunning}" Value="True">
               <Setter TargetName="ring" Property="Visibility" Value="Visible"/>
-              <DataTrigger.EnterActions>
-                <BeginStoryboard x:Name="spinStory">
-                  <Storyboard RepeatBehavior="Forever">
-                    <DoubleAnimation Storyboard.TargetName="spin" Storyboard.TargetProperty="Angle"
-                                     From="0" To="360" Duration="0:0:4"/>
-                  </Storyboard>
-                </BeginStoryboard>
-              </DataTrigger.EnterActions>
-              <DataTrigger.ExitActions>
-                <StopStoryboard BeginStoryboardName="spinStory"/>
-              </DataTrigger.ExitActions>
             </DataTrigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -711,6 +660,16 @@
     </Style.Triggers>
   </Style>
 
+  <!-- A static information card: no pointer cursor or hover feedback. -->
+  <Style x:Key="StaticCard" TargetType="Border">
+    <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="10"/>
+    <Setter Property="Padding" Value="13,11,13,12"/>
+    <Setter Property="SnapsToDevicePixels" Value="True"/>
+  </Style>
+
   <!-- One metric in a report: a titled box that holds its own graph. -->
   <Style x:Key="StatCard" TargetType="Border">
     <Setter Property="Background" Value="{DynamicResource Panel2Brush}"/>
@@ -772,6 +731,10 @@
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
               <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource MutedBrush}"/>
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+              <Setter TargetName="Chrome" Property="BorderThickness" Value="2"/>
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>

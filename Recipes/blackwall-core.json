@@ -1,0 +1,30 @@
+{
+  "id": "blackwall-core",
+  "display": "Blackwall",
+  "repo": "Blackwall-xs/blackwall-core",
+  "branch": "main",
+  "homepage": "https://github.com/Blackwall-xs/blackwall-core/releases",
+  "source": {
+    "type": "git",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "none"
+  },
+  "run": {
+    "exe": "app\\blackwall.exe",
+    "args": "",
+    "workingDir": "app"
+  },
+  "flags": [],
+  "writable": [
+    "*.log",
+    "*.cfg",
+    "Saves/**",
+    "cache/**",
+    "state/**",
+    "logs/**"
+  ],
+  "notes": "PortWatch port. Recipe assembled from the project README; adjust install/run details in Tools if the project changes layout.",
+  "saves": "%LOCALAPPDATA%/Blackwall/saves"
+}

@@ -1,0 +1,30 @@
+{
+  "id": "gtavi-recomp",
+  "display": "GTAVI-Recomp",
+  "repo": "JamesCicada/GTAVI-Recomp",
+  "branch": "main",
+  "homepage": "https://github.com/JamesCicada/GTAVI-Recomp/releases",
+  "source": {
+    "type": "git",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "none"
+  },
+  "run": {
+    "exe": "app\\app.exe",
+    "args": "",
+    "workingDir": "app"
+  },
+  "flags": [],
+  "writable": [
+    "*.log",
+    "*.cfg",
+    "Saves/**",
+    "cache/**",
+    "state/**",
+    "logs/**"
+  ],
+  "notes": "PortWatch port. Recipe assembled from the project README; adjust install/run details in Tools if the project changes layout.",
+  "saves": "%LOCALAPPDATA%/victory/data/7952987A/saves"
+}

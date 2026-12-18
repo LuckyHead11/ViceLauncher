@@ -13,6 +13,8 @@ import json
 import math
 import os
 import re
+import shutil
+import subprocess
 import threading
 import time
 from dataclasses import asdict, dataclass, field
@@ -94,6 +96,8 @@ class SessionReport:
     frame_source: str = "build"
     whole_session: bool = False
     system_samples: List[dict] = field(default_factory=list)  # {t, cpu, ram, vram}
+    shots: List[str] = field(default_factory=list)
+    shot_seconds: List[float] = field(default_factory=list)
 
     @property
     def has_frames(self) -> bool:
@@ -209,6 +213,10 @@ def _percentile(samples: List[Reading], weights: List[float], share: float) -> f
 def root(port_id: Optional[str] = None) -> str:
     base = os.path.join(paths.local_root(), "sessions")
     return os.path.join(base, port_id) if port_id else base
+
+
+def shot_path(report: SessionReport, name: str) -> str:
+    return os.path.join(root(report.port_id), name)
 
 
 def save(report: SessionReport) -> str:
@@ -327,6 +335,10 @@ class SessionRecorder:
         self._cpu_samples = 0
         self._stop = threading.Event()
         self._monitor = system_monitor.SystemMonitor(getattr(rig, "vram_gb", 0))
+        self._shot_interval = max(15.0, min(7200.0, float(getattr(settings, "session_shot_minutes", 12) or 12) * 60.0))
+        self._last_shot = 0.0
+        self._shots: List[str] = []
+        self._shot_seconds: List[float] = []
         self._thread = threading.Thread(target=self._sample_loop, name="session", daemon=True)
         self._thread.start()
         self.on_fps: Optional[Callable[[float], None]] = None
@@ -385,8 +397,59 @@ class SessionRecorder:
                     with self._lock:
                         self._current_rss = current_rss
                         self._peak_rss = max(self._peak_rss, current_rss)
+                at = time.monotonic() - self._clock
+                if (getattr(self.settings, "session_reports", True)
+                        and getattr(self.settings, "session_screenshots", True)
+                        and at >= self._shot_interval and at - self._last_shot >= self._shot_interval):
+                    self._maybe_shot(at)
             except Exception:  # noqa: BLE001 - a sampler must not end the session
                 continue
+
+    def _maybe_shot(self, at: float) -> None:
+        if len(self._shots) >= 60:
+            return
+        folder = root(self.report.port_id)
+        try:
+            os.makedirs(folder, exist_ok=True)
+        except OSError:
+            return
+        name = f"{self.report.id}-{len(self._shots) + 1}.png"
+        target = os.path.join(folder, name)
+        candidates = (
+            ["grim", target],
+            ["gnome-screenshot", "-f", target],
+            ["spectacle", "-b", "-n", "-o", target],
+            ["scrot", target],
+            ["import", "-window", "root", target],
+        )
+        for argv in candidates:
+            if not shutil.which(argv[0]):
+                continue
+            try:
+                result = subprocess.run(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                        timeout=6, check=False)
+                if result.returncode == 0 and os.path.isfile(target):
+                    self._resize_shot(target)
+                    self._shots.append(name)
+                    self._shot_seconds.append(round(at, 1))
+                    self._last_shot = at
+                    return
+            except Exception:  # noqa: BLE001 - try the next capture tool
+                continue
+
+    @staticmethod
+    def _resize_shot(path: str) -> None:
+        try:
+            import gi
+            gi.require_version("GdkPixbuf", "2.0")
+            from gi.repository import GdkPixbuf
+            pix = GdkPixbuf.Pixbuf.new_from_file(path)
+            width, height = pix.get_width(), pix.get_height()
+            if width > 960 and width > 0:
+                pix = pix.scale_simple(960, max(1, int(height * 960 / width)), GdkPixbuf.InterpType.BILINEAR)
+                pix.savev(path, "png", [], [])
+        except Exception:  # noqa: BLE001 - full-size initial PNG still works
+            pass
 
     def finish(self, exit_code: int) -> Optional[SessionReport]:
         self._stop.set()
@@ -419,6 +482,8 @@ class SessionRecorder:
         report.system_samples = [dict(s) for s in system[::system_step]]
         report.build_notes = notes
         report.frame_source = "build" if readings else ""
+        report.shots = list(self._shots)
+        report.shot_seconds = list(self._shot_seconds)
         if getattr(self.settings, "session_reports", True) and (seconds >= 20 or report.samples):
             save(report)
         return report

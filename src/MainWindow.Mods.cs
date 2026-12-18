@@ -295,9 +295,11 @@ public partial class MainWindow
         if (list.Count == 0)
             ModCards.Children.Add(chosenPort is not null
                 ? EmptySessionCard($"Nothing works on {chosenPort.Name} yet",
-                    "No mod in the PortWatch catalogue has a working tester answer for this port. Change SHOW to see the rest.")
+                    "No mod in the PortWatch catalogue has a working tester answer for this port. Change SHOW to see the rest.",
+                    "Change SHOW", () => ModPortFilter.Focus())
                 : EmptySessionCard("No mods match this view",
-                    "Change the search or the SHOW port, or press Refresh to read the catalogue again."));
+                    "Change the search or the SHOW port, or press Refresh to read the catalogue again.",
+                    "Refresh catalogue", () => RefreshMods(force: true)));
     }
 
     private void UpdateModColumns()
@@ -389,7 +391,7 @@ public partial class MainWindow
             {
                 Text = text,
                 Foreground = Brushes.White,
-                FontSize = 9,
+                FontSize = 11,
                 FontWeight = FontWeights.SemiBold,
                 FontFamily = new FontFamily("Consolas")
             }
@@ -441,7 +443,7 @@ public partial class MainWindow
         {
             Text = "by " + owner,
             Style = (Style)FindResource("Meta"),
-            FontSize = 10.5,
+            FontSize = 11,
             Margin = new Thickness(0, 2, 0, 0)
         });
         body.Children.Add(new TextBlock
@@ -551,16 +553,18 @@ public partial class MainWindow
         };
         top.Children.Add(back);
 
+        var repoUrl = RepoWeb(mod.Repo);
         var repo = new Button
         {
             Style = (Style)FindResource("Secondary"),
-            Content = "Open on GitHub",
+            Content = repoUrl.Contains("github.com", StringComparison.OrdinalIgnoreCase)
+                ? "Open on GitHub" : "Open repository",
             Padding = new Thickness(12, 6, 14, 6)
         };
         Grid.SetColumn(repo, 2);
         repo.Click += (_, _) => Process.Start(new ProcessStartInfo
         {
-            FileName = "https://github.com/" + mod.Repo,
+            FileName = repoUrl,
             UseShellExecute = true
         });
         top.Children.Add(repo);
@@ -569,7 +573,7 @@ public partial class MainWindow
         // ---- hero: the banner, the name and the facts that identify it ----
         var hero = new Border
         {
-            Style = (Style)FindResource("SessionCard"),
+            Style = (Style)FindResource("StaticCard"),
             CornerRadius = new CornerRadius(14),
             Padding = new Thickness(0),
             Margin = new Thickness(0, 0, 0, 16),
@@ -620,7 +624,7 @@ public partial class MainWindow
         {
             var note = new Border
             {
-                Style = (Style)FindResource("SessionCard"),
+                Style = (Style)FindResource("StaticCard"),
                 Padding = new Thickness(18, 14, 18, 14)
             };
             note.Child = new TextBlock
@@ -639,7 +643,7 @@ public partial class MainWindow
         {
             var note = new Border
             {
-                Style = (Style)FindResource("SessionCard"),
+                Style = (Style)FindResource("StaticCard"),
                 Padding = new Thickness(18, 14, 18, 14)
             };
             note.Child = new TextBlock
@@ -667,7 +671,7 @@ public partial class MainWindow
         // About
         var about = new Border
         {
-            Style = (Style)FindResource("SessionCard"),
+            Style = (Style)FindResource("StaticCard"),
             Padding = new Thickness(18, 16, 18, 18),
             Margin = new Thickness(0, 0, 0, 12)
         };
@@ -693,7 +697,7 @@ public partial class MainWindow
         // Compatibility: compact rows, best first, never a wall of grey text.
         var compat = new Border
         {
-            Style = (Style)FindResource("SessionCard"),
+            Style = (Style)FindResource("StaticCard"),
             Padding = new Thickness(18, 16, 18, 16)
         };
         var compatBody = new StackPanel();
@@ -769,7 +773,7 @@ public partial class MainWindow
         // ---- install card ----
         var installCard = new Border
         {
-            Style = (Style)FindResource("SessionCard"),
+            Style = (Style)FindResource("StaticCard"),
             Padding = new Thickness(18, 16, 18, 18),
             Margin = new Thickness(0, 0, 0, 12)
         };
@@ -821,13 +825,13 @@ public partial class MainWindow
             HorizontalAlignment = HorizontalAlignment.Stretch,
             FontWeight = FontWeights.SemiBold,
             Background = Brush("SuccessBrush"),
-            Foreground = Brushes.White,
+            Foreground = Brush("SuccessTextBrush"),
             BorderBrush = Brush("SuccessBrush"),
             Style = (Style)FindResource("Secondary")
         };
         var remove = new Button
         {
-            Style = (Style)FindResource("Ghost"),
+            Style = (Style)FindResource("Danger"),
             Content = "Remove from this port",
             Margin = new Thickness(0, 6, 0, 0),
             HorizontalAlignment = HorizontalAlignment.Stretch,
@@ -868,7 +872,7 @@ public partial class MainWindow
         // ---- details card ----
         var details = new Border
         {
-            Style = (Style)FindResource("SessionCard"),
+            Style = (Style)FindResource("StaticCard"),
             Padding = new Thickness(18, 16, 18, 16)
         };
         var detailsBody = new StackPanel();
@@ -1037,7 +1041,7 @@ public partial class MainWindow
             {
                 var result = await ModInstaller.InstallAsync(_settings, mod, port.Id,
                     CancellationToken.None, progress);
-                ActivityCenter.Shared.Complete(act, $"Installed {mod.Name} — {result.Files} file(s)");
+                ActivityCenter.Shared.Complete(act, $"Installed {mod.Name} — {Count(result.Files, "file")}");
                 modBar.IsIndeterminate = false;
                 modBar.Value = 100;
                 working = false;
@@ -1045,8 +1049,8 @@ public partial class MainWindow
                 UpdateActions();
                 RenderModCards();
                 status.Foreground = Brush("MutedBrush");
-                status.Text = $"{result.Files} file(s) added to {result.Folder} ({result.Version})."
-                              + (result.Skipped > 0 ? $" {result.Skipped} file(s) already belonged to another mod." : "")
+                status.Text = $"{Count(result.Files, "file")} added to {result.Folder} ({result.Version})."
+                              + (result.Skipped > 0 ? $" {Count(result.Skipped, "file")} already belonged to another mod." : "")
                               + (result.Note.Length > 0 ? " " + result.Note : "");
             }
             catch (Exception ex)
@@ -1108,7 +1112,7 @@ public partial class MainWindow
                 modBar.Visibility = Visibility.Collapsed;
                 working = false;
                 status.Foreground = Brush("MutedBrush");
-                status.Text = $"Removed {removed} file(s).";
+                status.Text = $"Removed {Count(removed, "file")}.";
                 SyncButtons(writeStatus: false);
                 UpdateActions();
                 RenderModCards();
@@ -1223,8 +1227,7 @@ public partial class MainWindow
         var ports = InstalledPorts();
         if (ports.Count == 0)
         {
-            MessageBox.Show("Install a port first, then add a mod to it.", "ViceLauncher",
-                MessageBoxButton.OK, MessageBoxImage.Information);
+            Dialog.Info(this, "ViceLauncher", "Install a port first, then add a mod to it.");
             return;
         }
         var dialog = new OpenFileDialog
@@ -1258,11 +1261,11 @@ public partial class MainWindow
         {
             var result = await ModInstaller.InstallCustomAsync(_settings, id, dialog.FileName,
                 System.IO.Path.GetFileNameWithoutExtension(dialog.FileName), progress);
-            ActivityCenter.Shared.Complete(act, $"Added {result.Files} file(s) to {portName}");
-            StatusText.Text = $"{result.Files} file(s) added to {result.Folder}.";
-            MessageBox.Show($"{result.Files} file(s) added to {result.Folder}."
-                            + (result.Skipped > 0 ? $" {result.Skipped} file(s) already belonged to another mod." : ""),
-                "ViceLauncher", MessageBoxButton.OK, MessageBoxImage.Information);
+            ActivityCenter.Shared.Complete(act, $"Added {Count(result.Files, "file")} to {portName}");
+            StatusText.Text = $"{Count(result.Files, "file")} added to {result.Folder}.";
+            Dialog.Info(this, "ViceLauncher",
+                $"{Count(result.Files, "file")} added to {result.Folder}."
+                + (result.Skipped > 0 ? $" {Count(result.Skipped, "file")} already belonged to another mod." : ""));
             UpdateActions();
             RenderModCards();
         }
@@ -1270,8 +1273,7 @@ public partial class MainWindow
         {
             ActivityCenter.Shared.Fail(act, ex.Message);
             StatusText.Text = "Could not add that file: " + ex.Message;
-            MessageBox.Show("Could not add that file: " + ex.Message, "ViceLauncher",
-                MessageBoxButton.OK, MessageBoxImage.Warning);
+            Dialog.Info(this, "Could not add that file", "Could not add that file: " + ex.Message);
         }
     }
 }

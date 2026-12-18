@@ -118,7 +118,7 @@ def root(settings: Settings, pid: str) -> str:
 
 
 def save_folder(settings: Settings, pid: str, recipe: Optional[Recipe]) -> str:
-    return saves.saves_root(settings, pid, recipe)
+    return saves.local_saves_root(settings, pid, recipe)
 
 
 def slots(settings: Settings, pid: str) -> List[SaveSlot]:

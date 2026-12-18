@@ -14,7 +14,7 @@ from gi.repository import GLib, Gtk
 from ..model import Effort, GameFolderScan, PortState, Recipe, Settings
 from ..services import activity, gamecheck, paths, port_store, prefs, saves, shaders
 from ..services.cancel import CancelToken
-from .widgets import (background, box, button, confirm, copy_text, divider, field_label, fit_to_screen, inform, label, margins, open_uri, pick_folder, scrolled, style_window, text_view, ui)
+from .widgets import (background, box, button, confirm, copy_text, count_text, divider, field_label, fit_to_screen, inform, label, margins, open_uri, pick_folder, scrolled, style_window, text_view, ui)
 
 
 def _section(title: str, sub: str = "") -> Gtk.Widget:
@@ -116,7 +116,15 @@ class ToolsWindow(Gtk.Window):
         self.preset_name.set_hexpand(True)
         save_row.append(self.preset_name)
         save_row.append(button("Save preset", "secondary", self._save_preset))
+        save_row.append(button("Delete preset", "ghost", self._delete_preset))
         content.append(margins(save_row, top=8))
+
+        self.shared_check = Gtk.CheckButton(label="One save folder for every port")
+        self.shared_check.set_active(bool(self.settings.shared_saves))
+        self.shared_check.connect("toggled", self._shared_toggled)
+        content.append(margins(self.shared_check, top=10))
+        content.append(label("Off keeps each port's saves in its own folder. On, saves are copied in before "
+                             "launch and back out after exit, under the output folder.", "meta", "small", wrap=True))
 
         content.append(margins(field_label("ENVIRONMENT"), top=12))
         self.env_view = text_view("notes", wrap=False, editable=True)
@@ -137,7 +145,6 @@ class ToolsWindow(Gtk.Window):
         content.append(margins(box(False, 8), top=10))
         row = box(False, 8)
         row.append(button("Save launch settings", "secondary", self._save_launch))
-        row.append(button("One save folder for every port", "ghost", self._toggle_shared_saves))
         content.append(row)
 
     def _preset_changed(self, drop, _p) -> None:
@@ -166,7 +173,24 @@ class ToolsWindow(Gtk.Window):
         self.prefs.active_preset = name
         self._persist()
         self.preset_model.append(name)
-        self.status.set_text(f"Preset “{name}” saved.")
+        self.status.set_text(f"Preset \u201c{name}\u201d saved.")
+
+    def _delete_preset(self) -> None:
+        index = self.preset_drop.get_selected()
+        names = ["(no preset)"] + prefs.preset_names(self.recipe, self.prefs)
+        if index <= 0 or index >= len(names):
+            self.status.set_text("Pick a preset to delete first.")
+            return
+        name = names[index]
+        self.prefs.presets = [p for p in self.prefs.presets if p.name.lower() != name.lower()]
+        if (self.prefs.active_preset or "").lower() == name.lower():
+            self.prefs.active_preset = ""
+        self._persist()
+        remaining = ["(no preset)"] + prefs.preset_names(self.recipe, self.prefs)
+        self.preset_model = Gtk.StringList.new(remaining)
+        self.preset_drop.set_model(self.preset_model)
+        self.preset_drop.set_selected(0)
+        self.status.set_text(f"Preset \u201c{name}\u201d removed.")
 
     def _env_text(self) -> str:
         buf = self.env_view.get_buffer()
@@ -178,8 +202,8 @@ class ToolsWindow(Gtk.Window):
         self._persist()
         self.status.set_text("Launch settings saved.")
 
-    def _toggle_shared_saves(self) -> None:
-        self.settings.shared_saves = not self.settings.shared_saves
+    def _shared_toggled(self, widget: Gtk.CheckButton) -> None:
+        self.settings.shared_saves = bool(widget.get_active())
         port_store.save_settings(self.settings)
         self.status.set_text("Shared save folder on." if self.settings.shared_saves
                              else "Each port keeps its own saves.")
@@ -252,7 +276,7 @@ class ToolsWindow(Gtk.Window):
 
             def done(count):
                 activity.complete(task, "Saves imported")
-                self.status.set_text(f"Imported {count} save file(s).")
+                self.status.set_text(f"Imported {count_text(count, 'save file')}.")
 
             def failed(ex):
                 activity.fail(task, str(ex))
@@ -274,7 +298,7 @@ class ToolsWindow(Gtk.Window):
 
             def done(count):
                 activity.complete(task, "Saves imported")
-                self.status.set_text(f"Imported {count} save file(s).")
+                self.status.set_text(f"Imported {count_text(count, 'save file')}.")
 
             def failed(ex):
                 activity.fail(task, str(ex))
@@ -471,7 +495,7 @@ class ToolsWindow(Gtk.Window):
             return gamecheck.check(self.settings, self.effort.id, self.state, self.recipe, self.scan)
 
         def done(findings):
-            activity.complete(task, f"{len(findings)} finding(s)")
+            activity.complete(task, count_text(len(findings), "finding"))
             lines = [("OK   " if ok else "WARN ") + text for ok, text in findings]
             self.files_text.set_text("\n".join(lines))
 
@@ -499,7 +523,7 @@ class ToolsWindow(Gtk.Window):
         def done(count) -> None:
             self.repair_button.set_sensitive(True)
             activity.complete(task, "Repair finished")
-            self.files_text.set_text(f"Repaired {count} file(s).")
+            self.files_text.set_text(f"Repaired {count_text(count, 'file')}.")
 
         def failed(ex) -> None:
             self.repair_button.set_sensitive(True)
@@ -511,6 +535,33 @@ class ToolsWindow(Gtk.Window):
     # ------------------------------------------------------------------------------- output
 
     def _build_output(self, content: Gtk.Box) -> None:
+        # Downloads the port asks for but does not ship, when the recipe names any.
+        downloads = []
+        try:
+            for link in (self.recipe.links or []):
+                if (link.url or "").strip():
+                    downloads.append((link.label or link.url, link.url))
+            for item in (getattr(self.recipe.prep, "files", None) or []):
+                if (item.url or "").strip():
+                    downloads.append((item.path or "Download", item.url))
+        except Exception:  # noqa: BLE001
+            pass
+        if downloads:
+            content.append(margins(divider(), top=16))
+            content.append(_section("DOWNLOADS", "Files this port's documentation or recipe points to."))
+            drow = box(False, 8)
+            for label_text, url in downloads[:8]:
+                drow.append(button(label_text, "ghost", lambda _b=None, u=url: open_uri(self, u)))
+            content.append(drow)
+
+        content.append(margins(divider(), top=16))
+        content.append(_section("LOGS", "One file per launch: the launcher, the port and any crash output. "
+                                       "The last five are kept."))
+        lrow = box(False, 8)
+        lrow.append(button("Open log folder", "secondary", self._open_logs))
+        lrow.append(button("Open latest log", "ghost", lambda: self._open_logs(latest=True)))
+        content.append(lrow)
+
         content.append(margins(divider(), top=16))
         content.append(_section("OUTPUT", "Run reports and save exports land in the output folder."))
         self.status = margins(label("", "meta", "small", wrap=True), top=10)
@@ -519,6 +570,22 @@ class ToolsWindow(Gtk.Window):
         row.append(button("Open save exports", "ghost", lambda: open_uri(self, paths.exports_dir(self.settings))))
         content.append(row)
         content.append(self.status)
+
+    def _open_logs(self, latest: bool = False) -> None:
+        folder = paths.logs_dir(self.settings, self.effort.id)
+        try:
+            os.makedirs(folder, exist_ok=True)
+            if latest:
+                files = sorted((os.path.join(folder, n) for n in os.listdir(folder) if os.path.isfile(os.path.join(folder, n))),
+                               key=os.path.getmtime, reverse=True)
+                if not files:
+                    self.status.set_text("No log file yet. Start the port once.")
+                    return
+                open_uri(self, files[0])
+            else:
+                open_uri(self, folder)
+        except OSError as ex:
+            self.status.set_text("Could not open the logs: " + str(ex))
 
     # ------------------------------------------------------------------------------- helpers
 

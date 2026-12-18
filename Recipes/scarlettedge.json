@@ -1,0 +1,30 @@
+{
+  "id": "scarlettedge",
+  "display": "ScarlettEdge",
+  "repo": "bulkynomad/ScarlettEdge",
+  "branch": "main",
+  "homepage": "https://github.com/bulkynomad/ScarlettEdge/releases",
+  "source": {
+    "type": "git",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "none"
+  },
+  "run": {
+    "exe": "app\\scarlettx.exe",
+    "args": "",
+    "workingDir": "app"
+  },
+  "flags": [],
+  "writable": [
+    "*.log",
+    "*.cfg",
+    "Saves/**",
+    "cache/**",
+    "state/**",
+    "logs/**"
+  ],
+  "notes": "PortWatch port. Recipe assembled from the project README; adjust install/run details in Tools if the project changes layout.",
+  "saves": "%LOCALAPPDATA%/Temp/scarlettx_saves"
+}

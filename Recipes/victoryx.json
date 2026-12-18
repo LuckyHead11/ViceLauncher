@@ -1,0 +1,31 @@
+{
+  "id": "victoryx",
+  "display": "ReVive",
+  "repo": "VictoryX-dev/Revive",
+  "branch": "main",
+  "homepage": "https://github.com/VictoryX-dev/Revive/releases",
+  "source": {
+    "type": "git",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "cargo",
+    "args": ""
+  },
+  "run": {
+    "exe": "app\\target\\release\\victoryx.exe",
+    "args": "run \"{gameExe}\" --execute",
+    "workingDir": "app"
+  },
+  "flags": [],
+  "writable": [
+    "*.log",
+    "*.cfg",
+    "Saves/**",
+    "cache/**",
+    "state/**",
+    "logs/**"
+  ],
+  "notes": "PortWatch port. Recipe assembled from the project README; adjust install/run details in Tools if the project changes layout.",
+  "saves": "%LOCALAPPDATA%/VictoryX/data/7952987A/saves"
+}

@@ -1,0 +1,31 @@
+{
+  "id": "kestrel",
+  "display": "Kestrel",
+  "repo": "AGVibecoder/Kestrel",
+  "branch": "main",
+  "homepage": "https://github.com/AGVibecoder/Kestrel/releases",
+  "source": {
+    "type": "git",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "cargo",
+    "args": ""
+  },
+  "run": {
+    "exe": "app\\target\\release\\kestrel.exe",
+    "args": "run \"{gameExe}\" --execute",
+    "workingDir": "app"
+  },
+  "flags": [],
+  "writable": [
+    "*.log",
+    "*.cfg",
+    "Saves/**",
+    "cache/**",
+    "state/**",
+    "logs/**"
+  ],
+  "notes": "PortWatch port. Recipe assembled from the project README; adjust install/run details in Tools if the project changes layout.",
+  "saves": "app/data/7952987A/saves"
+}

@@ -77,7 +77,7 @@
                 BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="10"
                 Padding="14,12" Visibility="Collapsed">
           <TextBlock Style="{StaticResource Meta}" TextWrapping="Wrap"
-                     Text="This session has no screenshots. The launcher takes them while a port runs; choose how often in Settings, Sessions."/>
+                     Text="This session has no screenshots. The launcher takes them while a port runs; choose how often in Settings, Statistics."/>
         </Border>
         <WrapPanel x:Name="ShotGrid"/>
       </StackPanel>

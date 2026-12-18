@@ -16,7 +16,7 @@ import time
 from typing import List, Optional
 
 from .. import REPO_ROOT
-from ..model import Recipe, RunnerEntry
+from ..model import Effort, Recipe, RunnerEntry
 from . import http, paths
 from .fs_util import write_atomic
 
@@ -148,8 +148,47 @@ def recipe(pid: str) -> Optional[Recipe]:
     return recipe
 
 
+def to_effort(entry: RunnerEntry) -> Effort:
+    """Build the port row for a runner: shipped and user runners stay first-class ports."""
+    from . import score as _score
+    effort = Effort(
+        id=entry.id, name=entry.name or entry.id,
+        repo=(entry.recipe.repo if entry.recipe else "") or entry.repo or "",
+        platform=entry.platform or "", linux_fit=int(entry.linux_fit or 0),
+        approach=entry.approach or "", summary=entry.notes or "",
+        gpu=list(entry.gpu or []), verified=bool(entry.verified),
+        fps=float(entry.fps or 0), render=float(entry.render or 0),
+        story=float(entry.story or 0), stability=float(entry.stability or 0),
+        loads=1.0 if (entry.fps or 0) > 0 else 0.0,
+        boots=1.0 if (entry.fps or 0) > 0 else 0.0,
+        menu=1.0 if (entry.fps or 0) > 0 else 0.0,
+        world=1.0 if (entry.fps or 0) > 0 else 0.0,
+        playable=1.0 if (entry.fps or 0) > 0 else 0.0,
+    )
+    effort.percent = float(entry.percent or 0) or _score.percent(effort)
+    return effort
+
+
 def is_user_entry(pid: str) -> bool:
     return any(e.id.lower() == (pid or "").lower() for e in _read(index_file()))
+
+
+def merge_into(ordered: List[Effort], entries: Optional[List[RunnerEntry]] = None) -> None:
+    """Appends every shipped/user runner not already represented by id or repository."""
+    from . import portwatch
+    existing_ids = {(e.id or "").lower() for e in ordered}
+    existing_repos = {portwatch.repo_key(e.repo) for e in ordered if e.repo}
+    for entry in (entries if entries is not None else all_entries()):
+        if not entry.id or entry.id.lower() in existing_ids:
+            continue
+        effort = to_effort(entry)
+        rk = portwatch.repo_key(effort.repo)
+        if rk and rk in existing_repos:
+            continue
+        ordered.append(effort)
+        existing_ids.add(effort.id.lower())
+        if rk:
+            existing_repos.add(rk)
 
 
 def _user_entries() -> List[RunnerEntry]:

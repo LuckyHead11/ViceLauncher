@@ -50,11 +50,15 @@ public partial class InstallQueueWindow : Window
         foreach (var item in ActivityCenter.Shared.Snapshot())
         {
             if (item.State != ActivityState.Running) continue;
-            running = item;
             var stem = _verb == "Update" ? "Updating " : "Installing ";
             if (item.Title.StartsWith(stem, StringComparison.OrdinalIgnoreCase)
                 && (_current is null || item.Title.Contains(_current.Effort.Name, StringComparison.OrdinalIgnoreCase)))
+            {
+                running = item;
                 break;
+            }
+            // Keep the first running task as a fallback when the title does not name the port yet.
+            running ??= item;
         }
         if (running is null)
         {

@@ -1,0 +1,31 @@
+{
+  "id": "project-vi",
+  "display": "Project VI",
+  "repo": "hello3928/Project-VI",
+  "branch": "main",
+  "homepage": "https://github.com/hello3928/Project-VI/releases",
+  "source": {
+    "type": "git",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "cargo",
+    "args": ""
+  },
+  "run": {
+    "exe": "app\\target\\release\\pvi.exe",
+    "args": "",
+    "workingDir": "app"
+  },
+  "flags": [],
+  "writable": [
+    "*.log",
+    "*.cfg",
+    "Saves/**",
+    "cache/**",
+    "state/**",
+    "logs/**"
+  ],
+  "notes": "PortWatch port. Recipe assembled from the project README; adjust install/run details in Tools if the project changes layout.",
+  "saves": "%LOCALAPPDATA%/pvi/data/7952987A/saves"
+}

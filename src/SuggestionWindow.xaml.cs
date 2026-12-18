@@ -12,6 +12,7 @@ public partial class SuggestionWindow : Window
     public SuggestionWindow()
     {
         InitializeComponent();
+        SourceInitialized += (_, _) => WindowChrome.Apply(this);
         Loaded += (_, _) => TitleBox.Focus();
     }
 

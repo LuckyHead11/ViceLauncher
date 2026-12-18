@@ -109,6 +109,11 @@ class Settings(JsonModel):
     auto_save_after: bool = False          # after each session
     auto_save_keep: int = 5                # automatic backups kept per port
     session_reports: bool = True           # keep a frame-rate report for each play
+    session_system: bool = True            # sample CPU/RAM/VRAM during a session
+    session_screenshots: bool = True       # take screenshots while a port runs
+    session_shot_minutes: float = 12.0     # how often one is taken, in minutes
+    keep_in_tray: bool = False             # closing the window keeps checks running in the tray
+    gpu_adapter: Optional[str] = None      # fixed GPU for fit scores; None uses automatic
     notify_new_ports: bool = True
     seen_hardlink_notice: bool = False
     known_ports: list = field(default_factory=list)
@@ -120,13 +125,14 @@ class Settings(JsonModel):
     shared_saves: bool = False            # one save folder for every port
     log_level: str = "normal"             # RUST_LOG level handed to Rust ports
     star_asked: bool = False              # the one-time "leave a star" question was asked
-    hails_sources: bool = False           # vi.hails.app's ladder, off so a fresh install starts with Build Watch
     table_height: int = 0                 # width of the port rail in pixels; 0 keeps the default
 
     # --- 1.2 settings: the public board (the Windows build writes the same names)
-    # --- where the port list comes from. Build Watch is the primary source.
-    source_buildwatch: bool = True
-    source_portwatch: bool = False        # off by default: Build Watch alone on a fresh install
+    # --- PortWatch-only migration (source switches were removed from the UI; old settings keys are ignored)
+    portwatch_migration_done: bool = False
+    legacy_ports_enabled: bool = False    # show old PortWatch/legacy ports; installed ones always stay
+    old_ports_reset_done: bool = False    # one-time switch-off of both old lists for existing installs
+    show_buildwatch_ports: bool = False   # show the saved 2026-12-17 Build Watch ports, deduplicated against PortWatch
 
     # A repository link that replaces the shipped one, per port: owner/name or a full URL.
     repo_overrides: dict = field(default_factory=dict)
@@ -529,7 +535,12 @@ class Effort:
     vram: int = 0                    # GB the build is tuned for, from its recipe; 0 unknown
     from_hails: bool = False
     from_buildwatch: bool = False   # carried by buildwatch.online, whose numbers win
-    verified: bool = False          # buildwatch.online has run this build itself
+    from_portwatch: bool = False    # carried by PortWatch's tracker/Lab data
+    legacy: bool = False            # kept from the old Build Watch list by the user's migration choice
+    verified: bool = False          # the source has run this build itself
+    vram_gb: float = 0              # measured VRAM use, GB; 0 when PortWatch has no reading
+    ram_gb: float = 0               # measured system RAM use, GB; 0 when unmeasured
+    memory_score: float = 0         # PortWatch Lab memory track, 0-1
     retired: bool = False           # no longer supported; shown only when it is installed
     board_reviews: int = 0          # reviews the Vice Board carries for this port
     board_verdict: float = 0        # the board's mean verdict for it, out of five; 0 when none

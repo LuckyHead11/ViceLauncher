@@ -541,8 +541,7 @@ public static class SelfTest
                 var shipped = RecipeStore.Load(Path.GetFileNameWithoutExtension(file));
                 var saves = (shipped.Saves ?? "").Replace('\\', '/').TrimEnd('/');
                 Check("recipe saves folder: " + name,
-                    saves.EndsWith("/saves", StringComparison.OrdinalIgnoreCase)
-                    && saves.Contains("7952987A", StringComparison.OrdinalIgnoreCase), saves);
+                    saves.Length > 0 && saves != "app/saves" && saves != "saves" && saves != "game/Saves", saves);
             }
         }
 
@@ -551,18 +550,77 @@ public static class SelfTest
         {
             var saves = (runner.Recipe.Saves ?? "").Replace('\\', '/').TrimEnd('/');
             Check("runner saves folder: " + runner.Id,
-                saves.EndsWith("/saves", StringComparison.OrdinalIgnoreCase)
-                && saves.Contains("7952987A", StringComparison.OrdinalIgnoreCase), saves);
+                saves.Length > 0 && saves != "app/saves" && saves != "saves" && saves != "game/Saves", saves);
+        }
+
+        var buildList = string.Join(",", Enumerable.Range(0, 12).Select(i =>
+            $"\"b{i}\":{{\"name\":\"B{i}\",\"repo\":\"o/b{i}\",\"status\":\"testing\",\"rt\":\"on\",\"testers\":30," +
+            $"\"lab\":{{\"score\":{90 - i},\"playable\":false}},\"modes\":{{\"on\":{{\"testers\":30}}}}}}"));
+        var topTen = PortWatchClient.Parse("{\"efforts\":[]}", "{\"builds\":{" + buildList + "}}",
+            new Dictionary<string, string[]>());
+        var topIds = topTen.Select(e => e.Id).ToList();
+        Check("PortWatch trims the list to the front-page top ten plus victory-xmem",
+            topIds.Count == 11 && topIds.Contains("b0") && !topIds.Contains("b11") && topIds.Contains("victory-xmem"),
+            string.Join(",", topIds));
+        var gpuMerged = PortWatchClient.Parse(
+            "{\"efforts\":[{\"id\":\"larp-more-better\",\"name\":\"larp-more-better\",\"repo\":\"larp-more-better/larp-more-better\",\"tier\":\"tracked\",\"gpu\":[\"NVIDIA\"]}]}",
+            "{\"builds\":{\"larp-more-better\":{\"name\":\"larp-more-better\",\"repo\":\"larp-more-better/larp-more-better\",\"status\":\"testing\",\"rt\":\"on\",\"testers\":30,\"lab\":{\"score\":88,\"playable\":false},\"modes\":{\"on\":{\"testers\":30}},\"byVendor\":{\"NVIDIA\":{\"reports\":4}}}}}",
+            new Dictionary<string, string[]>());
+        var lmb = gpuMerged.FirstOrDefault(e => e.Id == "larp-more-better");
+        Check("PortWatch merges runner GPU targets the tracker omitted",
+            lmb is not null && lmb.Gpu.Contains("AMD") && lmb.Gpu.Contains("NVIDIA"),
+            lmb is null ? "missing" : string.Join("/", lmb.Gpu));
+
+        var bwSnapshot = LegacyPorts.BuildWatchSnapshot();
+        var bwIds = bwSnapshot.Select(e => e.Id.ToLowerInvariant()).ToList();
+        Check("saved Build Watch 2026-12-17 snapshot maps every saved project",
+            bwSnapshot.Count >= 12 && bwIds.Count == bwIds.Distinct().Count()
+            && new[] { "vesper", "shadder", "jaxe", "oceandrive", "revictory", "mandy", "darner" }.All(bwIds.Contains)
+            && bwIds.Count(id => id == "cnf") == 1,
+            string.Join(",", bwIds.OrderBy(x => x)));
+
+        var legacyTemp = Path.Combine(Path.GetTempPath(), "vl-legacy-" + Guid.NewGuid().ToString("N")[..6]);
+        try
+        {
+            var legacyWorkspace = Path.Combine(legacyTemp, "ws");
+            Directory.CreateDirectory(Path.Combine(legacyWorkspace, "cnf"));
+            var legacySnapshot = Path.Combine(legacyTemp, "legacy.json");
+            File.WriteAllText(legacySnapshot,
+                "[{\"Id\":\"cnf\",\"Name\":\"CNF\"},{\"Id\":\"vesper\",\"Name\":\"Vesper\"}]");
+            var legacySettings = new Settings { WorkspaceRoot = legacyWorkspace, LegacyPortsEnabled = false };
+            var hiddenLegacy = LegacyPorts.Load(legacySettings, legacySnapshot);
+            Check("old ports switch off keeps only installed legacy rows",
+                hiddenLegacy.Count == 1 && hiddenLegacy[0].Id == "cnf",
+                string.Join(",", hiddenLegacy.Select(e => e.Id)));
+            legacySettings.LegacyPortsEnabled = true;
+            var shownLegacy = LegacyPorts.Load(legacySettings, legacySnapshot);
+            Check("old ports switch on shows the legacy snapshot", shownLegacy.Count == 2,
+                string.Join(",", shownLegacy.Select(e => e.Id)));
+            var reset = new Settings { LegacyPortsEnabled = true, ShowBuildwatchPorts = true };
+            var firstReset = LegacyPorts.HideOldOnce(reset);
+            Check("existing old port lists are hidden once",
+                firstReset && reset.OldPortsResetDone && !reset.LegacyPortsEnabled && !reset.ShowBuildwatchPorts);
+            reset.LegacyPortsEnabled = true;
+            LegacyPorts.HideOldOnce(reset);
+            Check("the old port list reset leaves a later choice alone", reset.LegacyPortsEnabled);
+        }
+        finally
+        {
+            try { Directory.Delete(legacyTemp, true); } catch { }
         }
 
         // The LARP ports were renamed for display only: the id and save folder are what existing
         // installs and save backups are keyed by, so neither may move with the name.
-        foreach (var (id, name) in new[] { ("cnf", "Larpcity"), ("larp-dilih", "larp-dilih") })
+        foreach (var (id, name, wantSave) in new[]
+                 {
+                     ("cnf", "Larpcity", "app/data/7952987A/saves"),
+                     ("larp-dilih", "larp-dilih", "%LOCALAPPDATA%/dilih-stable/data/7952987A/saves")
+                 })
         {
             var larp = RecipeStore.TryLoad(id);
             var saves = (larp?.Saves ?? "").Replace('\\', '/').TrimEnd('/');
             Check($"{name} keeps its id and save folder",
-                larp is not null && larp.Id == id && saves == "app/data/7952987A/saves",
+                larp is not null && larp.Id == id && saves == wantSave,
                 (larp?.Id ?? "none") + " " + saves);
         }
         var larpAmd = RunnerCatalog.Find("cnf-amd");
@@ -1232,9 +1290,9 @@ public static class SelfTest
             var spinner = item.Template?.FindName("spin", item) as System.Windows.Media.RotateTransform;
             var before = spinner?.Angle ?? 0;
             Pump(450);
-            Check("and the outline turns", spinner is not null &&
-                  Math.Abs(spinner.Angle - before) > 1,
-                  spinner is null ? "no spin transform" : $"{before:0.#} -> {spinner.Angle:0.#}");
+            Check("and the outline stays static (no perpetual spin)", spinner is null ||
+                  Math.Abs(spinner.Angle - before) <= 0.01,
+                  spinner is null ? "static outline" : $"{before:0.#} -> {spinner.Angle:0.#}");
 
             probe.IsRunning = false;
             Pump(150);

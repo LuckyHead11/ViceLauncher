@@ -18,9 +18,9 @@
 
     <StackPanel Margin="30,26,30,0">
       <DockPanel>
-        <TextBlock Text="SET UP VICELAUNCHER" FontSize="9.5" FontWeight="SemiBold"
+        <TextBlock Text="SET UP VICELAUNCHER" FontSize="11" FontWeight="SemiBold"
                    Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-        <TextBlock x:Name="StepText" Style="{StaticResource Mono}" FontSize="10"
+        <TextBlock x:Name="StepText" Style="{StaticResource Mono}" FontSize="11"
                    Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right"/>
       </DockPanel>
       <TextBlock x:Name="StepTitle" FontSize="22" FontWeight="SemiBold" Margin="0,12,0,0"/>
@@ -89,7 +89,7 @@
                    Style="{StaticResource Meta}" Margin="0,5,0,14" MaxWidth="560"
                    HorizontalAlignment="Left"/>
 
-        <TextBlock Text="GAME FOLDER" FontSize="9.5" FontWeight="SemiBold"
+        <TextBlock Text="GAME FOLDER" FontSize="11" FontWeight="SemiBold"
                    Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,5"/>
         <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
                 BorderThickness="1" CornerRadius="4" Padding="12,10">
@@ -117,7 +117,7 @@
         <TextBlock x:Name="PortsHint" Style="{StaticResource Meta}" Margin="0,5,0,14"
                    MaxWidth="580" TextWrapping="Wrap" HorizontalAlignment="Left"/>
 
-        <TextBlock Text="PORTS FOLDER" FontSize="9.5" FontWeight="SemiBold"
+        <TextBlock Text="PORTS FOLDER" FontSize="11" FontWeight="SemiBold"
                    Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,5"/>
         <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
                 BorderThickness="1" CornerRadius="4" Padding="12,10">
@@ -140,9 +140,13 @@
 
     <Border Grid.Row="2" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0">
       <Grid Margin="30,14">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
         <TextBlock x:Name="StatusText" Style="{StaticResource Meta}" VerticalAlignment="Center"
-                   MaxWidth="420" TextTrimming="CharacterEllipsis"/>
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                   TextTrimming="CharacterEllipsis" Grid.Column="0" Margin="0,0,12,0"/>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
           <Button x:Name="BackButton" Style="{StaticResource Secondary}" Content="Back"
                   Click="Back_Click" MinWidth="84" Margin="0,0,8,0"/>
           <Button x:Name="NextButton" Style="{StaticResource Primary}" Content="Continue"

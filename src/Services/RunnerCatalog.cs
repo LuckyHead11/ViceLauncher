@@ -289,8 +289,57 @@ public static class RunnerCatalog
         Load();
     }
 
+    /// <summary>Appends every shipped/user runner not already represented by id or repository.</summary>
+    public static void MergeInto(List<Effort> candidates)
+    {
+        var ids = new HashSet<string>(candidates.Select(e => e.Id), StringComparer.OrdinalIgnoreCase);
+        var repos = new HashSet<string>(
+            candidates.Select(e => PortWatchClient.RepoKey(e.Repo)).Where(k => k.Length > 0),
+            StringComparer.OrdinalIgnoreCase);
+        foreach (var runner in All())
+        {
+            if (string.IsNullOrWhiteSpace(runner.Id) || ids.Contains(runner.Id)) continue;
+            var effort = ToEffort(runner);
+            var key = PortWatchClient.RepoKey(effort.Repo);
+            if (key.Length > 0 && repos.Contains(key)) continue;
+            candidates.Add(effort);
+            ids.Add(effort.Id);
+            if (key.Length > 0) repos.Add(key);
+        }
+    }
+
     public static bool IsUserEntry(string id) =>
         ReadUserList().Any(e => Id(e).Equals(id, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>A runner row: shipped and user runners stay first-class ports beside PortWatch.</summary>
+    public static Effort ToEffort(RunnerEntry runner, bool legacy = false, bool fromPortwatch = false)
+    {
+        var effort = new Effort
+        {
+            Id = runner.Id,
+            Name = string.IsNullOrWhiteSpace(runner.Name) ? runner.Id : runner.Name!,
+            Repo = runner.Recipe?.Repo is { Length: > 0 } repo ? repo : runner.Repo ?? "",
+            Platform = runner.Platform ?? "",
+            LinuxFit = runner.LinuxFit,
+            Approach = runner.Approach ?? "",
+            Summary = runner.Notes ?? "",
+            Gpu = PortWatchClient.NormalizeGpuNames(runner.Gpu),
+            Verified = runner.Verified,
+            Fps = runner.Fps,
+            Render = runner.Render,
+            Story = runner.Story,
+            Stability = runner.Stability,
+            Loads = runner.Fps > 0 ? 1 : 0,
+            Boots = runner.Fps > 0 ? 1 : 0,
+            Menu = runner.Fps > 0 ? 1 : 0,
+            World = runner.Fps > 0 ? 1 : 0,
+            Playable = runner.Fps > 0 ? 1 : 0,
+            Legacy = legacy,
+            FromPortwatch = fromPortwatch
+        };
+        effort.Percent = runner.Percent > 0 ? runner.Percent : effort.Fps > 0 ? Score.Percent(effort) : 0;
+        return effort;
+    }
 
     private static List<RunnerEntry> ReadUserList()
     {

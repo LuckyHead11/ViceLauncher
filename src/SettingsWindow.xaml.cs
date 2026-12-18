@@ -33,7 +33,7 @@ public partial class SettingsWindow : Window
     /// <summary>Raised when the card chosen for the fit score changes, so the board can re-score.</summary>
     public Action? GpuChanged { get; set; }
 
-    /// <summary>Raised when a port source is switched, so the list is read again.</summary>
+    /// <summary>Raised when the saved Build Watch snapshot switch changes, so the list is read again.</summary>
     public Action? SourcesChanged { get; set; }
 
     /// <summary>Raised when the MCP switch is flipped, so the loopback server starts or stops.</summary>
@@ -61,9 +61,8 @@ public partial class SettingsWindow : Window
         BuildIntervals();
         StartCheck.IsChecked = settings.CheckOnStart;
         ShareCheck.IsChecked = settings.ShareData == true;
-        HailsCheck.IsChecked = settings.HailsSources;
-        BuildWatchCheck.IsChecked = settings.SourceBuildWatch;
-        PortWatchCheck.IsChecked = settings.SourcePortWatch;
+        LegacyPortsCheck.IsChecked = settings.LegacyPortsEnabled;
+        BuildWatchSnapshotCheck.IsChecked = settings.ShowBuildwatchPorts;
         AutoPorts.IsChecked = settings.AutoUpdatePorts;
         AutoApp.IsChecked = settings.AutoUpdateApp;
         MinimiseCheck.IsChecked = settings.MinimiseOnLaunch;
@@ -180,7 +179,7 @@ public partial class SettingsWindow : Window
             var label = new TextBlock
             {
                 Text = line.Label,
-                FontSize = 10.5,
+                FontSize = 11,
                 FontWeight = FontWeights.SemiBold,
                 VerticalAlignment = VerticalAlignment.Center
             };
@@ -233,11 +232,37 @@ public partial class SettingsWindow : Window
         CacheFolderText.Text = string.IsNullOrWhiteSpace(_settings.CacheFolder)
             ? "Port default"
             : _settings.CacheFolder!;
+        GameFolderText.ToolTip = GameFolderText.Text;
+        PortsFolderText.ToolTip = PortsFolderText.Text;
+        OutputFolderText.ToolTip = OutputFolderText.Text;
+        CacheFolderText.ToolTip = CacheFolderText.Text;
         LogsText.Text = DebugLog.Folder;
+        LogsText.ToolTip = LogsText.Text;
+        CopyPath(GameFolderText, "game");
+        CopyPath(PortsFolderText, "ports");
+        CopyPath(OutputFolderText, "output");
+        CopyPath(CacheFolderText, "cache");
 
         ScanText.Text = _scan is null
             ? ""
             : _scan.LooksLikeGame ? "found " + _scan.Summary : "no game files found in that folder";
+    }
+
+    private void CopyPath(TextBlock target, string which)
+    {
+        target.Tag = which;
+        target.Cursor = System.Windows.Input.Cursors.Hand;
+        target.ToolTip = target.Text + " (click to copy)";
+        target.MouseLeftButtonUp -= CopyPath_Click;
+        target.MouseLeftButtonUp += CopyPath_Click;
+    }
+
+    private void CopyPath_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (sender is TextBlock block && !string.IsNullOrWhiteSpace(block.Text))
+        {
+            try { Clipboard.SetText(block.Text); } catch { }
+        }
     }
 
     private void UpdateLastCheck()
@@ -286,7 +311,7 @@ public partial class SettingsWindow : Window
             {
                 Text = item.Detail,
                 Style = (Style)FindResource("Meta"),
-                FontSize = 10.5
+                FontSize = 11
             });
             Grid.SetColumn(text, 1);
             row.Children.Add(text);
@@ -344,9 +369,8 @@ public partial class SettingsWindow : Window
     private void Sources_Changed(object sender, RoutedEventArgs e)
     {
         if (!_ready) return;
-        _settings.SourceBuildWatch = BuildWatchCheck.IsChecked == true;
-        _settings.SourcePortWatch = PortWatchCheck.IsChecked == true;
-        _settings.HailsSources = HailsCheck.IsChecked == true;
+        _settings.LegacyPortsEnabled = LegacyPortsCheck.IsChecked == true;
+        _settings.ShowBuildwatchPorts = BuildWatchSnapshotCheck.IsChecked == true;
         PortStore.SaveSettings(_settings);
         SourcesChanged?.Invoke();
     }
@@ -588,6 +612,8 @@ public partial class SettingsWindow : Window
         _ready = false;
         try
         {
+            LegacyPortsCheck.IsChecked = _settings.LegacyPortsEnabled;
+            BuildWatchSnapshotCheck.IsChecked = _settings.ShowBuildwatchPorts;
             StartCheck.IsChecked = _settings.CheckOnStart;
             AutoPorts.IsChecked = _settings.AutoUpdatePorts;
             AutoApp.IsChecked = _settings.AutoUpdateApp;
@@ -719,22 +745,8 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private static string? PickFolder(string description, string? current)
-    {
-        using var dialog = new Forms.FolderBrowserDialog
-        {
-            Description = description,
-            UseDescriptionForTitle = true,
-            ShowNewFolderButton = true
-        };
-
-        if (!string.IsNullOrWhiteSpace(current) && Directory.Exists(current))
-            dialog.SelectedPath = current;
-
-        return dialog.ShowDialog() == Forms.DialogResult.OK && !string.IsNullOrWhiteSpace(dialog.SelectedPath)
-            ? dialog.SelectedPath
-            : null;
-    }
+    private static string? PickFolder(string description, string? current) =>
+        ModernPicker.PickFolder(Application.Current?.MainWindow, description, current);
 
     private void Done_Click(object sender, RoutedEventArgs e) => Close();
 }

@@ -39,7 +39,11 @@ class FirstRunWindow(Gtk.Window):
         self.stack = Gtk.Stack()
         self.stack.set_vexpand(True)
         self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
-        root.append(self.stack)
+        self.stack_scroll = Gtk.ScrolledWindow()
+        self.stack_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.stack_scroll.set_vexpand(True)
+        self.stack_scroll.set_child(self.stack)
+        root.append(self.stack_scroll)
 
         # step 0: welcome
         welcome = box(True, 14)
@@ -78,8 +82,10 @@ class FirstRunWindow(Gtk.Window):
         self.game_entry = Gtk.Entry()
         self.game_entry.set_hexpand(True)
         self.game_entry.set_text(self._game)
+        self.game_entry.update_property([Gtk.AccessibleProperty.LABEL], ["Game folder"])
         self.game_entry.connect("changed", self._game_changed)
         grow.append(self.game_entry)
+        grow.append(button("Find it", "secondary", self._find_game))
         grow.append(button("Browse…", "secondary", self._browse_game))
         game.append(grow)
         self.game_scan = label("", "meta", wrap=True)
@@ -95,6 +101,7 @@ class FirstRunWindow(Gtk.Window):
         prow = box(False, 8)
         self.ports_entry = Gtk.Entry()
         self.ports_entry.set_hexpand(True)
+        self.ports_entry.update_property([Gtk.AccessibleProperty.LABEL], ["Ports folder"])
         self.ports_entry.connect("changed", self._ports_changed)
         prow.append(self.ports_entry)
         prow.append(button("Browse…", "secondary", self._browse_ports))
@@ -174,6 +181,27 @@ class FirstRunWindow(Gtk.Window):
             self.game_entry.set_text(path)
         pick_folder(self, "Select the folder that holds your GTA VI install. It is only ever read.", self._game, picked)
 
+    def _find_game(self) -> None:
+        if getattr(self, "_finding", False):
+            return
+        self._finding = True
+        self.game_scan.set_text("Looking for the game on your drives…")
+
+        def done(folder):
+            self._finding = False
+            if folder:
+                self._game = folder
+                self.game_entry.set_text(folder)
+            else:
+                self.game_scan.set_text("Could not find it automatically. Use Browse. to point at the "
+                                        "folder.")
+
+        def failed(ex):
+            self._finding = False
+            self.game_scan.set_text("Could not search: " + str(ex))
+
+        background(system_info.find_game_folder, done, failed)
+
     def _refresh_game(self) -> None:
         folder = self._game
         self._scan_seq += 1
@@ -248,8 +276,8 @@ class FirstRunWindow(Gtk.Window):
             self.ports_scan.add_css_class("danger-text")
             self.next.set_sensitive(False)
             return
-        if self._game and paths.is_inside(folder, self._game):
-            self.ports_scan.set_text("This folder is inside your game folder. Choose a folder beside it instead.")
+        if self._game and (paths.is_inside(folder, self._game) or paths.is_inside(self._game, folder)):
+            self.ports_scan.set_text("The ports folder must be beside the game, not inside it or containing it.")
             self.ports_scan.add_css_class("danger-text")
             self.next.set_sensitive(False)
             return

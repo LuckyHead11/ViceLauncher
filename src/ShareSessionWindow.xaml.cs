@@ -71,7 +71,7 @@ public partial class ShareSessionWindow : Window
         {
             Text = label.ToUpperInvariant(),
             Style = (Style)FindResource("ColHead"),
-            FontSize = 8.5
+            FontSize = 11
         });
         cell.Children.Add(new TextBlock
         {

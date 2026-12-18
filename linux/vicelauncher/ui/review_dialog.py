@@ -34,7 +34,7 @@ class ReviewDialog(Gtk.Window):
         super().__init__(application=app, title="How did it run?")
         style_window(self)
         self.set_default_size(620, -1)
-        self.set_resizable(False)
+        self.set_resizable(True)
 
         self._settings = settings
         self._port_id = port_id
@@ -60,8 +60,13 @@ class ReviewDialog(Gtk.Window):
         root.append(margins(numbers, top=18))
 
         root.append(margins(label("What went wrong (optional)", "h-small"), top=18, bottom=6))
-        issues = box(False, 14)
+        issues = Gtk.FlowBox()
+        issues.set_selection_mode(Gtk.SelectionMode.NONE)
+        issues.set_min_children_per_line(1)
+        issues.set_max_children_per_line(3)
         issues.set_homogeneous(False)
+        issues.set_column_spacing(14)
+        issues.set_row_spacing(6)
         for key, text in ISSUES:
             widget = check(text, False)
             self._checks[key] = widget
@@ -94,6 +99,10 @@ class ReviewDialog(Gtk.Window):
         entry = Gtk.Entry()
         entry.set_max_width_chars(width)
         entry.set_hexpand(True)
+        try:
+            entry.update_property([Gtk.AccessibleProperty.LABEL], [caption.split(" (")[0]])
+        except Exception:  # noqa: BLE001
+            pass
         column.append(entry)
         parent.append(column)
         return entry

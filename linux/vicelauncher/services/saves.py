@@ -43,11 +43,8 @@ def expand_save_pattern(s: Settings, pid: str, pattern: str) -> str:
     return os.path.normpath(out)
 
 
-def saves_root(s: Settings, pid: str, recipe: Optional[Recipe]) -> str:
-    """One shared folder for every port when the setting is on, else this port's own."""
-    if s.shared_saves:
-        return paths.shared_saves_dir(s)
-
+def local_saves_root(s: Settings, pid: str, recipe: Optional[Recipe]) -> str:
+    """This port's own save folder, even when shared saving is on (shared is copied in/out)."""
     chosen = ((getattr(s, "save_overrides", None) or {}).get(pid) or "").strip()
     if chosen:
         return os.path.normpath(os.path.expanduser(chosen))
@@ -62,6 +59,43 @@ def saves_root(s: Settings, pid: str, recipe: Optional[Recipe]) -> str:
     if not paths.is_inside(root, base):
         return os.path.join(base, "saves")
     return root
+
+
+def saves_root(s: Settings, pid: str, recipe: Optional[Recipe]) -> str:
+    """One shared folder for every port when the setting is on, else this port's own."""
+    if s.shared_saves:
+        return paths.shared_saves_dir(s)
+    return local_saves_root(s, pid, recipe)
+
+
+def save_root_owners(s: Settings, pid: str, recipe: Optional[Recipe]) -> List[str]:
+    """Other port ids whose local save folder resolves to the same directory."""
+    target = os.path.normcase(os.path.abspath(local_saves_root(s, pid, recipe)))
+    owners = []
+    seen = {(pid or "").lower()}
+    try:
+        from . import recipe_store, runners
+        ids = list(recipe_store.all_ids()) + [e.id for e in runners.all_entries()]
+        for other in ids:
+            oid = (other or "").strip()
+            if not oid or oid.lower() in seen:
+                continue
+            seen.add(oid.lower())
+            try:
+                if recipe_store.has_recipe(oid):
+                    other_recipe = recipe_store.load(oid)
+                elif oid.lower() == (pid or "").lower():
+                    other_recipe = recipe
+                else:
+                    continue
+                root = local_saves_root(s, oid, other_recipe)
+                if os.path.normcase(os.path.abspath(root)) == target:
+                    owners.append(oid)
+            except Exception:  # noqa: BLE001 - a broken recipe cannot share saves
+                continue
+    except Exception:  # noqa: BLE001
+        pass
+    return sorted(set(owners))
 
 
 def _stamp() -> str:
@@ -97,7 +131,7 @@ def pull_shared(s: Settings, pid: str, recipe: Optional[Recipe],
     if not os.path.isdir(shared):
         return
     try:
-        _copy_newer(shared, saves_root(s, pid, recipe))
+        _copy_newer(shared, local_saves_root(s, pid, recipe))
         log("Shared saves copied in.")
     except OSError as ex:
         log("Could not copy shared saves in: " + str(ex))
@@ -108,7 +142,7 @@ def push_shared(s: Settings, pid: str, recipe: Optional[Recipe],
     """Writes the port's saves back into the shared folder after a run."""
     if not s.shared_saves:
         return
-    local = saves_root(s, pid, recipe)
+    local = local_saves_root(s, pid, recipe)
     if not os.path.isdir(local):
         return
     try:
@@ -123,7 +157,7 @@ def push_shared(s: Settings, pid: str, recipe: Optional[Recipe],
 def export_zip(s: Settings, pid: str, name: str, recipe: Optional[Recipe],
                log: Callable[[str], None] = lambda _l: None) -> str:
     """Zips the port's saves and returns the archive path."""
-    root = saves_root(s, pid, recipe)
+    root = local_saves_root(s, pid, recipe)
     out_dir = paths.exports_dir(s)
     os.makedirs(out_dir, exist_ok=True)
     safe = "".join(c if c.isalnum() or c in "-_" else "-" for c in name) or pid
@@ -143,7 +177,7 @@ def export_zip(s: Settings, pid: str, name: str, recipe: Optional[Recipe],
 
 
 def _backup(s: Settings, pid: str, name: str, recipe: Optional[Recipe], log) -> Optional[str]:
-    root = saves_root(s, pid, recipe)
+    root = local_saves_root(s, pid, recipe)
     if not os.path.isdir(root) or not os.listdir(root):
         return None
     out_dir = os.path.join(paths.exports_dir(s), "backups")
@@ -187,7 +221,7 @@ def import_zip(s: Settings, pid: str, name: str, archive: str, recipe: Optional[
     if not zipfile.is_zipfile(archive):
         raise RuntimeError("That is not a zip archive.")
     _backup(s, pid, name, recipe, log)
-    root = saves_root(s, pid, recipe)
+    root = local_saves_root(s, pid, recipe)
     os.makedirs(root, exist_ok=True)
     _clear_saves(root)
     count = 0
@@ -227,7 +261,7 @@ def import_folder(s: Settings, pid: str, name: str, folder: str, recipe: Optiona
     if not os.path.isdir(folder):
         raise RuntimeError("That folder is not there.")
     _backup(s, pid, name, recipe, log)
-    root = saves_root(s, pid, recipe)
+    root = local_saves_root(s, pid, recipe)
     os.makedirs(root, exist_ok=True)
     _clear_saves(root)
     count = 0
@@ -247,6 +281,24 @@ def import_folder(s: Settings, pid: str, name: str, folder: str, recipe: Optiona
             count += 1
     log(f"Imported {count} save file(s).")
     return count
+
+
+def migrate_shared_saves(old_root: str, new_root: str) -> None:
+    """Carries output/shared-saves over when the output folder changes (like Windows)."""
+    try:
+        from_dir = os.path.join(old_root, "shared-saves")
+        to_dir = os.path.join(new_root, "shared-saves")
+        if os.path.normcase(os.path.abspath(from_dir)) == os.path.normcase(os.path.abspath(to_dir)):
+            return
+        if not os.path.isdir(from_dir) or os.path.exists(to_dir):
+            return
+        os.makedirs(os.path.dirname(to_dir) or ".", exist_ok=True)
+        try:
+            os.rename(from_dir, to_dir)
+        except OSError:
+            shutil.move(from_dir, to_dir)
+    except OSError:
+        pass
 
 
 def list_exports(s: Settings) -> List[str]:

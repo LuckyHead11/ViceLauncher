@@ -9,7 +9,7 @@ from gi.repository import GLib, Gtk
 
 from .. import REPO_ROOT, VERSION
 from ..model import GameFolderScan, Rig, Settings, ago, parse_utc
-from ..services import app_updater, debug_log, paths, port_store, proton, proxy, steam_deck
+from ..services import app_updater, debug_log, paths, port_store, proton, proxy, saves as saves_service, steam_deck, system_info
 from .widgets import (PrimaryButton, background, box, button, check, copy_text, fit_to_screen, label, margins, open_uri, pick_folder, scrolled, segmented, style_window)
 
 INTERVALS = (("Never", 0), ("15 min", 15), ("30 min", 30), ("1 h", 60), ("3 h", 180), ("6 h", 360))
@@ -38,7 +38,7 @@ class SettingsWindow(Gtk.Window):
         self.check_now: Optional[Callable[[Callable[[], None]], None]] = None
         self.protons_changed: Optional[Callable[[list], None]] = None
         self.changed: Optional[Callable[[], None]] = None
-        self.sources_changed: Optional[Callable[[], None]] = None
+        self.ports_changed: Optional[Callable[[], None]] = None
         self.deck_changed: Optional[Callable[[bool], None]] = None
         self.mcp_changed: Optional[Callable[[], None]] = None
         self.mcp_running: Optional[Callable[[], bool]] = None
@@ -65,7 +65,8 @@ class SettingsWindow(Gtk.Window):
 
         nav_group = None
         for key, title in (("general", "General"), ("updates", "Updates"),
-                           ("runtime", "Runtime"), ("saves", "Saves"), ("advanced", "Advanced")):
+                           ("runtime", "Runtime"), ("saves", "Saves"),
+                           ("sessions", "Statistics"), ("advanced", "Advanced")):
             nav = Gtk.ToggleButton(label=title)
             nav.set_halign(Gtk.Align.FILL)
             nav.set_hexpand(True)
@@ -82,6 +83,7 @@ class SettingsWindow(Gtk.Window):
 
         def page(key: str, title: str, blurb: str) -> Gtk.Box:
             content_box = box(True, 0)
+            content_box.set_size_request(700, -1)
             content_box.set_margin_top(20)
             content_box.set_margin_bottom(24)
             content_box.set_margin_start(26)
@@ -90,13 +92,17 @@ class SettingsWindow(Gtk.Window):
             content_box.append(margins(label(blurb, "meta", "small", wrap=True), top=4, bottom=16))
             holder = box(True, 0)
             content_box.append(holder)
-            sw = scrolled(content_box)
+            column = box(True, 0)
+            column.set_halign(Gtk.Align.CENTER)
+            column.set_hexpand(True)
+            column.append(content_box)
+            sw = scrolled(column, h=True)
             sw.set_vexpand(True)
             self.stack.add_named(sw, key)
             return holder
 
         def card(title: str) -> Gtk.Box:
-            panel = box(True, 0, "settings-card")
+            panel = box(True, 8, "settings-card")
             if title.strip():
                 panel.append(margins(label(title, "cardtitle"), bottom=10))
             return panel
@@ -180,16 +186,14 @@ class SettingsWindow(Gtk.Window):
         when = card("When a port starts")
         when.append(check("Minimise the launcher when a port starts", settings.minimise_on_launch,
                           flag("minimise_on_launch")))
-        when.append(margins(check("Show the console window while a port runs", settings.show_console,
-                                  flag("show_console")), top=8))
-        when.append(margins(check("Notify me when a new port looks strong on this PC", settings.notify_new_ports,
-                                  flag("notify_new_ports")),
-                            top=8, bottom=4))
+        when.append(check("Show the console window while a port runs", settings.show_console,
+                          flag("show_console")))
+        when.append(check("Notify me when a new port looks strong on this PC", settings.notify_new_ports,
+                          flag("notify_new_ports")))
         when.append(note("Only for ports that fit your graphics card and run at a usable frame rate."))
-        when.append(check("One save folder for every port", settings.shared_saves,
-                          flag("shared_saves")))
-        when.append(note("Off keeps each port's saves in its own folder. On, every port reads and writes the same "
-                         "saves under the output folder."))
+        when.append(check("Keep running in the tray when I close the window", settings.keep_in_tray,
+                          flag("keep_in_tray")))
+        when.append(note("Updates keep checking while it is closed. Open it from the tray icon, or Exit there."))
         general.append(margins(when, bottom=14))
 
         privacy = card("Privacy")
@@ -208,13 +212,13 @@ class SettingsWindow(Gtk.Window):
         upd.append(margins(segmented([l for l, _m in INTERVALS], active, self._interval), top=4, bottom=12))
         upd.append(check("Check when the launcher starts", settings.check_on_start,
                          flag("check_on_start")))
-        upd.append(margins(check("Update installed ports automatically", settings.auto_update_ports,
-                                 flag("auto_update_ports")), top=8))
+        upd.append(check("Update installed ports automatically", settings.auto_update_ports,
+                         flag("auto_update_ports")))
         self_install = app_updater.can_self_update()
         kind = app_updater.install_kind()
-        upd.append(margins(check("Install ViceLauncher updates automatically" if self_install
-                                 else "Tell me about ViceLauncher updates automatically",
-                                 settings.auto_update_app, flag("auto_update_app")), top=8))
+        upd.append(check("Install ViceLauncher updates automatically" if self_install
+                         else "Tell me about ViceLauncher updates automatically",
+                         settings.auto_update_app, flag("auto_update_app")))
         if self_install:
             note_text = ("An automatic app update downloads the new AppImage, checks its SHA-256 and "
                          "replaces this file; it takes effect the next time you open the launcher.")
@@ -239,7 +243,22 @@ class SettingsWindow(Gtk.Window):
         runtime = page("runtime", "Runtime", "This PC, the tools an install needs, and how Windows ports run.")
 
         pc = card("This PC")
-        pc.append(label(rig.summary, wrap=True))
+        pc.append(label("GRAPHICS CARD", "field"))
+        choices = ["Automatic"] + system_info.gpu_choices()
+        gpu_pick = Gtk.DropDown.new_from_strings(choices)
+        want_gpu = (getattr(settings, "gpu_adapter", None) or "").strip()
+        gpu_pick.set_selected(choices.index(want_gpu) if want_gpu in choices else 0)
+        gpu_pick.set_tooltip_text("The fit score is worked out for this card.")
+
+        def gpu_changed(dropdown, _param) -> None:
+            if not self._ready:
+                return
+            index = dropdown.get_selected()
+            settings.gpu_adapter = None if index <= 0 or index >= len(choices) else choices[index]
+            save()
+        gpu_pick.connect("notify::selected", gpu_changed)
+        pc.append(gpu_pick)
+        pc.append(margins(label(rig.summary, wrap=True), top=8))
         pc.append(margins(label(rig.os, "meta"), top=2))
         pc.append(margins(label("The fit score on each port comes from this hardware, the port's GPU target and "
                                 "its measured frame rate.", "meta", "small", wrap=True), top=6, bottom=10))
@@ -249,6 +268,15 @@ class SettingsWindow(Gtk.Window):
         self.deps_box = box(True, 2)
         deps.append(self.deps_box)
         deps.append(margins(button("Check again", "secondary", self._fill_deps), top=10))
+        deps_row = box(False, 8)
+        deps_row.append(button("Runtime packs", "ghost",
+                               lambda: inform(self._window(), "Runtime packs",
+                                              "Runtime packs are installed on demand when a port recipe asks for "
+                                              "one (for example .NET, VC++ or D3D12 Agility). Check again lists "
+                                              "which tools are present."),
+                               tooltip="The runtimes and tools a port can ask for, in one list"))
+        deps_row.set_margin_top(6)
+        deps.append(deps_row)
         runtime.append(margins(deps, bottom=14))
 
         prot = card("Proton & compatibility")
@@ -361,12 +389,74 @@ class SettingsWindow(Gtk.Window):
             "that port is updated or reinstalled.", "meta", "small", wrap=True), left=24, top=10))
         saves.append(backup_card)
 
+        # ----------------------------------------------------------------------------- sessions
+        sessions = page("sessions", "Statistics",
+                        "What the launcher records while a port runs, and what a shared report can carry.")
+
+        recording = card("Recording")
+        recording.append(check("Keep a report of every play session", settings.session_reports,
+                               flag("session_reports")))
+        recording.append(note("The average, median, 5% and 1% lows, the time in each frame-rate band, peak "
+                              "memory and what the build itself reported. The first two minutes are left out "
+                              "of the figures. The last 20 sessions per port stay on this PC."))
+        recording.append(check("Sample CPU, RAM and VRAM during a session", settings.session_system,
+                               flag("session_system")))
+        recording.append(note("Every five seconds, without a package. Their peaks and the CPU average go in "
+                              "the report."))
+        recording.append(check("Take screenshots while a port runs", settings.session_screenshots,
+                               flag("session_screenshots")))
+        recording.append(note("At 960 pixels wide, kept on this PC with the report. When you share a report "
+                              "you pick which of them go with it, up to five."))
+        shot_row = box(False, 8)
+        shot_row.set_margin_start(24)
+        shot_row.append(label("One every", "meta", "small"))
+        self.shot_minutes = Gtk.Entry()
+        self.shot_minutes.set_width_chars(6)
+        try:
+            self.shot_minutes.update_property([Gtk.AccessibleProperty.LABEL],
+                                              ["Screenshot interval in minutes"])
+        except Exception:  # noqa: BLE001
+            pass
+        self.shot_minutes.set_text(f"{float(getattr(settings, 'session_shot_minutes', 12) or 12):g}")
+        self.shot_minutes.set_sensitive(bool(settings.session_screenshots))
+        self.shot_minutes.set_tooltip_text("How often one is taken, in minutes. 0.5 is every 30 seconds.")
+        shot_row.append(self.shot_minutes)
+        shot_row.append(label("minutes", "meta", "small"))
+        recording.append(margins(shot_row, left=24, top=4))
+
+        def shot_changed(_entry) -> None:
+            try:
+                value = float((self.shot_minutes.get_text() or "").strip().replace(",", "."))
+            except ValueError:
+                return
+            if value <= 0:
+                return
+            self.settings.session_shot_minutes = min(120.0, max(0.25, value))
+            save()
+        self.shot_minutes.connect("changed", shot_changed)
+        recording.append(margins(note(
+            "Decimals work: 0.5 is every 30 seconds. At most 60 stay per session, so a very short interval "
+            "stops at the sixtieth."), left=0))
+        sessions.append(margins(recording, bottom=14))
+
+        sharing = card("Sharing")
+        sharing.append(label(
+            "Every report has a Share button in the Statistics tab. Port reports are anonymous only: with the "
+            "switch above off, Share offers to turn it on first. The share window lists the version, GPU, CPU, "
+            "RAM and playtime that go with it, and lets you tick up to five of the session's screenshots. The "
+            "rest stay here, and a report is only sent when you press Share.", "meta", "small", wrap=True))
+        sessions.append(sharing)
+
         # ----------------------------------------------------------------------------- advanced
         advanced = page("advanced", "Advanced", "The switches most people never touch.")
 
         proxy_card = card("Network proxy")
         self.proxy_entry = Gtk.Entry()
         self.proxy_entry.set_hexpand(True)
+        try:
+            self.proxy_entry.update_property([Gtk.AccessibleProperty.LABEL], ["Proxy address"])
+        except Exception:  # noqa: BLE001
+            pass
         self.proxy_entry.set_text(settings.proxy_url or "")
         self.proxy_entry.set_sensitive(settings.proxy_enabled)
         self.proxy_hint = label("", "meta", "small", wrap=True)
@@ -421,20 +511,6 @@ class SettingsWindow(Gtk.Window):
         show_proxy_hint()
         advanced.append(margins(proxy_card, bottom=14))
 
-        sources = card("Port sources")
-        buildwatch = check("buildwatch.online (read first)", settings.source_buildwatch,
-                           lambda on: self._source("source_buildwatch", on))
-        buildwatch.set_tooltip_text("buildwatch.online — read first, with scores it measured itself")
-        sources.append(buildwatch)
-        sources.append(check("buildwatch.online's tracker list, for ports its build list does not carry",
-                             settings.source_portwatch,
-                             lambda on: self._source("source_portwatch", on)))
-        sources.append(check("Also list the top 15 ports from vi.hails.app", settings.hails_sources,
-                             lambda on: self._source("hails_sources", on)))
-        sources.append(note("buildwatch.online is read first and its numbers win. Its tracker list adds the ports "
-                            "its build list does not carry, and the hails ports are the only rows marked as "
-                            "not tested."))
-        advanced.append(margins(sources, bottom=14))
 
         mcp = card("MCP control (Claude, OpenCode)")
         mcp_status = label("", "meta", "small", wrap=True)
@@ -472,6 +548,28 @@ class SettingsWindow(Gtk.Window):
         self.mcp_url = mcp_url
         self.mcp_copy_button = mcp_copy_button
         advanced.append(margins(mcp, bottom=14))
+
+        sources = card("Port source")
+        sources.append(note("Ports come from PortWatch (portwatch-vi.xyz): its tracker and Lab data files are "
+                            "read directly and refreshed automatically."))
+        old_legacy = check("Show old PortWatch / legacy ports",
+                           bool(getattr(settings, "legacy_ports_enabled", False)),
+                           self._legacy_ports_changed)
+        old_legacy.set_tooltip_text("Show old ports saved from before the PortWatch switch. Ports installed on "
+                                    "this PC are always shown.")
+        sources.append(old_legacy)
+        sources.append(note("Old ports from before the PortWatch switch. Installed ports always stay in the "
+                            "list, even with this off."))
+        old_bw = check("Build Watch ports (as of 17 December 2026)",
+                       bool(getattr(settings, "show_buildwatch_ports", False)),
+                       self._buildwatch_snapshot_changed)
+        old_bw.set_tooltip_text("Also show every port Build Watch listed on 17 December 2026. Ports already on "
+                                "PortWatch are hidden so nothing appears twice. Installed ports always stay shown.")
+        sources.append(old_bw)
+        sources.append(note("Saved Build Watch list from 17 December 2026. Old ports not on PortWatch are shown "
+                            "alongside it; matching PortWatch ports are not duplicated. Installed ports always "
+                            "stay in the list."))
+        advanced.append(margins(sources, bottom=14))
 
         logs = card("Debug logs")
         lrow = box(False, 8)
@@ -697,15 +795,21 @@ class SettingsWindow(Gtk.Window):
 
     def _change_output(self) -> None:
         def picked(folder: str) -> None:
+            old_root = paths.output_root(self.settings)
+            if os.path.normcase(os.path.abspath(old_root)) != os.path.normcase(os.path.abspath(folder)):
+                saves_service.migrate_shared_saves(old_root, folder)
             self.settings.output_folder = folder
             port_store.save_settings(self.settings)
             self.output_text.set_text(folder)
         pick_folder(self._window(), "Where reports and save exports go", self.settings.output_folder, picked)
 
     def _default_output(self) -> None:
+        old_root = paths.output_root(self.settings)
         self.settings.output_folder = None
+        new_root = paths.output_root(self.settings)
+        saves_service.migrate_shared_saves(old_root, new_root)
         port_store.save_settings(self.settings)
-        self.output_text.set_text(paths.output_root(self.settings))
+        self.output_text.set_text(new_root)
 
     def _change_cache(self) -> None:
         def picked(folder: str) -> None:
@@ -744,11 +848,17 @@ class SettingsWindow(Gtk.Window):
         if self.theme_changed is not None:
             self.theme_changed(name)
 
-    def _source(self, attr: str, on: bool) -> None:
-        setattr(self.settings, attr, bool(on))
+    def _legacy_ports_changed(self, active: bool) -> None:
+        self.settings.legacy_ports_enabled = bool(active)
         port_store.save_settings(self.settings)
-        if self.sources_changed is not None:
-            self.sources_changed()
+        if self.ports_changed is not None:
+            self.ports_changed()
+
+    def _buildwatch_snapshot_changed(self, active: bool) -> None:
+        self.settings.show_buildwatch_ports = bool(active)
+        port_store.save_settings(self.settings)
+        if self.ports_changed is not None:
+            self.ports_changed()
 
     def _interval(self, index: int) -> None:
         if not self._ready:

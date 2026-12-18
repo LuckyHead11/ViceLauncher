@@ -1,0 +1,31 @@
+{
+  "id": "justcity",
+  "display": "JustCity",
+  "repo": "JustNowaa/JustCity",
+  "branch": "main",
+  "homepage": "https://github.com/JustNowaa/JustCity/releases",
+  "source": {
+    "type": "git",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "cargo",
+    "args": ""
+  },
+  "run": {
+    "exe": "app\\target\\release\\JustCity.exe",
+    "args": "",
+    "workingDir": "app"
+  },
+  "flags": [],
+  "writable": [
+    "*.log",
+    "*.cfg",
+    "Saves/**",
+    "cache/**",
+    "state/**",
+    "logs/**"
+  ],
+  "notes": "PortWatch port. Recipe assembled from the project README; adjust install/run details in Tools if the project changes layout.",
+  "saves": "%LOCALAPPDATA%/JustCity/data/7952987A/saves"
+}

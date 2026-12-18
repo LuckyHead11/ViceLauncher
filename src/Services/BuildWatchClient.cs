@@ -117,11 +117,9 @@ public static class BuildWatchClient
                 Repo = repo,
                 Summary = Str(project, "desc"),
                 Approach = Str(project, "status"),
-                Gpu = vendors.Contains("amd") && vendors.Contains("nvidia")
-                    ? new[] { "AMD", "NVIDIA" }
-                    : vendors.Contains("amd") ? new[] { "AMD" }
-                    : vendors.Contains("nvidia") ? new[] { "NVIDIA" }
-                    : Array.Empty<string>(),
+                Gpu = new[] { ("AMD", "amd"), ("NVIDIA", "nvidia"), ("Intel", "intel") }
+                    .Where(pair => vendors.Contains(pair.Item2))
+                    .Select(pair => pair.Item1).ToArray(),
                 FromBuildWatch = true,
                 Verified = project.TryGetProperty("verified", out var verified) && verified.ValueKind == JsonValueKind.True,
                 ManualScore = score > 0 ? score : null,

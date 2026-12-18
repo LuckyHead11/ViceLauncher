@@ -5,15 +5,17 @@
   <SolidColorBrush x:Key="Panel2Brush" Color="#F0F0ED"/>
   <SolidColorBrush x:Key="LineBrush" Color="#E2E2DD"/>
   <SolidColorBrush x:Key="TextBrush" Color="#14161A"/>
-  <SolidColorBrush x:Key="MutedBrush" Color="#6B7280"/>
+  <SolidColorBrush x:Key="MutedBrush" Color="#5F6672"/>
   <SolidColorBrush x:Key="TabBrush" Color="#3D444E"/>
   <SolidColorBrush x:Key="AccentBrush" Color="#5B3FE0"/>
   <SolidColorBrush x:Key="AccentTextBrush" Color="#FFFFFF"/>
-  <SolidColorBrush x:Key="SuccessBrush" Color="#2F7D4F"/>
+  <SolidColorBrush x:Key="SuccessBrush" Color="#276B43"/>
+  <SolidColorBrush x:Key="SuccessTextBrush" Color="#FFFFFF"/>
   <SolidColorBrush x:Key="DangerBrush" Color="#B23B30"/>
   <SolidColorBrush x:Key="WarnBrush" Color="#8A6A12"/>
   <SolidColorBrush x:Key="NvidiaBrush" Color="#4C7A00"/>
   <SolidColorBrush x:Key="AmdBrush" Color="#B42318"/>
+  <SolidColorBrush x:Key="IntelBrush" Color="#0E7C86"/>
   <SolidColorBrush x:Key="Chart1" Color="#5B3FE0"/>
   <SolidColorBrush x:Key="Chart2" Color="#1F6FB8"/>
   <SolidColorBrush x:Key="Chart3" Color="#7A3FD1"/>

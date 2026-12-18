@@ -168,7 +168,27 @@ def os_name() -> str:
     return m.group(1).strip() if m else "Linux"
 
 
-def detect() -> Rig:
+def gpu_choices() -> List[str]:
+    names: List[str] = []
+    for card in drm_cards():
+        name = _lspci_name(card.get("slot")) or _glx_renderer()
+        if name and name not in names:
+            names.append(name)
+    auto = best_gpu()[0]
+    if auto and auto != "Unknown GPU" and auto not in names:
+        names.insert(0, auto)
+    return names
+
+
+def detect(gpu_adapter: Optional[str] = None) -> Rig:
+    if gpu_adapter and gpu_adapter.strip():
+        want = gpu_adapter.strip()
+        for card in drm_cards():
+            name = _lspci_name(card.get("slot")) or ""
+            if name and name.lower() == want.lower():
+                vram = int(round(card["vram"] / 1024 ** 3)) if card["vram"] else 0
+                return Rig(gpu_name=name, gpu_vendor=card["vendor"], vram_gb=vram, cpu=cpu_name(),
+                           ram_gb=int(round(total_ram_gb())), os=os_name())
     name, vram, ven = best_gpu()
     return Rig(gpu_name=name, gpu_vendor=ven, vram_gb=vram, cpu=cpu_name(),
                ram_gb=int(round(total_ram_gb())), os=os_name())
@@ -179,6 +199,40 @@ def cargo_jobs(ram_gb: Optional[int] = None, cores: Optional[int] = None) -> int
     ram = int(ram_gb if ram_gb is not None else total_ram_gb())
     count = int(cores if cores is not None else (os.cpu_count() or 1))
     return max(1, min(max(1, count), max(1, ram // 8)))
+
+
+def find_game_folder(timeout: float = 20.0) -> Optional[str]:
+    """Look for game_scarlett_master.exe on mounted drives/home, shallowly (like Find it on Windows)."""
+    import time
+    skip = {"proc", "sys", "dev", "run", "snap", "tmp", ".cache", "node_modules", "target",
+            "AppData", "Windows", "System Volume Information", "lost+found"}
+    roots = [os.path.expanduser("~"), "/mnt", "/media"]
+    try:
+        for line in open("/proc/mounts", encoding="utf-8", errors="replace"):
+            parts = line.split()
+            if len(parts) >= 2 and parts[1].startswith("/") and not parts[1].startswith(
+                    ("/proc", "/sys", "/dev", "/run", "/snap", "/boot")):
+                roots.append(parts[1])
+    except OSError:
+        pass
+    started = time.monotonic()
+    visited = 0
+    seen = set()
+    for root in roots:
+        root = os.path.abspath(root)
+        if root in seen or not os.path.isdir(root):
+            continue
+        seen.add(root)
+        base_depth = root.rstrip("/").count("/")
+        for current, dirs, files in os.walk(root, topdown=True, onerror=lambda _e: None):
+            visited += 1
+            if visited > 40000 or time.monotonic() - started > timeout:
+                return None
+            depth = current.rstrip("/").count("/") - base_depth
+            dirs[:] = [d for d in dirs if d not in skip and not d.startswith(".")] if depth < 3 else []
+            if any(name.lower() in KNOWN_GAME_EXES for name in files):
+                return current
+    return None
 
 
 def scan(folder: str) -> GameFolderScan:

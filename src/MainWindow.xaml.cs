@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -81,12 +81,16 @@ public partial class MainWindow : Window
     private Effort? _launchOwner;
     private System.Diagnostics.Process? _currentProcess;
     private bool _portsChecking;
+    private int _portsLoadGen;
     private int _portsChecked;
     private int _portsOutdated;
     private int _portsUnknown;
     private bool _appChecked;
     private bool _appOutdated;
     private string? _listNote;
+    private string _playError = "";
+    private bool _detailNarrow;
+    private bool _showIncompatible;
     private string? _recipeError;
     private bool _autoUpdating;
     private bool _queueRunning;
@@ -131,6 +135,15 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        DetailScroll.SizeChanged += (_, e) =>
+        {
+            var narrow = e.NewSize.Width > 0 && e.NewSize.Width < 820;
+            if (narrow != _detailNarrow && _effort is not null && !_busy)
+            {
+                _detailNarrow = narrow;
+                BuildDetail();
+            }
+        };
         PortList.ItemsSource = _visible;
         // The first filter chip raises Checked while InitializeComponent is still setting fields.
         _uiReady = true;
@@ -208,9 +221,39 @@ public partial class MainWindow : Window
             ApplyCheckTimer();
             _clockTimer.Start();
             TrackerText.Text = "";
+            if (LegacyPorts.HideOldOnce(_settings)) PortStore.SaveSettings(_settings);
+            if (!_settings.PortwatchMigrationDone)
+            {
+                if (!LegacyPorts.NeedsPrompt(_settings))
+                {
+                    LegacyPorts.MarkFresh(_settings);
+                }
+                else
+                {
+                    var choice = Dialog.Show(this, "Build Watch is shutting down",
+                        "Build Watch is shutting down, meaning we won't have the same ports list as we usually do. Choose how to continue.",
+                        "PortWatch uses new port folders for some builds. After switching, move your saves to the new port with the Save manager.",
+                        new DialogChoice("Keep all of my old ports and enable PortWatch in the settings", "all", Primary: true),
+                        new DialogChoice("Keep my downloaded ports, and use PortWatch now", "installed"));
+                    if (choice == "all" || choice == "installed")
+                    {
+                        try
+                        {
+                            LegacyPorts.ApplyChoice(_settings, choice == "all");
+                        }
+                        catch (Exception ex)
+                        {
+                            DebugLog.Write("portwatch", "migration snapshot failed: " + ex.Message);
+                            _settings.PortwatchMigrationDone = true;
+                            PortStore.SaveSettings(_settings);
+                        }
+                    }
+                    // Closing or Escape cancels the migration; it is offered again next start.
+                }
+            }
             // Cached rows first: the list is on screen before any network call. The fresh check
             // then runs behind it, instead of holding the first paint for ten seconds.
-            var hadCache = BuildWatchClient.HasCache || File.Exists(PathService.TrackerCache);
+            var hadCache = PortWatchClient.HasCache;
             await LoadPortsAsync(false, notify: true, cacheOnly: hadCache);
             if (hadCache && _settings.CheckOnStart)
             {
@@ -285,219 +328,55 @@ public partial class MainWindow : Window
 
     private async Task LoadPortsAsync(bool force, bool notify, bool cacheOnly = false)
     {
+        var gen = ++_portsLoadGen;
         if (_effort is null && _rows.Count == 0)
         {
-            _listNote = force ? "Checking the tracker…" : "Loading ports…";
+            _listNote = force ? "Checking PortWatch\u2026" : "Loading ports\u2026";
             BuildDetail();
         }
 
-        ShowCheck(true, force ? "Checking the tracker…" : "Loading…");
-        _portsActivity = ActivityCenter.Shared.Start(force ? "Refreshing ports" : "Loading ports",
-            force ? "Checking the tracker and Build Watch…" : "Reading the port list…");
+        ShowCheck(true, force ? "Checking PortWatch\u2026" : "Loading\u2026");
+        var activity = ActivityCenter.Shared.Start(force ? "Refreshing ports" : "Loading ports",
+            force ? "Reading PortWatch's port list\u2026" : "Reading the port list\u2026");
+        _portsActivity = activity;
+        bool superseded() => gen != _portsLoadGen;
         try
         {
+            ActivityCenter.Shared.Update(activity, null, "Reading PortWatch\u2026");
+            var result = await PortWatchClient.LoadAsync(force, default, cacheOnly);
+            if (superseded()) return;
+            _playError = result.Top.Count == 0 && !string.IsNullOrWhiteSpace(result.Error) ? result.Error! : "";
             var candidates = new List<Effort>();
-            var usedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var usedRepos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            candidates.AddRange(result.Top);
 
-            // One row per port: an id seen once stays out, and so does a repository.
-            void Consider(Effort effort)
+            // Every shipped or user runner stays a first-class port row, merged by id/repo.
+            RunnerCatalog.MergeInto(candidates);
+
+            // One-time legacy Build Watch snapshot, plus the saved 2026-12-17 Build Watch list when enabled.
+            // With either switch off only installed old ports stay, so nothing installed ever disappears.
+            var legacy = LegacyPorts.Load(_settings);
+            var buildwatch = LegacyPorts.BuildWatchSnapshot();
+            legacy.AddRange(_settings.ShowBuildwatchPorts
+                ? buildwatch
+                : LegacyPorts.InstalledOnly(_settings, buildwatch));
+            if (legacy.Count > 0)
             {
-                if (string.IsNullOrWhiteSpace(effort.Id) || usedIds.Contains(effort.Id)) return;
-                // A tracker that drops the repository of a build this launcher ships (VODKA, a
-                // private build) still lets the recipe install it; use that repository instead.
-                if (string.IsNullOrWhiteSpace(effort.Repo))
+                var ids = new HashSet<string>(candidates.Select(e => e.Id), StringComparer.OrdinalIgnoreCase);
+                var repos = new HashSet<string>(
+                    candidates.Select(e => PortWatchClient.RepoKey(e.Repo)).Where(k => k.Length > 0),
+                    StringComparer.OrdinalIgnoreCase);
+                foreach (var extra in legacy)
                 {
-                    try
-                    {
-                        var known = RecipeStore.TryLoad(effort.Id);
-                        if (!string.IsNullOrWhiteSpace(known?.Repo)) effort.Repo = known!.Repo;
-                    }
-                    catch
-                    {
-                    }
-                }
-                // "kelvaroq (private)" is a build with nothing published: no install, no Play.
-                if (Effort.LooksPrivate(effort.Name)) effort.Private = true;
-                // VODKA 0.7.0 also runs on Radeon, so the badge must not claim NVIDIA only.
-                if (string.Equals(effort.Id, "vodka", StringComparison.OrdinalIgnoreCase)
-                    && !effort.Gpu.Any(g => g.Contains("AMD", StringComparison.OrdinalIgnoreCase)))
-                    effort.Gpu = effort.Gpu.Append("AMD").ToArray();
-                if (effort.Repo.Length > 0 && usedRepos.Contains(effort.Repo)) return;
-                usedIds.Add(effort.Id);
-                if (effort.Repo.Length > 0) usedRepos.Add(effort.Repo);
-                candidates.Add(effort);
-            }
-
-            // Both tracker calls start together; Build Watch is still awaited first because its
-            // numbers decide. The two HTTP fetches overlap instead of adding up.
-            var portWatchTask = _settings.SourcePortWatch
-                ? TrackerClient.LoadAsync(force, default, cacheOnly)
-                : null;
-
-            // Build Watch comes first and it decides: where it and another source both carry a
-            // port, these numbers are the ones shown. Its repository picks the recipe, so a port
-            // the launcher can install keeps the same id it always had.
-            BuildWatchResult? buildWatch = null;
-            // A runner with no progress of its own takes Build Watch's numbers when it appears there.
-            var liveRunners = new Dictionary<string, Effort>(StringComparer.OrdinalIgnoreCase);
-            if (_settings.SourceBuildWatch)
-            {
-                buildWatch = await BuildWatchClient.LoadAsync(force, default, cacheOnly);
-                foreach (var effort in buildWatch.Ports)
-                {
-                    // A build the tracker still lists under its old name (CNF) is the same port as
-                    // its new name (larpcity); keeping both would offer an install-less duplicate.
-                    if (RecipeStore.IsBuildWatchAlias(effort.Name)) continue;
-
-                    // A runner already carries this build with its own recipe, platform and badge;
-                    // listing the Build Watch copy as well would lose all of that. A runner whose
-                    // progress is still unrated (MiniXS before Build Watch lists it) takes these
-                    // numbers now, so it ranks automatically once it appears.
-                    // A tracker can name a build the runner list carries under a plainer name
-                    // ("SHADDER (v10.0)" is the runner "SHADDER"), and its URL can be a website.
-                    static string Bare(string text)
-                    {
-                        var cut = text.IndexOf('(');
-                        return (cut > 0 ? text[..cut] : text).Trim();
-                    }
-                    var liveId = RunnerCatalog.Has(effort.Id) ? effort.Id : RecipeStore.IdForRepo(effort.Repo);
-                    liveId ??= RunnerCatalog.All()
-                        .FirstOrDefault(r => string.Equals(Bare(r.Name), Bare(effort.Name),
-                                                           StringComparison.OrdinalIgnoreCase))?.Id;
-                    var liveRunner = liveId is null ? null : RunnerCatalog.Find(liveId);
-                    if (liveRunner is not null)
-                    {
-                        // Build Watch decides the rating for a port it carries, even when a recipe
-                        // already exists: its score and measurements are the fresh ones, while a
-                        // runner's own numbers only change with a new app build. (vodka read 90 in
-                        // the recipes after Build Watch put it at 94, so GIMZZY outranked it.)
-                        liveRunners[liveRunner.Id] = effort;
-                        continue;
-                    }
-
-                    var recipeId = RecipeStore.IdForRepo(effort.Repo);
-                    if (recipeId is not null)
-                    {
-                        effort.Id = recipeId;
-                        // The tracker names a build after its author when the project has no title of
-                        // its own; the recipe knows the port's name (Larpcity, not gamingwithhomie).
-                        var recipe = RecipeStore.TryLoad(recipeId);
-                        var display = !string.IsNullOrWhiteSpace(recipe?.Display)
-                            ? recipe!.Display
-                            : recipe?.BuildWatch;
-                        if (!string.IsNullOrWhiteSpace(display)) effort.Name = display;
-                        Consider(effort);
-                        continue;
-                    }
-
-                    // No repository: one build, several recipes hosted here (Whiplash has an AMD
-                    // and an NVIDIA one). Each becomes its own row, carrying the same numbers.
-                    var variants = RecipeStore.IdsForBuildWatch(effort.Name);
-                    if (variants.Count == 0) Consider(effort);
-
-                    foreach (var variant in variants)
-                    {
-                        var suffix = Suffix(variant);
-                        var variantEffort = new Effort
-                        {
-                            Id = variant,
-                            Name = variants.Count > 1 ? effort.Name + " (" + suffix + ")" : effort.Name,
-                            Repo = effort.Repo,
-                            Summary = effort.Summary,
-                            Approach = effort.Approach,
-                            Gpu = suffix switch
-                            {
-                                "AMD" => new[] { "AMD" },
-                                "NVIDIA" => new[] { "NVIDIA" },
-                                _ => effort.Gpu
-                            },
-                            FromBuildWatch = effort.FromBuildWatch,
-                            Verified = effort.Verified,
-                            ManualScore = effort.ManualScore,
-                            Percent = effort.Percent,
-                            Fps = effort.Fps,
-                            Story = effort.Story,
-                            Render = effort.Render,
-                            Stability = effort.Stability,
-                            Highlights = effort.Highlights,
-                            Blockers = effort.Blockers
-                        };
-                        if (string.IsNullOrWhiteSpace(variantEffort.Repo))
-                        {
-                            try { variantEffort.Repo = RecipeStore.Load(variant).Repo; }
-                            catch { }
-                        }
-                        Consider(variantEffort);
-                    }
-
+                    if (ids.Contains(extra.Id)) continue;
+                    var key = PortWatchClient.RepoKey(extra.Repo);
+                    if (key.Length > 0 && repos.Contains(key)) continue;
+                    extra.Legacy = true;
+                    extra.FromPortwatch = false;
+                    candidates.Add(extra);
+                    ids.Add(extra.Id);
+                    if (key.Length > 0) repos.Add(key);
                 }
             }
-
-            TrackerResult? result = null;
-            if (portWatchTask is not null)
-            {
-                result = await portWatchTask;
-                foreach (var effort in result.Top.Where(e =>
-                             e.Fps > 0 || PortStore.PortExists(_settings, e.Id) || RunnerCatalog.Has(e.Id)))
-                    Consider(effort);
-            }
-
-            // Runners neither tracker knows: shipped remotely or added on this PC.
-            foreach (var runner in RunnerCatalog.All())
-            {
-                if (candidates.Any(e => string.Equals(e.Id, runner.Id, StringComparison.OrdinalIgnoreCase)))
-                    continue;
-
-                var runnerEffort = new Effort
-                {
-                    Id = runner.Id,
-                    Name = runner.Name,
-                    Repo = runner.Recipe.Repo.Length > 0 ? runner.Recipe.Repo : runner.Repo,
-                    Approach = runner.Approach,
-                    Gpu = runner.Gpu,
-                    Summary = runner.Notes,
-                    Platform = runner.Platform,
-                    LinuxFit = runner.LinuxFit,
-                    Verified = runner.Verified,
-                    // A runner carries its own measured numbers; without them the row reads as unrated.
-                    Fps = runner.Fps,
-                    Render = runner.Render,
-                    Story = runner.Story,
-                    Stability = runner.Stability,
-                    Loads = runner.Fps > 0 ? 1 : 0,
-                    Boots = runner.Fps > 0 ? 1 : 0,
-                    Menu = runner.Fps > 0 ? 1 : 0,
-                    World = runner.Fps > 0 ? 1 : 0,
-                    Playable = runner.Fps > 0 ? 1 : 0
-                };
-                if (liveRunners.TryGetValue(runner.Id, out var live))
-                {
-                    runnerEffort.Fps = live.Fps;
-                    runnerEffort.Render = live.Render;
-                    runnerEffort.Story = live.Story;
-                    runnerEffort.Stability = live.Stability;
-                    runnerEffort.Verified = live.Verified || runner.Verified;
-                    runnerEffort.Loads = live.Loads;
-                    runnerEffort.Boots = live.Boots;
-                    runnerEffort.Menu = live.Menu;
-                    runnerEffort.World = live.World;
-                    runnerEffort.Playable = live.Playable;
-                }
-                // The percentage follows the same model the tracker uses, from the numbers above.
-                // A negative runner percent means "not ranked yet" (MiniXS before Build Watch lists
-                // it): it stays blank rather than inventing a progress figure.
-                runnerEffort.Percent = live is not null && live.Percent > 0
-                    ? live.Percent
-                    : runner.Percent > 0
-                        ? runner.Percent
-                        : runner.Percent < 0 ? 0 : Score.Percent(runnerEffort);
-                Consider(runnerEffort);
-            }
-
-            // vi.hails.app's ladder: the top ports the tracker does not carry, marked untested.
-            if (_settings.HailsSources)
-                await MergeHailsAsync(candidates, force);
 
             // A port this launcher dropped is still listed when it is installed, so the warning
             // gets seen. Nothing is deleted: the folder is the user's.
@@ -510,8 +389,9 @@ public partial class MainWindow : Window
 
             // The board's own numbers: how many reviews each port has, and whether it moved since
             // yesterday. One call, and a failure costs only the reviews column.
-            ActivityCenter.Shared.Update(_portsActivity, null, "Reading the Vice Board…");
+            ActivityCenter.Shared.Update(activity, null, "Reading the Vice Board\u2026");
             var snapshot = await BoardClient.BoardAsync(_settings);
+            if (superseded()) return;
             if (snapshot is not null)
             {
                 var byId = snapshot.Ports.ToDictionary(p => p.Id, p => p, StringComparer.OrdinalIgnoreCase);
@@ -527,9 +407,10 @@ public partial class MainWindow : Window
                 DailyTrend.Apply(candidates);
             }
 
-            // Build Watch does not publish star counts, so they come from GitHub, cached for a day.
-            ActivityCenter.Shared.Update(_portsActivity, null, "Reading repository stars…");
+            // GitHub star counts, cached for a day; failures and non-GitHub forges do not fail the list.
+            ActivityCenter.Shared.Update(activity, null, "Reading repository stars\u2026");
             await StarCounts.ApplyAsync(candidates);
+            if (superseded()) return;
 
             foreach (var effort in candidates)
             {
@@ -543,19 +424,13 @@ public partial class MainWindow : Window
                 effort.Fit = Score.Fit(effort, _rig);
             }
 
-            // A hails port has no measurements of its own, so the site's ladder score is the only
-            // quality figure there is; the row marks it as an estimate in its tooltip.
-            foreach (var effort in candidates.Where(e => e.FromHails))
-                effort.Fit = (int)Math.Round(effort.Percent);
-
-            // A native Linux build is the best fit that platform can get: no Proton, no translation.
-            // On Windows it is listed so it can be seen, but it has nothing to run.
             if (!OperatingSystem.IsWindows())
             {
-                foreach (var effort in candidates.Where(e =>
-                             string.Equals(e.Platform, "linux", StringComparison.OrdinalIgnoreCase)
-                             || e.LinuxBadge))
-                    effort.Fit = Math.Max(effort.Fit, effort.LinuxFit > 0 ? effort.LinuxFit : 92);
+                foreach (var effort in candidates)
+                {
+                    var floor = Score.NativeLinuxFit(effort, _rig);
+                    if (floor is not null) effort.Fit = Math.Max(effort.Fit, floor.Value);
+                }
             }
 
             // A link the user chose applies to every row, not only the one on screen: update
@@ -658,39 +533,31 @@ public partial class MainWindow : Window
                     BuildDetail();
             });
 
-            PortCountText.Text = ordered.Count + " ports";
+            PortCountText.Text = Count(ordered.Count, "port");
 
-            var now = result?.FetchedAt ?? buildWatch?.Updated ?? DateTime.UtcNow;
-            _listNote = null;
-            var trouble = result?.Error ?? buildWatch?.Error;
-            DebugLog.Write("sources", (result?.Offline == true ? "offline" : "online")
-                                      + " · build watch " + (buildWatch?.Ports.Count ?? 0)
-                                      + " · tracker " + (result?.Top.Count ?? 0)
+            var now = result.FetchedAt ?? DateTime.UtcNow;
+            _listNote = ordered.Count > 0 ? null : "Nothing to list — PortWatch could not be read. Press Refresh.";
+            var trouble = result.Error;
+            DebugLog.Write("portwatch", (result.Offline ? "offline" : "online")
                                       + " · " + ordered.Count + " listed"
                                       + (string.IsNullOrWhiteSpace(trouble) ? "" : " · " + trouble));
             _settings.LastCheckUtc = now.ToString("o");
             var fresh = DetectNewPorts(ordered);
             PortStore.SaveSettings(_settings);
 
-            // The tracker is one of three sources and can be switched off, so everything below
-            // has to cope with it not having been read at all.
-            TrackerText.Text = result is null
-                ? "buildwatch.online only"
-                : result.Offline
-                    ? (result.BuiltIn ? "offline · built-in list" : $"offline · last data {Ago(now)}")
-                    : $"checked {Ago(now)}";
-            TrackerText.ToolTip = result is null
-                ? "The tracker list is switched off; buildwatch.online's build list is the source."
-                : result.Offline
-                    ? $"Could not reach buildwatch.online: {result.Error}" +
-                      (result.BuiltIn ? " — the ports below shipped with this version and may be older." : "")
-                    : null;
+            TrackerText.Text = result.Offline
+                ? (result.BuiltIn ? "offline · built-in list" : $"offline · last data {Ago(now)}")
+                : $"checked {Ago(now)}";
+            TrackerText.ToolTip = result.Offline
+                ? $"Could not reach PortWatch: {result.Error}" +
+                  (result.BuiltIn ? " — the ports below shipped with this version and may be older." : "")
+                : null;
 
-            StatusText.Text = result is not null && result.Top.Count == 0 && !string.IsNullOrWhiteSpace(result.Error)
-                ? $"Could not read the tracker: {result.Error}"
-                : result is not null && result.BuiltIn
-                    ? $"Could not reach the tracker; showing the {ordered.Count} ports that ship with this version."
-                    : $"{ordered.Count} public ports · best for your rig: {ordered.FirstOrDefault()?.Name ?? "none"}";
+            StatusText.Text = result.Top.Count == 0 && !string.IsNullOrWhiteSpace(result.Error)
+                ? $"Could not read PortWatch: {result.Error}"
+                : result.BuiltIn
+                    ? $"Could not reach PortWatch; showing the {ordered.Count} ports that ship with this version."
+                    : $"{ordered.Count} PortWatch ports · best for your rig: {ordered.FirstOrDefault()?.Name ?? "none"}";
 
             var pick = _rows.FirstOrDefault(r => r.Effort.Id == selectedId) ?? _rows.FirstOrDefault();
             if (pick is not null)
@@ -708,10 +575,12 @@ public partial class MainWindow : Window
                 BuildDetail();
             }
 
-            ActivityCenter.Shared.Complete(_portsActivity, ordered.Count + " ports listed");
-            _portsActivity = null;
+            ActivityCenter.Shared.Complete(activity, ordered.Count + " ports listed");
+            if (ReferenceEquals(_portsActivity, activity)) _portsActivity = null;
             await CheckPortUpdatesAsync();
+            if (superseded()) return;
             await CheckAppUpdateAsync();
+            if (superseded()) return;
 
             // A port's fit can be recomputed while those checks run; sort once more so the rail
             // always reads in the order its numbers say it does.
@@ -721,20 +590,34 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            ActivityCenter.Shared.Fail(_portsActivity, ex.Message);
-            _portsActivity = null;
-            StatusText.Text = "Tracker failed: " + ex.Message;
-            _listNote = "Nothing to list — the tracker could not be read. Press Refresh.";
+            if (superseded())
+            {
+                ActivityCenter.Shared.Cancel(activity, "Superseded");
+                return;
+            }
+            ActivityCenter.Shared.Fail(activity, ex.Message);
+            if (ReferenceEquals(_portsActivity, activity)) _portsActivity = null;
+            StatusText.Text = "PortWatch failed: " + ex.Message;
+            if (_rows.Count == 0) _playError = ex.Message;
+            _listNote = "Nothing to list \u2014 PortWatch could not be read. Press Refresh.";
             if (_effort is null) BuildDetail();
+            if (IsLoaded) RefreshPlay();
         }
         finally
         {
-            if (_portsActivity is not null)
+            if (superseded())
             {
-                ActivityCenter.Shared.Complete(_portsActivity, "Port list loaded");
-                _portsActivity = null;
+                ActivityCenter.Shared.Cancel(activity, "Superseded");
             }
-            ShowCheck(false, null);
+            else
+            {
+                if (_portsActivity is not null)
+                {
+                    ActivityCenter.Shared.Complete(_portsActivity, "Port list loaded");
+                    _portsActivity = null;
+                }
+                ShowCheck(false, null);
+            }
         }
     }
 
@@ -813,14 +696,22 @@ public partial class MainWindow : Window
             if (!hit) return false;
         }
 
+        if (!_showIncompatible && !row.IsInstalled && Score.WrongVendor(row.Effort, _rig)) return false;
+
         return _filter switch
         {
             "installed" => row.IsInstalled,
             "update" => row.NeedsUpdate,
-            "untested" => row.Effort.FromHails,
             "custom" => RunnerCatalog.IsUserEntry(row.Effort.Id),
             _ => true
         };
+    }
+
+    private void Incompat_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_uiReady) return;
+        _showIncompatible = IncompatCheck.IsChecked == true;
+        RefreshVisible();
     }
 
     private void RefreshVisible()
@@ -841,6 +732,19 @@ public partial class MainWindow : Window
         }
 
         if (keep is not null && show.Contains(keep)) PortList.SelectedItem = keep;
+        else if (show.Count > 0)
+        {
+            PortList.SelectedItem = show[0];
+            if (!ReferenceEquals(_effort, show[0].Effort)) LoadPort(show[0]);
+        }
+        else
+        {
+            PortList.SelectedItem = null;
+            _row = null;
+            _effort = null;
+            _recipe = null;
+            BuildDetail();
+        }
         FilterNote.Text = show.Count == _rows.Count ? "" : $"{show.Count} of {_rows.Count}";
         if (IsLoaded) RefreshPlay();
     }
@@ -908,6 +812,10 @@ public partial class MainWindow : Window
         return total;
     }
 
+    /// <summary>Singular/plural user-facing counts, never "1 file(s)".</summary>
+    private static string Count(int n, string singular, string? plural = null) =>
+        n + " " + (n == 1 ? singular : plural ?? singular + "s");
+
     private void UpdateSortHeads()
     {
         var arrow = _sortDesc ? " ▾" : " ▴";
@@ -915,6 +823,7 @@ public partial class MainWindow : Window
         SpeedHead.Content = "SPEED" + (_sortKey == "speed" ? arrow : "");
         GraphicsHead.Content = "GRAPHICS" + (_sortKey == "graphics" ? arrow : "");
         ProgressHead.Content = "PROGRESS" + (_sortKey == "progress" ? arrow : "");
+        ReviewsHead.Content = "REVIEWS" + (_sortKey == "reviews" ? arrow : "");
     }
 
     private List<Effort> DetectNewPorts(List<Effort> ordered)
@@ -973,69 +882,6 @@ public partial class MainWindow : Window
             CheckBar.IsIndeterminate = false;
             UpdateCheckText();
         }
-    }
-
-    /// <summary>A determinate check bar, for work whose steps are countable (the hails ladder).</summary>
-    private void ShowCheckProgress(string label, double percent)
-    {
-        CheckBar.Visibility = Visibility.Visible;
-        CheckBar.IsIndeterminate = false;
-        CheckBar.Minimum = 0;
-        CheckBar.Maximum = 100;
-        CheckBar.Value = Math.Clamp(percent, 0, 100);
-        CheckText.Text = label;
-        CheckText.Foreground = Brush("TextBrush");
-        if (_portsActivity is not null)
-            ActivityCenter.Shared.Update(_portsActivity, percent, label);
-        StatusText.Text = label;
-    }
-
-    /// <summary>
-    /// Adds the top of vi.hails.app's ladder to the board, skipping every port the tracker already
-    /// carries: the two sites overlap, and a reader must not see the same port twice.
-    /// </summary>
-    private async Task MergeHailsAsync(List<Effort> candidates, bool force)
-    {
-        ShowCheckProgress("Reading vi.hails.app…", 4);
-
-        var result = await HailsClient.LoadAsync(force);
-        if (result.Ports.Count == 0)
-        {
-            if (!string.IsNullOrWhiteSpace(result.Error)) AppendLog("vi.hails.app: " + result.Error);
-            return;
-        }
-
-        // Two keys, because the tracker uses "owner/name" and the roster of runners may too.
-        var repos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var known in candidates)
-        {
-            var key = HailsClient.RepoKey(known.Repo);
-            if (key.Length > 0) repos.Add(key);
-            ids.Add(known.Id);
-        }
-
-        var added = 0;
-        for (var i = 0; i < result.Ports.Count; i++)
-        {
-            var port = result.Ports[i];
-            var key = HailsClient.RepoKey(port.Repo);
-            var duplicate = key.Length > 0 && repos.Contains(key);
-
-            if (!duplicate && !ids.Contains(port.Id))
-            {
-                if (key.Length > 0) repos.Add(key);
-                ids.Add(port.Id);
-                candidates.Add(port);
-                added++;
-            }
-
-            ShowCheckProgress($"vi.hails.app: {i + 1} of {result.Ports.Count} ranked",
-                6 + 88.0 * (i + 1) / result.Ports.Count);
-        }
-
-        AppendLog($"vi.hails.app: {added} added, {result.Ports.Count - added} already listed here");
-        if (result.Offline) AppendLog("vi.hails.app: keeping the last copy (" + result.Error + ")");
     }
 
     private void UpdateCheckText()
@@ -1355,8 +1201,8 @@ public partial class MainWindow : Window
         if (key is Key.Up or Key.Down or Key.Left or Key.Right)
         {
             // On the tab strip, left and right change page and down steps into the page.
-            if (focus is RadioButton tab && (tab == TabPlay || tab == TabPorts || tab == TabSessions
-                                             || tab == TabSettings))
+            if (focus is RadioButton tab && (tab == TabPlay || tab == TabPorts || tab == TabMods
+                                             || tab == TabSessions || tab == TabSettings))
             {
                 if (key is Key.Right) CycleTab(1);
                 else if (key is Key.Left) CycleTab(-1);
@@ -2229,12 +2075,28 @@ public partial class MainWindow : Window
         }
     }
 
-    private UIElement EmptySessionCard(string title, string text)
+    private UIElement EmptySessionCard(string title, string text, string action = "Open Ports",
+                                       Action? onClick = null)
     {
         var stack = new StackPanel { MaxWidth = 640 };
         stack.Children.Add(Heading(title));
         stack.Children.Add(Muted(text));
-        return stack;
+        var button = new Button
+        {
+            Content = action,
+            Style = (Style)FindResource("Secondary"),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 12, 0, 0)
+        };
+        button.Click += (_, _) => (onClick ?? (() => SelectTab("ports")))();
+        stack.Children.Add(button);
+        return new Border
+        {
+            Style = (Style)FindResource("StaticCard"),
+            Padding = new Thickness(18, 16, 18, 18),
+            Margin = new Thickness(0, 0, 12, 12),
+            Child = stack
+        };
     }
 
     private void OpenSession(SessionReport report)
@@ -2275,7 +2137,7 @@ public partial class MainWindow : Window
                 {
                     Text = report.Shots.Count == 1 ? "1 shot" : $"{report.Shots.Count} shots",
                     Style = (Style)FindResource("ColHead"),
-                    FontSize = 8.5
+                    FontSize = 11
                 }
             };
             DockPanel.SetDock(chip, Dock.Right);
@@ -2400,7 +2262,7 @@ public partial class MainWindow : Window
     {
         Text = text,
         Style = (Style)FindResource("Mono"),
-        FontSize = 9.5,
+        FontSize = 11,
         Foreground = Brush(colorKey ?? "MutedBrush"),
         TextWrapping = TextWrapping.NoWrap,
         VerticalAlignment = VerticalAlignment.Center
@@ -2430,7 +2292,7 @@ public partial class MainWindow : Window
         {
             Text = label,
             Style = (Style)FindResource("ColHead"),
-            FontSize = 8.5,
+            FontSize = 11,
             Margin = new Thickness(0, 2, 0, 0)
         });
         return stack;
@@ -2592,7 +2454,7 @@ public partial class MainWindow : Window
                         {
                             Text = $"{SessionFormat.Clock(report.ShotSeconds[i])} into the session",
                             Style = (Style)FindResource("Meta"),
-                            FontSize = 10,
+                            FontSize = 11,
                             Margin = new Thickness(2, 5, 0, 1)
                         });
                     var shotCard = new Border
@@ -2680,7 +2542,7 @@ public partial class MainWindow : Window
 
         return new Border
         {
-            Style = (Style)FindResource("SessionCard"),
+            Style = (Style)FindResource("StaticCard"),
             Padding = new Thickness(14),
             Margin = new Thickness(0, 8, 0, 0),
             Child = stack
@@ -2734,7 +2596,7 @@ public partial class MainWindow : Window
         {
             Text = label,
             Style = (Style)FindResource("ColHead"),
-            FontSize = 9,
+            FontSize = 11,
             Margin = new Thickness(0, 3, 0, 0)
         });
         return stack;
@@ -2755,7 +2617,7 @@ public partial class MainWindow : Window
         {
             Text = label,
             Style = (Style)FindResource("ColHead"),
-            FontSize = 8.5,
+            FontSize = 11,
             Margin = new Thickness(0, 2, 0, 0)
         });
         return stack;
@@ -2827,7 +2689,7 @@ public partial class MainWindow : Window
         {
             Text = $"  {band.Seconds:0.#} s · {band.Percent:0.#}%",
             Style = (Style)FindResource("Mono"),
-            FontSize = 9.5,
+            FontSize = 11,
             Foreground = Brush("MutedBrush"),
             VerticalAlignment = VerticalAlignment.Center
         });
@@ -2954,12 +2816,14 @@ public partial class MainWindow : Window
 
         if (_playRow is null)
         {
-            PlayEyebrow.Text = "NO PORTS YET";
-            PlayTitle.Text = "Reading the trackers";
-            PlayStatus.Text = "The list appears here as soon as it arrives.";
-            PlayHint.Text = "";
-            SetButtonText(PlayNowButton, "Play");
-            PlayNowButton.IsEnabled = false;
+            PlayEyebrow.Text = _playError.Length > 0 ? "PORTWATCH UNAVAILABLE" : "NO PORTS YET";
+            PlayTitle.Text = _playError.Length > 0 ? "Could not read PortWatch" : "Reading the trackers";
+            PlayStatus.Text = _playError.Length > 0
+                ? "Check your connection, then press Retry."
+                : "The list appears here as soon as it arrives.";
+            PlayHint.Text = _playError.Length > 0 ? _playError : "";
+            SetButtonText(PlayNowButton, _playError.Length > 0 ? "Retry" : "Play");
+            PlayNowButton.IsEnabled = _playError.Length > 0;
             PlayRepoButton.Visibility = Visibility.Collapsed;
             PlayStatFit.Text = PlayStatBoard.Text = PlayStatLast.Text = PlayStatTime.Text = "\u2014";
             BuildQuickPlay();
@@ -3067,19 +2931,20 @@ public partial class MainWindow : Window
             {
                 Text = "No port is gaining players over the last day.",
                 Style = (Style)FindResource("Meta"),
-                FontSize = 10.5
+                FontSize = 11
             });
             return;
         }
 
         foreach (var trend in trends)
         {
-            var line = new Border
+            var line = new Button
             {
-                CornerRadius = new CornerRadius(7),
+                Style = (Style)FindResource("TableRow"),
                 Padding = new Thickness(8, 5, 8, 5),
-                Background = Brushes.Transparent,
-                Cursor = System.Windows.Input.Cursors.Hand
+                Margin = new Thickness(0, 0, 0, 2),
+                Tag = trend.Id,
+                ToolTip = $"Open {trend.Name} in Ports"
             };
             var grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -3090,7 +2955,7 @@ public partial class MainWindow : Window
             {
                 Text = $"+{trend.Delta} playing  ·  {trend.Playing} now",
                 Style = (Style)FindResource("Mono"),
-                FontSize = 10,
+                FontSize = 11,
                 Foreground = Brush("SuccessBrush"),
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(12, 0, 2, 0)
@@ -3098,13 +2963,11 @@ public partial class MainWindow : Window
             Grid.SetColumn(delta, 1);
             grid.Children.Add(delta);
 
-            line.Child = grid;
-            line.MouseEnter += (_, _) => line.Background = Brush("Panel2Brush");
-            line.MouseLeave += (_, _) => line.Background = Brushes.Transparent;
-            var id = trend.Id;
-            line.MouseLeftButtonUp += (_, _) =>
+            line.Content = grid;
+            AutomationProperties.SetName(line, $"Open {trend.Name} in Ports, +{trend.Delta} playing");
+            line.Click += (_, _) =>
             {
-                var row = RowById(id);
+                var row = RowById(trend.Id);
                 if (row is null) return;
                 if (!MatchesFilter(row))
                 {
@@ -3224,16 +3087,21 @@ public partial class MainWindow : Window
 
         if (tiles.Count == 0)
         {
+            QuickPlayGrid.Columns = 1;
             QuickPlayGrid.Children.Add(new TextBlock
             {
-                Text = "No ports yet. They appear here once the trackers answer.",
+                Text = _playError.Length > 0
+                    ? "Could not read PortWatch: " + _playError + " Press Retry to try again."
+                    : "No ports yet. They appear here once the trackers answer.",
                 Style = (Style)FindResource("Meta"),
                 FontSize = 11,
-                Margin = new Thickness(2, 8, 0, 0)
+                Margin = new Thickness(2, 8, 0, 0),
+                TextWrapping = TextWrapping.Wrap
             });
             return;
         }
 
+        QuickPlayGrid.Columns = Math.Clamp(tiles.Count, 1, 4);
         for (var i = 0; i < tiles.Count; i++)
         {
             var (kicker, row) = tiles[i];
@@ -3244,7 +3112,7 @@ public partial class MainWindow : Window
                        + (trend is { Delta: > 0 } ? $"   ·   +{trend.Delta} playing" : "");
 
             var stack = new StackPanel();
-            stack.Children.Add(new TextBlock { Text = kicker, Style = (Style)FindResource("ColHead"), FontSize = 8.5 });
+            stack.Children.Add(new TextBlock { Text = kicker, Style = (Style)FindResource("ColHead"), FontSize = 11 });
             stack.Children.Add(new TextBlock
             {
                 Text = row.Effort.Name,
@@ -3257,7 +3125,7 @@ public partial class MainWindow : Window
             {
                 Text = meta,
                 Style = (Style)FindResource("Meta"),
-                FontSize = 10.5,
+                FontSize = 11,
                 Margin = new Thickness(0, 3, 0, 0),
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
@@ -3276,6 +3144,7 @@ public partial class MainWindow : Window
                 Content = stack,
                 Margin = new Thickness(0, 0, i == tiles.Count - 1 ? 0 : 9, 0),
                 Tag = row,
+                MinWidth = 0,
                 ToolTip = "Open " + row.Effort.Name + " in the ports list: install state and every action"
             };
             AutomationProperties.SetName(tile, "Open " + row.Effort.Name + " in Ports");
@@ -3351,7 +3220,7 @@ public partial class MainWindow : Window
                 Text = (state.IsReady ? "Installed" : "Not installed")
                        + (state.LastRunUtc is null ? "" : "   ·   " + Ago(state.LastRunUtc.Value)),
                 Style = (Style)FindResource("Meta"),
-                FontSize = 10.5,
+                FontSize = 11,
                 Margin = new Thickness(0, 3, 0, 0)
             });
             stack.Children.Add(new TextBlock
@@ -3444,7 +3313,7 @@ public partial class MainWindow : Window
             {
                 Text = note.Published is null ? "" : "· " + note.Published.Value.ToLocalTime().ToString("d MMM yyyy"),
                 Style = (Style)FindResource("Meta"),
-                FontSize = 10.5,
+                FontSize = 11,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(10, 0, 0, 0)
             };
@@ -3458,7 +3327,7 @@ public partial class MainWindow : Window
             {
                 Style = (Style)FindResource("Ghost"),
                 Content = "Open on GitHub ↗",
-                FontSize = 10.5,
+                FontSize = 11,
                 HorizontalAlignment = HorizontalAlignment.Left,
                 Padding = new Thickness(0, 4, 0, 0),
                 Tag = note.Url
@@ -3466,16 +3335,24 @@ public partial class MainWindow : Window
             open.Click += (_, _) => OpenPath((string)open.Tag);
             body.Children.Add(open);
 
-            var expander = new Expander
+            // A themed header + body, matching the GTK revealer rather than the system Expander.
+            var headButton = new Button
             {
-                Header = header,
-                Content = body,
-                IsExpanded = i == 0,
-                Foreground = Brush("TextBrush"),
+                Style = (Style)FindResource("TableRow"),
+                Content = header,
+                Padding = new Thickness(8, 6, 8, 6),
                 HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                Margin = new Thickness(0, 0, 0, 2)
+                Tag = body
             };
-            WhatsNewList.Children.Add(expander);
+            body.Visibility = i == 0 ? Visibility.Visible : Visibility.Collapsed;
+            headButton.Click += (_, _) =>
+            {
+                body.Visibility = body.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+            };
+            var noteRow = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
+            noteRow.Children.Add(headButton);
+            noteRow.Children.Add(body);
+            WhatsNewList.Children.Add(noteRow);
         }
     }
 
@@ -3483,7 +3360,12 @@ public partial class MainWindow : Window
 
     private void PlayNow_Click(object sender, RoutedEventArgs e)
     {
-        if (_playRow is null) { SelectTab("ports"); return; }
+        if (_playRow is null)
+        {
+            if (_playError.Length > 0) _ = LoadPortsAsync(true, notify: true);
+            else SelectTab("ports");
+            return;
+        }
         PlayPort(_playRow);
     }
 
@@ -3562,14 +3444,14 @@ public partial class MainWindow : Window
                 if (_effort is not null) BuildDetail();
             };
             page.CheckNow = async () => await LoadPortsAsync(true, notify: true);
-            page.SourcesChanged = () => _ = LoadPortsAsync(true, notify: false);
-            page.McpChanged = () => ApplyMcp();
+                page.McpChanged = () => ApplyMcp();
             page.GpuChanged = () =>
             {
                 ApplySelectedGpu();
                 if (_effort is not null) BuildDetail();
                 PortList.Items.Refresh();
             };
+            page.SourcesChanged = () => _ = LoadPortsAsync(true, notify: false);
 
             // The settings window's own content becomes the tab: same controls, same handlers,
             // no second window. Its footer only closed the dialog, so it goes.
@@ -3747,9 +3629,7 @@ public partial class MainWindow : Window
         if (string.Equals(e.Platform, "linux", StringComparison.OrdinalIgnoreCase) && OperatingSystem.IsWindows())
             DetailPanel.Children.Add(BuildLinuxOnlyNotice());
 
-        if (e.FromHails)
-            DetailPanel.Children.Add(BuildHailsNotice());
-        else if (!e.Private && !RecipeStore.HasRecipe(e.Id))
+        if (!e.Private && !RecipeStore.HasRecipe(e.Id))
             DetailPanel.Children.Add(BuildUnsupportedNotice());
 
         if (RunnerCatalog.IsUserEntry(e.Id))
@@ -3788,8 +3668,37 @@ public partial class MainWindow : Window
         DetailScroll.ScrollToTop();
     }
 
+    /// <summary>Set the detail-wide flag before building the card, so first paint reflows correctly.</summary>
+    private void UpdateDetailWidth()
+    {
+        var width = DetailScroll?.ActualWidth ?? 0;
+        if (width > 0) _detailNarrow = width < 820;
+    }
+
     private UIElement BuildBody(Effort e)
     {
+        UpdateDetailWidth();
+        var left = new StackPanel();
+        left.Children.Add(BuildAbout(e));
+
+        var prosCons = BuildProsCons(e);
+        if (prosCons is not null) left.Children.Add(prosCons);
+        var side = (FrameworkElement)BuildSideCard();
+
+        if (_detailNarrow)
+        {
+            var single = new StackPanel
+            {
+                MaxWidth = 1080,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                Margin = new Thickness(0, 2, 0, 0)
+            };
+            single.Children.Add(left);
+            side.Margin = new Thickness(0, 16, 0, 0);
+            single.Children.Add(side);
+            return single;
+        }
+
         var grid = new Grid
         {
             MaxWidth = 1080,
@@ -3799,18 +3708,9 @@ public partial class MainWindow : Window
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(32) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(300) });
-
-        var left = new StackPanel();
-        left.Children.Add(BuildAbout(e));
-
-        var prosCons = BuildProsCons(e);
-        if (prosCons is not null) left.Children.Add(prosCons);
         grid.Children.Add(left);
-
-        var side = BuildSideCard();
         Grid.SetColumn(side, 2);
         grid.Children.Add(side);
-
         return grid;
     }
 
@@ -3832,9 +3732,9 @@ public partial class MainWindow : Window
     {
         var stops = place switch
         {
-            1 => new[] { "#8A5A12", "#FFD36A", "#FFF4C9", "#E9A93C", "#8A5A12" },        // gold
-            2 => new[] { "#6E7278", "#C9CDD4", "#F4F6F8", "#A9AEB6", "#6E7278" },        // silver
-            _ => new[] { "#6B3A1A", "#C97B3A", "#F0B27A", "#B96B34", "#6B3A1A" }         // bronze
+            1 => new[] { "#6B4708", "#A06A14", "#8A5A12", "#A06A14", "#6B4708" },        // gold, readable on both themes
+            2 => new[] { "#4F5358", "#70757D", "#5F6368", "#70757D", "#4F5358" },        // silver
+            _ => new[] { "#5A2E12", "#8B4513", "#6B3A1A", "#8B4513", "#5A2E12" }         // bronze
         };
         var brush = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
         for (var i = 0; i < stops.Length; i++)
@@ -4179,7 +4079,7 @@ public partial class MainWindow : Window
 
         _uninstall = new Button
         {
-            Style = (Style)FindResource("Ghost"),
+            Style = (Style)FindResource("Danger"),
             Content = "Uninstall",
             Margin = new Thickness(8, 0, 0, 0),
             Visibility = PortStore.PortExists(_settings, _effort!.Id) ? Visibility.Visible : Visibility.Collapsed
@@ -4204,12 +4104,14 @@ public partial class MainWindow : Window
         {
             outer.Children.Add(new TextBlock
             {
-                Text = $"{played.PlaytimeText} played  \u00b7  {played.Runs} run{(played.Runs == 1 ? "" : "s")}",
+                Text = $"{played.PlaytimeText} played  \u00b7  {Count(played.Runs, "run")}",
                 Style = (Style)FindResource("Meta"),
                 FontSize = 11.5,
                 Margin = new Thickness(0, 10, 0, 12)
             });
         }
+        var shaderNote = ShaderNote();
+        if (!string.IsNullOrWhiteSpace(shaderNote.Text)) outer.Children.Add(shaderNote);
         return outer;
     }
 
@@ -4266,10 +4168,10 @@ public partial class MainWindow : Window
         }
 
         var skipNote = skipped > 0
-            ? $"\n\n{skipped} port(s) are skipped: no repository or no install recipe."
+            ? $"\n\n{Count(skipped, "port")} are skipped: no repository or no install recipe."
             : "";
         var answer = Dialog.Confirm(this, "Install all ports?",
-            $"Install {missing.Count} port(s) one after another?\n\nEach one downloads or builds in turn; you can stop the queue by installing nothing else.{skipNote}",
+            $"Install {Count(missing.Count, "port")} one after another?\n\nEach one downloads or builds in turn; use the install queue window to skip the current port or stop the queue.{skipNote}",
             "Start installing");
         if (!answer) return;
 
@@ -4312,8 +4214,8 @@ public partial class MainWindow : Window
 
         var names = string.Join(", ", outdated.Take(5).Select(r => r.Name));
         if (outdated.Count > 5) names += ", …";
-        var answer = Dialog.Confirm(this, $"Update {outdated.Count} port(s)?",
-            $"Update {names} one after another?\n\nEach update downloads or builds in turn; the task bar shows the port that is updating and lets you skip it.",
+        var answer = Dialog.Confirm(this, $"Update {Count(outdated.Count, "port")}?",
+            $"Update {names} one after another?\n\nEach update downloads or builds in turn; use the install queue window to skip the current port or stop the queue.",
             "Start updating");
         if (!answer) return;
 
@@ -4534,8 +4436,8 @@ public partial class MainWindow : Window
     {
         var hasBuild = e.Fps > 0;
 
-        var grid = new Grid { MaxWidth = 1080, HorizontalAlignment = HorizontalAlignment.Left };
-        for (var i = 0; i < 4; i++)
+        var grid = new Grid { MaxWidth = 1200, HorizontalAlignment = HorizontalAlignment.Left };
+        for (var i = 0; i < 5; i++)
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
         grid.Children.Add(BandCell("FIT FOR THIS PC", hasBuild ? e.Fit.ToString() : "–",
@@ -4567,6 +4469,27 @@ public partial class MainWindow : Window
             hasBuild ? Score.RenderLabel(e.Render) : "no playable build", hasBuild, false);
         Grid.SetColumn(graphics, 3);
         grid.Children.Add(graphics);
+
+        var hasMemory = e.VramGb > 0 || e.RamGb > 0;
+        string memoryValue, memorySub;
+        if (e.VramGb > 0)
+        {
+            memoryValue = $"{e.VramGb:0.#} GB";
+            memorySub = e.RamGb > 0 ? $"VRAM · {e.RamGb:0.#} GB RAM" : "VRAM used on the test rig";
+        }
+        else if (e.RamGb > 0)
+        {
+            memoryValue = $"{e.RamGb:0.#} GB";
+            memorySub = "RAM used on the test rig";
+        }
+        else
+        {
+            memoryValue = "–";
+            memorySub = "not measured";
+        }
+        var memory = BandCell("MEMORY USE", memoryValue, memorySub, hasMemory, false);
+        Grid.SetColumn(memory, 4);
+        grid.Children.Add(memory);
 
         var stack = new StackPanel();
         stack.Children.Add(grid);
@@ -4683,11 +4606,6 @@ public partial class MainWindow : Window
         BuildNotice("This port has not been officially supported by this Launcher",
             "Expect issues and wait for an update.", kind: "unsupported");
 
-    private UIElement BuildHailsNotice() =>
-        BuildNotice("Listed by vi.hails.app - not tested to work",
-            (_effort?.Summary ?? "") + " Its ranking comes from players' reports on that site. This launcher "
-            + "has no recipe for it yet, so add it as a runner if you want to try it.", kind: "hails");
-
     private UIElement BuildCustomNotice() =>
         BuildNotice("Custom runner - not verified",
             OperatingSystem.IsWindows()
@@ -4776,7 +4694,7 @@ public partial class MainWindow : Window
             {
                 Style = (Style)FindResource("Ghost"),
                 Content = "Dismiss",
-                FontSize = 10.5,
+                FontSize = 11,
                 Padding = new Thickness(8, 3, 8, 3),
                 Margin = new Thickness(10, -2, -6, 0),
                 VerticalAlignment = VerticalAlignment.Top,
@@ -4820,11 +4738,11 @@ public partial class MainWindow : Window
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
 
-        // One 720-wide column for both, so the caption is centred on the bar rather than the window.
+        // One column up to 720 wide, stretching with the detail pane so it never clips.
         var stack = new StackPanel
         {
-            Width = 720,
-            HorizontalAlignment = HorizontalAlignment.Left,
+            MaxWidth = 720,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
             Margin = new Thickness(0, 0, 0, 10)
         };
         stack.Children.Add(_bar);
@@ -4852,7 +4770,7 @@ public partial class MainWindow : Window
                         ? "No install recipe, so there is no release list."
                         : "This port installs a fixed package; there is no release list to choose from.",
                     Style = (Style)FindResource("Meta"),
-                    FontSize = 10.5,
+                    FontSize = 11,
                     TextWrapping = TextWrapping.Wrap,
                     Margin = new Thickness(0, 6, 0, 0)
                 });
@@ -4866,7 +4784,7 @@ public partial class MainWindow : Window
         {
             Text = string.IsNullOrWhiteSpace(folder) ? "not set — open Settings and pick it" : folder,
             Style = (Style)FindResource("Mono"),
-            FontSize = 10.5,
+            FontSize = 11,
             Foreground = Brush(string.IsNullOrWhiteSpace(folder) ? "WarnBrush" : "MutedBrush"),
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 2)
@@ -4878,7 +4796,7 @@ public partial class MainWindow : Window
             {
                 Text = $"{_scan.FileCount} files · {_scan.TotalBytes / 1024.0 / 1024 / 1024:0} GB",
                 Style = (Style)FindResource("Meta"),
-                FontSize = 10.5
+                FontSize = 11
             });
         }
 
@@ -4965,7 +4883,7 @@ public partial class MainWindow : Window
         {
             Text = label,
             Style = (Style)FindResource("Meta"),
-            FontSize = 10.5,
+            FontSize = 11,
             Margin = new Thickness(0, 0, 8, 0)
         };
         DockPanel.SetDock(key, Dock.Left);
@@ -4974,7 +4892,7 @@ public partial class MainWindow : Window
         {
             Text = value,
             Style = (Style)FindResource("Mono"),
-            FontSize = 10.5,
+            FontSize = 11,
             TextWrapping = TextWrapping.Wrap
         });
         return line;
@@ -5056,7 +4974,7 @@ public partial class MainWindow : Window
         var hint = new TextBlock
         {
             Style = (Style)FindResource("Meta"),
-            FontSize = 10.5,
+            FontSize = 11,
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 6, 0, 0)
         };
@@ -5328,7 +5246,7 @@ public partial class MainWindow : Window
     private TextBlock FieldLabel(string text) => new()
     {
         Text = text,
-        FontSize = 10.5,
+        FontSize = 11,
         FontWeight = FontWeights.SemiBold,
         Foreground = Brush("MutedBrush"),
         Margin = new Thickness(0, 0, 0, 4)
@@ -5373,6 +5291,7 @@ public partial class MainWindow : Window
             FontSize = 12,
             ToolTip = "Filter options by name, key or description"
         };
+        AutomationProperties.SetName(optionSearch, "Search options");
         var optionHint = new TextBlock
         {
             Text = "Search options",
@@ -5733,6 +5652,7 @@ public partial class MainWindow : Window
 
     private async Task CheckPortUpdatesAsync()
     {
+        if (_portsChecking) return;
         var rows = _rows.ToList();
 
         var installed = new List<PortRow>();
@@ -6122,7 +6042,7 @@ public partial class MainWindow : Window
             var fixedCount = result.Linked + result.Copied;
             var text = fixedCount == 0
                 ? "every game file for this port is already in place."
-                : $"re-linked {result.Linked} and copied {result.Copied} missing file(s).";
+                : $"re-linked {result.Linked} and copied {Count(result.Copied, "missing file")}.";
             StatusText.Text = "Repair: " + text;
             ActivityCenter.Shared.Complete(act, "Repair finished");
             AppendLog("Repair: " + text);
@@ -6169,7 +6089,8 @@ public partial class MainWindow : Window
         }
 
         var answer = Dialog.Confirm(this, $"Remove {effort.Name} from this PC?",
-            "This deletes its workspace (the port's files, its downloaded release and its saves) but never your GTA VI folder.",
+            "This permanently deletes its workspace (the port's files, its downloaded release and its saves). "
+            + "Once removed it is gone forever and cannot be recovered. Your GTA VI folder is never touched.",
             "Remove", destructive: true);
         if (!answer) return;
 
@@ -6584,8 +6505,8 @@ public partial class MainWindow : Window
             if (changed.Count > 0)
             {
                 var names = string.Join(", ", changed.Take(3));
-                AppendLog($"WARNING: {changed.Count} game file(s) changed since the last check: {names}");
-                StatusText.Text = $"{changed.Count} game file(s) changed — the port wrote through a link.";
+                AppendLog($"WARNING: {Count(changed.Count, "game file")} changed since the last check: {names}");
+                StatusText.Text = $"{Count(changed.Count, "game file")} changed - the port wrote through a link.";
                 if (!string.IsNullOrWhiteSpace(state.GameRoot))
                     state.Snapshot = Hardlinker.Snapshot(state.GameRoot!);
             }
@@ -6897,7 +6818,7 @@ public partial class MainWindow : Window
 
         Dialog.Info(this, "Visual C++ runtime",
             copied.Count > 0
-                ? $"Copied {copied.Count} runtime file(s) into:\n{folder}\n\nLaunch it again."
+                ? $"Copied {Count(copied.Count, "runtime file")} into:\n{folder}\n\nLaunch it again."
                 : "The launcher has no runtime files to copy here, so it has to be installed instead.");
     }
 
@@ -6958,7 +6879,7 @@ public partial class MainWindow : Window
 
             Dispatcher.BeginInvoke(new Action(() =>
             {
-                StatusText.Text = "Malware check finished for " + files.Count + " file(s).";
+                StatusText.Text = "Malware check finished for " + Count(files.Count, "file") + ".";
 
                 if (_effort?.Id == effort.Id && _securityText is not null)
                 {
@@ -7307,7 +7228,7 @@ public partial class MainWindow : Window
             {
                 _primary.Content = "Not supported yet";
                 _primary.IsEnabled = false;
-                _primary.ToolTip = "Build Watch lists this build, but it has no public repository or install recipe yet.";
+                _primary.ToolTip = "PortWatch lists this build, but it has no public repository or install recipe yet.";
                 return;
             }
 
@@ -7520,7 +7441,7 @@ public partial class MainWindow : Window
         var percent = new TextBlock
         {
             Style = (Style)Application.Current.FindResource("Mono"),
-            FontSize = 10.5,
+            FontSize = 11,
             Foreground = (Brush)Application.Current.FindResource("MutedBrush"),
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(8, 0, 0, 0)
@@ -7847,7 +7768,7 @@ public partial class MainWindow : Window
             {
                 Text = text,
                 FontFamily = new FontFamily("Cascadia Mono, Consolas"),
-                FontSize = 10.5,
+                FontSize = 11,
                 Foreground = Brush("MutedBrush")
             }
         };
@@ -7972,7 +7893,7 @@ public sealed class PortRow : INotifyPropertyChanged
     public string Name => Effort.Name;
 
     public bool IsNvidia =>
-        Effort.Gpu.Any(g => g.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase));
+        Effort.Gpu.Any(g => Vendor(g) == "NVIDIA");
 
     /// <summary>The row carries a NATIVE LINUX badge instead of a GPU chip.</summary>
     public bool IsNativeLinux =>
@@ -7990,21 +7911,30 @@ public sealed class PortRow : INotifyPropertyChanged
     }
 
 
+    private static string Vendor(string value)
+    {
+        var text = (value ?? "").Trim().ToUpperInvariant();
+        if (text.Contains("NVIDIA") || text.Contains("GEFORCE") || text.Contains("RTX") || text.Contains("GTX"))
+            return "NVIDIA";
+        if (text.Contains("AMD") || text.Contains("RADEON")) return "AMD";
+        if (text.Contains("INTEL") || text.Contains("ARC")) return "INTEL";
+        return text;
+    }
+
     public bool IsAmd =>
-        Effort.Gpu.Any(g => g.Contains("AMD", StringComparison.OrdinalIgnoreCase)
-                            || g.Contains("Radeon", StringComparison.OrdinalIgnoreCase));
+        Effort.Gpu.Any(g => Vendor(g) == "AMD");
+
+    public bool IsIntel =>
+        Effort.Gpu.Any(g => Vendor(g) == "INTEL");
 
     /// <summary>A port the tracker lists that this build has no recipe for.</summary>
-    /// <summary>A port the tracker lists that this build has no recipe for, or one from vi.hails.app.</summary>
     public bool Unsupported => !RecipeStore.HasRecipe(Effort.Id);
 
-    /// <summary>The triangle belongs to the untested ladder and to ports this launcher no longer
-    /// supports. Build Watch and the tracker are measured sources, so their rows carry none.</summary>
-    public bool Warned => Effort.FromHails || Effort.Retired;
+    public bool Warned => Effort.Retired;
 
     public string WarnTip => Effort.Retired
         ? "No longer supported. Nothing was removed from your PC — the install is untouched."
-        : HailsClient.Warning;
+        : "";
 
     public string GpuText => Effort.Gpu.Length > 0 ? string.Join(" / ", Effort.Gpu) : "any";
 
@@ -8028,24 +7958,17 @@ public sealed class PortRow : INotifyPropertyChanged
     public System.Windows.Media.Brush TrendBrush => Effort.Trend >= 0
         ? (System.Windows.Media.Brush)System.Windows.Application.Current.FindResource("SuccessBrush")
         : (System.Windows.Media.Brush)System.Windows.Application.Current.FindResource("DangerBrush");
-    public string FitText => Effort.Fps > 0 || Effort.Playable >= 1 || Effort.FromHails
+    public string FitText => Effort.Fps > 0 || Effort.Playable >= 1
         ? Effort.Fit.ToString()
         : "–";
     public string FpsText => Effort.Fps > 0 ? $"{Effort.Fps:0} fps" : "–";
-    public string GraphicsText => Effort.Render > 0 && (Effort.Fps > 0 || Effort.FromHails)
+    public string GraphicsText => Effort.Render > 0 && Effort.Fps > 0
         ? $"{Effort.Render * 100:0}%"
         : "–";
 
-    // A hails row carries the site's figures, not measurements taken here, and says so.
-    public string FitTip => Effort.FromHails
-        ? "vi.hails.app's ladder score for this port, not measured on this PC."
-        : "";
-    public string SpeedTip => Effort.FromHails
-        ? "No frame rate has been reported for this port on vi.hails.app."
-        : "";
-    public string GraphicsTip => Effort.FromHails
-        ? "Share of vi.hails.app's 25 milestones met, not a graphics test."
-        : "";
+    public string FitTip => "";
+    public string SpeedTip => "";
+    public string GraphicsTip => "";
     public string PercentText => Effort.Percent > 0 ? $"{Effort.Percent:0.#}%" : "\u2014";
     public string SizeText { get; private set; } = "–";
 

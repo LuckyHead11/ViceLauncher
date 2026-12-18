@@ -47,7 +47,12 @@ def background(work: Callable, done: Optional[Callable] = None, error: Optional[
 
 # ------------------------------------------------------------------------------- widgets
 
-def label(text: str = "", *classes: str, wrap: bool = False, xalign: float = 0.0, selectable: bool = False,
+def count_text(n: int, singular: str, plural: Optional[str] = None) -> str:
+    """User-facing singular/plural count: 1 file, 3 files."""
+    return f"{n} {singular if n == 1 else (plural or singular + 's')}"
+
+
+def label(text: str = "", *classes: str, wrap: bool = False, xalign: float = 0.0, selectable: bool = True,
           ellipsize: bool = False, max_chars: int = -1) -> Gtk.Label:
     lbl = Gtk.Label(label=text or "")
     lbl.set_xalign(xalign)
@@ -62,6 +67,8 @@ def label(text: str = "", *classes: str, wrap: bool = False, xalign: float = 0.0
         lbl.set_max_width_chars(max_chars)
     if selectable:
         lbl.set_selectable(True)
+        # Mouse selection works without putting every paragraph in the controller/keyboard focus chain.
+        lbl.set_can_focus(False)
     for c in classes:
         lbl.add_css_class(c)
     return lbl
@@ -178,7 +185,7 @@ def chip(text: str, text_class: str = "", row: bool = True) -> Gtk.Widget:
     b = Gtk.Box()
     b.add_css_class("rowchip" if row else "chip")
     b.set_valign(Gtk.Align.CENTER)
-    lbl = label(text)
+    lbl = label(text, selectable=False)
     if text_class:
         lbl.add_css_class(text_class)
     b.append(lbl)

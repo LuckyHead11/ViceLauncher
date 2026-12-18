@@ -1,0 +1,31 @@
+{
+  "id": "dingus-schmingus",
+  "display": "dingus-schmingus",
+  "repo": "recon-zhd0-gh/dingus-schmingus",
+  "branch": "main",
+  "homepage": "https://github.com/recon-zhd0-gh/dingus-schmingus/releases",
+  "source": {
+    "type": "git",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "cargo",
+    "args": ""
+  },
+  "run": {
+    "exe": "app\\target\\release\\larp.exe",
+    "args": "run \"{gameExe}\" --execute",
+    "workingDir": "app"
+  },
+  "flags": [],
+  "writable": [
+    "*.log",
+    "*.cfg",
+    "Saves/**",
+    "cache/**",
+    "state/**",
+    "logs/**"
+  ],
+  "notes": "PortWatch port. Recipe assembled from the project README; adjust install/run details in Tools if the project changes layout.",
+  "saves": "%LOCALAPPDATA%/dingus/data/7952987A/saves"
+}

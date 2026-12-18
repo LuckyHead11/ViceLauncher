@@ -25,17 +25,22 @@
     <Border Grid.Row="0" Background="{DynamicResource PanelBrush}"
             BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
       <Grid>
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="18,0,0,0">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <StackPanel Grid.Column="0" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="18,0,0,0">
           <Image Source="logo.png" Width="24" Height="24" VerticalAlignment="Center"
                  RenderOptions.BitmapScalingMode="HighQuality"/>
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
             <TextBlock Text="VICE" FontSize="13" FontWeight="Bold" VerticalAlignment="Center"/>
-            <TextBlock Text="LAUNCHER" FontSize="10.5" FontWeight="SemiBold"
+            <TextBlock Text="LAUNCHER" FontSize="11" FontWeight="SemiBold"
                        Foreground="{DynamicResource TabBrush}" VerticalAlignment="Center" Margin="5,0,0,0"/>
           </StackPanel>
         </StackPanel>
 
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Stretch">
+        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Stretch">
           <RadioButton x:Name="TabPlay" Style="{StaticResource Tab}" Content="PLAY"
                        GroupName="tabs" IsChecked="True" Checked="Tab_Checked" Click="Tab_Click"
                        MouseEnter="Tab_MouseEnter" MouseLeave="Tab_MouseLeave" Tag="play"/>
@@ -53,7 +58,7 @@
                        MouseEnter="Tab_MouseEnter" MouseLeave="Tab_MouseLeave" Tag="settings"/>
         </StackPanel>
 
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,18,0">
+        <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,18,0">
           <StackPanel x:Name="CheckHost" VerticalAlignment="Center" Margin="0,0,14,0" Width="170">
             <TextBlock x:Name="CheckText" Text="" Style="{StaticResource Meta}" FontSize="11"
                        HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"/>
@@ -122,19 +127,19 @@
               <UniformGrid Grid.Column="1" Columns="2" Rows="2" Margin="28,2,0,0" VerticalAlignment="Center">
                 <StackPanel Margin="0,0,0,16">
                   <TextBlock x:Name="PlayStatFit" Text="—" Style="{StaticResource Mono}" FontSize="22"/>
-                  <TextBlock Text="FIT FOR THIS PC" Style="{StaticResource ColHead}" FontSize="9" Margin="0,3,0,0"/>
+                  <TextBlock Text="FIT FOR THIS PC" Style="{StaticResource ColHead}" Margin="0,3,0,0"/>
                 </StackPanel>
                 <StackPanel Margin="0,0,0,16">
                   <TextBlock x:Name="PlayStatBoard" Text="—" Style="{StaticResource Mono}" FontSize="22"/>
-                  <TextBlock Text="BOARD RATING" Style="{StaticResource ColHead}" FontSize="9" Margin="0,3,0,0"/>
+                  <TextBlock Text="BOARD RATING" Style="{StaticResource ColHead}" Margin="0,3,0,0"/>
                 </StackPanel>
                 <StackPanel>
                   <TextBlock x:Name="PlayStatLast" Text="—" Style="{StaticResource Mono}" FontSize="22"/>
-                  <TextBlock Text="LAST PLAYED" Style="{StaticResource ColHead}" FontSize="9" Margin="0,3,0,0"/>
+                  <TextBlock Text="LAST PLAYED" Style="{StaticResource ColHead}" Margin="0,3,0,0"/>
                 </StackPanel>
                 <StackPanel>
                   <TextBlock x:Name="PlayStatTime" Text="—" Style="{StaticResource Mono}" FontSize="22"/>
-                  <TextBlock Text="PLAYTIME" Style="{StaticResource ColHead}" FontSize="9" Margin="0,3,0,0"/>
+                  <TextBlock Text="PLAYTIME" Style="{StaticResource ColHead}" Margin="0,3,0,0"/>
                 </StackPanel>
               </UniformGrid>
             </Grid>
@@ -144,8 +149,8 @@
           <StackPanel Grid.Row="1" Margin="0,18,0,0">
             <DockPanel>
               <TextBlock Text="QUICK PLAY" Style="{StaticResource ColHead}"/>
-              <TextBlock x:Name="QuickHint" Text="One click opens the port, with its install state and every action."
-                         Style="{StaticResource Meta}" FontSize="10.5" HorizontalAlignment="Right"/>
+              <TextBlock x:Name="QuickHint" Text="Choose a port to open its card in Ports, with every action."
+                         Style="{StaticResource Meta}" FontSize="11" HorizontalAlignment="Right"/>
             </DockPanel>
             <UniformGrid x:Name="QuickPlayGrid" Columns="4" Margin="0,8,0,0"/>
           </StackPanel>
@@ -163,20 +168,34 @@
                 <Grid.RowDefinitions>
                   <RowDefinition Height="Auto"/>
                   <RowDefinition Height="Auto"/>
+                  <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
                 <DockPanel>
                   <TextBlock Text="VICE BOARD · LAST 48 HOURS" Style="{StaticResource ColHead}"
                              VerticalAlignment="Center"/>
                   <Button x:Name="BoardButton" Style="{StaticResource Ghost}" Click="ViceBoard_Click"
-                          DockPanel.Dock="Right" Padding="4,1" Margin="8,0,0,0" FontSize="10.5"
+                          DockPanel.Dock="Right" Padding="4,3" Margin="8,0,0,0" FontSize="11"
                           Foreground="{DynamicResource AccentBrush}" Cursor="Hand"
                           Content="Vice Board ↗"
                           ToolTip="Who is in each port right now, and what people said about how it ran"/>
                   <TextBlock x:Name="ActivityLine" Text="reading the board…" Style="{StaticResource Meta}"
-                             FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                             FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                 </DockPanel>
                 <Canvas x:Name="ActivityChart" Grid.Row="1" Height="104" Margin="0,10,0,0"
-                        Background="Transparent" SizeChanged="ActivityChart_SizeChanged" ClipToBounds="True"/>
+                        Background="Transparent" SizeChanged="ActivityChart_SizeChanged" ClipToBounds="True"
+                        AutomationProperties.Name="Vice Board activity over the last 48 hours: online and playing"/>
+                <DockPanel Grid.Row="2" Margin="0,8,0,0">
+                  <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                    <Ellipse Width="8" Height="8" Fill="{DynamicResource AccentBrush}" VerticalAlignment="Center"
+                             Margin="0,0,5,0"/>
+                    <TextBlock Text="Online" Style="{StaticResource Meta}" FontSize="11" VerticalAlignment="Center"/>
+                    <Rectangle Width="14" Height="2" Fill="{DynamicResource ChartPinkBrush}" VerticalAlignment="Center"
+                               Margin="14,0,5,0"/>
+                    <TextBlock Text="Playing" Style="{StaticResource Meta}" FontSize="11" VerticalAlignment="Center"/>
+                  </StackPanel>
+                  <TextBlock Text="48 h ago · now · peak on the right" Style="{StaticResource Meta}" FontSize="11"
+                             HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                </DockPanel>
               </Grid>
             </Border>
 
@@ -193,7 +212,7 @@
           <StackPanel Grid.Row="3" x:Name="WhatsNewSection" Margin="0,18,0,0" Visibility="Collapsed">
             <DockPanel>
               <TextBlock Text="WHAT'S NEW" Style="{StaticResource ColHead}"/>
-              <Button Style="{StaticResource Ghost}" Content="All releases ↗" FontSize="10.5"
+              <Button Style="{StaticResource Ghost}" Content="All releases ↗" FontSize="11"
                       Padding="4,0" HorizontalAlignment="Right" Click="AllReleases_Click"/>
             </DockPanel>
             <Border x:Name="WhatsNewCard" Background="{DynamicResource PlayCardBrush}" BorderBrush="{DynamicResource LineBrush}"
@@ -226,6 +245,7 @@
               <RowDefinition Height="34"/>
               <RowDefinition Height="36"/>
               <RowDefinition Height="26"/>
+              <RowDefinition Height="30"/>
               <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
@@ -235,27 +255,27 @@
                 <RowDefinition Height="*"/>
               </Grid.RowDefinitions>
               <DockPanel Grid.Row="0">
-                <TextBlock x:Name="PortCountText" DockPanel.Dock="Right" Style="{StaticResource Mono}" FontSize="10.5"
+                <TextBlock x:Name="PortCountText" DockPanel.Dock="Right" Style="{StaticResource Mono}" FontSize="11"
                            Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
                            HorizontalAlignment="Right"/>
                 <TextBlock Text="ALL PORTS" Style="{StaticResource H2}" Margin="0" VerticalAlignment="Center"/>
               </DockPanel>
               <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <Button x:Name="RefreshButton" Style="{StaticResource Ghost}" Content="Refresh" Click="Refresh_Click"
-                        Padding="4,1" FontSize="10.5"/>
+                        Padding="4,1" FontSize="11"/>
                 <Button x:Name="InstallAllButton" Style="{StaticResource Ghost}" Content="Install all" Click="InstallAll_Click"
-                        Margin="6,0,0,0" Padding="4,1" FontSize="10.5"/>
+                        Margin="6,0,0,0" Padding="4,1" FontSize="11"/>
                 <Button x:Name="UpdateAllButton" Style="{StaticResource Ghost}" Content="Update all" Click="UpdateAll_Click"
-                        Margin="6,0,0,0" Padding="4,1" FontSize="10.5"
+                        Margin="6,0,0,0" Padding="4,1" FontSize="11"
                         ToolTip="Check for updates, then update every installed port one after another"/>
                 <Button x:Name="AddRunnerButton" Style="{StaticResource Ghost}" Content="+ Runner" Click="AddRunner_Click"
-                        Margin="6,0,0,0" Padding="4,1" FontSize="10.5"/>
+                        Margin="6,0,0,0" Padding="4,1" FontSize="11"/>
               </StackPanel>
             </Grid>
 
             <!-- search, the quick filters, and the sort: all three narrow the rail, none remove anything -->
             <Grid Grid.Row="1" Margin="14,0,14,4">
-              <TextBox x:Name="SearchBox" Height="26" Padding="8,2" VerticalAlignment="Center"
+              <TextBox x:Name="SearchBox" AutomationProperties.Name="Search ports" Height="26" Padding="8,2" VerticalAlignment="Center"
                        FontSize="12" TextChanged="Search_Changed"
                        ToolTip="Search by port name or repository"/>
               <TextBlock x:Name="SearchHint" Text="Search ports" IsHitTestVisible="False"
@@ -272,8 +292,6 @@
                                GroupName="filter" Checked="Filter_Click" Tag="installed" Padding="7,2"/>
                   <RadioButton x:Name="FilterUpdate" Style="{StaticResource Segment}" Content="Update"
                                GroupName="filter" Checked="Filter_Click" Tag="update" Padding="7,2"/>
-                  <RadioButton x:Name="FilterUntested" Style="{StaticResource Segment}" Content="Untested"
-                               GroupName="filter" Checked="Filter_Click" Tag="untested" Padding="7,2"/>
                   <RadioButton x:Name="FilterCustom" Style="{StaticResource Segment}" Content="Custom"
                                GroupName="filter" Checked="Filter_Click" Tag="custom" Padding="7,2"/>
                 </StackPanel>
@@ -292,75 +310,89 @@
                       Click="Sort_Click" Tag="progress" Margin="0,0,7,0"/>
               <Button x:Name="ReviewsHead" Style="{StaticResource SortHead}" Content="REVIEWS"
                       Click="Sort_Click" Tag="reviews"/>
-              <TextBlock x:Name="FilterNote" Style="{StaticResource Meta}" FontSize="10.5"
+              <TextBlock x:Name="FilterNote" Style="{StaticResource Meta}" FontSize="11"
                          VerticalAlignment="Center" Margin="12,0,0,0"/>
             </StackPanel>
 
-            <ListBox x:Name="PortList" Grid.Row="4" Style="{StaticResource PortList}"
+            <StackPanel Grid.Row="4" Orientation="Horizontal" Margin="14,2,14,0" VerticalAlignment="Center">
+              <CheckBox x:Name="IncompatCheck" Style="{StaticResource Check}" Content="Show incompatible"
+                        FontSize="11" VerticalAlignment="Center"
+                        ToolTip="Also show builds made for another GPU vendor"
+                        Checked="Incompat_Changed" Unchecked="Incompat_Changed"/>
+            </StackPanel>
+
+            <ListBox x:Name="PortList" Grid.Row="5" Style="{StaticResource PortList}"
                      ItemContainerStyle="{StaticResource PortRow}"
                      SelectionChanged="PortList_SelectionChanged">
               <ListBox.ItemTemplate>
                 <DataTemplate>
-                  <Grid Height="54">
+                  <Grid MinHeight="54">
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="26"/>
                       <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
-                    <TextBlock Text="{Binding Rank}" Style="{StaticResource Mono}" FontSize="10"
+                    <TextBlock Text="{Binding Rank}" Style="{StaticResource Mono}" FontSize="11"
                                Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Top"
                                Margin="0,7,0,0"/>
 
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                      <StackPanel Orientation="Horizontal">
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,4,0,4">
+                      <WrapPanel>
                         <TextBlock x:Name="nameText" Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold"
                                    MaxWidth="196" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
-                                   VerticalAlignment="Center"/>
+                                   VerticalAlignment="Center" ToolTip="{Binding Name}"/>
                         <TextBlock Text="{Binding TrendText}" Foreground="{Binding TrendBrush}"
-                                   FontSize="10" Margin="5,0,0,0" VerticalAlignment="Center"
+                                   FontSize="11" Margin="5,0,0,0" VerticalAlignment="Center"
                                    Visibility="{Binding TrendVisibility}" ToolTip="{Binding TrendTip}"/>
-                        <Path x:Name="warn" Data="M6,0 L12,11 L0,11 Z" Fill="{DynamicResource WarnBrush}"
-                              Width="10" Height="9" Stretch="Fill" Margin="6,0,0,0"
-                              VerticalAlignment="Center" Visibility="Collapsed"
-                              ToolTip="{Binding WarnTip}"/>
+                        <Border x:Name="warn" Background="{DynamicResource WarnBrush}" CornerRadius="2"
+                                Width="14" Height="14" Margin="6,0,0,0" VerticalAlignment="Center"
+                                Visibility="Collapsed" ToolTip="{Binding WarnTip}">
+                          <TextBlock Text="!" FontSize="11" FontWeight="Bold"
+                                     Foreground="{DynamicResource WindowBrush}"
+                                     HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
                         <Border x:Name="upd" Style="{StaticResource RowChip}" Visibility="Collapsed"
                                 Margin="6,0,0,0">
-                          <TextBlock Text="UPDATE" FontSize="8" FontWeight="Bold"
+                          <TextBlock Text="UPDATE" FontSize="11" FontWeight="Bold"
                                      Foreground="{DynamicResource WarnBrush}"/>
                         </Border>
-                        <TextBlock Text="FIT" Style="{StaticResource Mono}" FontSize="9"
+                        <TextBlock Text="FIT" Style="{StaticResource Mono}" FontSize="11"
                                    Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
                                    Margin="8,0,4,0"/>
                         <TextBlock Text="{Binding FitText}" Style="{StaticResource Mono}" FontSize="11"
                                    VerticalAlignment="Center" ToolTip="{Binding FitTip}"/>
-                      </StackPanel>
+                      </WrapPanel>
 
-                      <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                      <WrapPanel Margin="0,5,0,0">
                         <Border x:Name="nv" Style="{StaticResource RowChip}" Visibility="Collapsed" Margin="0">
-                          <TextBlock Text="NVIDIA" FontSize="8.5" FontWeight="SemiBold"
+                          <TextBlock Text="NVIDIA" FontSize="11" FontWeight="SemiBold"
                                      Foreground="{DynamicResource NvidiaBrush}"/>
                         </Border>
                         <Border x:Name="amd" Style="{StaticResource RowChip}" Visibility="Collapsed" Margin="4,0,0,0">
-                          <TextBlock Text="AMD" FontSize="8.5" FontWeight="SemiBold"
+                          <TextBlock Text="AMD" FontSize="11" FontWeight="SemiBold"
                                      Foreground="{DynamicResource AmdBrush}"/>
                         </Border>
+                        <Border x:Name="intel" Style="{StaticResource RowChip}" Visibility="Collapsed" Margin="4,0,0,0">
+                          <TextBlock Text="INTEL" FontSize="11" FontWeight="SemiBold"
+                                     Foreground="{DynamicResource IntelBrush}"/>
+                        </Border>
                         <Border x:Name="linuxChip" Style="{StaticResource RowChip}" Visibility="Collapsed" Margin="4,0,0,0">
-                          <TextBlock Text="NATIVE LINUX" FontSize="8" FontWeight="Bold"
+                          <TextBlock Text="NATIVE LINUX" FontSize="11" FontWeight="Bold"
                                      Foreground="{DynamicResource AccentBrush}"/>
                         </Border>
                         <Border x:Name="nuked" Style="{StaticResource RowChip}" Visibility="Collapsed" Margin="4,0,0,0"
                                 ToolTip="{Binding NukedTip}">
-                          <TextBlock Text="☣ NUKED" FontSize="8" FontWeight="Bold"
+                          <TextBlock Text="☣ NUKED" FontSize="11" FontWeight="Bold"
                                      Foreground="{DynamicResource DangerBrush}"/>
                         </Border>
-                        <TextBlock Text="{Binding PercentText}" Style="{StaticResource Mono}" FontSize="10.5"
+                        <TextBlock Text="{Binding PercentText}" Style="{StaticResource Mono}" FontSize="11"
                                    Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
                                    Margin="0,0,0,0"/>
-                        <TextBlock Text="{Binding ReviewsText}" Style="{StaticResource Mono}" FontSize="9.5"
+                        <TextBlock Text="{Binding ReviewsText}" Style="{StaticResource Mono}" FontSize="11"
                                    Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
                                    Margin="8,0,0,0" Visibility="{Binding ReviewsVisibility}"
                                    ToolTip="Reviews on the Vice Board"/>
-                      </StackPanel>
+                      </WrapPanel>
                     </StackPanel>
 
                     <!-- the install keeps its bar on the row, so clicking another port cannot hide it -->
@@ -381,6 +413,9 @@
                     </DataTrigger>
                     <DataTrigger Binding="{Binding IsAmd}" Value="True">
                       <Setter TargetName="amd" Property="Visibility" Value="Visible"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding IsIntel}" Value="True">
+                      <Setter TargetName="intel" Property="Visibility" Value="Visible"/>
                     </DataTrigger>
                     <DataTrigger Binding="{Binding IsNativeLinux}" Value="True">
                       <Setter TargetName="linuxChip" Property="Visibility" Value="Visible"/>
@@ -454,7 +489,7 @@
             </WrapPanel>
 
             <!-- The numbers the filters select, not a note about them. -->
-            <Border x:Name="SessionSummaryBorder" Style="{StaticResource SessionCard}"
+            <Border x:Name="SessionSummaryBorder" Style="{StaticResource StaticCard}"
                     BorderBrush="{DynamicResource SessionAccentBrush}" BorderThickness="1"
                     CornerRadius="14" Margin="0,2,12,10" Padding="18,14,18,14">
               <UniformGrid x:Name="SessionSummary" Columns="5"/>
@@ -463,7 +498,7 @@
             <!-- Which port actually runs best on this PC, from the runs in range. -->
             <StackPanel x:Name="SessionPortOverview" Margin="0,2,12,10">
               <TextBlock Text="PORTS ON THIS PC" Style="{StaticResource ColHead}" Margin="0,0,0,6"/>
-              <Border Style="{StaticResource SessionCard}" Padding="4,4,4,4">
+              <Border Style="{StaticResource StaticCard}" Padding="14,4,14,4">
                 <StackPanel x:Name="SessionPortRows"/>
               </Border>
             </StackPanel>
@@ -493,7 +528,7 @@
                        TextWrapping="Wrap"
                        Text="Mods tried on the PC builds, from PortWatch. Add one to an installed port and it lands in that port's mods folder."/>
 
-            <Border x:Name="ModSummaryBorder" Style="{StaticResource SessionCard}"
+            <Border x:Name="ModSummaryBorder" Style="{StaticResource StaticCard}"
                     BorderBrush="{DynamicResource SessionAccentBrush}" BorderThickness="1"
                     CornerRadius="14" Margin="0,12,0,2" Padding="18,14,18,14">
               <UniformGrid x:Name="ModSummary" Columns="4"/>
@@ -502,7 +537,7 @@
             <WrapPanel Margin="0,12,0,0">
               <StackPanel Margin="0,0,10,8">
                 <TextBlock Text="SEARCH" Style="{StaticResource ColHead}"/>
-                <TextBox x:Name="ModSearch" Width="250" Height="30" Margin="0,5,0,0"
+                <TextBox x:Name="ModSearch" AutomationProperties.Name="Search mods" Width="250" Height="30" Margin="0,5,0,0"
                          Padding="8,4" VerticalContentAlignment="Center"
                          ToolTip="Search a mod, its author or what it does"
                          TextChanged="ModFilter_Changed"/>
@@ -572,7 +607,7 @@
       <StackPanel Margin="18,8,18,10">
         <DockPanel x:Name="ActivityHeader" Margin="0,0,0,5">
           <TextBlock x:Name="ActivityPercent" DockPanel.Dock="Right" Style="{StaticResource Mono}"
-                     FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+                     FontSize="11" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
           <TextBlock x:Name="ActivitySummary" Style="{StaticResource ColHead}" VerticalAlignment="Center"/>
         </DockPanel>
         <ProgressBar x:Name="ActivityOverallBar" Style="{StaticResource Bar}" Height="4" Margin="0,0,0,6"/>
@@ -610,19 +645,19 @@
 
         <Border Style="{StaticResource PadBadge}" Width="Auto" Padding="6,0" CornerRadius="10"
                 Background="{DynamicResource Panel2Brush}">
-          <TextBlock Text="LB RB" Style="{StaticResource PadGlyph}" FontSize="9.5"/>
+          <TextBlock Text="LB RB" Style="{StaticResource PadGlyph}" FontSize="11"/>
         </Border>
         <TextBlock Text="Tabs" Style="{StaticResource PadHint}"/>
 
         <Border Style="{StaticResource PadBadge}" Width="Auto" Padding="6,0" CornerRadius="10"
                 Background="{DynamicResource Panel2Brush}">
-          <TextBlock Text="START" Style="{StaticResource PadGlyph}" FontSize="8.5"/>
+          <TextBlock Text="START" Style="{StaticResource PadGlyph}" FontSize="11"/>
         </Border>
         <TextBlock Text="Settings" Style="{StaticResource PadHint}"/>
 
         <Border Style="{StaticResource PadBadge}" Width="Auto" Padding="6,0" CornerRadius="10"
                 Background="{DynamicResource Panel2Brush}">
-          <TextBlock Text="STICK" Style="{StaticResource PadGlyph}" FontSize="8.5"/>
+          <TextBlock Text="STICK" Style="{StaticResource PadGlyph}" FontSize="11"/>
         </Border>
         <TextBlock Text="Move · LT/RT or right stick scrolls" Style="{StaticResource PadHint}" Margin="6,0,0,0"/>
       </StackPanel>
@@ -648,7 +683,7 @@
                          FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
             </StackPanel>
           </Button>
-          <TextBlock x:Name="TrackerText" Style="{StaticResource Mono}" FontSize="10.5"
+          <TextBlock x:Name="TrackerText" Style="{StaticResource Mono}" FontSize="11"
                      Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
         </StackPanel>
       </Grid>

@@ -9,8 +9,8 @@ from typing import Callable, Optional
 from gi.repository import GLib, Gtk
 
 from ..model import Effort, Recipe, Settings
-from ..services import port_store, save_manager
-from .widgets import (box, button, confirm, fit_to_screen, inform, label, margins, open_uri,
+from ..services import port_store, save_manager, saves
+from .widgets import (box, button, confirm, count_text, fit_to_screen, inform, label, margins, open_uri,
                       pick_folder, scrolled, style_window)
 
 
@@ -22,12 +22,12 @@ def _clear(host: Gtk.Widget) -> None:
 class SaveManagerWindow(Gtk.Window):
     def __init__(self, parent: Gtk.Window, settings: Settings, effort: Effort,
                  recipe: Optional[Recipe]) -> None:
-        super().__init__(title=f"{effort.name} · save manager")
+        super().__init__(title="Save manager")
         style_window(self)
         self.set_transient_for(parent)
         self.set_application(parent.get_application())
         self.set_modal(True)
-        fit_to_screen(self, 780, 780)
+        fit_to_screen(self, 960, 760)
 
         self.settings = settings
         self.effort = effort
@@ -143,7 +143,7 @@ class SaveManagerWindow(Gtk.Window):
     def _reload(self) -> None:
         _clear(self.slots_box)
         items = save_manager.slots(self.settings, self.effort.id)
-        self.slots_count.set_text(f"{len(items)} kept")
+        self.slots_count.set_text(f"{count_text(len(items), 'kept', 'kept')}")
         if not items:
             self.slots_box.append(label("Nothing kept yet. “Save current” keeps this port's save "
                                         "folder as one.", "meta", wrap=True))
@@ -152,7 +152,7 @@ class SaveManagerWindow(Gtk.Window):
 
         _clear(self.premade_box)
         premades = save_manager.premades(self.effort.id)
-        self.premade_count.set_text(f"{len(premades)} ready")
+        self.premade_count.set_text(f"{len(premades)} ready")  # "ready" is invariant
         if not premades:
             self.premade_box.append(label("No pre-made saves ship with this port.", "meta", wrap=True))
         for premade in premades:
@@ -162,7 +162,7 @@ class SaveManagerWindow(Gtk.Window):
         _clear(self.auto_box)
         autos = save_manager.auto_backups(self.settings, self.effort.id)
         self.auto_head.set_visible(bool(autos))
-        self.auto_count.set_text(f"{len(autos)} backups")
+        self.auto_count.set_text(count_text(len(autos), "backup"))
         for item in autos:
             self.auto_box.append(self._auto_row(item))
 
@@ -170,7 +170,7 @@ class SaveManagerWindow(Gtk.Window):
         _clear(self.other_box)
         others = save_manager.other_slots(self.settings, self.effort.id)
         self.other_head.set_visible(bool(others))
-        self.other_count.set_text(f"{len(others)} to copy")
+        self.other_count.set_text(count_text(len(others), "to copy", "to copy"))
         for other in others:
             self.other_box.append(self._other_row(other))
 
@@ -190,7 +190,7 @@ class SaveManagerWindow(Gtk.Window):
         actions.append(button("Restore", "secondary", lambda: self._restore(slot)))
         actions.append(button("Export…", "ghost", lambda: self._export(slot)))
         actions.append(button("Rename…", "ghost", lambda: self._rename(slot)))
-        actions.append(button("Delete", "ghost", lambda: self._delete(slot)))
+        actions.append(button("Delete", "danger", lambda: self._delete(slot)))
         card.append(actions)
         return card
 
@@ -222,7 +222,7 @@ class SaveManagerWindow(Gtk.Window):
         actions.set_valign(Gtk.Align.CENTER)
         actions.append(button("Restore", "secondary", lambda: self._restore_auto(item)))
         actions.append(button("Export\u2026", "ghost", lambda: self._export_auto(item)))
-        actions.append(button("Delete", "ghost", lambda: self._delete_auto(item)))
+        actions.append(button("Delete", "danger", lambda: self._delete_auto(item)))
         card.append(actions)
         return card
 
@@ -315,9 +315,17 @@ class SaveManagerWindow(Gtk.Window):
         except Exception as ex:  # noqa: BLE001
             self.status.set_text("Could not add the pre-made save: " + str(ex))
 
+    def _shared_note(self) -> str:
+        owners = saves.save_root_owners(self.settings, self.effort.id, self.recipe)
+        if not owners:
+            return ""
+        shown = ", ".join(owners[:8]) + (f" and {len(owners) - 8} more" if len(owners) > 8 else "")
+        return f"\n\nThis save folder is also used by: {shown}. Restoring here replaces their saves too."
+
     def _restore(self, slot: save_manager.SaveSlot) -> None:
-        confirm(self, f"Replace this port's saves with “{slot.name}”?",
-                "The saves in place now are kept as an export first. Close the port before restoring.",
+        confirm(self, f"Replace this port's saves with \u201c{slot.name}\u201d?",
+                "The saves in place now are kept as an export first. Close the port before restoring."
+                + self._shared_note(),
                 "Restore", lambda ok: self._restore_now(slot) if ok else None)
 
     def _restore_now(self, slot: save_manager.SaveSlot) -> None:
@@ -332,7 +340,8 @@ class SaveManagerWindow(Gtk.Window):
 
     def _restore_auto(self, item: save_manager.AutoBackup) -> None:
         confirm(self, f"Replace this port's saves with the backup from {item.created_text}?",
-                "The saves in place now are kept as an export first. Close the port before restoring.",
+                "The saves in place now are kept as an export first. Close the port before restoring."
+                + self._shared_note(),
                 "Restore", lambda ok: self._restore_auto_now(item) if ok else None)
 
     def _restore_auto_now(self, item: save_manager.AutoBackup) -> None:
@@ -418,7 +427,7 @@ class SaveManagerWindow(Gtk.Window):
 
     def _ask(self, title: str, name: str, note: str, on_ok: Callable[[str, str], None]) -> None:
         win = Gtk.Window(title=title, transient_for=self, modal=True)
-        win.set_default_size(470, -1)
+        win.set_default_size(520, -1)
         win.set_resizable(False)
         style_window(win)
 
@@ -427,11 +436,17 @@ class SaveManagerWindow(Gtk.Window):
         root.append(margins(label("NAME", "h2"), top=10))
         entry = Gtk.Entry()
         entry.set_text(name or "")
+        entry.update_property([Gtk.AccessibleProperty.LABEL], ["Name"])
         root.append(entry)
         root.append(margins(label("NOTE (OPTIONAL)", "h2"), top=10))
-        note_entry = Gtk.Entry()
-        note_entry.set_text(note or "")
-        root.append(note_entry)
+        note_view = Gtk.TextView()
+        note_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        note_view.get_buffer().set_text(note or "")
+        note_view.update_property([Gtk.AccessibleProperty.LABEL], ["Note"])
+        note_view.set_size_request(-1, 72)
+        note_scroll = scrolled(note_view)
+        note_scroll.add_css_class("logframe")
+        root.append(note_scroll)
 
         buttons = margins(box(False, 8), top=14)
         buttons.set_halign(Gtk.Align.END)
@@ -441,12 +456,14 @@ class SaveManagerWindow(Gtk.Window):
             if not value:
                 inform(win, "Name it first", "A save needs a name, so you can find it again.")
                 return
+            buf = note_view.get_buffer()
+            text = buf.get_text(buf.get_start_iter(), buf.get_end_iter(), False).strip()
             win.close()
-            on_ok(value, (note_entry.get_text() or "").strip())
+            on_ok(value, text)
 
         entry.connect("activate", save)
         buttons.append(button("Cancel", "ghost", win.close))
-        buttons.append(button("Save", "secondary", save))
+        buttons.append(button("Save", "primary", save))
         root.append(buttons)
 
         win.set_child(root)

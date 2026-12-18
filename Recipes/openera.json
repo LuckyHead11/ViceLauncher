@@ -1,0 +1,30 @@
+{
+  "id": "openera",
+  "display": "OpenEra",
+  "repo": "PlutonusDev/OpenEra",
+  "branch": "main",
+  "homepage": "https://github.com/PlutonusDev/OpenEra/releases",
+  "source": {
+    "type": "git",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "none"
+  },
+  "run": {
+    "exe": "app\\openera.exe",
+    "args": "",
+    "workingDir": "app"
+  },
+  "flags": [],
+  "writable": [
+    "*.log",
+    "*.cfg",
+    "Saves/**",
+    "cache/**",
+    "state/**",
+    "logs/**"
+  ],
+  "notes": "PortWatch port. Recipe assembled from the project README; adjust install/run details in Tools if the project changes layout.",
+  "saves": "%LOCALAPPDATA%/OpenEra/Titles/7952987A/Overlay"
+}

@@ -1,0 +1,30 @@
+{
+  "id": "larp",
+  "display": "Smoothlarp",
+  "repo": "a76374915-coder/smoothlarp",
+  "branch": "main",
+  "homepage": "https://github.com/a76374915-coder/smoothlarp/releases",
+  "source": {
+    "type": "git",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "none"
+  },
+  "run": {
+    "exe": "app\\larp.exe",
+    "args": "",
+    "workingDir": "app"
+  },
+  "flags": [],
+  "writable": [
+    "*.log",
+    "*.cfg",
+    "Saves/**",
+    "cache/**",
+    "state/**",
+    "logs/**"
+  ],
+  "notes": "PortWatch port. Recipe assembled from the project README; adjust install/run details in Tools if the project changes layout.",
+  "saves": "app/data/7952987A/saves"
+}

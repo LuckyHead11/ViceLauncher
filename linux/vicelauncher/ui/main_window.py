@@ -25,13 +25,14 @@ from .. import VERSION, resource
 from ..model import (Effort, FlagOption, GameFolderScan, PortState, Recipe, Rig, ago, fmt0, fmt1,
                     fmt_playtime, looks_private, parse_utc, utc_iso,
                      utc_now)
-from ..services import (activity, app_updater, board, buildwatch, daily_trend, debug_log, diagnostics, error_reporter,
-                        gamepad, repo_check, failure_classifier, flag_scanner, stars, fs_util, gamecheck, hails,
+from ..services import (activity, app_updater, board, daily_trend, debug_log, diagnostics, error_reporter,
+                        gamepad, repo_check, failure_classifier, flag_scanner, stars, fs_util, gamecheck,
+                        portwatch, legacy_ports,
                         hardlinker, history,
                         install_engine, launcher, mods, paths, pending_notes, play_cache, port_store, prefs, proton,
                         recipe_store, reports, runners,
                         save_manager, saves, score, session_reports, shaders, star, steam_deck, system_info, toolchain,
-                        tracker_client, update_checker)
+                        update_checker)
 from ..services.cancel import CancelToken, OperationCancelled
 from ..services.install_engine import InstallEngine, InstallProgress
 from ..services.notifier import Notifier
@@ -44,6 +45,8 @@ from .error_report_window import ErrorReportWindow
 from .port_row import AVAILABLE, CHECKING, CURRENT, GoldRank, PortRow
 from .runner_window import RunnerWindow
 from .mods_view import ModsPage
+from .migration_window import PortWatchMigrationWindow
+from .install_queue_window import InstallQueueWindow
 from .session_view import build_session_view, duration_text, fps_block, session_when
 
 
@@ -74,7 +77,8 @@ def _session_weighted(rows, pick) -> float:
 from .settings_window import SettingsWindow
 from .tools_window import ToolsWindow
 from .whats_new_window import WhatsNewWindow
-from .widgets import (Bar, PrimaryButton, background, box, button, check, confirm, copy_text, divider, field_label,
+from .widgets import (Bar, PrimaryButton, background, box, button, check, confirm, copy_text, count_text,
+                      divider, field_label,
                       fit_to_screen, inform, label, logo, margins, open_uri, scrolled, segmented, style_window,
                       text_view, ui)
 
@@ -83,10 +87,6 @@ RUNTIME_CHOICES = (("auto", "Auto"), ("proton", "Proton"), ("native", "Native"))
 # Ports this launcher no longer supports. They are never removed from a PC.
 RETIRED_PORTS = (("belobug-amd", "Belobug VIctory (AMD)"),)
 QUESTION_RX = re.compile(r"\[[Yy]/[Nn]\]|\([yYnN]/[yYnN]\)|press any key|continue\?", re.I)
-
-
-# Builds whose own documentation covers more cards than the tracker's original list.
-WIDENED_VENDORS = {"vodka"}
 
 
 @dataclass
@@ -109,7 +109,7 @@ class MainWindow(Gtk.ApplicationWindow):
         super().__init__(application=app, title="ViceLauncher " + VERSION)
         style_window(self)
         fit_to_screen(self, 1240, 800)
-        self.set_size_request(860, 500)
+        self.set_size_request(980, 520)
 
         self.settings = port_store.load_settings()
         self.deck_layout = (self.settings.deck_layout if self.settings.deck_layout is not None
@@ -138,6 +138,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.installing_id: Optional[str] = None
         self.uninstalling_id: Optional[str] = None
         self._ports_task: Optional[int] = None
+        self._ports_gen: int = 0
         self._prep_task: Optional[int] = None
         self._prep_status = ""
         self._activity_ui: Dict[int, dict] = {}
@@ -158,12 +159,17 @@ class MainWindow(Gtk.ApplicationWindow):
         self.app_checked = False
         self.app_outdated = False
         self.list_note: Optional[str] = None
+        self._tracker_error: str = ""
+        self._play_retry = False
         self.auto_updating = False
         self.console: Optional[ConsoleWindow] = None
         self._mcp_server = None
         self.port_sizes: Dict[str, int] = {}
         self.sort_key = "fit"
         self.sort_desc = True
+        self.sort_keys = ("fit", "speed", "graphics", "progress", "reviews")
+        self._sort_filling = False
+        self.show_incompatible = False
         self.log_visible = False
 
         self._queue: List[tuple] = []
@@ -192,6 +198,9 @@ class MainWindow(Gtk.ApplicationWindow):
         self.runner_button: Optional[Gtk.Button] = None
         self.queued: List[str] = []
         self.update_queued: List[str] = []
+        self._queue_window: Optional[InstallQueueWindow] = None
+        self._queue_paused = False
+        self._queue_stop = False
         self._manual_update_check = False
         self._queue_running = False
 
@@ -428,63 +437,79 @@ class MainWindow(Gtk.ApplicationWindow):
 
         table = box(True, 0, "tablehead")
         table.set_size_request(344, -1)
-        top = box(False, 0)
-        top.set_size_request(-1, 28)
-        margins(top, left=16, right=10)
-        t = label("ALL PORTS", "h2")
-        t.set_hexpand(True)
-        top.append(t)
-        self.port_count = label("", "mono", "muted", "tiny", xalign=1)
-        top.append(self.port_count)
-        table.append(top)
+        table.set_hexpand(False)
 
-        rail_actions = box(False, 8)
-        rail_actions.set_halign(Gtk.Align.END)
-        margins(rail_actions, left=14, right=10)
+        # Header: ALL PORTS, the count and the compatibility switch.
+        header = box(False, 8)
+        margins(header, left=14, right=10, top=8, bottom=4)
+        header.append(label("ALL PORTS", "colhead"))
+        self.port_count = label("", "meta", "small")
+        header.append(self.port_count)
+        self.filter_note = label("", "meta", "small")
+        header.append(self.filter_note)
+        spacer = box(False)
+        spacer.set_hexpand(True)
+        header.append(spacer)
+        self.incompat_check = check("Show incompatible", False, self._show_incompat_changed)
+        self.incompat_check.add_css_class("small")
+        self.incompat_check.set_tooltip_text("Also show builds made for another GPU vendor")
+        header.append(self.incompat_check)
+        table.append(header)
+
+        # Inline list actions, matching the Windows rail.
+        actions = box(False, 6)
+        margins(actions, left=14, right=10, top=2, bottom=4)
         for extra in (self.refresh_button, self.install_all_button, self.update_all_button, self.runner_button):
             extra.add_css_class("smallbtn")
-            rail_actions.append(extra)
-        table.append(rail_actions)
+            extra.set_hexpand(True)
+            extra.set_halign(Gtk.Align.FILL)
+            child = extra.get_child()
+            if isinstance(child, Gtk.Label):
+                child.set_xalign(0.5)
+            actions.append(extra)
+        table.append(actions)
 
-        # search and the quick filters; typing narrows the rail without hiding anything for good
-        find = box(False, 0)
+        # Search row.
+        find = box(False, 8)
         find.set_size_request(-1, 34)
-        margins(find, left=14, right=14)
+        margins(find, left=14, right=10, top=4, bottom=2)
         self.search_box = Gtk.SearchEntry()
-        self.search_box.set_placeholder_text("Search by name or repository")
+        self.search_box.set_placeholder_text("Search ports")
         self.search_box.set_hexpand(True)
+        self.search_box.set_tooltip_text("Search by port name or repository")
+        try:
+            self.search_box.update_property([Gtk.AccessibleProperty.LABEL], ["Search ports"])
+        except Exception:  # noqa: BLE001
+            pass
         self.search_box.connect("search-changed", lambda *_: self._apply_filter())
         find.append(self.search_box)
         table.append(find)
 
-        filters = box(False, 0)
-        filters.set_size_request(-1, 32)
-        margins(filters, left=14, right=14, top=4)
+        # Quick filters.
+        controls = box(False, 8)
+        controls.set_size_request(-1, 32)
+        margins(controls, left=14, right=10, top=4, bottom=2)
         self.filter_key = "all"
-        self.filter_switch = segmented(("All", "Installed", "Update", "Untested", "Custom"), 0,
+        self.filter_switch = segmented(("All", "Installed", "Update", "Custom"), 0,
                                        self._filter_changed)
-        filters.append(self.filter_switch)
-        table.append(filters)
+        controls.append(self.filter_switch)
+        table.append(controls)
 
-        # where the list comes from: Build Watch first, then the tracker, then the untested ladder
-
-        heads = box(False, 0)
-        heads.set_size_request(-1, 26)
-        margins(heads, left=14, right=10, top=4)
-        heads.append(margins(label("SORT", "colhead"), right=7))
-        self.sort_buttons: Dict[str, Gtk.Button] = {}
-        for text, key in (("FIT", "fit"), ("SPEED", "speed"), ("GRAPHICS", "graphics"),
-                          ("PROGRESS", "progress"), ("REVIEWS", "reviews")):
-            b = button(text, "ghost", lambda k=key: self._sort_clicked(k))
-            b.add_css_class("sortable")
-            b.add_css_class("colhead")
-            b.set_margin_end(7)
-            heads.append(b)
-            self.sort_buttons[key] = b
-        self.filter_note = label("", "meta", "small")
-        self.filter_note.set_margin_start(5)
-        heads.append(self.filter_note)
-        table.append(heads)
+        # Sort row: the same five text headers as Windows.
+        sort_row = box(False, 6)
+        margins(sort_row, left=14, right=10, top=2, bottom=4)
+        sort_row.append(label("SORT", "colhead"))
+        self.sort_buttons = {}
+        titles = {"fit": "FIT", "speed": "SPEED", "graphics": "GRAPHICS",
+                  "progress": "PROGRESS", "reviews": "REVIEWS"}
+        for key, title in titles.items():
+            sort_btn = button(title, "ghost", lambda _b, k=key: self._sort_head_clicked(k))
+            sort_btn.add_css_class("sortable")
+            sort_btn.set_hexpand(False)
+            self.sort_buttons[key] = sort_btn
+            sort_row.append(sort_btn)
+        table.append(sort_row)
+        self._update_sort_heads()
 
         self.port_list = Gtk.ListBox()
         self.port_list.add_css_class("ports")
@@ -503,18 +528,17 @@ class MainWindow(Gtk.ApplicationWindow):
         self.detail = margins(box(True, 0), 16, 28, 24, 28)
         self.detail_scroll = scrolled(self.detail, h=True)
         self.detail_scroll.set_vexpand(True)
+        self.detail_scroll.set_hexpand(True)
         self._narrow_body = None
         GLib.timeout_add(350, self._watch_detail_width)
 
-        # A drag grip between the board and the port below it, so either can be given more room.
-        self.paned = Gtk.Paned.new(Gtk.Orientation.HORIZONTAL)
-        self.paned.set_start_child(table)
-        self.paned.set_end_child(self.detail_scroll)
-        self.paned.set_vexpand(True)
-        self.paned.set_resize_start_child(True)
-        self.paned.set_resize_end_child(True)
-        self.paned.set_shrink_start_child(False)
-        self.paned.set_position(int(self.settings.table_height) if (self.settings.table_height or 0) > 280 else 344)
+        rail_body = box(False, 0)
+        rail_body.set_vexpand(True)
+        rail_body.append(table)
+        vline = box(True, 0, "vdivider")
+        vline.set_size_request(1, -1)
+        rail_body.append(vline)
+        rail_body.append(self.detail_scroll)
 
         self.stack = Gtk.Stack()
         self.stack.set_vexpand(True)
@@ -523,7 +547,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
         self.stack.set_transition_duration(140)
         self.stack.add_titled(self._build_play_page(), "play", "PLAY")
-        self.stack.add_titled(self.paned, "ports", "PORTS")
+        self.stack.add_titled(rail_body, "ports", "PORTS")
         self.mods_page = ModsPage(self.settings, on_changed=self._update_actions)
         self.stack.add_titled(self.mods_page, "mods", "MODS")
         self.stack.add_titled(self._build_sessions_page(), "sessions", "STATISTICS")
@@ -609,16 +633,10 @@ class MainWindow(Gtk.ApplicationWindow):
         btn.set_cursor(Gdk.Cursor.new_from_name("pointer"))
         btn.set_size_request(94, 44)
         overlay = Gtk.Overlay()
-        bg = box(False, 0, "tabbg")
-        bg.set_margin_top(6)
-        bg.set_margin_bottom(6)
-        bg.set_margin_start(3)
-        bg.set_margin_end(3)
-        overlay.set_child(bg)
         content = box(True, 0)
         content.set_halign(Gtk.Align.CENTER)
         content.set_valign(Gtk.Align.CENTER)
-        lbl = label(title, "tablabel", xalign=0.5)
+        lbl = label(title, "tablabel", xalign=0.5, selectable=False)
         lbl.set_halign(Gtk.Align.CENTER)
         content.append(lbl)
         line = Gtk.DrawingArea()
@@ -629,7 +647,7 @@ class MainWindow(Gtk.ApplicationWindow):
         line.set_draw_func(lambda area, cr, w, h, n=name: self._draw_tab_line(area, cr, w, h, n))
         content.append(margins(line, top=5))
         self._tab_lines[name] = line
-        overlay.add_overlay(content)
+        overlay.set_child(content)
         btn.set_child(overlay)
         btn.connect("clicked", lambda _b, n=name: self._tab_clicked(n))
         motion = Gtk.EventControllerMotion()
@@ -759,7 +777,7 @@ class MainWindow(Gtk.ApplicationWindow):
         scroll.set_vexpand(True)
         page.append(scroll)
 
-        inner = margins(box(True, 0), 26, 46, 30, 46)
+        inner = margins(box(True, 0), 22, 44, 28, 44)
         inner.set_halign(Gtk.Align.FILL)
         scroll.set_child(inner)
 
@@ -786,7 +804,7 @@ class MainWindow(Gtk.ApplicationWindow):
         hero.append(left)
 
         right = box(True, 14)
-        right.set_size_request(300, -1)
+        right.set_size_request(330, -1)
         right.set_valign(Gtk.Align.CENTER)
         top_row = box(False, 30)
         self.stat_fit = self._hero_stat(top_row, "FIT FOR THIS PC")
@@ -840,13 +858,20 @@ class MainWindow(Gtk.ApplicationWindow):
         ch.append(self.board_button)
         chart.append(ch)
         self.activity_area = Gtk.DrawingArea()
-        self.activity_area.set_content_height(92)
+        self.activity_area.set_content_height(104)
+        self.activity_area.set_tooltip_text(
+            "Vice Board activity over the last 48 hours: online and playing. The summary is beside the heading.")
         self.activity_area.set_draw_func(self._draw_activity)
         chart.append(margins(self.activity_area, top=10))
+        legend = box(False, 14)
+        legend.append(label("\u25cf Online", "accent-text", "small"))
+        legend.append(label("\u2500 Playing", "small"))
+        legend.append(label("48 h ago \u2192 now", "meta", "small"))
+        chart.append(margins(legend, top=6))
         mid.append(chart)
 
         trend_card = box(True, 0, "chartcard")
-        trend_card.set_size_request(280, -1)
+        trend_card.set_size_request(300, -1)
         trend_card.append(label("TRENDING \u00b7 LAST 24 HOURS", "colhead"))
         self.trending_box = box(True, 2)
         trend_card.append(margins(self.trending_box, top=8))
@@ -872,7 +897,7 @@ class MainWindow(Gtk.ApplicationWindow):
             image = Gtk.Image.new_from_file(icon)
             image.set_pixel_size(16)
             content.append(image)
-        content.append(label("GitHub", "semibold", "small"))
+        content.append(label("GitHub", "semibold", "small", selectable=False))
         b.set_child(content)
         b.set_tooltip_text("Open this port's repository on GitHub")
         b.connect("clicked", lambda _b: open_uri(self, url) if url else self._play_repo())
@@ -969,10 +994,11 @@ class MainWindow(Gtk.ApplicationWindow):
             b = Gtk.Button()
             b.add_css_class("ghost")
             line = box(False, 12)
-            nm = label(name, "semibold", ellipsize=True, max_chars=28)
+            nm = label(name, "semibold", ellipsize=True, max_chars=28, selectable=False)
             nm.set_hexpand(True)
             line.append(nm)
-            line.append(label(f"+{delta} playing   \u00b7   {now} now", "mono", "success-text", "tiny"))
+            line.append(label(f"+{delta} playing   \u00b7   {now} now", "mono", "success-text", "tiny",
+                              selectable=False))
             b.set_child(line)
             b.connect("clicked", lambda _b, pid=pid: self._open_trending(pid))
             self.trending_box.append(b)
@@ -988,6 +1014,8 @@ class MainWindow(Gtk.ApplicationWindow):
         first = self.filter_switch.get_first_child()
         if first is not None:
             first.set_active(True)
+        if self._compat_hidden(row) and not self.show_incompatible:
+            self.incompat_check.set_active(True)
         self._apply_filter()
         self.port_list.select_row(row.row)
         row.row.grab_focus()
@@ -1014,8 +1042,15 @@ class MainWindow(Gtk.ApplicationWindow):
             cr.line_to(width, y)
             cr.stroke()
 
-        for values, colour, thickness in ((online, (0.482, 0.361, 1.0), 1.6),
-                                          (playing, (0.949, 0.314, 0.549), 1.2)):
+        palette = theme.palette()
+
+        def rgba(hex_colour: str):
+            c = Gdk.RGBA()
+            c.parse(hex_colour)
+            return c.red, c.green, c.blue
+
+        for values, colour, thickness in ((online, rgba(palette["chart1"]), 1.6),
+                                          (playing, rgba(palette["chart2"]), 1.2)):
             cr.set_source_rgb(*colour)
             cr.set_line_width(thickness)
             started = False
@@ -1042,29 +1077,50 @@ class MainWindow(Gtk.ApplicationWindow):
             return
         recent = list(self.settings.recent_ports or [])
         primary = self._play_row_by(recent[0]) if recent else None
+        if primary is not None and self._compat_hidden(primary):
+            primary = None
         if primary is None:
-            installed = [r for r in self.rows if r.installed]
-            pool = installed or self.rows
+            visible = [r for r in self.rows if not self._compat_hidden(r)]
+            installed = [r for r in visible if r.installed]
+            pool = installed or visible
             primary = max(pool, key=lambda r: (r.effort.fit, r.effort.percent), default=None)
         if primary is None:
-            cached = play_cache.load()
-            if cached is not None:
-                self._render_cached_play(cached)
-            else:
-                self.play_eyebrow.set_text("NO PORTS YET")
-                self.play_title.set_text("Reading the trackers")
-                self.play_status.set_text("The list appears here as soon as it arrives.")
-                self.play_hint.set_text("")
-                self.play_button.button.set_label("Play")
-                self.play_button.button.set_sensitive(False)
+            self._play_retry = False
+            if self._tracker_error:
+                self.play_eyebrow.set_text("PORTWATCH UNAVAILABLE")
+                self.play_title.set_text("Could not read PortWatch")
+                self.play_status.set_text("Check your connection, then press Retry.")
+                self.play_hint.set_text(self._tracker_error)
+                self.play_button.button.set_label("Retry")
+                self.play_button.button.set_sensitive(True)
                 self.stat_fit.set_text("\u2014")
                 self.stat_board.set_text("\u2014")
                 self.stat_last.set_text("\u2014")
                 self.stat_playtime.set_text("\u2014")
                 self._play_row = None
+                self._play_retry = True
                 self.play_repo.set_visible(False)
                 self._build_quick_play()
                 self._build_recent_tiles(None)
+            else:
+                cached = play_cache.load()
+                if cached is not None:
+                    self._render_cached_play(cached)
+                else:
+                    self.play_eyebrow.set_text("NO PORTS YET")
+                    self.play_title.set_text("Reading the trackers")
+                    self.play_status.set_text("The list appears here as soon as it arrives.")
+                    self.play_hint.set_text("")
+                    self.play_button.button.set_label("Play")
+                    self.play_button.button.set_sensitive(False)
+                    self.stat_fit.set_text("\u2014")
+                    self.stat_board.set_text("\u2014")
+                    self.stat_last.set_text("\u2014")
+                    self.stat_playtime.set_text("\u2014")
+                    self._play_row = None
+                    self.play_repo.set_visible(False)
+                    self._build_quick_play()
+                    self._build_recent_tiles(None)
             self._load_history()
             self._load_release_notes()
             return
@@ -1073,6 +1129,7 @@ class MainWindow(Gtk.ApplicationWindow):
         e = primary.effort
         state = port_store.load_state(self.settings, e.id)
         self._play_row = primary
+        self._play_retry = False
         self.play_button.button.set_sensitive(True)
 
         last = recent[0] if recent else None
@@ -1112,12 +1169,17 @@ class MainWindow(Gtk.ApplicationWindow):
         self.play_status.set_text(cached.get("status") or "")
         self.play_hint.set_text(cached.get("hint") or "")
         self.play_button.button.set_label(cached.get("button") or "Play")
+        cached_port = cached.get("port") or ""
+        state = port_store.load_state(self.settings, cached_port) if cached_port else None
+        installed = bool(state is not None and state.is_ready)
+        if installed and (cached.get("button") or "").startswith("Install "):
+            self.play_button.button.set_label("Play " + (cached.get("title") or cached_port))
         self.play_button.button.set_sensitive(False)
         self.stat_fit.set_text(cached.get("fit") or "\u2014")
         self.stat_board.set_text(cached.get("board") or "\u2014")
         self.stat_last.set_text(cached.get("last") or "\u2014")
         self.stat_playtime.set_text(cached.get("playtime") or "\u2014")
-        self.play_repo.set_visible(bool(cached.get("repo")))
+        self.play_repo.set_visible(False)
         self._play_row = None
         self._build_quick_play()
         self._build_recent_tiles(None)
@@ -1153,7 +1215,8 @@ class MainWindow(Gtk.ApplicationWindow):
         used = set()
         tiles = []
         usable = [r for r in self.rows
-                  if recipe_store.has_recipe(r.effort.id) or (r.effort.repo or "").strip()]
+                  if not self._compat_hidden(r)
+                  and (recipe_store.has_recipe(r.effort.id) or (r.effort.repo or "").strip())]
 
         def take(kicker: str, row) -> None:
             if row is None or row.effort.id in used:
@@ -1196,10 +1259,12 @@ class MainWindow(Gtk.ApplicationWindow):
             meta += f"   \u00b7   +{trend[0]} playing"
 
         content = box(True, 0)
-        content.append(label(kicker, "colhead", "tiny"))
-        content.append(margins(label(row.effort.name, "quickname", ellipsize=True, max_chars=24), top=5))
-        content.append(margins(label(meta, "meta", "tiny", ellipsize=True, max_chars=34), top=3))
-        content.append(margins(label("Open in Ports", "accent-text", "semibold"), top=9))
+        content.append(label(kicker, "colhead", "tiny", selectable=False))
+        content.append(margins(label(row.effort.name, "quickname", ellipsize=True, max_chars=24,
+                                     selectable=False), top=5))
+        content.append(margins(label(meta, "meta", "tiny", ellipsize=True, max_chars=34,
+                                     selectable=False), top=3))
+        content.append(margins(label("Open in Ports", "accent-text", "semibold", selectable=False), top=9))
 
         button = Gtk.Button()
         button.add_css_class("quicktile")
@@ -1224,7 +1289,8 @@ class MainWindow(Gtk.ApplicationWindow):
             if pid == primary_id:
                 continue
             row = self._play_row_by(pid)
-            if row is not None and (recipe_store.has_recipe(pid) or (row.effort.repo or "").strip()):
+            if row is not None and not self._compat_hidden(row) \
+                    and (recipe_store.has_recipe(pid) or (row.effort.repo or "").strip()):
                 rows.append(row)
             if len(rows) == 3:
                 break
@@ -1268,12 +1334,12 @@ class MainWindow(Gtk.ApplicationWindow):
             head = Gtk.Button()
             head.add_css_class("releasehead")
             line = box(False, 12)
-            line.append(label(note.tag, "mono", "accent-text", "small"))
-            title = label(note.name, "semibold", ellipsize=True, max_chars=70)
+            line.append(label(note.tag, "mono", "accent-text", "small", selectable=False))
+            title = label(note.name, "semibold", ellipsize=True, max_chars=70, selectable=False)
             title.set_hexpand(True)
             line.append(title)
             when = parse_utc(note.published)
-            line.append(label(when.strftime("%d %b %Y") if when else "", "meta", "tiny"))
+            line.append(label(when.strftime("%d %b %Y") if when else "", "meta", "tiny", selectable=False))
             head.set_child(line)
 
             body = box(True, 4)
@@ -1294,7 +1360,10 @@ class MainWindow(Gtk.ApplicationWindow):
     def _play_primary(self) -> None:
         row = getattr(self, "_play_row", None)
         if row is None:
-            self.stack.set_visible_child_name("ports")
+            if getattr(self, "_play_retry", False):
+                self.load_ports(True, False)
+            else:
+                self.stack.set_visible_child_name("ports")
             return
         self._play_port(row)
 
@@ -1388,17 +1457,23 @@ class MainWindow(Gtk.ApplicationWindow):
         self.session_list.set_valign(Gtk.Align.START)
         inner.append(margins(self.session_list, top=12))
 
-        empty = box(True, 0)
+        empty = box(True, 8, "card")
         empty.append(label("No sessions yet", "h1"))
         empty.append(margins(label("Press Play on any port. When it closes, its frame times, the time in each "
                                    "band, its memory and the build's own notes are kept here.", "meta", wrap=True),
                              top=5))
+        empty_button = button("Open Ports", "secondary", lambda: self.stack.set_visible_child_name("ports"))
+        empty_button.set_halign(Gtk.Align.START)
+        empty.append(margins(empty_button, top=8))
         self._session_empty = empty
         inner.append(margins(empty, top=8, bottom=12))
 
-        no_port = box(True, 0)
+        no_port = box(True, 8, "card")
         no_port.append(label("No sessions for this port yet", "h1"))
         no_port.append(margins(label("Play it once, or pick another port above.", "meta", wrap=True), top=5))
+        no_port_button = button("Open Ports", "secondary", lambda: self.stack.set_visible_child_name("ports"))
+        no_port_button.set_halign(Gtk.Align.START)
+        no_port.append(margins(no_port_button, top=8))
         no_port.set_visible(False)
         self._session_empty_port = no_port
         inner.append(margins(no_port, top=8, bottom=12))
@@ -1416,7 +1491,10 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _session_summary_widget(self) -> Gtk.Widget:
         """Runs, time, weighted fps and 1% low, and ports: the figures the filters select."""
-        card = box(False, 26, "card")
+        outer = box(True, 0, "summarycard")
+        outer.set_hexpand(True)
+        card = box(False, 26)
+        outer.append(card)
         self._session_summary_labels: Dict[str, Gtk.Label] = {}
         for key, title, cls in (("runs", "RUNS", "accent"), ("time", "TIME PLAYED", "blue"),
                                 ("avg", "AVERAGE FPS", "accent"), ("low", "WEIGHTED 1% LOW", "amber"),
@@ -1427,7 +1505,7 @@ class MainWindow(Gtk.ApplicationWindow):
             cell.append(label(title, "colhead"))
             card.append(cell)
             self._session_summary_labels[key] = value
-        self.session_summary_card = margins(card, top=12, bottom=2)
+        self.session_summary_card = margins(outer, top=12, bottom=2)
         return self.session_summary_card
 
     def _render_session_ports(self, shown) -> None:
@@ -1457,7 +1535,8 @@ class MainWindow(Gtk.ApplicationWindow):
             inner.set_hexpand(True)
             widths = (0, 48, 66, 66, 92, 66)
             for index, text in enumerate(cells):
-                text_label = label(text, "colhead" if header else "sessionfact", ellipsize=True)
+                text_label = label(text, "colhead" if header else "sessionfact", ellipsize=True,
+                                   selectable=on_click is None)
                 text_label.set_xalign(0.0 if index == 0 else 1.0)
                 if index == 0:
                     text_label.set_hexpand(True)
@@ -1603,7 +1682,7 @@ class MainWindow(Gtk.ApplicationWindow):
         content.append(strip)
 
         top = box(False, 8)
-        name = label(report.port_name, "cardtitle", ellipsize=True)
+        name = label(report.port_name, "cardtitle", ellipsize=True, selectable=False)
         name.set_hexpand(True)
         name.set_halign(Gtk.Align.START)
         top.append(name)
@@ -1611,12 +1690,12 @@ class MainWindow(Gtk.ApplicationWindow):
         if shots:
             chip = box(False, 0, "shotschip")
             chip.set_valign(Gtk.Align.CENTER)
-            chip.append(label(f"{len(shots)} shot{'s' if len(shots) != 1 else ''}"))
+            chip.append(label(f"{len(shots)} shot{'s' if len(shots) != 1 else ''}", selectable=False))
             top.append(chip)
         content.append(top)
         content.append(margins(label(f"{session_when(report.started)} · played {duration_text(report.seconds)}",
-                                     "meta"), top=2))
-        content.append(margins(label("build " + (report.build or "unknown"), "meta"), top=2))
+                                     "meta", selectable=False), top=2))
+        content.append(margins(label("build " + (report.build or "unknown"), "meta", selectable=False), top=2))
         content.append(fps_block(report, compact=True))
 
         stats = Gtk.Grid(column_homogeneous=True, column_spacing=6)
@@ -1629,11 +1708,11 @@ class MainWindow(Gtk.ApplicationWindow):
         )
         for index, (value, key, accent) in enumerate(cells):
             cell = box(True, 1)
-            value_label = label(value, "sessionstat", ellipsize=True)
+            value_label = label(value, "sessionstat", ellipsize=True, selectable=False)
             if accent:
                 value_label.add_css_class("accent")
             cell.append(value_label)
-            cell.append(label(key, "colhead"))
+            cell.append(label(key, "colhead", selectable=False))
             stats.attach(cell, index, 0, 1, 1)
         content.append(stats)
 
@@ -1698,7 +1777,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
             win.protons_changed = protons_changed
             win.check_now = lambda finished: self.load_ports(True, True, finished)
-            win.sources_changed = lambda: self.load_ports(True, False)
+            win.ports_changed = lambda: self.load_ports(True, False)
             win.changed = self._settings_changed
             win.deck_changed = self._apply_deck_layout
             win.mcp_changed = self._apply_mcp
@@ -1720,6 +1799,11 @@ class MainWindow(Gtk.ApplicationWindow):
         return host
 
     def _settings_changed(self) -> None:
+        if getattr(self.settings, "gpu_adapter", None):
+            try:
+                self.rig = system_info.detect(self.settings.gpu_adapter)
+            except Exception:  # noqa: BLE001
+                pass
         self._apply_check_timer()
         self._update_check_text()
         if self.effort is not None and not self.busy:
@@ -1802,6 +1886,8 @@ class MainWindow(Gtk.ApplicationWindow):
                 debug_log.write("proton", line)
             self._apply_check_timer()
             self.tracker_text.set_text("")
+            if self._maybe_portwatch_migration():
+                return
             self.load_ports(self.settings.check_on_start, True, self._scan_game_folder)
 
         def failed(ex):
@@ -1815,6 +1901,31 @@ class MainWindow(Gtk.ApplicationWindow):
         background(runners.refresh)
         background(detect, done, failed)
         return False
+
+    def _maybe_portwatch_migration(self) -> bool:
+        """First start after the PortWatch-only update: ask once for existing installs."""
+        if legacy_ports.hide_old_once(self.settings):
+            port_store.save_settings(self.settings)
+        if not self.settings.portwatch_migration_done:
+            if not legacy_ports.needs_prompt(self.settings):
+                legacy_ports.mark_fresh(self.settings)
+                return False
+        else:
+            return False
+
+        def chosen(keep_all: Optional[bool]) -> None:
+            if keep_all is not None:
+                try:
+                    legacy_ports.apply_choice(self.settings, keep_all)
+                except Exception as ex:  # noqa: BLE001 - the dialog must still continue to PortWatch
+                    debug_log.write("portwatch", f"migration snapshot failed: {ex}")
+                    self.settings.portwatch_migration_done = True
+                    port_store.save_settings(self.settings)
+            self.load_ports(True, False, self._scan_game_folder)
+
+        self._migration_window = PortWatchMigrationWindow(self, chosen)
+        self._migration_window.present_prompt()
+        return True
 
     def _scan_game_folder(self) -> None:
         # After the list, not before: the summary is cosmetic and the game tree can take seconds.
@@ -1843,16 +1954,28 @@ class MainWindow(Gtk.ApplicationWindow):
 
     # ================================================================================== tracker
 
+    def _compat_hidden(self, row) -> bool:
+        e = row.effort
+        return (not self.show_incompatible and not row.installed
+                and not port_store.port_exists(self.settings, e.id) and self._wrong_vendor(e))
+
     def load_ports(self, force: bool, notify: bool, on_done: Optional[Callable[[], None]] = None) -> None:
+        self._ports_gen = getattr(self, "_ports_gen", 0) + 1
+        gen = self._ports_gen
         if self.effort is None and not self.rows:
-            self.list_note = "Checking the tracker…" if force else "Loading ports…"
+            self.list_note = "Checking PortWatch\u2026" if force else "Loading ports\u2026"
             self.build_detail()
-        self._show_check(True, "Checking the tracker…" if force else "Loading…")
+        self._show_check(True, "Checking PortWatch\u2026" if force else "Loading\u2026")
         task = activity.start("Refreshing ports" if force else "Loading ports",
-                              "Checking the tracker and Build Watch…" if force else "Reading the port list…")
+                              "Reading PortWatch's port list\u2026" if force else "Reading the port list\u2026")
         self._ports_task = task
 
+        def current() -> bool:
+            return gen == getattr(self, "_ports_gen", 0)
+
         def finish():
+            if not current():
+                return
             if self._ports_task is not None:
                 activity.complete(self._ports_task, "Port list loaded")
                 self._ports_task = None
@@ -1861,164 +1984,60 @@ class MainWindow(Gtk.ApplicationWindow):
                 on_done()
 
         def work():
-            # Build Watch first: where it and the tracker both carry a port, its numbers stand.
-            if self.settings.source_buildwatch:
-                activity.update(task, "Reading Build Watch…")
-            build_watch = buildwatch.load(force) if self.settings.source_buildwatch else ([], False, None)
-            if self.settings.source_portwatch:
-                activity.update(task, "Reading PortWatch…")
-            result = tracker_client.load(force) if self.settings.source_portwatch else None
-            if self.settings.hails_sources:
-                activity.update(task, "Reading vi.hails.app…")
-            ladder = hails.load(force) if self.settings.hails_sources else ([], False, None)
-            activity.update(task, "Merging listings…")
-            return build_watch, result, ladder
+            activity.update(task, "Reading PortWatch\u2026")
+            return portwatch.load(force)
 
-        def done(payload):
-            build_watch, result, ladder = payload
+        def done(result):
+            if not current():
+                activity.cancel(task, "Superseded")
+                return
             try:
-                self._apply_tracker(build_watch, result, ladder, notify, finish)
+                self._apply_tracker(result, notify, finish)
             except Exception as ex:  # noqa: BLE001
+                if not current():
+                    activity.cancel(task, "Superseded")
+                    return
                 if self._ports_task is not None:
                     activity.fail(self._ports_task, str(ex))
                     self._ports_task = None
-                self.set_status("Tracker failed: " + str(ex))
-                self.list_note = "Nothing to list — the tracker could not be read. Press Refresh."
+                self._tracker_error = str(ex)
+                self.set_status("PortWatch failed: " + str(ex))
+                self.list_note = "Nothing to list \u2014 PortWatch could not be read. Press Refresh."
                 if self.effort is None:
                     self.build_detail()
                 finish()
 
         def failed(ex):
+            if not current():
+                activity.cancel(task, "Superseded")
+                return
             if self._ports_task is not None:
                 activity.fail(self._ports_task, str(ex))
                 self._ports_task = None
-            self.set_status("Tracker failed: " + str(ex))
-            self.list_note = "Nothing to list — the tracker could not be read. Press Refresh."
+            self._tracker_error = str(ex)
+            self.set_status("PortWatch failed: " + str(ex))
+            self.list_note = "Nothing to list \u2014 PortWatch could not be read. Press Refresh."
             if self.effort is None:
                 self.build_detail()
             finish()
 
         background(work, done, failed)
 
-    def _apply_tracker(self, build_watch, result, ladder, notify: bool, finish: Callable[[], None]) -> None:
-        ordered = []
-        seen_ids, seen_repos = set(), set()
-
-        def consider(effort: Effort) -> None:
-            key = (effort.id or "").lower()
-            if not key or key in seen_ids:
-                return
-            repo = (effort.repo or "").lower()
-            if repo and repo in seen_repos:
-                return
-            seen_ids.add(key)
-            if repo:
-                seen_repos.add(repo)
-            ordered.append(effort)
-
-        build_watch_ports = build_watch[0] if build_watch else []
-        live_runners = {}
-        for effort in build_watch_ports:
-            # A build the tracker still lists under its old name (CNF) is the same port as its new
-            # name (larpcity); keeping both would offer an install-less duplicate.
-            if recipe_store.is_buildwatch_alias(effort.name):
-                continue
-            # A runner already carries this build with its own recipe, platform and badge. A runner
-            # whose progress is still unrated (MiniXS before Build Watch lists it) takes these
-            # numbers now, so it ranks automatically once it appears.
-            runner = runners.find(effort.id)
-            if runner is None:
-                rid = buildwatch.id_for_repo(effort.repo)
-                runner = runners.find(rid) if rid else None
-            if runner is not None:
-                # Build Watch decides the rating for a port it carries, even when a recipe already
-                # exists: its score and measurements are fresh, while a runner's own numbers only
-                # change with a new app build (vodka read 90 in the recipes while Build Watch had
-                # it at 94, so GIMZZY outranked it).
-                live_runners[runner.id] = effort
-                continue
-            recipe_id = buildwatch.id_for_repo(effort.repo)
-            if recipe_id:
-                # The tracker names a build after its author when the project has no title of its
-                # own; the recipe knows the port's name (Larpcity, not gamingwithhomie).
-                recipe = recipe_store.load(recipe_id)
-                display = (recipe.display or recipe.buildwatch or "").strip()
-                consider(replace(effort, id=recipe_id, name=display or effort.name))
-                continue
-
-            # No repository: one build, several recipes hosted here (Whiplash has an AMD and an
-            # NVIDIA one). Each becomes its own row, carrying the same numbers.
-            variants = recipe_store.ids_for_buildwatch(effort.name)
-            if not variants:
-                consider(effort)
-            for variant in variants:
-                suffix = variant.rsplit("-", 1)[-1].lower()
-                tag = suffix.upper() if suffix in ("amd", "nvidia") else suffix
-                gpu = (["AMD"] if suffix == "amd" else
-                       (["NVIDIA"] if suffix == "nvidia" else list(effort.gpu)))
-                name = f"{effort.name} ({tag})" if len(variants) > 1 else effort.name
-                row = replace(effort, id=variant, name=name, gpu=gpu)
-                if not (row.repo or "").strip():
-                    try:
-                        row.repo = recipe_store.load(variant).repo
-                    except Exception:  # noqa: BLE001 - a broken recipe leaves the row as it was
-                        pass
-                consider(row)
-
-
-        if result is not None:
-            for effort in result.top:
-                if (effort.fps > 0 or port_store.port_exists(self.settings, effort.id)
-                        or runners.has(effort.id)):
-                    consider(effort)
-
-        # Runners neither source carries: shipped, cached from the remote list, or added here.
-        known = set(seen_ids)
-        for entry in runners.all_entries():
-            if entry.id.lower() in known:
-                continue
-            live = live_runners.get(entry.id)
-            fps = live.fps if live is not None and live.fps > 0 else entry.fps
-            render = live.render if live is not None else entry.render
-            story = live.story if live is not None else entry.story
-            stability = live.stability if live is not None else entry.stability
-            ordered.append(Effort(id=entry.id, name=entry.name or entry.id,
-                                  platform=entry.platform, linux_fit=entry.linux_fit,
-                                  verified=entry.verified or bool(live and live.verified),
-                                  repo=(entry.recipe.repo or entry.repo),
-                                  approach=entry.approach, summary=entry.notes,
-                                  gpu=list(entry.gpu or []),
-                                  fps=fps, render=render, story=story,
-                                  stability=stability,
-                                  loads=1 if fps > 0 else 0, boots=1 if fps > 0 else 0,
-                                  menu=1 if fps > 0 else 0, world=1 if fps > 0 else 0,
-                                  playable=1 if fps > 0 else 0))
-            added = ordered[-1]
-            if live is not None and live.percent > 0:
-                added.percent = live.percent
-            elif entry.percent > 0:
-                added.percent = entry.percent
-            elif entry.percent < 0:
-                added.percent = 0
-            else:
-                added.percent = score.percent(added)
-            known.add(entry.id.lower())
-            seen_ids.add(entry.id.lower())
-            if added.repo:
-                seen_repos.add(added.repo.lower())
-
-        # vi.hails.app's ladder: the top ports this board does not already carry.
-        if self.settings.hails_sources:
-            self._merge_hails(ordered, ladder)
-
-        # A port this launcher dropped is still listed when it is installed, so the warning gets
-        # seen. Nothing is deleted: the folder is the user's.
-        for retired_id, retired_name in RETIRED_PORTS:
-            if port_store.port_exists(self.settings, retired_id) and retired_id not in seen_ids:
-                consider(Effort(id=retired_id, name=retired_name, retired=True))
+    def _apply_tracker(self, result, notify: bool, finish: Callable[[], None]) -> None:
+        ordered = list(getattr(result, "efforts", None) or [])
+        # Every shipped or user runner stays a first-class port row, merged by id/repo.
+        runners.merge_into(ordered)
+        # Optional old ports: the migration snapshot and/or the saved 2026-12-17 Build Watch list.
+        # With either switch off only installed old ports stay, so nothing installed disappears.
+        extras = list(legacy_ports.load(self.settings))
+        buildwatch = legacy_ports.buildwatch_snapshot()
+        if not getattr(self.settings, "show_buildwatch_ports", False):
+            buildwatch = legacy_ports.keep_installed(self.settings, buildwatch)
+        extras += buildwatch
+        legacy_ports.merge_into(ordered, extras)
 
         # Build Watch does not publish star counts, so they come from GitHub, cached for a day.
-        stars.apply(ordered)
+        stars.apply_cached(ordered)
 
         for e in ordered:
             try:
@@ -2032,17 +2051,14 @@ class MainWindow(Gtk.ApplicationWindow):
                 e.vram = 0
             e.fit = score.fit(e, self.rig)
 
-        # A hails port has no measurements of its own: the site's ladder score is the only figure.
-        for e in ordered:
-            if getattr(e, "from_hails", False):
-                e.fit = int(round(e.percent))
-
         # A native Linux build is the best fit that platform can get: no Proton, no translation.
-        # On Windows it is listed so it can be seen, but it has nothing to run.
+        # On Windows it is listed so it can be seen, but it has nothing to run. The floor only
+        # applies to a build that has measurements and is not made for the other GPU vendor.
         if not sys.platform.startswith("win"):
             for e in ordered:
-                if e.platform == "linux" or getattr(e, "linux_badge", False):
-                    e.fit = max(e.fit, e.linux_fit or 92)
+                floor = score.native_linux_fit(e, self.rig)
+                if floor is not None:
+                    e.fit = max(e.fit, floor)
 
         # A link the user chose applies to every row, not only the one on screen.
         for e in ordered:
@@ -2077,6 +2093,7 @@ class MainWindow(Gtk.ApplicationWindow):
         for i, e in enumerate(ordered):
             e.rank = i + 1
 
+        self._tracker_error = str(getattr(result, "error", None) or "") if not ordered else ""
         selected_id = self.effort.id if self.effort is not None else self.settings.selected_port
         self.restoring = True
         for r in self.rows:
@@ -2095,33 +2112,34 @@ class MainWindow(Gtk.ApplicationWindow):
         self.restoring = False
         self._apply_sort()
         self._load_port_sizes()
-        self.port_count.set_text(f"{len(ordered)} ports")
+        self.port_count.set_text(count_text(len(ordered), "port"))
+        background(lambda: stars.fetch(ordered), self._apply_star_counts)
 
-        # PortWatch can be switched off (Build Watch alone, the default). `result` is then None:
-        # handle it as "not asked", not as a failed tracker, or every load raises on fetched_at.
-        portwatch_off = result is None
-        if result is None:
-            result = tracker_client.TrackerResult()
-        now = result.fetched_at or utc_now()
-        self.list_note = None
-        debug_log.write("tracker", f"{'offline' if result.offline else 'online'} · {len(result.top)} efforts · "
-                                   f"{len(ordered)} listed" + (f" · {result.error}" if result.error else ""))
+        now = getattr(result, "fetched_at", None) or utc_now()
+        offline = bool(getattr(result, "offline", False))
+        error = getattr(result, "error", None)
+        built_in = bool(getattr(result, "built_in", False))
+        self.list_note = None if ordered else "Nothing to list \u2014 PortWatch could not be read. Press Refresh."
+        self._tracker_error = str(error) if (error and not ordered) else ""
+        debug_log.write("portwatch", f"{'offline' if offline else 'online'} \u00b7 {len(ordered)} listed"
+                                    + (f" \u00b7 {error}" if error else ""))
         self.settings.last_check_utc = utc_iso(now)
         fresh = self._detect_new_ports(ordered)
         port_store.save_settings(self.settings)
-        self.tracker_text.set_text(
-            f"checked {ago(now)}" if portwatch_off else
-            (("offline · built-in list" if result.built_in else f"offline · last data {ago(now)}")
-             if result.offline else f"checked {ago(now)}"))
-        if portwatch_off:
-            self.set_status(
-                f"{len(ordered)} public ports · best for your rig: {ordered[0].name if ordered else 'none'}")
+        if offline:
+            self.tracker_text.set_text("offline \u00b7 built-in list" if built_in else f"offline \u00b7 last data {ago(now)}")
+        else:
+            self.tracker_text.set_text(f"checked {ago(now)}")
+        if error and not ordered:
+            self.set_status(f"Could not read PortWatch: {error}")
+        elif offline:
+            self.set_status(f"{count_text(len(ordered), 'PortWatch port')} \u00b7 offline"
+                            + (f" ({error})" if error else "")
+                            + f" \u00b7 best for your rig: {ordered[0].name if ordered else 'none'}")
         else:
             self.set_status(
-                f"Could not read the tracker: {result.error}" if not result.top else
-                (f"Could not reach the tracker; showing the {len(ordered)} ports that ship with this "
-                 "version." if result.built_in else
-                 f"{len(ordered)} public ports · best for your rig: {ordered[0].name if ordered else 'none'}"))
+                f"{count_text(len(ordered), 'PortWatch port')} \u00b7 best for your rig: "
+                f"{ordered[0].name if ordered else 'none'}")
 
         pick = next((r for r in self.rows if r.effort.id == selected_id), self.rows[0] if self.rows else None)
         if pick is not None:
@@ -2136,7 +2154,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
         self._load_board_numbers()
         if self._ports_task is not None:
-            activity.complete(self._ports_task, f"{len(ordered)} ports listed")
+            activity.complete(self._ports_task, f"{count_text(len(ordered), 'port')} listed")
             self._ports_task = None
 
         def after_ports():
@@ -2146,6 +2164,16 @@ class MainWindow(Gtk.ApplicationWindow):
                 finish()
             self._check_app_update(after_app)
         self.check_port_updates(after_ports)
+
+    def _apply_star_counts(self, updates: Optional[dict]) -> None:
+        if not updates:
+            return
+        for row in self.rows:
+            api = stars.lookup_repo(row.effort.repo)
+            count = int((updates or {}).get(api) or 0)
+            if count and row.effort.stars != count:
+                row.effort.stars = count
+                row.refresh()
 
     def _apply_repo_checks(self, gone_ids) -> None:
         if not gone_ids:
@@ -2194,6 +2222,34 @@ class MainWindow(Gtk.ApplicationWindow):
         self._apply_sort()
         debug_log.write("app", f"sorted ports by {self.sort_key} {'desc' if self.sort_desc else 'asc'}")
 
+    def _sort_selected(self, dropdown, _param) -> None:
+        if self._sort_filling:
+            return
+        index = dropdown.get_selected()
+        if 0 <= index < len(self.sort_keys):
+            key = self.sort_keys[index]
+            if key != self.sort_key:
+                self.sort_key, self.sort_desc = key, True
+                self._apply_sort()
+                debug_log.write("app", f"sorted ports by {self.sort_key} desc")
+
+    def _sort_dir_clicked(self) -> None:
+        self.sort_desc = not self.sort_desc
+        self._apply_sort()
+        debug_log.write("app", f"sorted ports by {self.sort_key} {'desc' if self.sort_desc else 'asc'}")
+
+    def _sort_head_clicked(self, key: str) -> None:
+        if key == self.sort_key:
+            self.sort_desc = not self.sort_desc
+        else:
+            self.sort_key, self.sort_desc = key, True
+        self._apply_sort()
+        debug_log.write("app", f"sorted ports by {self.sort_key} {'desc' if self.sort_desc else 'asc'}")
+
+    def _show_incompat_changed(self, on: bool) -> None:
+        self.show_incompatible = bool(on)
+        self._apply_filter()
+
     def _apply_sort(self) -> None:
         key = {"speed": lambda r: r.effort.fps, "graphics": lambda r: r.effort.render,
                "progress": lambda r: r.effort.percent,
@@ -2209,7 +2265,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._apply_filter()
 
     def _filter_changed(self, index: int) -> None:
-        keys = ("all", "installed", "update", "untested", "custom")
+        keys = ("all", "installed", "update", "custom")
         self.filter_key = keys[index] if 0 <= index < len(keys) else "all"
         self._apply_filter()
 
@@ -2223,22 +2279,43 @@ class MainWindow(Gtk.ApplicationWindow):
                    or text in (e.name or "").lower()
                    or text in (e.repo or "").lower()
                    or text in (e.id or "").lower())
+            if hit and self._compat_hidden(r):
+                hit = False
             if hit:
                 hit = {"installed": r.installed, "update": r.needs_update,
-                       "untested": e.from_hails,
                        "custom": runners.is_user_entry(e.id)}.get(self.filter_key, True)
             r.row.set_visible(hit)
             if hit:
                 shown += 1
         if self.filter_note is not None:
             self.filter_note.set_text("" if shown == len(self.rows) else f"{shown} of {len(self.rows)}")
+        # A hidden selected row must not keep driving the detail pane's actions.
+        if self.row is not None and not self.row.row.get_visible():
+            replacement = next((r for r in self.rows if r.row.get_visible()), None)
+            if replacement is not None:
+                self.port_list.select_row(replacement.row)
+            else:
+                self.port_list.unselect_all()
+                self.row = None
+                self.effort = None
+                self.recipe = None
+                self.build_detail()
         self._refresh_play()
 
     def _update_sort_heads(self) -> None:
-        arrow = " ▾" if self.sort_desc else " ▴"
-        for key, text in (("fit", "FIT"), ("speed", "SPEED"), ("graphics", "GRAPHICS"),
-                          ("progress", "PROGRESS"), ("reviews", "REVIEWS")):
-            self.sort_buttons[key].set_label(text + (arrow if self.sort_key == key else ""))
+        if hasattr(self, "sort_drop"):
+            self._sort_filling = True
+            if self.sort_key in self.sort_keys:
+                self.sort_drop.set_selected(self.sort_keys.index(self.sort_key))
+            self._sort_filling = False
+        if hasattr(self, "sort_dir_button"):
+            self.sort_dir_button.set_label("\u25be" if self.sort_desc else "\u25b4")
+        if hasattr(self, "sort_buttons"):
+            arrow = " \u25be" if self.sort_desc else " \u25b4"
+            titles = {"fit": "FIT", "speed": "SPEED", "graphics": "GRAPHICS",
+                      "progress": "PROGRESS", "reviews": "REVIEWS"}
+            for key, btn in self.sort_buttons.items():
+                btn.set_label(titles.get(key, key.upper()) + (arrow if key == self.sort_key else ""))
 
     def _load_port_sizes(self) -> None:
         for r in list(self.rows):
@@ -2405,43 +2482,6 @@ class MainWindow(Gtk.ApplicationWindow):
             self.check_bar.set_visible(False)
             self._update_check_text()
 
-    def _show_check_progress(self, text: str, percent: float) -> None:
-        """A determinate check bar, for work whose steps are countable (the hails ladder)."""
-        self.check_bar.set_visible(True)
-        self.check_bar.set_indeterminate(False)
-        self.check_bar.set_value(max(0.0, min(100.0, percent)))
-        self.check_text.set_text(text)
-        self.check_text.remove_css_class("muted")
-        if self._ports_task is not None:
-            activity.update(self._ports_task, text, percent)
-
-    def _merge_hails(self, ordered: List[Effort], ladder) -> None:
-        """Adds vi.hails.app's top ports that are not already here, matched by repository."""
-        ports, offline, error = ladder
-        if not ports:
-            if error:
-                self.append_log("vi.hails.app: " + error)
-            return
-
-        repos = {hails.repo_key(e.repo) for e in ordered if e.repo}
-        ids = {e.id.lower() for e in ordered}
-        added = 0
-        for i, port in enumerate(ports):
-            key = hails.repo_key(port.repo)
-            duplicate = bool(key) and key in repos
-            if not duplicate and port.id.lower() not in ids:
-                ordered.append(port)
-                if key:
-                    repos.add(key)
-                ids.add(port.id.lower())
-                added += 1
-            self._show_check_progress(f"vi.hails.app: {i + 1} of {len(ports)} ranked",
-                                      6 + 88 * (i + 1) / len(ports))
-
-        self.append_log(f"vi.hails.app: {added} added, {len(ports) - added} already listed here")
-        if offline:
-            self.append_log("vi.hails.app: keeping the last copy (" + (error or "") + ")")
-
     def _update_check_text(self) -> None:
         if self.check_bar.widget.get_visible():
             return
@@ -2592,13 +2632,9 @@ class MainWindow(Gtk.ApplicationWindow):
         # Who is in this port right now, from the public board. Read in the background so the
         # card never waits on the network.
         self.live_label = label("reading the board…", "meta")
-        self.detail.append(margins(self.live_label, top=4))
+        self.detail.append(margins(self.live_label, top=4, bottom=10))
         threading.Thread(target=self._load_live, args=(e.id,), daemon=True).start()
-        if e.from_hails:
-            card = self._build_hails_notice()
-            if card is not None:
-                self.detail.append(card)
-        elif not looks_private(e.name) and not recipe_store.has_recipe(e.id):
+        if not looks_private(e.name) and not recipe_store.has_recipe(e.id):
             card = self._build_unsupported()
             if card is not None:
                 self.detail.append(card)
@@ -2708,24 +2744,35 @@ class MainWindow(Gtk.ApplicationWindow):
         port_store.save_settings(self.settings)
         self.build_detail()
 
+    def _warning_card(self, kind: str, title: str, detail: str,
+                      link: Optional[Tuple[str, str]] = None) -> Gtk.Widget:
+        """One layout for every dismissable warning: full width, text growing, Dismiss at the right."""
+        card = box(False, 12, "warn-card")
+        margins(card, bottom=14)
+        tri = label("\u26a0", "warn-tri", selectable=False)
+        tri.set_valign(Gtk.Align.START)
+        card.append(tri)
+        col = box(True, 2)
+        col.set_hexpand(True)
+        col.append(label(title, "semibold", wrap=True))
+        if detail.strip():
+            col.append(label(detail, "meta", wrap=True))
+        if link is not None:
+            text, url = link
+            link_button = button(text, "ghost", lambda: open_uri(self, url))
+            link_button.set_halign(Gtk.Align.START)
+            col.append(margins(link_button, top=2))
+        card.append(col)
+        card.append(self._dismiss_warning_button(kind, title, detail))
+        return card
+
     def _build_unsupported(self) -> Optional[Gtk.Widget]:
         title = "This port has not been officially supported by this Launcher"
         detail = "Expect issues and wait for an update."
         if self.effort is not None and port_store.notice_dismissed(
                 self.settings, self.effort.id, "unsupported", title, detail):
             return None
-        card = box(False, 12, "warn-card")
-        card.set_halign(Gtk.Align.START)
-        margins(card, bottom=14)
-        tri = label("▲", "warn-tri")
-        tri.set_valign(Gtk.Align.START)
-        card.append(tri)
-        col = box(True, 2)
-        col.append(label(title, "semibold", wrap=True))
-        col.append(label(detail, "meta"))
-        card.append(col)
-        card.append(self._dismiss_warning_button("unsupported", title, detail))
-        return card
+        return self._warning_card("unsupported", title, detail)
 
     def _build_recipe_notice(self) -> Optional[Gtk.Widget]:
         """The recipe's own caution, e.g. a port whose crashes are known and fixable."""
@@ -2735,23 +2782,8 @@ class MainWindow(Gtk.ApplicationWindow):
         if self.effort is not None and port_store.notice_dismissed(
                 self.settings, self.effort.id, "recipe", title, detail):
             return None
-        card = box(False, 12, "warn-card")
-        card.set_halign(Gtk.Align.START)
-        margins(card, bottom=14)
-        tri = label("▲", "warn-tri")
-        tri.set_valign(Gtk.Align.START)
-        card.append(tri)
-        col = box(True, 2)
-        col.append(label(title, "semibold", wrap=True))
-        if detail.strip():
-            col.append(label(detail, "meta", wrap=True))
-        if (notice.url or "").strip():
-            link = button(notice.link or notice.url, "ghost", lambda: open_uri(self, notice.url))
-            link.set_halign(Gtk.Align.START)
-            col.append(margins(link, top=2))
-        card.append(col)
-        card.append(self._dismiss_warning_button("recipe", title, detail))
-        return card
+        link = ((notice.link or notice.url), notice.url) if (notice.url or "").strip() else None
+        return self._warning_card("recipe", title, detail, link=link)
 
     def _build_custom_notice(self) -> Optional[Gtk.Widget]:
         title = "Custom runner — not verified"
@@ -2760,18 +2792,7 @@ class MainWindow(Gtk.ApplicationWindow):
         if self.effort is not None and port_store.notice_dismissed(
                 self.settings, self.effort.id, "custom", title, detail):
             return None
-        card = box(False, 12, "warn-card")
-        card.set_halign(Gtk.Align.START)
-        margins(card, bottom=14)
-        tri = label("▲", "warn-tri")
-        tri.set_valign(Gtk.Align.START)
-        card.append(tri)
-        col = box(True, 2)
-        col.append(label(title, "semibold", wrap=True))
-        col.append(label(detail, "meta", wrap=True))
-        card.append(col)
-        card.append(self._dismiss_warning_button("custom", title, detail))
-        return card
+        return self._warning_card("custom", title, detail)
 
     def _build_private_notice(self, effort) -> Gtk.Widget:
         return margins(label(
@@ -2788,111 +2809,86 @@ class MainWindow(Gtk.ApplicationWindow):
                 "You can change the repository link in Tools, or wait for an update.")
         return margins(label(text, "danger-text", wrap=True), bottom=10)
 
-    def _build_hails_notice(self) -> Optional[Gtk.Widget]:
-        title = "Listed by vi.hails.app — not tested to work"
-        e = self.effort
-        detail = (e.summary or "") + (" Its ranking comes from players' reports on that site. This "
-                                      "launcher has no recipe for it yet, so add it as a runner if you "
-                                      "want to try it.")
-        if port_store.notice_dismissed(self.settings, e.id, "hails", title, detail):
-            return None
-        card = box(False, 12, "warn-card")
-        card.set_halign(Gtk.Align.START)
-        margins(card, bottom=14)
-        tri = label("▲", "warn-tri")
-        tri.set_valign(Gtk.Align.START)
-        card.append(tri)
-        col = box(True, 2)
-        col.append(label(title, "semibold", wrap=True))
-        col.append(label(detail, "meta", wrap=True))
-        card.append(col)
-        card.append(self._dismiss_warning_button("hails", title, detail))
-        return card
-
     def _build_actions(self) -> Gtk.Widget:
-        # Two tidy rows: what starts the port, then the things you do around it.
+        # Two visible rows, matching the Windows port card.
         outer = box(True, 0)
-        row = margins(box(False, 0), bottom=8)
+
+        def action_row() -> Gtk.FlowBox:
+            flow = Gtk.FlowBox()
+            flow.set_selection_mode(Gtk.SelectionMode.NONE)
+            flow.set_homogeneous(False)
+            flow.set_min_children_per_line(1)
+            flow.set_max_children_per_line(8)
+            flow.set_column_spacing(8)
+            flow.set_row_spacing(6)
+            return flow
+
+        primary_row = action_row()
         self.primary = PrimaryButton("", self._primary_clicked, big=True)
         self.primary.button.set_size_request(138, -1)
-        row.append(self.primary.widget)
-        # The mods that work on this one port, and what is installed here.
+        primary_row.append(self.primary.widget)
         self.mods_button = margins(button("Mods", "secondary", self._open_port_mods,
                                           tooltip="The mods that work on this port, and what is installed"),
                                    left=8)
         self.mods_button.set_visible(False)
-        row.append(self.mods_button)
-        # Beside Launch: start the port with its mods folder parked for this run.
-        self.no_mods_button = margins(button("Launch without mods", "secondary", self._launch_no_mods,
+        primary_row.append(self.mods_button)
+        self.cancel_button = margins(button("Cancel", "secondary", self._cancel_install), left=8)
+        self.cancel_button.set_visible(False)
+        primary_row.append(self.cancel_button)
+        self.tools_button = margins(button("Tools", "secondary", self._open_tools), left=8)
+        primary_row.append(self.tools_button)
+        self.no_mods_button = margins(button("Launch without mods", "ghost", self._launch_no_mods,
                                              tooltip="Start this port with its mods folder ignored for this run"),
                                       left=8)
         self.no_mods_button.set_visible(False)
-        row.append(self.no_mods_button)
-        self.cancel_button = margins(button("Cancel", "secondary", self._cancel_install), left=8)
-        self.cancel_button.set_visible(False)
-        row.append(self.cancel_button)
-
-        # Right beside Launch: the port's named saves, including the pre-made ones it ships with.
-        row.append(margins(button("Save manager", "secondary", self._open_save_manager,
-                                  tooltip="Keep, import, restore and share this port's saves"), left=8))
+        primary_row.append(self.no_mods_button)
+        primary_row.append(margins(button("Save manager", "secondary", self._open_save_manager,
+                                          tooltip="Keep, import, restore and share this port's saves"), left=8))
         pinned = (self.settings.favorite_port or "").lower() == self.effort.id.lower()
-        row.append(margins(button("\u2605 Pinned" if pinned else "\u2606 Pin to Play", "ghost",
-                                  self._toggle_favorite,
-                                  tooltip="Pin this port to the Play screen"), left=8))
-
-        # Only for an installed port whose warm-up command is known.
-        prepared = bool(self.state is not None and self.state.shaders_prepared_at)
-        self.prep_button = margins(button("Prepare shaders again" if prepared else "Prepare shaders",
-                                          "secondary", self._prepare_clicked), left=8)
-        self.prep_button.set_visible(self._can_prepare())
-        row.append(self.prep_button)
-
-        self.tools_button = margins(button("Tools", "ghost", self._open_tools), left=16)
-        row.append(self.tools_button)
-        outer.append(row)
-
-        sep = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL)
-        sep.set_margin_top(2)
-        sep.set_margin_bottom(10)
-        outer.append(sep)
-
-        # The utility row: everything that opens, links or removes, kept apart from Launch.
-        utility = box(False, 0)
-        utility.append(button("Open folder", "ghost",
-                              lambda: open_uri(self, paths.port_dir(self.settings, self.effort.id))))
-        utility.append(margins(button("Desktop shortcut", "ghost", self._make_shortcut,
-                                      tooltip="Put a shortcut on the Desktop that starts this port"), left=8))
-        repo_url = _repo_web((self.recipe.web_url if self.recipe is not None else "")
-                             or self.effort.repo or "")
-        if repo_url:
-            utility.append(margins(self._repo_button(repo_url), left=8))
-        # Only when sharing is on: a review is a public post, and it is one per port per day.
-        if self.settings.share_data is True and port_store.port_exists(self.settings, self.effort.id):
-            utility.append(margins(button("How did it run?", "ghost", self._open_review,
-                                          tooltip="Post a public review of this port: a verdict, and the machine it ran on."),
+        primary_row.append(margins(button("\u2605 Pinned" if pinned else "\u2606 Pin to Play", "ghost",
+                                          self._toggle_favorite, tooltip="Pin this port to the Play screen"),
                                    left=8))
-        self.log_toggle = margins(button("Log", "ghost", self._toggle_log), left=8)
-        self.log_toggle.set_sensitive(False)
-        utility.append(self.log_toggle)
-        if runners.is_user_entry(self.effort.id):
-            utility.append(margins(button("Edit runner", "ghost", self._edit_runner_clicked), left=8))
-
-        self.uninstall_button = margins(button("Uninstall", "ghost", self._uninstall_clicked), left=8)
-        self.uninstall_button.set_visible(port_store.port_exists(self.settings, self.effort.id))
-        utility.append(self.uninstall_button)
-
-        spacer = box(False)
-        spacer.set_hexpand(True)
-        utility.append(spacer)
         badge = box(False, 0, "runtime-chip")
         badge.set_valign(Gtk.Align.CENTER)
         self.runtime_badge = label("", "text", ellipsize=True, max_chars=26)
         badge.append(self.runtime_badge)
         badge.set_tooltip_text("How this port runs on Linux. Change it under Options \u2192 Runtime.")
         badge.set_visible(not self.deck_layout)
-        utility.append(badge)
+        primary_row.append(margins(badge, left=8))
         self._update_runtime_badge()
-        outer.append(utility)
+        outer.append(primary_row)
+        outer.append(margins(divider(), top=0, bottom=8))
+
+        secondary_row = action_row()
+        secondary_row.append(button("Open folder", "ghost",
+                                    lambda: open_uri(self, paths.port_dir(self.settings, self.effort.id))))
+        secondary_row.append(margins(button("Desktop shortcut", "ghost", self._make_shortcut,
+                                            tooltip="Put a shortcut on the Desktop that starts this port"), left=4))
+        repo_url = _repo_web((self.recipe.web_url if self.recipe is not None else "")
+                             or self.effort.repo or "")
+        if repo_url:
+            repo_button = self._repo_button(repo_url)
+            repo_button.remove_css_class("secondary")
+            repo_button.add_css_class("ghost")
+            secondary_row.append(repo_button)
+        prepared = bool(self.state is not None and self.state.shaders_prepared_at)
+        self.prep_button = margins(button("Prepare shaders again" if prepared else "Prepare shaders",
+                                          "ghost", self._prepare_clicked), left=4)
+        self.prep_button.set_visible(self._can_prepare())
+        secondary_row.append(self.prep_button)
+        if self.settings.share_data is True and port_store.port_exists(self.settings, self.effort.id):
+            secondary_row.append(margins(button("Review", "ghost", self._open_review,
+                                                tooltip="Post a public review of this port: a verdict, and the "
+                                                        "machine it ran on."), left=4))
+        if runners.is_user_entry(self.effort.id):
+            secondary_row.append(margins(button("Edit runner", "ghost", self._edit_runner_clicked), left=4))
+        self.log_toggle = margins(button("Log", "ghost", self._toggle_log), left=4)
+        self.log_toggle.set_sensitive(False)
+        secondary_row.append(self.log_toggle)
+        self.uninstall_button = margins(button("Uninstall", "danger", self._uninstall_clicked), left=4)
+        self.uninstall_button.set_visible(port_store.port_exists(self.settings, self.effort.id))
+        secondary_row.append(self.uninstall_button)
+        outer.append(secondary_row)
 
         if self.state is not None and self.state.playtime_seconds >= 60:
             runs = self.state.runs
@@ -2949,18 +2945,31 @@ class MainWindow(Gtk.ApplicationWindow):
         graphics = self._band_cell("GRAPHICS", f"{fmt0(e.render * 100)}%" if has_build and e.render > 0 else "\u2013",
                                    score.render_label(e.render) if has_build else "no playable build", has_build,
                                    False)
+        has_memory = e.vram_gb > 0 or e.ram_gb > 0
+        if e.vram_gb > 0:
+            memory_value = f"{e.vram_gb:g} GB"
+            memory_sub = (f"VRAM · {e.ram_gb:g} GB RAM" if e.ram_gb > 0
+                          else "VRAM used on the test rig")
+        elif e.ram_gb > 0:
+            memory_value = f"{e.ram_gb:g} GB"
+            memory_sub = "RAM used on the test rig"
+        else:
+            memory_value, memory_sub = "\u2013", "not measured"
+        memory = self._band_cell("MEMORY USE", memory_value, memory_sub, has_memory, False)
         if self.deck_layout:
-            # Two rows of two at 1280x800: four columns were wider than the pane once the text grew.
+            # Two columns at 1280x800; the fifth metric sits below them.
             grid.set_row_spacing(12)
             grid.attach(fit, 0, 0, 1, 1)
             grid.attach(progress, 1, 0, 1, 1)
             grid.attach(speed, 0, 1, 1, 1)
             grid.attach(graphics, 1, 1, 1, 1)
+            grid.attach(memory, 0, 2, 1, 1)
         else:
             grid.attach(fit, 0, 0, 1, 1)
             grid.attach(progress, 1, 0, 1, 1)
             grid.attach(speed, 2, 0, 1, 1)
             grid.attach(graphics, 3, 0, 1, 1)
+            grid.attach(memory, 4, 0, 1, 1)
         stack = box(True, 0, "band")
         margins(stack, bottom=16)
         stack.append(grid)
@@ -2983,7 +2992,6 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _build_update_box(self) -> Gtk.Widget:
         card = box(True, 0, "warn-card")
-        card.set_halign(Gtk.Align.START)
         margins(card, bottom=16)
         card.append(label("An update is available", "semibold"))
         installed = (update_checker.short(self.state.installed_ref) if self.state.installed_ref
@@ -3421,7 +3429,7 @@ class MainWindow(Gtk.ApplicationWindow):
         stack = margins(box(True, 0), bottom=12)
         line = box(False, 8)
         cb = Gtk.CheckButton()
-        cb.set_child(label(flag.label or flag.key, "mono12"))
+        cb.set_child(label(flag.label or flag.key, "mono12", selectable=False))
         cb.set_active(flag.is_checked)
         if flag.desc.strip():
             cb.set_tooltip_text(flag.desc)
@@ -3698,6 +3706,66 @@ class MainWindow(Gtk.ApplicationWindow):
         RunnerWindow(self, [r.effort.id for r in self.rows], entry,
                      on_saved=lambda: self.load_ports(False, notify=False)).present()
 
+    def _queue_name(self, pid: str) -> str:
+        row = self._row_for_id(pid)
+        if row is not None:
+            return row.name
+        return pid
+
+    def _open_queue_window(self, queue: List[str], verb: str) -> None:
+        if self._queue_window is not None:
+            try:
+                self._queue_window.finish()
+            except Exception:  # noqa: BLE001
+                pass
+        self._queue_window = InstallQueueWindow(
+            self, queue, verb, self._queue_name, self._queue_pause,
+            self._queue_skip, self._queue_abort)
+        self._queue_window.connect("destroy", lambda *_: None)
+        self._queue_window.present()
+
+    def _queue_pause(self) -> bool:
+        self._queue_paused = not self._queue_paused
+        return self._queue_paused
+
+    def _queue_skip(self) -> None:
+        if self.install_cancel is not None:
+            self.install_cancel.cancel()
+
+    def _queue_abort(self) -> None:
+        self._queue_stop = True
+        self.queued.clear()
+        self.update_queued.clear()
+        if self.install_cancel is not None:
+            self.install_cancel.cancel()
+        self._queue_running = False
+        self._queue_paused = False
+        self.set_status("Queue stopped.")
+
+    def _finish_queue(self, done_message: str) -> None:
+        self._queue_running = False
+        self._queue_paused = False
+        self._queue_stop = False
+        self.set_status(done_message)
+        if self._queue_window is not None:
+            window, self._queue_window = self._queue_window, None
+            try:
+                window.finish()
+            except Exception:  # noqa: BLE001
+                pass
+
+    def _queue_ready(self) -> bool:
+        if self._queue_stop:
+            self._finish_queue("Queue stopped.")
+            return False
+        if self._queue_paused:
+            GLib.timeout_add(200, lambda: (self._install_next_queued() if self.verb_is_install else
+                                           self._update_next_queued(), False)[1])
+            return False
+        return True
+
+    verb_is_install = True
+
     def _install_all_clicked(self) -> None:
         if self.busy or self.running:
             return
@@ -3709,24 +3777,44 @@ class MainWindow(Gtk.ApplicationWindow):
         if not todo:
             self.set_status("Every port that can be installed is already installed.")
             return
-        self.queued = todo
+        skipped = sum(1 for r in self.rows
+                      if not port_store.load_state(self.settings, r.effort.id).is_ready) - len(todo)
+        skip_note = f"\n\n{count_text(skipped, 'port')} are skipped: no repository or no install recipe." \
+            if skipped > 0 else ""
+        confirm(self, "Install all ports?",
+                f"Install {count_text(len(todo), 'port')} one after another?\n\nEach one downloads or builds "
+                "in turn; the queue window lets you pause, skip, reorder or stop it." + skip_note,
+                "Start installing", lambda ok: self._start_install_queue(todo) if ok else None)
+
+    def _start_install_queue(self, todo: List[str]) -> None:
+        self.queued = list(todo)
+        self.update_queued = []
         self._queue_running = True
-        self.set_status(f"Installing {len(todo)} port(s), one at a time.")
+        self._queue_stop = False
+        self._queue_paused = False
+        self.verb_is_install = True
+        self._open_queue_window(self.queued, "Install")
+        self.set_status("Installing " + count_text(len(todo), "port") + ", one at a time.")
         self._install_next_queued()
 
     def _install_next_queued(self) -> None:
         if self.busy or self.running:
+            return
+        if not self._queue_ready():
             return
         while self.queued:
             pid = self.queued.pop(0)
             row = self._row_for_id(pid)
             if row is None or port_store.load_state(self.settings, pid).is_ready:
                 continue
+            if self._queue_window is not None:
+                self._queue_window.set_current(row.name, len(self.queued))
+                self._queue_window.set_progress(None, f"Starting {row.name}…")
+                self._queue_window._refresh_list()
             self._select(row)
             self.install(on_finished=self._install_next_queued)
             return
-        self._queue_running = False
-        self.set_status("Install queue finished.")
+        self._finish_queue("Install queue finished.")
 
     def _update_all_clicked(self) -> None:
         if self.busy or self.running:
@@ -3754,26 +3842,45 @@ class MainWindow(Gtk.ApplicationWindow):
         if not outdated:
             self.set_status("Every installed port is up to date.")
             return
-        self.update_queued = outdated
+        names = ", ".join(self._queue_name(pid) for pid in outdated[:5])
+        if len(outdated) > 5:
+            names += ", …"
+        confirm(self, f"Update {count_text(len(outdated), 'port')}?",
+                f"Update {names} one after another?\n\nEach update downloads or builds in turn; the queue "
+                "window lets you pause, skip, reorder or stop it.",
+                "Start updating", lambda ok: self._start_update_queue_go(outdated) if ok else None)
+
+    def _start_update_queue_go(self, outdated: List[str]) -> None:
+        self.update_queued = list(outdated)
+        self.queued = []
         self._queue_running = True
-        self.set_status(f"Updating {len(outdated)} port(s), one after another.")
+        self._queue_stop = False
+        self._queue_paused = False
+        self.verb_is_install = False
+        self._open_queue_window(self.update_queued, "Update")
+        self.set_status("Updating " + count_text(len(outdated), "port") + ", one after another.")
         self._update_next_queued()
 
     def _update_next_queued(self) -> None:
         if self.busy or self.running:
+            return
+        if not self._queue_ready():
             return
         while self.update_queued:
             pid = self.update_queued.pop(0)
             row = self._row_for_id(pid)
             if row is None or not row.needs_update or not port_store.port_exists(self.settings, pid):
                 continue
+            if self._queue_window is not None:
+                self._queue_window.set_current(row.name, len(self.update_queued))
+                self._queue_window.set_progress(None, f"Starting {row.name}…")
+                self._queue_window._refresh_list()
             self.port_list.select_row(row.row)
             if self.effort is not row.effort:
                 self._select(row)
             self.install(on_finished=self._update_next_queued)
             return
-        self._queue_running = False
-        self.set_status("Update queue finished.")
+        self._finish_queue("Update queue finished.")
 
     def _row_for_id(self, pid: str) -> Optional[PortRow]:
         return next((r for r in self.rows if r.effort.id == pid), None)
@@ -3837,6 +3944,8 @@ class MainWindow(Gtk.ApplicationWindow):
                     active = p.phase not in ("Ready", "Failed", "Cancelled")
                     current.set_install_progress(active, (p.percent or 0) / 100.0, p.detail)
                 activity.update(task, p.detail, p.percent)
+                if self._queue_window is not None:
+                    self._queue_window.set_progress(p.percent, p.detail)
                 if self._is_current(effort):
                     self._update_progress(p)
             ui(apply)
@@ -4241,8 +4350,9 @@ class MainWindow(Gtk.ApplicationWindow):
             background(work, done, failed)
 
         confirm(self, f"Remove {effort.name} from this PC?",
-                "This deletes its workspace (the port's files, its downloaded release, its Proton prefix and its "
-                "saves) but never your GTA VI folder.", "Uninstall", answer)
+                "This permanently deletes its workspace (the port's files, its downloaded release, its Proton "
+                "prefix and its saves). Once removed it is gone forever and cannot be recovered. Your GTA VI "
+                "folder is never touched.", "Uninstall", answer)
 
     def _show_uninstall_progress(self, effort: Effort, detail: str, percent: Optional[float]) -> None:
         if self.effort is None or self.effort.id != effort.id:
@@ -4293,12 +4403,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _wrong_vendor(self, effort: Effort) -> bool:
         """A build whose GPU list does not include this PC's card."""
-        # VODKA 0.7.0 and newer also run on Radeon (experimental), whatever the tracker says.
-        targets = [str(g).upper() for g in (effort.gpu or [])]
-        if (effort.id or "").lower() in WIDENED_VENDORS:
-            targets += ["AMD"]
-        vendor = (self.rig.gpu_vendor or "").strip().upper()
-        return bool(targets and vendor and vendor not in ("", "UNKNOWN") and vendor not in targets)
+        return score.wrong_vendor(effort, self.rig)
 
     def _launch_no_mods(self) -> None:
         if self.running or self.busy or self.state is None or not self.state.can_launch:
@@ -4357,7 +4462,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 res = hardlinker.link(self.settings.game_folder, game_dir, recipe.writable)
                 if res.linked + res.symlinked + res.copied > 0:
                     self.append_log(
-                        f"Synced {res.linked + res.symlinked + res.copied} newly added game file(s) into workspace.")
+                        f"Synced {count_text(res.linked + res.symlinked + res.copied, 'newly added game file')} into workspace.")
                     state.snapshot = hardlinker.snapshot(self.settings.game_folder)
                     port_store.save_state(self.settings, effort.id, state)
                     game_exe = install_engine.find_game_exe(game_dir, exclude=exe)
@@ -4633,9 +4738,9 @@ class MainWindow(Gtk.ApplicationWindow):
         self.run_cancel = None
         changed = install_engine.verify_game_folder(state)
         if changed:
-            self.append_log(f"WARNING: {len(changed)} game file(s) changed since the last check: "
+            self.append_log(f"WARNING: {count_text(len(changed), 'game file')} changed since the last check: "
                             + ", ".join(changed[:3]))
-            self.set_status(f"{len(changed)} game file(s) changed — the port wrote through a link.")
+            self.set_status(f"{count_text(len(changed), 'game file')} changed - the port wrote through a link.")
             if state.game_root:
                 state.snapshot = hardlinker.snapshot(state.game_root)
         if attempt is not None and attempt.exit_code != 0:
@@ -4901,7 +5006,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 self.primary.set_label("Not supported yet")
                 self.primary.set_sensitive(False)
                 self.primary.set_tooltip_text(
-                    "Build Watch lists this build, but it has no public repository or install recipe yet.")
+                    "PortWatch lists this build, but it has no public repository or install recipe yet.")
                 return
             self.primary.set_label("Open repository")
             self.primary.set_sensitive(True)
@@ -5040,7 +5145,12 @@ class MainWindow(Gtk.ApplicationWindow):
             dlg.theme_changed = theme_changed
             dlg.protons_changed = protons_changed
             dlg.check_now = lambda finished: self.load_ports(True, True, finished)
+            dlg.ports_changed = lambda: self.load_ports(True, False)
+            dlg.changed = self._settings_changed
             dlg.deck_changed = self._apply_deck_layout
+            dlg.mcp_changed = self._apply_mcp
+            dlg.mcp_running = lambda: bool(self._mcp_server and self._mcp_server.running)
+            dlg.refresh_mcp_status()
 
             def closed(*_):
                 port_store.save_settings(self.settings)
@@ -5101,6 +5211,9 @@ class MainWindow(Gtk.ApplicationWindow):
             return
         if self.settings.game_folder and paths.is_inside(folder, self.settings.game_folder):
             inform(self, "That folder is inside your game folder", "Choose a folder beside the game instead.")
+            return
+        if self.settings.game_folder and paths.is_inside(self.settings.game_folder, folder):
+            inform(self, "That folder contains your game folder", "Choose a folder beside the game instead.")
             return
         self.settings.workspace_root = folder
         port_store.save_settings(self.settings)

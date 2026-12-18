@@ -10,7 +10,8 @@ from gi.repository import Gtk
 from .. import VERSION
 from ..services import app_updater
 from . import markdown_view
-from .widgets import PrimaryButton, background, box, button, copy_text, label, margins, open_uri, scrolled, style_window
+from .widgets import (PrimaryButton, background, box, button, copy_text, label, margins, open_uri, scrolled,
+                      style_window, ui)
 
 
 class AppUpdateWindow(Gtk.Window):
@@ -50,6 +51,9 @@ class AppUpdateWindow(Gtk.Window):
 
         self.status = margins(label(release.asset_name or "", "meta"), top=8)
         root.append(self.status)
+        self.bar = Gtk.ProgressBar()
+        self.bar.set_visible(False)
+        root.append(margins(self.bar, top=6))
 
         row = box(False, 8)
         row.set_halign(Gtk.Align.END)
@@ -58,7 +62,7 @@ class AppUpdateWindow(Gtk.Window):
         if kind == "source":
             row.append(button("Copy command", "secondary", self._copy))
         if app_updater.can_self_update():
-            self.install = PrimaryButton("Install update", self._install)
+            self.install = PrimaryButton("Update and restart", self._install)
             row.append(self.install.widget)
         else:
             self.open = PrimaryButton("Open release page", self._open)
@@ -68,17 +72,29 @@ class AppUpdateWindow(Gtk.Window):
 
     def _install(self) -> None:
         self.install.button.set_sensitive(False)
-        self.status.set_text("Downloading the new AppImage and checking its SHA-256…")
-        background(lambda: app_updater.install_appimage(self.release), self._installed)
+        self.bar.set_visible(True)
+        self.bar.set_fraction(0.0)
+        size_mb = (self.release.size or 0) / 1024.0 / 1024.0
+        self.status.set_text("Downloading "
+                             + (f"{size_mb:.1f} MB " if size_mb > 0 else "the new AppImage ")
+                             + "and checking its SHA-256.")
+
+        def progress(percent: float) -> None:
+            self.bar.set_fraction(max(0.0, min(1.0, percent / 100.0)))
+            self.status.set_text(f"Downloading \u00b7 {percent:0.0f}%")
+
+        background(lambda: app_updater.install_appimage(self.release, progress=progress), self._installed)
 
     def _installed(self, result) -> None:
         ok, message = result if isinstance(result, tuple) and len(result) == 2 else (False, "update failed")
         if ok:
             self.updated = True
-            self.install.set_label("Installed · restart to use it")
+            self.bar.set_fraction(1.0)
+            self.install.set_label("Installed \u00b7 restart to use it")
             self.status.set_text("Installed and checked against its SHA-256. It takes effect next time you open "
                                  "ViceLauncher.")
         else:
+            self.bar.set_visible(False)
             self.install.button.set_sensitive(True)
             self.status.set_text("Could not update: " + message)
 

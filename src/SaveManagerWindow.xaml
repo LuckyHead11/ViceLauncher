@@ -37,7 +37,7 @@
           <Border Background="{DynamicResource Panel2Brush}" BorderBrush="{DynamicResource LineBrush}"
                   BorderThickness="1" CornerRadius="7" Padding="9,4" MaxWidth="640"
                   HorizontalAlignment="Left">
-            <TextBlock x:Name="FolderLine" FontFamily="Cascadia Mono, Consolas" FontSize="10.5"
+            <TextBlock x:Name="FolderLine" FontFamily="Cascadia Mono, Consolas" FontSize="11"
                        Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
           </Border>
         </DockPanel>

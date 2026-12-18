@@ -25,6 +25,14 @@ public static class RecipeStore
 
     public static bool ShippedExists(string id) => File.Exists(Path.Combine(Dir, id + ".json"));
 
+    /// <summary>Every shipped recipe id plus every runner id.</summary>
+    public static IEnumerable<string> AllIds()
+    {
+        foreach (var id in ShippedIds()) yield return id;
+        foreach (var runner in RunnerCatalog.All())
+            if (!string.IsNullOrWhiteSpace(runner.Id) && !ShippedExists(runner.Id)) yield return runner.Id;
+    }
+
     /// <summary>The recipe, or null when this port has none or it cannot be read.</summary>
     public static Recipe? TryLoad(string id)
     {

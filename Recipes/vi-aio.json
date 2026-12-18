@@ -1,0 +1,31 @@
+{
+  "id": "vi-aio",
+  "display": "VI-AIO",
+  "repo": "elaaabozak/VI-AIO",
+  "branch": "main",
+  "homepage": "https://github.com/elaaabozak/VI-AIO/releases",
+  "source": {
+    "type": "git",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "cargo",
+    "args": ""
+  },
+  "run": {
+    "exe": "app\\target\\release\\Launcher.exe",
+    "args": "run \"{gameExe}\" --execute",
+    "workingDir": "app"
+  },
+  "flags": [],
+  "writable": [
+    "*.log",
+    "*.cfg",
+    "Saves/**",
+    "cache/**",
+    "state/**",
+    "logs/**"
+  ],
+  "notes": "PortWatch port. Recipe assembled from the project README; adjust install/run details in Tools if the project changes layout.",
+  "saves": "app/Content/Data/7952987A/saves"
+}

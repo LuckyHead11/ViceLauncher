@@ -7,6 +7,7 @@ next tick tries again. A board that is down is a board that is down.
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
 import urllib.error
@@ -133,10 +134,25 @@ def report_playtime(settings, port_id: str, name: Optional[str], gpu: Optional[s
         debug_log.write("board", f"playtime failed: {ex}")
 
 
-def share_session(settings, report) -> Tuple[bool, str]:
+def share_session(settings, report, shots=None) -> Tuple[bool, str]:
     """One session report, with the same fields the Windows launcher sends."""
     if getattr(settings, "share_data", None) is not True:
         return False, "Sharing is off in Settings, so the board has nothing from this install."
+    import base64
+    chosen = []
+    for item in (shots or [])[:5]:
+        try:
+            path, at = item if isinstance(item, (tuple, list)) else (item, -1)
+            if not os.path.isfile(path):
+                continue
+            size = os.path.getsize(path)
+            if size <= 0 or size > 3 * 1024 * 1024:
+                continue
+            with open(path, "rb") as handle:
+                chosen.append({"at": round(max(0.0, float(at)), 1),
+                               "image": base64.b64encode(handle.read()).decode("ascii")})
+        except (OSError, ValueError, TypeError):
+            continue
     # A launcher that just turned sharing on has not checked in yet; the board needs that row
     # before it accepts a report from it. The port row too, if the periodic beat has not run
     # since the port was last played. The Windows client sends the same beat first.
@@ -172,6 +188,7 @@ def share_session(settings, report) -> Tuple[bool, str]:
         "samples": report.samples,
         "notes": report.build_notes,
         "version": VERSION,
+        "screenshots": chosen,
     }
     try:
         status, answer = _post(base_url(settings) + "/api/session", body)
@@ -179,7 +196,9 @@ def share_session(settings, report) -> Tuple[bool, str]:
         debug_log.write("board", f"session failed: {ex}")
         return False, "The board could not be reached, so nothing was sent."
     if 200 <= status < 300:
-        return True, "Shared. It is on the Vice Board's Sessions page."
+        return True, ("Shared. It is on the Vice Board's Sessions page." if not chosen else
+                      f"Shared with {len(chosen)} screenshot{'s' if len(chosen) != 1 else ''}. "
+                      "It is on the Vice Board's Sessions page.")
     if status == 413:
         return False, "The report was too large for the board."
     if status == 422:

@@ -223,25 +223,31 @@ public partial class PortToolsWindow : Window
 
     private void ImportZip_Click(object sender, RoutedEventArgs e)
     {
-        using var dialog = new Forms.OpenFileDialog
+        var dialog = new Microsoft.Win32.OpenFileDialog
         {
             Title = "Choose a save archive",
             Filter = "Zip archive (*.zip)|*.zip|All files (*.*)|*.*"
         };
-        if (dialog.ShowDialog() != Forms.DialogResult.OK) return;
+        if (dialog.ShowDialog(this) != true) return;
         Import(dialog.FileName);
     }
 
     private void ImportFolder_Click(object sender, RoutedEventArgs e)
     {
-        using var dialog = new Forms.FolderBrowserDialog { Description = "Choose the save folder to import" };
-        if (dialog.ShowDialog() != Forms.DialogResult.OK) return;
-        Import(dialog.SelectedPath);
+        var folder = ModernPicker.PickFolder(this, "Choose the save folder to import");
+        if (string.IsNullOrWhiteSpace(folder)) return;
+        Import(folder);
     }
 
     private async void Import(string source)
     {
         if (_locked) return;
+        var shared = PortTools.SaveRootOwners(_settings, _effort.Id, _recipe);
+        if (shared.Count > 0 && !Dialog.Confirm(this, "Replace shared saves?",
+                $"This save folder is also used by: {string.Join(", ", shared.Take(8))}"
+                + (shared.Count > 8 ? $" and {shared.Count - 8} more" : "")
+                + ". Importing replaces their saves too.", "Import anyway", destructive: true))
+            return;
 
         ImportZipBtn.IsEnabled = false;
         ImportFolderBtn.IsEnabled = false;
@@ -551,7 +557,7 @@ public partial class PortToolsWindow : Window
                     _log(line);
                 }, CancellationToken.None);
             ActivityCenter.Shared.Complete(act, "Repair finished");
-            CheckText.Text = $"Repair finished: {result.Linked} missing file(s) linked, {result.Copied} copied, " +
+            CheckText.Text = $"Repair finished: {result.Linked} missing file{(result.Linked == 1 ? "" : "s")} linked, {result.Copied} copied, " +
                              $"{result.Skipped} skipped.";
             StatusText.Text = "Repair finished.";
         }
@@ -582,7 +588,7 @@ public partial class PortToolsWindow : Window
             var warnings = Checksums.CheckGameFolder(_settings, _state, scan);
             if (scan is not null) warnings.AddRange(GameBuildCheck.Check(scan));
 
-            ActivityCenter.Shared.Complete(act, warnings.Count == 0 ? "No problems found" : $"{warnings.Count} warning(s)");
+            ActivityCenter.Shared.Complete(act, warnings.Count == 0 ? "No problems found" : $"{warnings.Count} warning{(warnings.Count == 1 ? "" : "s")}");
             CheckText.Text = warnings.Count == 0
                 ? "No problems found: the game folder is where the install expects it, and it matches a known build."
                 : string.Join("\n", warnings.Select(w => "• " + w));

@@ -28,7 +28,7 @@
           <StackPanel Orientation="Horizontal">
             <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="{DynamicResource SuccessBrush}"
                      VerticalAlignment="Center" Margin="0,0,8,0"/>
-            <TextBlock x:Name="StatusBadge" Text="LIVE" FontSize="10.5" FontWeight="SemiBold"
+            <TextBlock x:Name="StatusBadge" Text="LIVE" FontSize="11" FontWeight="SemiBold"
                        Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,12,0"/>
             <TextBlock x:Name="PortNameText" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center"/>
           </StackPanel>
@@ -63,7 +63,7 @@
         </Grid.RowDefinitions>
         <Grid Margin="24,13,24,9">
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <TextBlock Text="OUTPUT" FontSize="10.5" FontWeight="SemiBold"
+            <TextBlock Text="OUTPUT" FontSize="11" FontWeight="SemiBold"
                        Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
             <TextBlock x:Name="OutputStatsText" Style="{StaticResource Meta}" FontSize="11"
                        Margin="12,0,0,0" VerticalAlignment="Center"/>

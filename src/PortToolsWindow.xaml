@@ -57,7 +57,7 @@
                    ToolTip="Name for a new preset"/>
           <Button x:Name="SavePresetBtn" Grid.Column="3" Style="{StaticResource Ghost}" Content="Save"
                   Click="SavePreset_Click" Margin="8,0,0,0"/>
-          <Button x:Name="DeletePresetBtn" Grid.Column="4" Style="{StaticResource Ghost}" Content="Delete"
+          <Button x:Name="DeletePresetBtn" Grid.Column="4" Style="{StaticResource Danger}" Content="Delete"
                   Click="DeletePreset_Click" Margin="4,0,0,0"/>
         </Grid>
 
@@ -93,7 +93,7 @@
         <Border Style="{StaticResource Divider}"/>
 
         <TextBlock Text="SAVES" Style="{StaticResource H2}"/>
-        <TextBlock x:Name="SavesPath" Style="{StaticResource Mono}" FontSize="10.5"
+        <TextBlock x:Name="SavesPath" Style="{StaticResource Mono}" FontSize="11"
                    Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"
                    Margin="0,0,0,8"/>
         <StackPanel Orientation="Horizontal" Margin="0,0,0,6">

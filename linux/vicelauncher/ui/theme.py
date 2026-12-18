@@ -6,18 +6,22 @@ from gi.repository import Gdk, Gtk
 
 DARK = {
     "window": "#111316", "panel": "#171A1E", "panel2": "#1D2126", "line": "#2A2F36",
-    "text": "#E6E8EA", "muted": "#9AA2AD", "tab": "#C4CBD5", "accent": "#7B5CFF", "accent_text": "#FFFFFF",
-    "success": "#4F9E6A", "danger": "#D2554A", "warn": "#C9A227", "nvidia": "#76B900", "amd": "#F05252",
-    "chart1": "#7B5CFF", "chart2": "#5B8DEF", "chart3": "#9C6BFF", "chart4": "#4FC3F7",
+    "text": "#E6E8EA", "muted": "#9AA2AD", "tab": "#C4CBD5", "accent": "#9C86FF", "accent_text": "#111316",
+    "success": "#4F9E6A", "success_text": "#111316", "danger": "#D2554A", "warn": "#C9A227",
+    "nvidia": "#76B900", "amd": "#F05252", "intel": "#4FC3F7",
+    "pink": "#F2508C", "amber": "#F6C67C", "orange": "#F29A6B",
+    "chart1": "#9C86FF", "chart2": "#5B8DEF", "chart3": "#9C6BFF", "chart4": "#4FC3F7",
     "progress": ("#7B5CFF 0%", "#B44BE4 38%", "#F2508C 70%", "#F6C67C 100%"),
     "outline": ("#8468FF 0%", "#C64BEC 38%", "#FF4F8B 70%", "#FFBE66 100%"),
-    "rail": ("#7B5CFF 0%", "#F6C67C 100%"),
+    "rail": ("#9C86FF 0%", "#F6C67C 100%"),
 }
 
 LIGHT = {
     "window": "#F7F7F5", "panel": "#FFFFFF", "panel2": "#F0F0ED", "line": "#E2E2DD",
-    "text": "#14161A", "muted": "#6B7280", "tab": "#3D444E", "accent": "#5B3FE0", "accent_text": "#FFFFFF",
-    "success": "#2F7D4F", "danger": "#B23B30", "warn": "#8A6A12", "nvidia": "#4C7A00", "amd": "#B42318",
+    "text": "#14161A", "muted": "#5F6672", "tab": "#3D444E", "accent": "#5B3FE0", "accent_text": "#FFFFFF",
+    "success": "#276B43", "success_text": "#FFFFFF", "danger": "#B23B30", "warn": "#8A6A12",
+    "nvidia": "#4C7A00", "amd": "#B42318", "intel": "#0E7C86",
+    "pink": "#C92A63", "amber": "#D08A35", "orange": "#C27345",
     "chart1": "#5B3FE0", "chart2": "#1F6FB8", "chart3": "#7A3FD1", "chart4": "#0E7C86",
     "progress": ("#6A4BF0 0%", "#A13BD0 38%", "#DD3C78 70%", "#D89A45 100%"),
     "outline": ("#5B3FE0 0%", "#B03BD6 38%", "#E82E70 70%", "#D08A35 100%"),
@@ -62,15 +66,18 @@ def css(p: dict) -> str:
     prog = ", ".join(p["progress"])
     outline = ", ".join(p["outline"])
     rail = ", ".join(p["rail"])
+    small, medium, large, pill = "6px", "8px", "12px", "99px"
     return f"""
 window.vl, window.vl.background, window.vl > .background {{
   background-color: {p['window']}; color: {p['text']}; font-family: {SANS}; font-size: 13px;
 }}
 window.vl headerbar {{
   background: {p['panel']}; color: {p['text']}; border-bottom: 1px solid {p['line']};
-  box-shadow: none; min-height: 48px; padding: 0 10px;
+  box-shadow: none; min-height: 52px; padding: 0 10px;
 }}
-window.vl headerbar windowcontrols button {{ color: {p['muted']}; }}
+window.vl headerbar windowcontrols button {{
+  color: {p['muted']}; padding: 4px 6px; min-width: 24px; min-height: 24px; margin: 0 1px;
+}}
 window.vl label {{ color: inherit; }}
 window.vl .muted, window.vl label.muted {{ color: {p['muted']}; }}
 window.vl .text {{ color: {p['text']}; }}
@@ -80,68 +87,93 @@ window.vl .danger-text {{ color: {p['danger']}; }}
 window.vl .success-text {{ color: {p['success']}; }}
 window.vl .nvidia-text {{ color: {p['nvidia']}; }}
 window.vl .amd-text {{ color: {p['amd']}; }}
+window.vl .intel-text {{ color: {p['intel']}; }}
 window.vl .h1 {{ font-size: 24px; font-weight: 600; }}
-window.vl .h2 {{ font-size: 11px; font-weight: 600; color: {p['muted']}; }}
+window.vl .h2 {{ font-size: 11.5px; font-weight: 600; color: {p['muted']}; }}
+window.vl .h-small {{ font-size: 11.5px; font-weight: 600; color: {p['muted']}; }}
+window.vl .warn {{ color: {p['warn']}; }}
 window.vl .h-big {{ font-size: 19px; font-weight: 600; }}
-window.vl .meta {{ font-size: 11.5px; color: {p['muted']}; }}
-window.vl .small {{ font-size: 11px; }}
-window.vl .tiny {{ font-size: 10.5px; }}
-window.vl .colhead {{ font-size: 9.5px; font-weight: 600; color: {p['muted']}; }}
-window.vl .field {{ font-size: 10.5px; font-weight: 600; color: {p['muted']}; }}
+window.vl .meta {{ font-size: 12px; color: {p['muted']}; }}
+window.vl .small {{ font-size: 11.5px; }}
+window.vl .tiny {{ font-size: 11px; }}
+window.vl .colhead {{ font-size: 11px; font-weight: 600; color: {p['muted']}; }}
+window.vl .field {{ font-size: 11px; font-weight: 600; color: {p['muted']}; }}
 window.vl .mono {{ font-family: {MONO}; font-size: 11px; }}
 window.vl .mono12 {{ font-family: {MONO}; font-size: 12px; }}
 window.vl .bold {{ font-weight: 700; }}
 window.vl .semibold {{ font-weight: 600; }}
 window.vl .bigvalue {{ font-size: 26px; font-weight: 600; }}
 window.vl .brand {{ font-size: 13px; font-weight: 700; }}
-window.vl .brand-sub {{ font-size: 10.5px; font-weight: 600; color: {p['tab']}; }}
+window.vl .brand-sub {{ font-size: 11px; font-weight: 600; color: {p['tab']}; }}
 
 /* buttons */
 window.vl button {{
-  font-family: {SANS}; font-size: 13px; border-radius: 8px; padding: 8px 16px; min-height: 0;
-  box-shadow: none; text-shadow: none; -gtk-icon-shadow: none; outline: none;
+  font-family: {SANS}; font-size: 13px; border-radius: {medium}; padding: 8px 16px; min-height: 32px;
+  box-shadow: none; text-shadow: none; -gtk-icon-shadow: none;
   transition: background-color 120ms ease-out, opacity 120ms ease-out, color 120ms ease-out;
 }}
 window.vl button:disabled {{ opacity: 0.38; }}
+window.vl button:focus-visible, window.vl checkbutton:focus-visible, window.vl radiobutton:focus-visible, window.vl dropdown > button:focus-visible,
+window.vl menubutton.ghost > button:focus-visible, window.vl list.ports > row:focus-visible,
+window.vl button.quicktile:focus-visible, window.vl button.sessioncard:focus-visible,
+window.vl button.modcard:focus-visible {{
+  outline: 2px solid {p['accent']}; outline-offset: 2px;
+}}
 window.vl button.secondary {{ background: {p['panel2']}; color: {p['text']}; border: 1px solid {p['line']}; }}
 window.vl button.secondary:hover {{ background: {p['line']}; }}
-window.vl button.ghost {{ background: transparent; color: {p['muted']}; border: none; padding: 5px 8px; }}
+window.vl button.primary {{
+  background: {p['panel']}; color: {p['text']}; border: 2px solid {p['accent']}; font-weight: 600;
+}}
+window.vl button.primary:hover {{ background: {p['panel2']}; }}
+window.vl button.danger {{
+  background: transparent; color: {p['danger']}; border: 1px solid {p['danger']}; font-weight: 600;
+}}
+window.vl button.danger:hover {{ background: alpha({p['danger']}, 0.14); color: {p['danger']}; }}
+window.vl button.ghost {{ background: transparent; color: {p['muted']}; border: none; padding: 6px 10px; min-height: 32px; }}
 window.vl button.ghost:hover {{ color: {p['text']}; background: {p['panel']}; }}
+window.vl menubutton.ghost > button, window.vl menubutton.ghost {{
+  background: transparent; border: none; box-shadow: none; color: {p['muted']};
+  padding: 4px 6px; min-width: 32px; min-height: 32px; border-radius: {medium};
+}}
+window.vl menubutton.ghost > button:hover, window.vl menubutton.ghost:hover {{
+  color: {p['text']}; background: {p['panel']};
+}}
 /* The mods tab's one action: green, like the site's install button. */
-window.vl button.success {{ background: {p['success']}; border: 1px solid {p['success']}; color: #ffffff; font-weight: 600; }}
-window.vl button.success:hover {{ color: #ffffff; background: {p['success']}; }}
+window.vl button.success {{ background: {p['success']}; border: 1px solid {p['success']}; color: {p['success_text']}; font-weight: 600; }}
+window.vl button.success:hover {{ color: {p['success_text']}; background: {p['success']}; }}
 window.vl button.star {{ background: transparent; color: {p['accent']}; border: none; padding: 5px 8px; font-weight: 600; }}
 window.vl button.star:hover {{ background: {p['panel']}; }}
-window.vl button.ghost.sortable {{ padding: 0; font-size: 9.5px; font-weight: 600; background: transparent; }}
+window.vl button.ghost.sortable {{ padding: 4px 2px; font-size: 11px; font-weight: 600; background: transparent; min-height: 32px; }}
 window.vl .primary-ring {{
-  background-image: linear-gradient(90deg, {outline}); border-radius: 9px; padding: 2px;
+  background-image: linear-gradient(90deg, {outline}); border-radius: {medium}; padding: 2px;
 }}
 window.vl .primary-ring.disabled {{ opacity: 0.45; }}
 window.vl .primary-ring > button {{
-  background: {p['panel']}; color: {p['text']}; font-weight: 600; border: none; border-radius: 7px;
+  background: {p['panel']}; color: {p['text']}; font-weight: 600; border: none; border-radius: {small};
   padding: 9px 22px;
 }}
 window.vl .primary-ring > button:hover {{ background: {p['panel2']}; }}
 window.vl .primary-ring > button:active {{ background: {p['line']}; }}
 window.vl .primary-ring > button:disabled {{ color: {p['muted']}; opacity: 1; }}
-window.vl .primary-ring.big > button {{ padding: 10px 24px; font-size: 13.5px; min-width: 90px; }}
+window.vl .primary-ring.big > button {{ padding: 10px 24px; font-size: 15px; min-width: 190px; }}
 
-/* segmented toggle */
-window.vl .segmented {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 4px; padding: 2px; }}
+/* segmented toggle: a solid pill track with a filled active pill */
+window.vl .segmented {{ background: {p['panel2']}; border: 1px solid {p['line']}; border-radius: {pill}; padding: 3px; }}
 window.vl .segmented button {{
-  background: transparent; color: {p['muted']}; border: 1px solid transparent; border-radius: 3px;
-  padding: 4px 10px; font-size: 11.5px; box-shadow: none; min-height: 0;
+  background: transparent; color: {p['muted']}; border: 1px solid transparent; border-radius: {pill};
+  padding: 6px 12px; font-size: 11.5px; box-shadow: none; min-height: 32px;
 }}
-window.vl .segmented button:hover {{ background: {p['panel2']}; }}
+window.vl .segmented button:hover {{ background: alpha({p['text']}, 0.06); }}
 window.vl .segmented button:checked {{
-  background: {p['panel2']}; color: {p['text']}; border-color: {p['line']}; font-weight: 600;
+  background: {p['accent']}; color: {p['accent_text']}; border-color: {p['accent']}; font-weight: 600;
 }}
 
 /* check boxes */
-window.vl checkbutton {{ color: {p['text']}; padding: 0; }}
+window.vl checkbutton {{ color: {p['text']}; padding: 2px 0; min-height: 32px; }}
+window.vl checkbutton.small {{ font-size: 11.5px; }}
 window.vl checkbutton check {{
-  background: transparent; border: 1px solid {p['line']}; border-radius: 3px; min-width: 14px;
-  min-height: 14px; margin: 0 9px 0 0; box-shadow: none; color: transparent;
+  background: transparent; border: 1px solid {p['line']}; border-radius: {small}; min-width: 16px;
+  min-height: 16px; margin: 0 9px 0 0; box-shadow: none; color: transparent;
 }}
 window.vl checkbutton check:checked {{
   background-color: {p['accent']}; border-color: {p['accent']}; color: {p['accent_text']};
@@ -149,17 +181,17 @@ window.vl checkbutton check:checked {{
 window.vl checkbutton:disabled {{ opacity: 0.45; }}
 
 /* progress */
-window.vl progressbar trough {{ background: {p['panel2']}; border: none; border-radius: 3px; min-height: 6px; }}
+window.vl progressbar trough {{ background: {p['panel2']}; border: none; border-radius: {small}; min-height: 6px; }}
 window.vl progressbar progress {{
   background-color: transparent; background-image: linear-gradient(90deg, {prog});
-  border: none; border-radius: 3px; min-height: 6px; margin: 0; min-width: 0;
+  border: none; border-radius: {small}; min-height: 6px; margin: 0; min-width: 0;
 }}
 window.vl progressbar.thin trough, window.vl progressbar.thin progress {{ min-height: 3px; }}
 window.vl progressbar.bar4 trough, window.vl progressbar.bar4 progress {{ min-height: 4px; }}
 
 /* entries and text */
 window.vl entry {{
-  background: {p['panel2']}; color: {p['text']}; border: 1px solid {p['line']}; border-radius: 4px;
+  background: {p['panel2']}; color: {p['text']}; border: 1px solid {p['line']}; border-radius: {medium};
   font-size: 12.5px; box-shadow: none; min-height: 30px; padding: 0 8px;
   caret-color: {p['text']}; outline: none;
 }}
@@ -175,30 +207,37 @@ window.vl textview.console, window.vl textview.console text {{
 window.vl textview.notes, window.vl textview.notes text {{
   background-color: {p['panel2']}; color: {p['text']}; font-family: {MONO}; font-size: 11.5px;
 }}
-window.vl .logframe {{ border: 1px solid {p['line']}; border-radius: 3px; background: {p['panel2']}; }}
+window.vl .logframe {{ border: 1px solid {p['line']}; border-radius: {small}; background: {p['panel2']}; }}
 window.vl selection, window.vl text selection {{ background-color: alpha({p['accent']}, 0.45); color: {p['text']}; }}
 
 window.vl scrollbar {{ background: transparent; border: none; }}
-window.vl scrollbar slider {{ background: {p['line']}; border-radius: 3px; min-width: 6px; min-height: 6px; border: none; }}
+window.vl scrollbar trough {{
+  background: {p['panel2']}; border: 1px solid {p['line']}; border-radius: {small};
+  margin: 2px; min-width: 10px; min-height: 10px;
+}}
+window.vl scrollbar slider {{
+  background: {p['line']}; border: none; border-radius: {small};
+  min-width: 6px; min-height: 6px; margin: 2px;
+}}
 window.vl scrollbar slider:hover {{ background: {p['muted']}; }}
 
 /* port table */
 window.vl list.ports, window.vl list.ports > row {{ background: transparent; }}
 window.vl list.ports > row {{
-  border-radius: 4px; margin: 1px 0; padding: 0; min-height: 36px; outline: none; box-shadow: none;
+  border-radius: {small}; margin: 1px 0; padding: 0; min-height: 36px; outline: none; box-shadow: none;
 }}
 window.vl list.ports > row:hover {{ background: {p['panel']}; }}
 window.vl list.ports > row:selected {{ background: {p['panel2']}; box-shadow: inset 0 0 0 1px {p['line']}; color: {p['text']}; }}
-window.vl list.ports > row .rail {{ min-width: 3px; border-radius: 2px; margin: 7px 0; background: transparent; }}
+window.vl list.ports > row .rail {{ min-width: 3px; border-radius: {pill}; margin: 7px 0; background: transparent; }}
 window.vl list.ports > row:selected .rail {{ background-image: linear-gradient(180deg, {rail}); }}
 window.vl .tablehead {{ border-bottom: 1px solid {p['line']}; }}
-window.vl .rowchip {{ background: {p['panel2']}; border: 1px solid {p['line']}; border-radius: 3px; padding: 0 4px; }}
-window.vl .rowchip label {{ font-size: 8.5px; font-weight: 700; }}
-window.vl .chip {{ background: {p['panel2']}; border: 1px solid {p['line']}; border-radius: 3px; padding: 2px 7px; }}
-window.vl .chip label {{ font-family: {MONO}; font-size: 10.5px; color: {p['muted']}; }}
-window.vl .runtime-chip {{ background: {p['panel2']}; border: 1px solid {p['line']}; border-radius: 4px; padding: 3px 9px; }}
+window.vl .rowchip {{ background: {p['panel2']}; border: 1px solid {p['line']}; border-radius: {small}; padding: 0 5px; }}
+window.vl .rowchip label {{ font-size: 11px; font-weight: 700; }}
+window.vl .chip {{ background: {p['panel2']}; border: 1px solid {p['line']}; border-radius: {small}; padding: 2px 7px; }}
+window.vl .chip label {{ font-family: {MONO}; font-size: 11px; color: {p['muted']}; }}
+window.vl .runtime-chip {{ background: {p['panel2']}; border: 1px solid {p['line']}; border-radius: {small}; padding: 3px 9px; }}
 window.vl .runtime-chip label {{ font-family: {MONO}; font-size: 11px; }}
-window.vl .dot {{ min-width: 6px; min-height: 6px; border-radius: 3px; background: {p['muted']}; }}
+window.vl .dot {{ min-width: 6px; min-height: 6px; border-radius: {pill}; background: {p['muted']}; }}
 window.vl .dot.success {{ background: {p['success']}; }}
 window.vl .dot.danger {{ background: {p['danger']}; }}
 window.vl .dot.warn {{ background: {p['warn']}; }}
@@ -211,11 +250,9 @@ window.vl headerbar button.tab {{
   min-height: 0; min-width: 0;
 }}
 window.vl headerbar button.tab:hover, window.vl headerbar button.tab:checked {{ background: transparent; }}
-window.vl headerbar button.tab .tabbg {{
-  background-color: {p['panel2']}; border-radius: 8px; opacity: 0;
-  transition: opacity 140ms ease-out;
+window.vl headerbar button.tab:focus-visible {{
+  outline: 2px solid {p['accent']}; outline-offset: -4px; border-radius: {small};
 }}
-window.vl headerbar button.tab:hover .tabbg {{ opacity: 0.55; }}
 window.vl headerbar button.tab .tablabel {{
   font-size: 11.5px; font-weight: 600; color: {p['tab']};
   transition: color 140ms ease-out;
@@ -232,14 +269,14 @@ window.vl .playpage {{
                     linear-gradient(310deg, alpha({p['danger']}, 0.12), alpha({p['window']}, 0.0) 46%),
                     linear-gradient(0deg, alpha({p['warn']}, 0.06), alpha({p['window']}, 0.0) 30%);
 }}
-window.vl .playtitle {{ font-size: 42px; font-weight: 600; letter-spacing: -1.2px; }}
-window.vl .playeyebrow {{ font-size: 9.5px; font-weight: 700; color: {p['muted']}; }}
+window.vl .playtitle {{ font-size: 40px; font-weight: 600; letter-spacing: -1.2px; }}
+window.vl .playeyebrow {{ font-size: 11px; font-weight: 700; color: {p['muted']}; }}
 window.vl .playstat {{
   background: alpha({p['panel']}, 0.72); border: 1px solid {p['line']};
-  border-radius: 8px; padding: 10px 12px;
+  border-radius: {large}; padding: 10px 12px;
 }}
-window.vl .favcard {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 10px; padding: 16px; }}
-window.vl .chartcard {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 10px; padding: 12px 14px; }}
+window.vl .favcard {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: {large}; padding: 16px; }}
+window.vl .chartcard {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: {large}; padding: 12px 14px; }}
 window.vl button.smallbtn {{ font-size: 11px; padding: 3px 8px; }}
 
 
@@ -249,9 +286,9 @@ window.vl .vdivider {{ background: {p['line']}; min-width: 1px; }}
 window.vl .band {{ border-top: 1px solid {p['line']}; border-bottom: 1px solid {p['line']}; padding: 14px 0; }}
 window.vl .band-cell {{ border-left: 1px solid {p['line']}; padding: 0 18px; }}
 window.vl .band-cell.first {{ border-left: none; padding-left: 0; }}
-window.vl .card {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 4px; padding: 12px 14px; }}
+window.vl .card {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: {large}; padding: 12px 14px; }}
 window.vl button.sessioncard {{
-  background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 10px;
+  background: {p['panel']}; border: 1px solid {p['line']}; border-radius: {large};
   padding: 11px 13px 12px 13px;
 }}
 window.vl button.sessioncard:hover, window.vl button.sessioncard:focus {{ border-color: {p['accent']}; background: {p['panel2']}; }}
@@ -259,67 +296,66 @@ window.vl .sessionspage, window.vl .modspage {{
   background-image: linear-gradient(180deg, alpha({p['accent']}, 0.13), alpha({p['accent']}, 0.0) 280px);
 }}
 window.vl .sessionstrip {{
-  min-height: 3px; border-radius: 2px; margin-bottom: 8px;
-  background-image: linear-gradient(90deg, {p['accent']}, #F2508C 55%, #F6C67C);
+  min-height: 3px; border-radius: {pill}; margin-bottom: 8px;
+  background-image: linear-gradient(90deg, {p['accent']}, {p['pink']} 55%, {p['amber']});
 }}
 window.vl .sessionv.blue {{ color: {p['chart2']}; }}
 window.vl .sessionv.amber {{ color: {p['warn']}; }}
 window.vl .sessionv.dim {{ color: {p['muted']}; }}
-window.vl button.modcard {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 12px; padding: 0; }}
+window.vl button.modcard {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: {large}; padding: 0; }}
 window.vl button.modcard:hover, window.vl button.modcard:focus {{ border-color: {p['accent']}; background: {p['panel']}; }}
 window.vl button.modcard-installed {{ border-color: {p['success']}; border-width: 2px; }}
 window.vl button.modcard-installed:hover, window.vl button.modcard-installed:focus {{ border-color: {p['success']}; }}
-window.vl .portmodsrow {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 10px; padding: 10px 12px; }}
+window.vl .portmodsrow {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: {large}; padding: 10px 12px; }}
 window.vl .portmodsrow.installed {{ border-color: {p['success']}; border-width: 2px; }}
 window.vl .modbody {{ padding: 11px 14px 13px; }}
-window.vl .detailcard {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 12px; }}
-window.vl .statusdot {{ min-width: 7px; min-height: 7px; border-radius: 99px; background: {p['muted']}; }}
+window.vl .detailcard {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: {large}; }}
+window.vl .statusdot {{ min-width: 7px; min-height: 7px; border-radius: {pill}; background: {p['muted']}; }}
 window.vl .statusdot.success {{ background: {p['success']}; }}
 window.vl .statusdot.danger {{ background: {p['danger']}; }}
 window.vl .statusdot.warn {{ background: {p['warn']}; }}
-window.vl .modbanner {{ background-image: linear-gradient(135deg, {p['accent']}, #C93F8C 60%, #F29A6B); }}
-window.vl .modpill {{ background: alpha(#000000, 0.62); color: #fff; border-radius: 99px; padding: 1px 7px; font-size: 9.5px; font-weight: 600; }}
+window.vl .modbanner {{ background-image: linear-gradient(135deg, {p['accent']}, {p['pink']} 60%, {p['orange']}); }}
+window.vl .modpill {{ background: alpha({p['window']}, 0.78); color: {p['text']}; border-radius: {pill}; padding: 1px 7px; font-size: 11px; font-weight: 600; }}
 window.vl .sessionv {{ font-family: {MONO}; font-size: 24px; font-weight: 600; color: {p['text']}; }}
 window.vl .sessionfact {{ font-family: {MONO}; font-size: 13px; color: {p['text']}; }}
 window.vl .sessionstat {{ font-family: {MONO}; font-size: 12.5px; font-weight: 600; color: {p['text']}; }}
 window.vl .sessiontitle {{ font-size: 30px; font-weight: 600; color: {p['text']}; }}
 window.vl .sessionband {{
-  background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 10px; padding: 14px 16px;
+  background: {p['panel']}; border: 1px solid {p['line']}; border-radius: {large}; padding: 14px 16px;
 }}
 window.vl .metriccard {{
-  background: {p['panel2']}; border: 1px solid {p['line']}; border-radius: 8px; padding: 9px 11px 8px 11px;
+  background: {p['panel2']}; border: 1px solid {p['line']}; border-radius: {large}; padding: 9px 11px 8px 11px;
 }}
-window.vl .chartlabel {{ font-family: {MONO}; font-size: 9.5px; color: {p['muted']}; }}
-window.vl .chartvalue {{ font-family: {MONO}; font-size: 9.5px; color: {p['text']}; }}
+window.vl .chartlabel {{ font-family: {MONO}; font-size: 11px; color: {p['muted']}; }}
+window.vl .chartvalue {{ font-family: {MONO}; font-size: 11px; color: {p['text']}; }}
 window.vl .chartlabel.accent, window.vl .sessionv.accent, window.vl .sessionstat.accent {{ color: {p['accent']}; }}
 window.vl .sectioncard {{
-  background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 10px; padding: 10px 14px;
+  background: {p['panel']}; border: 1px solid {p['line']}; border-radius: {large}; padding: 10px 14px;
 }}
-window.vl .emptychart {{ background: {p['panel2']}; border: 1px solid {p['line']}; border-radius: 6px; }}
-window.vl .shotschip {{ background: {p['panel2']}; border: 1px solid {p['line']}; border-radius: 3px; padding: 0 6px; }}
-window.vl .shotschip label {{ font-size: 8.5px; font-weight: 600; color: {p['muted']}; }}
+window.vl .emptychart {{ background: {p['panel2']}; border: 1px solid {p['line']}; border-radius: {large}; }}
+window.vl .shotschip {{ background: {p['panel2']}; border: 1px solid {p['line']}; border-radius: {small}; padding: 0 6px; }}
+window.vl .shotschip label {{ font-size: 11px; font-weight: 600; color: {p['muted']}; }}
 window.vl .banddot {{ font-size: 11px; }}
 window.vl .banddot.low, window.vl .banddot.danger {{ color: {p['danger']}; }}
 window.vl .banddot.warn {{ color: {p['warn']}; }}
 window.vl .banddot.mid, window.vl .banddot.accent {{ color: {p['accent']}; }}
 window.vl .banddot.ok, window.vl .banddot.success {{ color: {p['success']}; }}
-window.vl .card.savecard {{ border-radius: 8px; }}
 /* Settings: the same four-section window as the Windows build. */
 window.vl .settings-card {{
-  background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 10px; padding: 16px;
+  background: {p['panel']}; border: 1px solid {p['line']}; border-radius: {large}; padding: 16px;
 }}
 window.vl .cardtitle {{ font-size: 12px; font-weight: 600; }}
 window.vl .settings-h1 {{ font-size: 20px; font-weight: 600; }}
 window.vl .navrail {{ border-right: 1px solid {p['line']}; padding: 18px 12px; }}
 window.vl .navrail button {{
-  background: transparent; border: none; border-radius: 6px; padding: 7px 10px;
+  background: transparent; border: none; border-radius: {medium}; padding: 7px 10px;
   color: {p['muted']}; font-weight: 500;
 }}
 window.vl .navrail button:hover {{ background: {p['panel']}; color: {p['text']}; }}
 window.vl .navrail button:checked {{ background: {p['panel2']}; color: {p['text']}; }}
 window.vl .goldrank {{ font-size: 24px; font-weight: 600; }}
 window.vl.deck .goldrank {{ font-size: 30px; }}
-window.vl .warn-card {{ background: {p['panel']}; border: 1px solid {p['warn']}; border-radius: 4px; padding: 11px 14px; }}
+window.vl .warn-card {{ background: {p['panel']}; border: 1px solid {p['warn']}; border-radius: {large}; padding: 11px 14px; }}
 window.vl .warn-tri {{ color: {p['warn']}; font-size: 15px; }}
 window.vl .statusbar {{ border-top: 1px solid {p['line']}; min-height: 32px; padding: 0 18px; }}
 window.vl .activitypanel {{ background: {p['panel']}; border-top: 1px solid {p['line']}; padding: 8px 18px 10px 18px; }}
@@ -328,45 +364,45 @@ window.vl .activitytitle {{ font-weight: 600; font-size: 12px; }}
 window.vl .graphs {{ border-left: 1px solid {p['line']}; }}
 window.vl .graphcard {{ border-bottom: 1px solid {p['line']}; padding: 12px 16px 14px 16px; }}
 window.vl .consolehead {{ border-bottom: 1px solid {p['line']}; padding: 15px 20px; }}
-window.vl .consoleoutput {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 8px; }}
+window.vl .consoleoutput {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: {large}; }}
 window.vl .consoleoutput textview.console, window.vl .consoleoutput textview.console text {{
   background-color: transparent; color: {p['text']}; font-family: {MONO}; font-size: 12.5px;
 }}
-window.vl .consolecard {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 8px; padding: 14px 16px; }}
+window.vl .consolecard {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: {large}; padding: 14px 16px; }}
 window.vl .consolebig {{ font-family: {MONO}; font-size: 38px; font-weight: 600; color: {p['accent']}; }}
 window.vl .consoleunit {{ font-size: 12px; color: {p['muted']}; }}
 window.vl .consolevalue {{ font-family: {MONO}; font-size: 13.5px; }}
 window.vl .console-dot {{ font-size: 11px; }}
 window.vl .footer {{ border-top: 1px solid {p['line']}; padding: 12px 18px; }}
 window.vl .stepnum {{
-  background: {p['panel2']}; border: 1px solid {p['line']}; border-radius: 11px; min-width: 22px; min-height: 22px;
+  background: {p['panel2']}; border: 1px solid {p['line']}; border-radius: {pill}; min-width: 22px; min-height: 22px;
   font-size: 11px; font-weight: 700;
 }}
 
 /* dropdowns and popovers */
 window.vl dropdown > button, window.vl dropdown button.combo {{
-  background: {p['panel2']}; color: {p['text']}; border: 1px solid {p['line']}; border-radius: 4px; padding: 4px 10px;
+  background: {p['panel2']}; color: {p['text']}; border: 1px solid {p['line']}; border-radius: {medium}; padding: 6px 10px; min-height: 32px;
 }}
 popover.background > contents, popover > contents {{
-  background-color: {p['panel']}; color: {p['text']}; border: 1px solid {p['line']}; border-radius: 6px;
+  background-color: {p['panel']}; color: {p['text']}; border: 1px solid {p['line']}; border-radius: {small};
 }}
 popover listview > row:selected, popover list > row:selected {{ background: {p['panel2']}; }}
 tooltip.background, tooltip {{ background-color: {p['panel2']}; color: {p['text']}; border: 1px solid {p['line']}; }}
 
 /* Play: hero, quick tiles and release notes */
 window.vl .playhero {{
-  background: alpha({p['panel']}, 0.78); border: 1px solid {p['line']}; border-radius: 16px; padding: 22px 24px;
+  background: alpha({p['panel']}, 0.78); border: 1px solid {p['line']}; border-radius: {large}; padding: 20px 24px;
 }}
 window.vl .herovalue {{ font-family: {MONO}; font-size: 24px; font-weight: 600; }}
 window.vl button.quicktile {{
-  background: alpha({p['panel']}, 0.78); border: 1px solid {p['line']}; border-radius: 12px;
+  background: alpha({p['panel']}, 0.78); border: 1px solid {p['line']}; border-radius: {large};
   padding: 12px 14px;
 }}
 window.vl button.quicktile:hover {{ border-color: {p['accent']}; background: {p['panel2']}; }}
 window.vl button.quicktile label {{ color: {p['text']}; }}
 window.vl .quickname {{ font-size: 14px; font-weight: 600; }}
 window.vl .releaserow {{ border-bottom: 1px solid {p['line']}; padding: 4px 2px 8px 2px; }}
-window.vl button.releasehead {{ background: transparent; border: none; border-radius: 6px; padding: 6px 4px; }}
+window.vl button.releasehead {{ background: transparent; border: none; border-radius: {medium}; padding: 6px 4px; }}
 window.vl button.releasehead:hover {{ background: {p['panel2']}; }}
 
 /* Steam Deck layout: one column at 1280x800, larger text and touch targets. */
@@ -388,11 +424,11 @@ window.vl.deck .sessionstat {{ font-size: 14px; }}
 window.vl.deck .sessionfact {{ font-size: 14.5px; }}
 window.vl.deck .sessiontitle {{ font-size: 34px; }}
 window.vl.deck .chartlabel, window.vl.deck .chartvalue {{ font-size: 11px; }}
-window.vl.deck button {{ min-height: 40px; padding: 6px 16px; font-size: 14px; }}
-window.vl.deck button.ghost, window.vl.deck button.star {{ min-height: 36px; }}
-window.vl.deck entry {{ min-height: 40px; font-size: 14px; }}
-window.vl.deck dropdown > button {{ min-height: 40px; font-size: 14px; }}
-window.vl.deck checkbutton {{ min-height: 36px; }}
+window.vl.deck button {{ min-height: 44px; padding: 6px 16px; font-size: 14px; }}
+window.vl.deck button.ghost, window.vl.deck button.star {{ min-height: 40px; }}
+window.vl.deck entry {{ min-height: 44px; font-size: 14px; }}
+window.vl.deck dropdown > button {{ min-height: 44px; font-size: 14px; }}
+window.vl.deck checkbutton {{ min-height: 40px; }}
 window.vl.deck list.ports > row {{ min-height: 60px; }}
 window.vl.deck list.ports label {{ font-size: 13.5px; }}
 window.vl.deck list.ports .tiny {{ font-size: 11.5px; }}
@@ -400,22 +436,29 @@ window.vl.deck list.ports .tiny {{ font-size: 11.5px; }}
 /* Save manager: the port header, the actions, and the source badges. */
 window.vl .savehero {{ background: alpha({p['panel']}, 0.55); border-bottom: 1px solid {p['line']}; }}
 window.vl .saveport {{ font-size: 24px; font-weight: 600; }}
-window.vl .savepath {{ background: {p['panel2']}; border: 1px solid {p['line']}; border-radius: 6px; padding: 3px 9px; }}
-window.vl .savepath label {{ color: {p['muted']}; font-size: 10.5px; }}
+window.vl .savepath {{ background: {p['panel2']}; border: 1px solid {p['line']}; border-radius: {small}; padding: 3px 9px; }}
+window.vl .savepath label {{ color: {p['muted']}; font-size: 11px; }}
 window.vl .badge {{
-  background: {p['panel2']}; border: 1px solid {p['line']}; border-radius: 5px; padding: 0 6px;
-  font-size: 8.5px; font-weight: 600; color: {p['accent']};
+  background: {p['panel2']}; border: 1px solid {p['line']}; border-radius: {small}; padding: 0 6px;
+  font-size: 11px; font-weight: 600; color: {p['accent']};
 }}
 
 /* Controller: a ring on the control the pad is on, and the key hints under the page. */
 window.vl.pad-mode button:focus, window.vl.pad-mode checkbutton:focus,
 window.vl.pad-mode radiobutton:focus, window.vl.pad-mode list.ports > row:focus,
 window.vl.pad-mode dropdown > button:focus {{
-  outline: 2px solid {p['accent']}; outline-offset: -2px; border-radius: 8px;
+  outline: 2px solid {p['accent']}; outline-offset: -2px; border-radius: {medium};
 }}
+window.vl button.sessioncard:hover, window.vl button.sessioncard:focus-visible {{
+  border-color: {p['accent']}; background: {p['panel2']};
+}}
+window.vl .summarycard {{
+  background-image: linear-gradient(90deg, {outline}); border-radius: 14px; padding: 1px;
+}}
+window.vl .summarycard > box {{ background: {p['panel']}; border-radius: 13px; padding: 13px 16px; }}
 window.vl .padbar {{ border-top: 1px solid {p['line']}; padding: 6px 12px; }}
 window.vl .padbadge {{
-  border-radius: 9px; min-width: 19px; min-height: 19px; font-size: 10px; font-weight: 700;
+  border-radius: {pill}; min-width: 19px; min-height: 19px; font-size: 11px; font-weight: 700;
   color: #FFFFFF; padding: 0 5px;
 }}
 window.vl .pad-badge-a {{ background-color: #5FA855; }}

@@ -279,6 +279,19 @@ def run() -> int:
         kelv = Effort(loads=1, boots=1, menu=1, world=1, playable=1, story=0.25, render=0.25, fps=10, stability=0.8)
         check("percent follows the tracker's ladder", abs(score.percent(kelv) - 68.8) < 0.3,
               f"{score.percent(kelv):.1f}")
+        check("an unknown GPU vendor is not treated as the wrong vendor",
+              not score.wrong_vendor(amd, Rig(gpu_vendor="Unknown")))
+        check("wrong_vendor follows the build's GPU list",
+              score.wrong_vendor(amd, rig) and not score.wrong_vendor(amd, radeon))
+        vodka = Effort(id="vodka", fps=20, stability=0.8, gpu=["NVIDIA"], playable=1)
+        check("VODKA counts as AMD-capable in the fit score",
+              not score.wrong_vendor(vodka, radeon) and score.fit(vodka, radeon) > 60,
+              str(score.fit(vodka, radeon)))
+        linux_amd = Effort(id="linux", fps=22, gpu=["AMD"], playable=1, platform="linux")
+        check("the native Linux floor skips wrong-vendor and unmeasured builds",
+              score.native_linux_fit(linux_amd, radeon) == 92
+              and score.native_linux_fit(linux_amd, rig) is None
+              and score.native_linux_fit(Effort(id="linux", gpu=["AMD"], platform="linux"), radeon) is None)
 
     guard("scoring", scoring)
 
@@ -315,7 +328,7 @@ def run() -> int:
               f"{gimzzy.run.exe} {gimzzy.run.args}")
         check("GIMZZY's display name matches the board", gimzzy.display == "GIMZZY", gimzzy.display)
 
-        # Every shipped port, and every runner, must point the save manager at its saves folder.
+        # Every shipped port, and every runner, must point the save manager at its README's saves folder.
         from . import runners as _runners
         bad_saves = []
         for filename in os.listdir(recipe_store.recipes_dir()):
@@ -323,13 +336,29 @@ def run() -> int:
                 continue
             recipe = recipe_store.load(filename[:-5])
             path = (recipe.saves or "").replace("\\", "/").rstrip("/")
-            if not path.endswith("/saves") or "7952987A" not in path:
+            if not path or path in ("app/saves", "saves", "game/Saves"):
                 bad_saves.append((recipe.id, path))
         for runner in _runners.all_entries():
             path = (runner.recipe.saves or "").replace("\\", "/").rstrip("/")
-            if not path.endswith("/saves") or "7952987A" not in path:
+            if not path or path in ("app/saves", "saves", "game/Saves"):
                 bad_saves.append((runner.id, path))
-        check("every port names its per-title saves folder", not bad_saves, str(bad_saves[:4]))
+        check("every port names its README saves folder", not bad_saves, str(bad_saves[:4]))
+        expected_saves = {
+            "darlinglucia": "%LOCALAPPDATA%/DarlingLucia/data/7952987A/saves",
+            "extreme": "%LOCALAPPDATA%/revictory/data/7952987A/saves",
+            "omega-vi": "%LOCALAPPDATA%/Omega/data/7952987A/saves",
+            "project-vi": "%LOCALAPPDATA%/pvi/data/7952987A/saves",
+            "ravana": "%LOCALAPPDATA%/Ravana/data/7952987A/saves",
+            "nonbigr": "app/data/7952987A/saves",
+            "vivid-8gb": "app/data/7952987A/saves",
+            "miranda": "%LOCALAPPDATA%/miranda/data/7952987A/saves",
+            "victory-rx580": "%LOCALAPPDATA%/OldWolf/data-simo",
+            "larp-dilih": "%LOCALAPPDATA%/dilih-stable/data/7952987A/saves",
+        }
+        mismatched = [(pid, (recipe_store.load(pid).saves or "").replace("\\", "/"))
+                      for pid, want in expected_saves.items()
+                      if (recipe_store.load(pid).saves or "").replace("\\", "/") != want]
+        check("README save paths are applied to the known ports", not mismatched, str(mismatched[:4]))
         mini = _runners.find("minixs")
         check("MiniXS ships unrated until Build Watch ranks it",
               mini is not None and (mini.percent or 0) < 0 and (mini.fps or 0) > 0,
@@ -502,8 +531,8 @@ def run() -> int:
               s.theme == "light" and s.check_interval_minutes == 15 and sj["protonVersion"] == "auto"
               and sj["protonUseSlr"] is True and sj["someWindowsOnly"] is True)
         fresh = Settings()
-        check("a fresh install lists Build Watch only",
-              fresh.source_buildwatch and not fresh.source_portwatch and not fresh.hails_sources)
+        check("a fresh install uses PortWatch only with no legacy snapshot",
+              not fresh.portwatch_migration_done and not fresh.legacy_ports_enabled)
         port_store.dismiss_notice(s, "p1", "recipe", "Known issue", "Details")
         check("a dismissed port warning hides only the same warning",
               port_store.notice_dismissed(s, "p1", "recipe", "Known issue", "Details")
@@ -533,6 +562,231 @@ def run() -> int:
     # ============================================================================ Linux / Proton
 
     tmp = tempfile.mkdtemp(prefix="vicelauncher-selftest-")
+
+    def stars_cache():
+        from . import stars as st
+        cache_file = os.path.join(tmp, "stars.json")
+        saved = (st.cache_path, st._stars)
+        calls = []
+
+        def fake(repo):
+            calls.append(repo)
+            if repo == "owner/missing":
+                raise RuntimeError("not found")
+            return 7
+
+        st.cache_path = lambda: cache_file
+        st._stars = fake
+        try:
+            check("star lookups skip repositories hosted outside GitHub",
+                  st.lookup_repo("https://git.larpcity.xyz/larpcity/larp") == ""
+                  and st.lookup_repo("https://github.com/owner/good") == "owner/good"
+                  and st.lookup_repo("git.gtahub.st/gimzzy/GimzzyLarp") == "gimzzy/GimzzyLarp")
+            efforts = [Effort(id="other", repo="https://git.larpcity.xyz/larpcity/larp"),
+                       Effort(id="good", repo="https://github.com/owner/good"),
+                       Effort(id="missing", repo="https://github.com/owner/missing")]
+            st.apply_cached(efforts)
+            counts = st.fetch(efforts)
+            check("star fetch caches successes and failures",
+                  counts.get("owner/good") == 7 and counts.get("owner/missing") == 0
+                  and "larpcity/larp" not in calls and len(calls) == 2, str(calls))
+            calls.clear()
+            st.fetch(efforts)
+            check("failed star lookups are not retried while fresh", calls == [], str(calls))
+            cached = [Effort(id="good", repo="https://github.com/owner/good")]
+            st.apply_cached(cached)
+            check("cached stars load without a request", cached[0].stars == 7 and calls == [])
+        finally:
+            st.cache_path, st._stars = saved
+
+    guard("stars cache", stars_cache)
+
+    def portwatch_merge():
+        from ..model import RunnerEntry
+        from . import portwatch, runners
+        tracker = json.dumps({"updated": "2026-12-18T00:00:00Z", "efforts": [
+            {"id": "cnf", "name": "Larpcity", "repo": "git.larpcity.xyz/larpcity/larp",
+             "tier": "tracked", "gpu": ["NVIDIA"],
+             "gta": {"loads": 1, "boots": 1, "menu": 1, "world": 1, "playable": 1,
+                     "story": 0.2, "render": 0.5, "fps": 10, "stability": 0.8}},
+            {"id": "kelvaroq", "name": "Kelvaroq", "repo": "fablinoo/kelvaroq",
+             "tier": "tracked", "gpu": ["NVIDIA"], "gta": {"fps": 10, "render": 0.25, "story": 0.25, "stability": 0.8}},
+            {"id": "nuked", "name": "Nuked", "repo": "x/nuked", "tier": "tracked", "nuked": {}, "gta": {}},
+            {"id": "gone", "name": "Gone", "repo": "x/gone", "tier": "tracked", "stats": {"missing": True}, "gta": {}},
+        ]})
+        community = json.dumps({"updated": "2026-12-18T00:00:00Z", "builds": {
+            "cnf": {"name": "LarpCity", "repo": "larpcity/larp", "status": "testing",
+                    "rt": "on", "testers": 40, "modes": {"on": {"testers": 40}},
+                    "gta": {"fps": 23.8, "render": 0.87, "vramGb": 12, "ramGb": 11},
+                    "lab": {"score": 87.2, "tracks": {"memory": 0.76}},
+                    "byVendor": {"NVIDIA": {"reports": 10}, "AMD": {"reports": 5}, "Intel": {"reports": 4}}},
+            "vodka": {"name": "vodka", "repo": "skuza-oss/vodka", "status": "testing",
+                      "rt": "on", "testers": 40, "modes": {"on": {"testers": 40}},
+                      "gta": {"fps": 28.9, "render": 0.86, "vramGb": 11.3, "ramGb": 12},
+                      "lab": {"score": 92.3, "tracks": {"memory": 0.802}},
+                      "byVendor": {"NVIDIA": {"reports": 8}, "AMD": {"reports": 4}}},
+            "victory-xmem": {"name": "VIctory-xmem", "repo": "lobomfz/VIctory-xmem", "status": "testing",
+                             "rt": "on", "testers": 40, "modes": {"on": {"testers": 40}},
+                             "gta": {"render": 0.76}, "lab": {"score": 30}, "byVendor": {}},
+            "clancy-larp": {"name": "clancy-larp", "repo": "ka1qux/clancy-larp", "status": "testing",
+                            "rt": "on", "testers": 40, "modes": {"on": {"testers": 40}},
+                            "gta": {"fps": 22.5, "render": 0.9, "vramGb": 10.5, "ramGb": 12},
+                            "lab": {"score": 88.1}, "byVendor": {"NVIDIA": {"reports": 5}}},
+            "kelvaroq": {"name": "Kelvaroq", "repo": "fablinoo/kelvaroq", "status": "testing",
+                         "rt": "on", "testers": 40, "modes": {"on": {"testers": 40}},
+                         "gta": {"fps": 10, "render": 0.25, "story": 0.25, "stability": 0.8},
+                         "lab": {"score": 86.1}, "byVendor": {"NVIDIA": {"reports": 5}}},
+            "larp-more-better": {"name": "larp-more-better", "repo": "larp-more-better/larp-more-better",
+                                 "status": "testing", "rt": "on", "testers": 40, "modes": {"on": {"testers": 40}},
+                                 "gta": {"fps": 18, "render": 0.8}, "lab": {"score": 85},
+                                 "byVendor": {"NVIDIA": {"reports": 5}}},
+            "retired": {"name": "Retired", "repo": "x/retired", "status": "retired"},
+            "private": {"name": "Private", "repo": None, "status": "testing"},
+        }})
+        claims = {"clancy-larp": ["Intel"]}
+        ports = portwatch.parse(tracker, community, claims)
+        by_id = {e.id: e for e in ports}
+        check("PortWatch repo aliases match Gitea mirrors and host paths",
+              portwatch.repo_key("git.gtahub.st/github/skuza-oss--vodka")
+              == portwatch.repo_key("https://github.com/skuza-oss/vodka") == "skuza-oss/vodka"
+              and portwatch.repo_key("https://git.larpcity.xyz/larpcity/larp") == "larpcity/larp")
+        check("PortWatch merges tracker and Lab data without duplicates or private/nuked rows",
+              set(by_id) == {"cnf", "kelvaroq", "vodka", "victory-xmem", "clancy-larp", "larp-more-better"}
+              and len(ports) == 6, str(sorted(by_id)))
+        check("PortWatch uses Lab metrics, progress and Memory use",
+              by_id["cnf"].fps == 23.8 and abs(by_id["cnf"].render - 0.87) < 0.001
+              and by_id["cnf"].vram_gb == 12 and by_id["cnf"].ram_gb == 11
+              and abs(by_id["cnf"].percent - 87.2) < 0.001)
+        check("PortWatch labels Intel from vendor data and PortWatch claims",
+              "Intel" in by_id["cnf"].gpu and "Intel" in by_id["clancy-larp"].gpu)
+        check("victory-xmem stays in the PortWatch list as a native Linux port",
+              by_id["victory-xmem"].platform == "linux"
+              and "AMD" in by_id["victory-xmem"].gpu)
+        check("PortWatch keeps existing runner ids when repos match",
+              by_id["vodka"].repo and by_id["vodka"].name)
+        check("PortWatch merges runner GPU targets the tracker omitted (AMD larp-more-better)",
+              "AMD" in by_id["larp-more-better"].gpu and "NVIDIA" in by_id["larp-more-better"].gpu,
+              str(by_id["larp-more-better"].gpu))
+        many = {"builds": {f"b{i}": {"status": "testing", "rt": "on", "testers": 30,
+                                     "lab": {"score": 90 - i, "playable": False},
+                                     "modes": {"on": {"testers": 30}}} for i in range(12)}}
+        top = portwatch._race_top_build_ids(many, {})
+        check("PortWatch front-page race filter keeps only the top ten",
+              len(top) == 10 and "b0" in top and "b11" not in top, str(top))
+        empty_xm = {e.id: e for e in portwatch.parse("{}", "{}", {})}
+        check("victory-xmem fallback keeps its runner measurements",
+              "victory-xmem" in empty_xm and empty_xm["victory-xmem"].fps > 0
+              and (empty_xm["victory-xmem"].percent or 0) > 0,
+              str((empty_xm.get("victory-xmem").fps, empty_xm.get("victory-xmem").percent))
+              if "victory-xmem" in empty_xm else "missing")
+        custom = RunnerEntry(id="my-custom", name="My Custom", repo="me/mine", gpu=["Radeon RX 7900"],
+                             fps=24, recipe=Recipe(id="my-custom", repo="me/mine"))
+        custom_list = [e for e in ports if e.id == "cnf"]
+        runners.merge_into(custom_list, [custom])
+        check("custom and shipped runners merge into the port list",
+              any(e.id == "my-custom" and e.fps == 24 for e in custom_list)
+              and sum(1 for e in custom_list if e.id == "cnf") == 1,
+              str([e.id for e in custom_list]))
+        check("WrongVendor normalizes custom GPU labels to vendor families",
+              not score.wrong_vendor(Effort(id="x", gpu=["Radeon RX 7900"]), Rig(gpu_vendor="AMD"))
+              and not score.wrong_vendor(Effort(id="x", gpu=["Intel Arc A770"]), Rig(gpu_vendor="Intel"))
+              and not score.wrong_vendor(Effort(id="x", gpu=["NVIDIA GeForce RTX"]), Rig(gpu_vendor="NVIDIA")))
+
+    guard("portwatch merge", portwatch_merge)
+
+    def legacy_migration():
+        from . import legacy_ports
+        saved = (legacy_ports.snapshot_path, port_store.port_exists)
+        snap = os.path.join(tmp, "legacy-ports.json")
+        legacy_ports.snapshot_path = lambda: snap
+        port_store.port_exists = lambda _settings, pid: pid == "cnf"
+        saved_load_state = port_store.load_state
+        try:
+            workspace = os.path.join(tmp, "legacy-ws")
+            os.makedirs(workspace, exist_ok=True)
+            port_store.load_state = lambda _settings, pid: PortState()
+            settings = Settings(known_ports=["cnf"], workspace_root=workspace)
+            all_ports = legacy_ports.build_snapshot(settings)
+            check("legacy snapshot keeps shipped old ports",
+                  any(e.id == "cnf" for e in all_ports) and len(all_ports) > 5, str(len(all_ports)))
+            check("existing installs get the one-time migration prompt", legacy_ports.needs_prompt(settings))
+            kept = legacy_ports.apply_choice(settings, keep_all=False)
+            check("installed-only migration keeps just installed old ports",
+                  [e.id for e in kept] == ["cnf"] and not settings.legacy_ports_enabled
+                  and settings.portwatch_migration_done, str([e.id for e in kept]))
+            loaded = legacy_ports.load(settings)
+            check("installed-only snapshot keeps installed old ports with the switch off",
+                  [e.id for e in loaded] == ["cnf"], str([e.id for e in loaded]))
+            fresh = Settings(workspace_root=workspace)
+            keep_all = legacy_ports.apply_choice(fresh, keep_all=True)
+            check("keep-all migration stores every old port",
+                  len(keep_all) > 1 and fresh.legacy_ports_enabled and fresh.portwatch_migration_done)
+            fresh.legacy_ports_enabled = False
+            disabled = legacy_ports.load(fresh)
+            check("turning old ports off keeps only installed old ports",
+                  [e.id for e in disabled] == ["cnf"], str([e.id for e in disabled]))
+            fresh.legacy_ports_enabled = True
+            with open(snap, "w", encoding="utf-8") as handle:
+                handle.write("{not json")
+            rebuilt = legacy_ports.load(fresh)
+            check("a corrupt legacy snapshot is rebuilt instead of dropping old ports",
+                  len(rebuilt) > 1, str(len(rebuilt)))
+            reset = Settings(legacy_ports_enabled=True, show_buildwatch_ports=True)
+            check("existing old port lists are hidden once",
+                  legacy_ports.hide_old_once(reset) and reset.old_ports_reset_done
+                  and not reset.legacy_ports_enabled and not reset.show_buildwatch_ports)
+            reset.legacy_ports_enabled = True
+            legacy_ports.hide_old_once(reset)
+            check("the old port list reset leaves a later choice alone", reset.legacy_ports_enabled)
+            done = Settings(portwatch_migration_done=True)
+            check("migration prompt is only shown once", not legacy_ports.needs_prompt(done))
+        finally:
+            legacy_ports.snapshot_path, port_store.port_exists = saved
+            port_store.load_state = saved_load_state
+
+    guard("legacy migration", legacy_migration)
+
+    def buildwatch_snapshot_check():
+        from . import legacy_ports, portwatch
+        data = json.load(open(portwatch.FALLBACK, encoding="utf-8"))
+        pw = portwatch.parse(json.dumps({"efforts": data["efforts"]}),
+                             json.dumps({"builds": data["builds"]}), data["claims"])
+        bw = legacy_ports.buildwatch_snapshot()
+        ids = [e.id.lower() for e in bw]
+        check("saved Build Watch 2026-12-17 snapshot has every saved project",
+              len(bw) >= 12 and len(ids) == len(set(ids))
+              and {"vesper", "shadder", "jaxe", "oceandrive", "revictory", "mandy", "darner"}.issubset(set(ids))
+              and ids.count("cnf") == 1, str(sorted(ids)))
+        merged = list(pw)
+        legacy_ports.merge_into(merged, bw)
+        merged_ids = [e.id.lower() for e in merged]
+        merged_repos = [portwatch.repo_key(e.repo) for e in merged if e.repo]
+        check("Build Watch ports merge with PortWatch without overlap",
+              len(merged_ids) == len(set(merged_ids)) and len(merged_repos) == len(set(merged_repos))
+              and len(merged) > len(pw)
+              and all(merged_ids.count(pid) == 1 for pid in
+                      ("vodka", "cnf", "victory-xmem", "victory-bogdy", "larp-more-better", "gimzzy")),
+              f"{len(pw)} -> {len(merged)}")
+
+    guard("buildwatch snapshot", buildwatch_snapshot_check)
+
+    def source_encoding():
+        from .. import PACKAGE_DIR
+        bad = []
+        markers = ("\u00e2\u20ac", "\u00e2\u02dc", "\u00c2\u00b7")
+        for base, _dirs, files in os.walk(PACKAGE_DIR):
+            if "__pycache__" in base:
+                continue
+            for name in files:
+                if not name.endswith(".py"):
+                    continue
+                path = os.path.join(base, name)
+                text = open(path, encoding="utf-8").read()
+                if any(marker in text for marker in markers):
+                    bad.append(os.path.relpath(path, PACKAGE_DIR))
+        check("source files contain no cp1252-decoded UTF-8 mojibake", not bad, ", ".join(bad[:5]))
+
+    guard("source encoding", source_encoding)
 
     def binaries():
         def make(name, data, mode=0o644):
@@ -1686,8 +1940,24 @@ def run() -> int:
         backups = os.path.join(paths.exports_dir(s), "backups")
         check("saves import backs the old ones up first",
               os.path.isdir(backups) and any(n.endswith(".zip") for n in os.listdir(backups)))
-        shared = saves.saves_root(Settings(shared_saves=True, output_folder=s.output_folder), port, Recipe(id=port))
+        shared_settings = Settings(shared_saves=True, output_folder=s.output_folder,
+                                   workspace_root=s.workspace_root)
+        shared = saves.saves_root(shared_settings, port, Recipe(id=port))
         check("shared saves use one folder", shared == paths.shared_saves_dir(s))
+        local = saves.local_saves_root(shared_settings, port, Recipe(id=port, saves="saves"))
+        os.makedirs(shared, exist_ok=True)
+        with open(os.path.join(shared, "slot.sav"), "w") as f:
+            f.write("shared")
+        saves.pull_shared(shared_settings, port, Recipe(id=port, saves="saves"))
+        check("shared saves pull into the port's own folder, not onto itself",
+              os.path.isfile(os.path.join(local, "slot.sav")))
+        with open(os.path.join(local, "slot.sav"), "w") as f:
+            f.write("local")
+        os.utime(os.path.join(local, "slot.sav"), (time.time() + 20, time.time() + 20))
+        saves.push_shared(shared_settings, port, Recipe(id=port, saves="saves"))
+        with open(os.path.join(shared, "slot.sav")) as f:
+            pushed = f.read()
+        check("shared saves push back into the shared folder", pushed == "local", pushed)
 
         # A port that keeps saves in %LOCALAPPDATA% (Darner and the VIctory line) stores them in
         # the port's own Proton prefix on Linux.
@@ -2188,6 +2458,16 @@ def run() -> int:
         reader._ev_axis(1, 120)  # slight positive snapback on release
         check("a stick release with an offset still clears the held direction",
               reader._last_direction == "" and actions == ["up"], f"{reader._last_direction} {actions}")
+        # #? deadband gap: below press but above release must clear, not repeat forever.
+        actions.clear()
+        reader._ev_axis(1, -24000)
+        reader._ev_axis(1, -12000)
+        check("an evdev stick in the release/press gap clears the held direction",
+              reader._last_direction == "", f"{reader._last_direction} {actions}")
+        reader._axis(1, -24000)
+        reader._axis(1, -12000)
+        check("a js stick in the release/press gap clears the held direction",
+              reader._last_direction == "", f"{reader._last_direction} {actions}")
         reader._ev_axis(1, 0)
         actions.clear()
         reader._ev_axis(0x11, -1)  # hat axis: d-pad up is -1, 0, 1

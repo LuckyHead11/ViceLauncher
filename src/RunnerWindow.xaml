@@ -41,9 +41,9 @@
 
         <TextBlock Text="What it is" Style="{StaticResource H2}"/>
         <TextBlock Text="NAME" Style="{StaticResource ColHead}" Margin="0,0,0,4"/>
-        <TextBox x:Name="NameBox" Height="30" Margin="0,0,0,2" TextChanged="Name_Changed"
+        <TextBox x:Name="NameBox" AutomationProperties.Name="Runner name" Height="30" Margin="0,0,0,2" TextChanged="Name_Changed"
                  ToolTip="The name shown in the port list. It also becomes the runner id."/>
-        <TextBlock Style="{StaticResource Meta}" FontSize="10.5" Margin="0,0,0,10"
+        <TextBlock Style="{StaticResource Meta}" FontSize="11" Margin="0,0,0,10"
                    Text="Shown in the port list. The id is made from it."/>
 
         <Grid Margin="0,0,0,2">
@@ -54,15 +54,15 @@
           </Grid.ColumnDefinitions>
           <StackPanel>
             <TextBlock Text="REPOSITORY" Style="{StaticResource ColHead}" Margin="0,0,0,4"/>
-            <TextBox x:Name="RepoBox" Height="30"
+            <TextBox x:Name="RepoBox" AutomationProperties.Name="Repository" Height="30"
                      ToolTip="owner/name on GitHub, or a full git URL, including a mirror."/>
           </StackPanel>
           <StackPanel Grid.Column="2">
             <TextBlock Text="BRANCH" Style="{StaticResource ColHead}" Margin="0,0,0,4"/>
-            <TextBox x:Name="BranchBox" Height="30" Text="main"/>
+            <TextBox x:Name="BranchBox" AutomationProperties.Name="Branch" Height="30" Text="main"/>
           </StackPanel>
         </Grid>
-        <TextBlock Style="{StaticResource Meta}" FontSize="10.5" Margin="0,0,0,14" TextWrapping="Wrap"
+        <TextBlock Style="{StaticResource Meta}" FontSize="11" Margin="0,0,0,14" TextWrapping="Wrap"
                    Text="GitHub owner/name, or the full https:// URL of a mirror. Branch is usually main."/>
 
         <TextBlock Text="Where it comes from" Style="{StaticResource H2}"/>
@@ -72,7 +72,7 @@
           <ComboBoxItem Content="Release asset"/>
           <ComboBoxItem Content="The author's Setup.cmd"/>
         </ComboBox>
-        <TextBlock x:Name="SourceHint" Style="{StaticResource Meta}" FontSize="10.5" TextWrapping="Wrap"
+        <TextBlock x:Name="SourceHint" Style="{StaticResource Meta}" FontSize="11" TextWrapping="Wrap"
                    Margin="0,0,0,10"
                    Text="Clones the repository and builds it with the project's own build system."/>
 
@@ -84,7 +84,7 @@
           </Grid.ColumnDefinitions>
           <StackPanel>
             <TextBlock Text="ASSET NAME (RELEASE ONLY)" Style="{StaticResource ColHead}" Margin="0,0,0,4"/>
-            <TextBox x:Name="AssetBox" Height="30" Text="*.zip"
+            <TextBox x:Name="AssetBox" AutomationProperties.Name="Release asset name" Height="30" Text="*.zip"
                      ToolTip="A glob such as *.zip, or the exact asset name."/>
           </StackPanel>
           <StackPanel Grid.Column="2">
@@ -95,14 +95,14 @@
             </ComboBox>
           </StackPanel>
         </Grid>
-        <TextBlock Style="{StaticResource Meta}" FontSize="10.5" Margin="0,0,0,14" TextWrapping="Wrap"
+        <TextBlock Style="{StaticResource Meta}" FontSize="11" Margin="0,0,0,14" TextWrapping="Wrap"
                    Text="Release asset: the zip or exe asset from the project's latest release. app keeps the files in the port folder; game puts them beside the game."/>
 
         <TextBlock Text="How it starts" Style="{StaticResource H2}"/>
         <TextBlock Text="EXECUTABLE, RELATIVE TO THE PORT FOLDER" Style="{StaticResource ColHead}" Margin="0,0,0,4"/>
-        <TextBox x:Name="ExeBox" Height="30" Margin="0,0,0,2" FontFamily="Cascadia Mono, Consolas" FontSize="11"
+        <TextBox x:Name="ExeBox" AutomationProperties.Name="Executable" Height="30" Margin="0,0,0,2" FontFamily="Cascadia Mono, Consolas" FontSize="11"
                  ToolTip="For example app\game.exe or game\launcher.exe."/>
-        <TextBlock Style="{StaticResource Meta}" FontSize="10.5" Margin="0,0,0,10"
+        <TextBlock Style="{StaticResource Meta}" FontSize="11" Margin="0,0,0,10"
                    Text="The file the launcher starts, from the port folder. Install into game? Start game\name.exe."/>
 
         <Grid Margin="0,0,0,2">
@@ -113,16 +113,16 @@
           </Grid.ColumnDefinitions>
           <StackPanel>
             <TextBlock Text="ARGUMENTS" Style="{StaticResource ColHead}" Margin="0,0,0,4"/>
-            <TextBox x:Name="ArgsBox" Height="30" FontFamily="Cascadia Mono, Consolas" FontSize="11"
+            <TextBox x:Name="ArgsBox" AutomationProperties.Name="Arguments" Height="30" FontFamily="Cascadia Mono, Consolas" FontSize="11"
                      ToolTip="Passed to the executable. {game} and {gameExe} are replaced."/>
           </StackPanel>
           <StackPanel Grid.Column="2">
             <TextBlock Text="WORKING FOLDER" Style="{StaticResource ColHead}" Margin="0,0,0,4"/>
-            <TextBox x:Name="WorkBox" Height="30" FontFamily="Cascadia Mono, Consolas" FontSize="11"
+            <TextBox x:Name="WorkBox" AutomationProperties.Name="Working folder" Height="30" FontFamily="Cascadia Mono, Consolas" FontSize="11"
                      ToolTip="Usually the folder that holds the executable."/>
           </StackPanel>
         </Grid>
-        <TextBlock Style="{StaticResource Meta}" FontSize="10.5" Margin="0,0,0,14" TextWrapping="Wrap"
+        <TextBlock Style="{StaticResource Meta}" FontSize="11" Margin="0,0,0,14" TextWrapping="Wrap"
                    Text="Optional. {game} is the game folder and {gameExe} the game's exe. Working folder is where the port runs; leave it empty to use the executable's folder."/>
 
         <TextBlock Text="About it" Style="{StaticResource H2}"/>
@@ -134,11 +134,11 @@
           </Grid.ColumnDefinitions>
           <StackPanel>
             <TextBlock Text="GPU (nvidia, amd, or empty)" Style="{StaticResource ColHead}" Margin="0,0,0,4"/>
-            <TextBox x:Name="GpuBox" Height="30"/>
+            <TextBox x:Name="GpuBox" AutomationProperties.Name="GPU targets" Height="30"/>
           </StackPanel>
           <StackPanel Grid.Column="2">
             <TextBlock Text="NOTES" Style="{StaticResource ColHead}" Margin="0,0,0,4"/>
-            <TextBox x:Name="NotesBox" Height="30"/>
+            <TextBox x:Name="NotesBox" AutomationProperties.Name="Notes" Height="30"/>
           </StackPanel>
         </Grid>
 
@@ -157,7 +157,7 @@
                      Margin="12,0,0,0" TextTrimming="CharacterEllipsis" MaxWidth="200"/>
         </StackPanel>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-          <Button x:Name="RemoveButton" Style="{StaticResource Ghost}" Content="Remove" Click="Remove_Click" Margin="0,0,8,0"/>
+          <Button x:Name="RemoveButton" Style="{StaticResource Danger}" Content="Remove" Click="Remove_Click" Margin="0,0,8,0"/>
           <Button Style="{StaticResource Secondary}" Content="Cancel" Click="Cancel_Click" Margin="0,0,8,0"/>
           <Button Style="{StaticResource Primary}" Content="Save runner" Click="Save_Click" MinWidth="120"/>
         </StackPanel>

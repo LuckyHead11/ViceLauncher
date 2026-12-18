@@ -7,9 +7,12 @@ the recipe inside it is what the launcher installs and runs, exactly like a ship
 
 from __future__ import annotations
 
+import json
+import os
+import re
 from typing import Callable, List, Optional
 
-from gi.repository import Gtk
+from gi.repository import GLib, Gtk
 
 from ..model import Recipe, RunnerEntry, SourceSpec
 from ..services import runners
@@ -17,7 +20,13 @@ from .widgets import (box, button, confirm, divider, field_label, fit_to_screen,
                       margins, style_window)
 
 SOURCES = ("git", "release", "manual")
+SOURCE_LABELS = ("Git repository", "Release download", "Manual files")
 DESTINATIONS = ("app", "game")
+
+
+def _slug(name: str) -> str:
+    text = re.sub(r"[^a-z0-9]+", "-", (name or "").strip().lower()).strip("-")
+    return text or "runner"
 
 
 def _section(title: str, sub: str = "") -> Gtk.Widget:
@@ -54,29 +63,39 @@ class RunnerWindow(Gtk.Window):
         content.append(margins(label("A build that is not on the tracker. Pick one you added, or start a new one.",
                                      "meta", "small", wrap=True), top=4, bottom=8))
 
-        pick = box(False, 8)
+        pick = box(True, 8)
         pick.append(label("RUNNER", "h2"))
-        pick.append(margins(label("▲ Not verified: only add a project you trust.", "danger-text", "small",
-                                  wrap=True), bottom=4))
+        warn = box(False, 10, "warn-card")
+        warn_tri = label("\u26a0", "warn-tri")
+        warn_tri.set_valign(Gtk.Align.START)
+        warn.append(warn_tri)
+        warn.append(label("Not verified: only add a project you trust.", "small", wrap=True))
+        pick.append(warn)
         self.user_entries = sorted(runners._user_entries(), key=lambda e: e.name.lower())
         names = ["New runner"] + [e.name for e in self.user_entries]
         self.picker = Gtk.DropDown.new_from_strings(names)
         self.picker.set_hexpand(True)
         self.picker.connect("notify::selected", lambda *_: self._picked())
         pick.append(self.picker)
-        pick.append(margins(button("New", "ghost", lambda: self.picker.set_selected(0)), top=4))
+        pick_row = box(False, 8)
+        pick_row.append(margins(button("New", "ghost", lambda: self.picker.set_selected(0)), right=4))
+        pick_row.append(button("Import JSON", "ghost", self._import_json))
+        pick_row.append(button("Export JSON", "ghost", self._export_json))
+        pick.append(pick_row)
         content.append(pick)
 
         content.append(_section("What it is"))
-        self.id_entry = self._field(content, "ID", "", "lower-case letters, digits and dashes")
+        # The id is derived from the name (like the Windows runner dialog).
+        self.id_entry = Gtk.Entry()
+        self.id_entry.set_visible(False)
         self.name_entry = self._field(content, "NAME", "", "shown in the port list")
         self.gpu_entry = self._field(content, "GPU", "", "nvidia, amd, or empty for any card")
 
         content.append(_section("Where it comes from"))
-        self.repo_entry = self._field(content, "REPOSITORY", "", "owner/name, or a full https:// URL")
+        self.repo_entry = self._field(content, "REPOSITORY", "", "owner/name, a full https:// URL, or rad: id")
         self.branch_entry = self._field(content, "BRANCH", "main", "usually main")
         content.append(margins(field_label("INSTALLS FROM"), top=10))
-        self.source_drop = Gtk.DropDown.new_from_strings(list(SOURCES))
+        self.source_drop = Gtk.DropDown.new_from_strings(list(SOURCE_LABELS))
         self.source_drop.connect("notify::selected", lambda *_: self._source_changed())
         content.append(self.source_drop)
         self.asset_entry = self._field(content, "ASSET NAME (RELEASE ONLY)", "*.zip", "*.zip or the exact asset")
@@ -99,7 +118,7 @@ class RunnerWindow(Gtk.Window):
 
         row = margins(box(False, 8), top=14)
         row.set_halign(Gtk.Align.END)
-        self.remove_button = button("Remove", "ghost", self._remove)
+        self.remove_button = button("Remove", "danger", self._remove)
         row.append(self.remove_button)
         row.append(button("Cancel", "ghost", self.close))
         row.append(button("Save runner", "secondary", self._save))
@@ -120,6 +139,10 @@ class RunnerWindow(Gtk.Window):
         entry.set_text(value or "")
         if placeholder:
             entry.set_placeholder_text(placeholder)
+        try:
+            entry.update_property([Gtk.AccessibleProperty.LABEL], [title.title()])
+        except Exception:  # noqa: BLE001
+            pass
         content.append(entry)
         return entry
 
@@ -160,21 +183,16 @@ class RunnerWindow(Gtk.Window):
 
     # ------------------------------------------------------------------ actions
 
-    def _save(self) -> None:
+    def _form_entry(self) -> Optional[RunnerEntry]:
         editing = self.entry is not None
-        pid = (self.id_entry.get_text() or "").strip().lower()
         name = (self.name_entry.get_text() or "").strip()
         repo = (self.repo_entry.get_text() or "").strip()
-        if not pid or not name or not repo or "/" not in repo:
-            self.status.set_text("A runner needs an id, a name and an owner/name repository.")
-            return
-        if not editing and pid in self.known_ids:
-            self.status.set_text("That id is already a listed port; pick another one.")
-            return
-        if not editing and runners.has(pid):
-            self.status.set_text("A runner with that id already exists.")
-            return
-
+        if not name or not repo:
+            return None
+        pid = self.entry.id if editing else _slug(name)
+        if not editing and (pid in self.known_ids or runners.has(pid)):
+            self.status.set_text("A runner with that id already exists; use a different name.")
+            return None
         recipe = Recipe.from_json({})
         recipe.id = pid
         recipe.repo = repo
@@ -185,11 +203,17 @@ class RunnerWindow(Gtk.Window):
         recipe.run.exe = (self.exe_entry.get_text() or "").strip()
         recipe.run.args = (self.args_entry.get_text() or "").strip()
         recipe.run.working_dir = (self.work_entry.get_text() or "").strip()
-
         gpu = [part.strip().upper() for part in (self.gpu_entry.get_text() or "").replace("/", ",").split(",")
                if part.strip()]
-        entry = RunnerEntry(id=pid, name=name, repo=repo, branch=recipe.branch, approach="Custom runner",
-                            gpu=gpu, notes=(self.notes_entry.get_text() or "").strip(), recipe=recipe)
+        return RunnerEntry(id=pid, name=name, repo=repo, branch=recipe.branch, approach="Custom runner",
+                           gpu=gpu, notes=(self.notes_entry.get_text() or "").strip(), recipe=recipe)
+
+    def _save(self) -> None:
+        entry = self._form_entry()
+        if entry is None:
+            if not (self.name_entry.get_text() or "").strip() or not (self.repo_entry.get_text() or "").strip():
+                self.status.set_text("A runner needs a name and a repository.")
+            return
         try:
             runners.save_user_entry(entry)
         except Exception as ex:  # noqa: BLE001
@@ -197,6 +221,63 @@ class RunnerWindow(Gtk.Window):
             return
         self.on_saved()
         self.close()
+
+    def _export_json(self) -> None:
+        entry = self._form_entry()
+        if entry is None:
+            self.status.set_text("Fill in a name and a repository before exporting.")
+            return
+        dlg = Gtk.FileDialog(title="Export this runner")
+        dlg.set_initial_name(entry.id + ".json")
+        f = Gtk.FileFilter()
+        f.set_name("Runner JSON (*.json)")
+        f.add_pattern("*.json")
+        store = Gtk.FileFilterStore()
+        store.append(f)
+        dlg.set_filters(store)
+
+        def done(d, result) -> None:
+            try:
+                gfile = d.save_finish(result)
+            except GLib.Error:
+                return
+            if gfile is None or not gfile.get_path():
+                return
+            try:
+                with open(gfile.get_path(), "w", encoding="utf-8") as handle:
+                    json.dump(entry.to_json(), handle, indent=2, ensure_ascii=False)
+                self.status.set_text("Exported. Share the file; others can import it.")
+            except OSError as ex:
+                self.status.set_text("Could not export: " + str(ex))
+        dlg.save(self, None, done)
+
+    def _import_json(self) -> None:
+        dlg = Gtk.FileDialog(title="Import a runner")
+        f = Gtk.FileFilter()
+        f.set_name("Runner JSON (*.json)")
+        f.add_pattern("*.json")
+        store = Gtk.FileFilterStore()
+        store.append(f)
+        dlg.set_filters(store)
+
+        def done(d, result) -> None:
+            try:
+                gfile = d.open_finish(result)
+            except GLib.Error:
+                return
+            if gfile is None or not gfile.get_path():
+                return
+            try:
+                data = json.load(open(gfile.get_path(), encoding="utf-8-sig"))
+                entry = RunnerEntry.from_json(data)
+                if not entry.name:
+                    self.status.set_text("That file is not a runner.")
+                    return
+                self._fill(entry)
+                self.status.set_text("Imported. Check the fields, then save.")
+            except Exception as ex:  # noqa: BLE001
+                self.status.set_text("Could not read that file: " + str(ex))
+        dlg.open(self, None, done)
 
     def _remove(self) -> None:
         if self.entry is None:

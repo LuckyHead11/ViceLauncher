@@ -13,6 +13,17 @@ def recipes_dir() -> str:
     return os.environ.get("VICELAUNCHER_RECIPES") or resource("Recipes")
 
 
+def all_ids() -> list:
+    """Every shipped recipe id (without the underscore helpers)."""
+    out = []
+    if os.path.isdir(recipes_dir()):
+        for name in sorted(os.listdir(recipes_dir())):
+            if not name.endswith(".json") or name.startswith("_"):
+                continue
+            out.append(name[:-5])
+    return out
+
+
 def ids_for_buildwatch(name: str) -> list:
     """Recipes that install one of Build Watch's builds, matched by the name it uses."""
     key = (name or "").strip().lower()

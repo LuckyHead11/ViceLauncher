@@ -1,0 +1,31 @@
+{
+  "id": "ctavi",
+  "display": "ctavi",
+  "repo": "hacktymusprime/ctavi",
+  "branch": "main",
+  "homepage": "https://github.com/hacktymusprime/ctavi/releases",
+  "source": {
+    "type": "git",
+    "dest": "app"
+  },
+  "prep": {
+    "type": "cargo",
+    "args": ""
+  },
+  "run": {
+    "exe": "app\\target\\release\\ctavi.exe",
+    "args": "run \"{gameExe}\" --execute",
+    "workingDir": "app"
+  },
+  "flags": [],
+  "writable": [
+    "*.log",
+    "*.cfg",
+    "Saves/**",
+    "cache/**",
+    "state/**",
+    "logs/**"
+  ],
+  "notes": "PortWatch port. Recipe assembled from the project README; adjust install/run details in Tools if the project changes layout.",
+  "saves": "%LOCALAPPDATA%/ctavi/data/7952987A/saves"
+}

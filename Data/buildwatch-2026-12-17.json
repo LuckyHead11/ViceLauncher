@@ -1,0 +1,2678 @@
+{
+  "updated": "2026-12-16T10:12:16Z",
+  "savedAt": "2026-12-17",
+  "source": "https://buildwatch.online/builds.js",
+  "projects": [
+    {
+      "name": "larp-more-better",
+      "author": "larp-more-better",
+      "avatar": "https://github.com/larp-more-better.png?size=88",
+      "score": 96,
+      "status": "Playable",
+      "vendor": "nvidia",
+      "os": "windows",
+      "verified": true,
+      "url": "https://git.gtahub.st/larp-more-better/larp-more-better/releases",
+      "updated": "2026-12-16T10:12:16Z",
+      "desc": "",
+      "details": "larp-more-better (https://github.com/larp-more-better/larp-more-better) is a verified build at 96% (96% stability, 95% graphics), recognized for having the fewest visual issues and pure shader translation (LARP_SHADER_REPLACE=0, 0 shaders replaced). Tested in v0.6.0 (larp-more-better-v0.6.0-universal, Dec 16) on an NVIDIA GeForce RTX 5060 Ti (16 GB VRAM, driver 617.14.0, Windows) at 2560 × 1440 output using DLSS Quality (1712×960→2560×1440, Preset K, Ray Reconstruction Off, NIS sharpening 0.1), Unlimited frame cap, Frame Generation Off (switched from 2x), and Reflex Boost (12 of 130 options set). Across 111 active gameplay windows (14,420 frames, ~9m 27s, excl. menus), it averaged 25.4 FPS (24.9 Median, 40.8 Max, 19.4 Min) with a 39.7 ms median frame time (44.8 ms p95, 47.2 ms p99, 407.4 ms longest spike), 3.6 ms avg CPU preparing, and 8,196 draws/frame.",
+      "metrics": {
+        "story": "N/A",
+        "stability": "96%",
+        "graphics": "95%",
+        "fps": "25.4"
+      },
+      "pros": [
+        "Pure shader translation (LARP_SHADER_REPLACE=0, 0 replaced shaders) with minimal visual artifacts, rated 96% overall.",
+        "Low CPU preparing overhead: 3.6 ms avg (vs 8.2 ms on vodka 0.7.6 and 6.3 ms on SHADDER) with 9 host pipeline workers, direct ReBAR GPU_UPLOAD heap, and libdeflate 1.27.",
+        "Smooth 1440p DLSS Quality pacing: 25.4 Avg FPS (24.9 Median / 40.8 Max / 19.4 Min), 39.7 ms median frame time, and only 1 spike >100 ms (407.4 ms max).",
+        "Fast ~28s cached startup prewarm (83,545 pipelines queued in 1,803 ms, 0 created without blob).",
+        "Active open-source development at github.com/larp-more-better/larp-more-better."
+      ],
+      "cons": [
+        "Slightly behind vodka 0.7.6 in raw FPS (25.4 vs 25.7 Avg) while running lighter settings (12 of 130 options set, 100% scale, RR Off vs vodka's 125% draw scale & Ultra RT local shadows).",
+        "45 gameplay windows with >50 ms frame-time spikes and 2 dropped frames without a host pipeline during a dense 12,435-draw window.",
+        "407.4 ms longest gameplay spike mid-session."
+      ],
+      "benchmark": {
+        "title": "larp-more-better v0.6.0 – GTA VI Benchmark",
+        "verdict": "Verified · D3D12 Layer · v0.6.0",
+        "specs": {
+          "consoleProfile": "Xbox Series X",
+          "gpu": "NVIDIA GeForce RTX 5060 Ti (16 GB · Driver 617.14.0)",
+          "cpu": "Desktop x86_64 (12 threads · 9 pipeline workers)",
+          "ram": "Windows 10.0.26200",
+          "resolution": "2560 × 1440 output",
+          "upscaling": "NVIDIA DLSS Quality (1712×960→2560×1440, Preset K) · NIS 0.1",
+          "frameGen": "Off (switched from 2x) · Reflex Boost",
+          "rayTracing": "On (RR Off · 12 of 130 options set)"
+        },
+        "performance": {
+          "targetFps": 60,
+          "bars": [
+            {
+              "label": "Max FPS",
+              "value": 40.8
+            },
+            {
+              "label": "Median",
+              "value": 24.9
+            },
+            {
+              "label": "Average",
+              "value": 25.4
+            },
+            {
+              "label": "Min FPS",
+              "value": 19.4
+            }
+          ],
+          "footerLeft": "111 gameplay windows (14,420 frames) · excl. menus",
+          "footerRight": "~9m 27s · 3.6 ms avg preparing",
+          "maxFps": 40.8,
+          "medianFps": 24.9,
+          "avgFps": 25.4,
+          "minFps": 19.4
+        },
+        "frameTime": {
+          "totalFrames": 14420,
+          "subtitle": "v0.6.0 · 111 active gameplay windows (excl. menus) · 14,420 frames",
+          "medianMs": 39.7,
+          "p95Ms": 44.8,
+          "p99Ms": 47.2,
+          "over50Ms": 45,
+          "over100Ms": 1,
+          "longestMs": 407.4
+        },
+        "note": "larp-more-better v0.6.0-universal (Dec 16, 10:01–10:12 UTC) tested on RTX 5060 Ti at 2560 × 1440 DLSS Quality (1712×960 internal, Preset K, RR Off) with Frame Generation Off, Reflex Boost, 12 of 130 options set, and LARP_SHADER_REPLACE=0. Across 111 active gameplay windows (14,420 frames, excl. menus), it averaged 25.4 FPS (24.9 Median / 40.8 Max / 19.4 Min) with 3.6 ms avg CPU preparing and ~28s cached pipeline prewarm."
+      },
+      "images": [
+        {
+          "src": "https://i.postimg.cc/R07LNZxB/cnf-Screenshot-2026-12-16-11-47-40-43.png",
+          "caption": "larp-more-better v0.6.0 · 2026-12-16 11:47:40"
+        },
+        {
+          "src": "https://i.postimg.cc/g0VHn2bG/cnf-Screenshot-2026-12-16-11-48-30-60.png",
+          "caption": "larp-more-better v0.6.0 · 2026-12-16 11:48:30"
+        },
+        {
+          "src": "https://i.postimg.cc/FKyV7HXm/cnf-Screenshot-2026-12-16-11-48-58-71.png",
+          "caption": "larp-more-better v0.6.0 · 2026-12-16 11:48:58"
+        },
+        {
+          "src": "https://i.postimg.cc/BvTBXnf9/cnf-Screenshot-2026-12-16-11-49-44-65.png",
+          "caption": "larp-more-better v0.6.0 · 2026-12-16 11:49:44"
+        },
+        {
+          "src": "https://i.postimg.cc/d1JmdcJt/cnf-Screenshot-2026-12-16-11-50-19-30.png",
+          "caption": "larp-more-better v0.6.0 · 2026-12-16 11:50:19"
+        },
+        {
+          "src": "https://i.postimg.cc/vBGL9wG7/cnf-Screenshot-2026-12-16-11-50-56-24.png",
+          "caption": "larp-more-better v0.6.0 · 2026-12-16 11:50:56"
+        },
+        {
+          "src": "https://i.postimg.cc/LXmBfFmz/cnf-Screenshot-2026-12-16-12-04-27-55.png",
+          "caption": "larp-more-better v0.6.0 · 2026-12-16 12:04:27"
+        },
+        {
+          "src": "https://i.postimg.cc/d1nRjN05/cnf-Screenshot-2026-12-16-12-06-36-84.png",
+          "caption": "larp-more-better v0.6.0 · 2026-12-16 12:06:36"
+        },
+        {
+          "src": "https://i.postimg.cc/KjzPq7kM/cnf-Screenshot-2026-12-16-12-08-00-60.png",
+          "caption": "larp-more-better v0.6.0 · 2026-12-16 12:08:00"
+        },
+        {
+          "src": "https://i.postimg.cc/T14rZygh/cnf-Screenshot-2026-12-16-12-08-30-43.png",
+          "caption": "larp-more-better v0.6.0 · 2026-12-16 12:08:30"
+        },
+        {
+          "src": "https://i.postimg.cc/yxdmQhgc/cnf-Screenshot-2026-12-16-12-09-26-65.png",
+          "caption": "larp-more-better v0.6.0 · 2026-12-16 12:09:26"
+        },
+        {
+          "src": "https://i.postimg.cc/cCbQVKwf/cnf-Screenshot-2026-12-16-12-10-40-09.png",
+          "caption": "larp-more-better v0.6.0 · 2026-12-16 12:10:40"
+        },
+        {
+          "src": "https://i.postimg.cc/v8qL1Kky/cnf-Screenshot-2026-12-16-12-10-53-84.png",
+          "caption": "larp-more-better v0.6.0 · 2026-12-16 12:10:53"
+        },
+        {
+          "src": "https://i.postimg.cc/fW2j3PpM/cnf-Screenshot-2026-12-16-12-11-40-30.png",
+          "caption": "larp-more-better v0.6.0 · 2026-12-16 12:11:40"
+        }
+      ]
+    },
+    {
+      "name": "vodka",
+      "author": "skuza-oss",
+      "avatar": "https://avatars.githubusercontent.com/u/84399880?v=4&size=88",
+      "score": 95,
+      "status": "Playable",
+      "vendor": [
+        "nvidia",
+        "amd"
+      ],
+      "os": "windows",
+      "verified": true,
+      "url": "https://github.com/skuza-oss/vodka",
+      "updated": "2026-12-16T09:18:47Z",
+      "desc": "",
+      "details": "vodka (by skuza-oss) is a high-performance Windows D3D12 Xbox Series compatibility layer and desktop launcher, and a top verified NVIDIA/Windows build at 95% overall (97% story, 94% stability, 93% graphics). Updated on Dec 16 to 0.7.6 (build 0f331e0875b1-20261216010048) with send-as-prepared command submission (LARP_SEND_AS_PREPARED=1), 6-thread deferred command lists (LARP_DEFER_LISTS=1), cull-first scheduling, RT phase priority boost, libdeflate 1.27, 256 MB arena retention, and 24 GB trimmed DriverCache views. Tested at 2560 × 1440 output (NVIDIA DLSS Quality 1712×960→1440p + Sharpening 1.0, 125% draw scale, Ultra RT local shadows, High RT directional shadows, Ray Reconstruction On, 60 FPS cap, FG Off). Excluding menus, across 65 active gameplay windows (8,659 frames, ~5m 32s), it averaged 25.7 FPS (24.8 Median, 43.6 Max, 20.0 Min) with a 40.3 ms median frame time (45.6 ms p95, 48.2 ms p99, 773.4 ms longest spike), 8.2 ms avg CPU preparing, and 95 usable replacement shaders (0 refused).",
+      "metrics": {
+        "story": "97%",
+        "stability": "94%",
+        "graphics": "93%",
+        "fps": "25.7"
+      },
+      "pros": [
+        "95 usable shader replacements (64 with structure views, 6 with interface, 0 refused — down from 4 refused in 0.7.2).",
+        "Higher peak frame rate in 0.7.6: 43.6 Max FPS (25.7 Avg / 24.8 Median / 20.0 Min) even with 125% draw scale, 100% crowd/traffic density, and Ultra RT local shadows.",
+        "LARP_SEND_AS_PREPARED=1 gains ~0.92 ms/frame with 0 order violations, alongside RT phase boost and dynamic subrender pop.",
+        "6-thread deferred command lists (LARP_DEFER_LISTS=1), libdeflate 1.27, libopus 1.5.2, and 24 GB trimmed DriverCache views.",
+        "this guy is really on vodka"
+      ],
+      "cons": [
+        "Heavier 125% draw scale and Ultra RT local shadows lower average FPS to 25.7 (20.0 Min, 40.3 ms median frame time) with FG off.",
+        "Initial streaming spike of 773.4 ms when entering open-world gameplay.",
+        "24 frame-interval hitches (>65 ms) during dense scenes, peaking at 141.0 ms mid-session."
+      ],
+      "benchmark": {
+        "title": "vodka 0.7.6 – GTA VI Benchmark",
+        "verdict": "Verified · D3D12 Layer · 0.7.6",
+        "specs": {
+          "consoleProfile": "Xbox Series X",
+          "gpu": "NVIDIA RTX (Streamline / DLSS)",
+          "cpu": "Desktop x86_64 (12 threads)",
+          "ram": "Windows",
+          "resolution": "2560 × 1440 output",
+          "upscaling": "NVIDIA DLSS Quality (1712×960→1440p) · Sharp 1.0 · 125% Draw Scale",
+          "frameGen": "Off (DLSS 4x / FSR 3.1.6 2x ready) · Reflex On",
+          "rayTracing": "On (Ultra Local Shadows · RR On)"
+        },
+        "performance": {
+          "targetFps": 60,
+          "bars": [
+            {
+              "label": "Max FPS",
+              "value": 43.6
+            },
+            {
+              "label": "Median",
+              "value": 24.8
+            },
+            {
+              "label": "Average",
+              "value": 25.7
+            },
+            {
+              "label": "Min FPS",
+              "value": 20
+            }
+          ],
+          "footerLeft": "65 gameplay windows (8,659 frames) · excl. menus",
+          "footerRight": "~5m 32s · 8.2 ms avg preparing",
+          "maxFps": 43.6,
+          "medianFps": 24.8,
+          "avgFps": 25.7,
+          "minFps": 20
+        },
+        "frameTime": {
+          "totalFrames": 8659,
+          "subtitle": "0.7.6 · 65 active gameplay windows (excl. menus) · 8,659 frames",
+          "medianMs": 40.3,
+          "p95Ms": 45.6,
+          "p99Ms": 48.2,
+          "over50Ms": 33,
+          "over100Ms": 2,
+          "longestMs": 773.4
+        },
+        "note": "vodka 0.7.6 (Dec 16, 0f331e0875b1) runs at 2560 × 1440 DLSS Quality (1712×960 internal) with 125% draw scale, Ultra RT local shadows, Ray Reconstruction, and a 60 FPS cap, averaging 25.7 FPS (43.6 Max / 20.0 Min) across 65 active gameplay windows (8,659 frames) with 0 refused shaders (95 usable) and LARP_SEND_AS_PREPARED=1.",
+        "comparison": {
+          "versions": [
+            {
+              "label": "0.4.12",
+              "tag": "Dec 9 Build",
+              "title": "vodka 0.4.12 – GTA VI Benchmark",
+              "verdict": "D3D12 Layer · 0.4.12",
+              "specs": {
+                "consoleProfile": "Xbox Series X",
+                "gpu": "NVIDIA RTX (Streamline / DLSS)",
+                "cpu": "Desktop x86_64 (12 threads)",
+                "ram": "Windows",
+                "resolution": "2560 × 1440 output",
+                "upscaling": "NVIDIA DLSS Quality · RCAS 0.2",
+                "frameGen": "Off",
+                "rayTracing": "On"
+              },
+              "performance": {
+                "targetFps": 30,
+                "bars": [
+                  {
+                    "label": "Average",
+                    "value": 28.8
+                  },
+                  {
+                    "label": "Median",
+                    "value": 30
+                  },
+                  {
+                    "label": "Max FPS",
+                    "value": 30.5
+                  },
+                  {
+                    "label": "Min FPS",
+                    "value": 20.4
+                  }
+                ],
+                "footerLeft": "267 gameplay windows (39,234 frames) · excl. 60 FPS menu",
+                "footerRight": "~22m 12s · 5.9 ms avg preparing"
+              },
+              "frameTime": {
+                "totalFrames": 39234,
+                "subtitle": "0.4.12 · 267 active gameplay windows (60 FPS menu excluded) · 39,234 frames",
+                "medianMs": 33.3,
+                "p90Ms": 34.8,
+                "p95Ms": 35.7,
+                "p99Ms": 39.9,
+                "over50Ms": 70,
+                "over100Ms": 21,
+                "longestMs": 9561.7
+              },
+              "note": "vodka 0.4.12 (Dec 9) averaged 28.8 FPS (30.0 Median) with 5.9 ms avg CPU preparing and 3,072 MB DriverCache views, but hit up to 9,561.7 ms on heavy pipeline/streaming stalls.",
+              "id": "0.4.12"
+            },
+            {
+              "label": "0.5",
+              "tag": "Dec 10 Build (3fa1cddc992a)",
+              "title": "vodka 0.5 – GTA VI Benchmark",
+              "verdict": "D3D12 Layer · 0.5",
+              "specs": {
+                "consoleProfile": "Xbox Series X",
+                "gpu": "NVIDIA RTX (Streamline / DLSS)",
+                "cpu": "Desktop x86_64 (12 threads)",
+                "ram": "Windows",
+                "resolution": "2560 × 1440 output",
+                "upscaling": "NVIDIA DLSS Quality · RCAS 0.2",
+                "frameGen": "Off (4x DLSS-G ready)",
+                "rayTracing": "On"
+              },
+              "performance": {
+                "targetFps": 30,
+                "bars": [
+                  {
+                    "label": "Max FPS",
+                    "value": 31.2
+                  },
+                  {
+                    "label": "Median",
+                    "value": 29.9
+                  },
+                  {
+                    "label": "Average",
+                    "value": 28.6
+                  },
+                  {
+                    "label": "Min FPS",
+                    "value": 21
+                  }
+                ],
+                "footerLeft": "215 gameplay windows (31,510 frames) @ 30 FPS cap",
+                "footerRight": "~17m 54s · 8.2 ms avg preparing",
+                "maxFps": 31.2,
+                "medianFps": 29.9,
+                "avgFps": 28.6,
+                "minFps": 21
+              },
+              "frameTime": {
+                "totalFrames": 31510,
+                "subtitle": "0.5 · 215 active gameplay windows @ 30 FPS cap · 31,510 frames",
+                "medianMs": 33.4,
+                "p90Ms": 38.4,
+                "p95Ms": 39.9,
+                "p99Ms": 47.3,
+                "over50Ms": 92,
+                "over100Ms": 16,
+                "longestMs": 4471
+              },
+              "note": "vodka 0.5 (Dec 10) cuts worst-case stall spikes in half (4,471 ms vs 9,561.7 ms), adds libdeflate 1.27, 8-shard fed heap, 256 MB arena retention, and reaches 32.2 Avg / 40.9 Max FPS with frame_rate=60.",
+              "id": "0.5"
+            },
+            {
+              "id": "0.6.3",
+              "label": "0.6.3",
+              "tag": "Dec 12 Build (b41937665944)",
+              "title": "vodka 0.6.3 – GTA VI Benchmark",
+              "verdict": "Verified · D3D12 Layer · 0.6.3",
+              "specs": {
+                "consoleProfile": "Xbox Series X",
+                "gpu": "NVIDIA RTX (Streamline / DLSS)",
+                "cpu": "Desktop x86_64 (12 threads)",
+                "ram": "Windows",
+                "resolution": "2560 × 1440 output",
+                "upscaling": "NVIDIA DLSS Quality · RCAS 1.0",
+                "frameGen": "Off (4x DLSS-G ready)",
+                "rayTracing": "On"
+              },
+              "performance": {
+                "targetFps": 30,
+                "bars": [
+                  {
+                    "label": "Max FPS",
+                    "value": 30.4
+                  },
+                  {
+                    "label": "Median",
+                    "value": 28.7
+                  },
+                  {
+                    "label": "Average",
+                    "value": 28.1
+                  },
+                  {
+                    "label": "Min FPS",
+                    "value": 23
+                  }
+                ],
+                "footerLeft": "161 gameplay windows (23,085 frames) · excl. menus & AFK",
+                "footerRight": "~13m 41s · 5.5 ms avg preparing",
+                "maxFps": 30.4,
+                "medianFps": 28.7,
+                "avgFps": 28.1,
+                "minFps": 23
+              },
+              "frameTime": {
+                "totalFrames": 23085,
+                "subtitle": "0.6.3 · 161 active gameplay windows (excl. menus & AFK) · 23,085 frames",
+                "medianMs": 35.1,
+                "p90Ms": 38.6,
+                "p95Ms": 39.8,
+                "p99Ms": 42.6,
+                "over50Ms": 47,
+                "over100Ms": 2,
+                "longestMs": 577.8
+              },
+              "note": "vodka 0.6.3 (Dec 12, b41937665944) eliminates multi-second pipeline stalls (longest spike 577.8 ms vs 4,471.0 ms in 0.5 and 9,561.7 ms in 0.4.12), holds a 23.0 FPS minimum floor across 23,085 active gameplay frames (menus & AFK excluded), cuts CPU preparing to 5.5 ms, and enables async compute, 6-thread deferred lists, shadow slabs, and 24 GB trimmed DriverCache views."
+            },
+            {
+              "id": "0.7.2",
+              "label": "0.7.2",
+              "tag": "Dec 14 Build (eeb86aeed707)",
+              "title": "vodka 0.7.2 – GTA VI Benchmark",
+              "verdict": "Verified · D3D12 Layer · 0.7.2",
+              "specs": {
+                "consoleProfile": "Xbox Series X",
+                "gpu": "NVIDIA RTX (Streamline / DLSS)",
+                "cpu": "Desktop x86_64 (12 threads)",
+                "ram": "Windows",
+                "resolution": "2560 × 1440 output",
+                "upscaling": "NVIDIA DLSS Quality (1712×960→1440p) · Sharp 1.0",
+                "frameGen": "DLSS Frame Gen · Reflex On",
+                "rayTracing": "On (Ray Reconstruction On)"
+              },
+              "performance": {
+                "targetFps": 60,
+                "bars": [
+                  {
+                    "label": "Max FPS",
+                    "value": 38.1
+                  },
+                  {
+                    "label": "Median",
+                    "value": 28.9
+                  },
+                  {
+                    "label": "Average",
+                    "value": 29.4
+                  },
+                  {
+                    "label": "Min FPS",
+                    "value": 23.3
+                  }
+                ],
+                "footerLeft": "81 gameplay windows (12,201 frames) · excl. menus",
+                "footerRight": "~6m 52s · 8.6 ms avg preparing",
+                "maxFps": 38.1,
+                "medianFps": 28.9,
+                "avgFps": 29.4,
+                "minFps": 23.3
+              },
+              "frameTime": {
+                "totalFrames": 12201,
+                "subtitle": "0.7.2 · 81 active gameplay windows (excl. menus) · 12,201 frames",
+                "medianMs": 34.4,
+                "p95Ms": 41.6,
+                "p99Ms": 46.5,
+                "over50Ms": 37,
+                "over100Ms": 2,
+                "longestMs": 775
+              },
+              "note": "vodka 0.7.2 (Dec 14, eeb86aeed707) runs at 2560 × 1440 DLSS Quality (1712×960 internal) with Ray Reconstruction enabled and a 60 FPS cap, averaging 29.4 FPS (38.1 Max / 23.3 Min) across 81 active gameplay windows (12,201 frames). Noticeably sharper visuals, though fast driving can outpace shader/road surface streaming."
+            },
+            {
+              "id": "0.7.6",
+              "label": "0.7.6",
+              "tag": "Dec 16 Build (0f331e0875b1)",
+              "title": "vodka 0.7.6 – GTA VI Benchmark",
+              "verdict": "Verified · D3D12 Layer · 0.7.6",
+              "specs": {
+                "consoleProfile": "Xbox Series X",
+                "gpu": "NVIDIA RTX (Streamline / DLSS)",
+                "cpu": "Desktop x86_64 (12 threads)",
+                "ram": "Windows",
+                "resolution": "2560 × 1440 output",
+                "upscaling": "NVIDIA DLSS Quality (1712×960→1440p) · Sharp 1.0 · 125% Draw Scale",
+                "frameGen": "Off (DLSS 4x / FSR 3.1.6 2x ready) · Reflex On",
+                "rayTracing": "On (Ultra Local Shadows · RR On)"
+              },
+              "performance": {
+                "targetFps": 60,
+                "bars": [
+                  {
+                    "label": "Max FPS",
+                    "value": 43.6
+                  },
+                  {
+                    "label": "Median",
+                    "value": 24.8
+                  },
+                  {
+                    "label": "Average",
+                    "value": 25.7
+                  },
+                  {
+                    "label": "Min FPS",
+                    "value": 20
+                  }
+                ],
+                "footerLeft": "65 gameplay windows (8,659 frames) · excl. menus",
+                "footerRight": "~5m 32s · 8.2 ms avg preparing",
+                "maxFps": 43.6,
+                "medianFps": 24.8,
+                "avgFps": 25.7,
+                "minFps": 20
+              },
+              "frameTime": {
+                "totalFrames": 8659,
+                "subtitle": "0.7.6 · 65 active gameplay windows (excl. menus) · 8,659 frames",
+                "medianMs": 40.3,
+                "p95Ms": 45.6,
+                "p99Ms": 48.2,
+                "over50Ms": 33,
+                "over100Ms": 2,
+                "longestMs": 773.4
+              },
+              "note": "vodka 0.7.6 (Dec 16, 0f331e0875b1) runs at 2560 × 1440 DLSS Quality (1712×960 internal) with 125% draw scale, Ultra RT local shadows, Ray Reconstruction, and a 60 FPS cap, averaging 25.7 FPS (43.6 Max / 20.0 Min) across 65 active gameplay windows (8,659 frames) with 0 refused shaders (95 usable) and LARP_SEND_AS_PREPARED=1."
+            }
+          ],
+          "defaultVersion": "0.7.6",
+          "deltas": [
+            {
+              "k": "Max FPS",
+              "v": "38.1 → 43.6 FPS (+14.4%)",
+              "cls": "bm-good"
+            },
+            {
+              "k": "Average FPS",
+              "v": "29.4 → 25.7 FPS (-12.6% @ 125% Scale / Ultra RT)",
+              "cls": "bm-warn"
+            },
+            {
+              "k": "Refused Shaders",
+              "v": "4 → 0 (95 usable)",
+              "cls": "bm-good"
+            },
+            {
+              "k": "CPU Preparing",
+              "v": "8.6 → 8.2 ms (-4.7%)",
+              "cls": "bm-good"
+            },
+            {
+              "k": "Longest Spike",
+              "v": "775.0 → 773.4 ms (-0.2%)",
+              "cls": "bm-good"
+            },
+            {
+              "k": "Render Mode",
+              "v": "DLSS Quality + 125% Draw Scale + Ultra RT Shadows",
+              "cls": "bm-good"
+            }
+          ]
+        }
+      },
+      "videoUrls": [
+        {
+          "label": "0.6.3",
+          "url": "https://youtu.be/y3anNq-w4t0"
+        },
+        {
+          "label": "0.6.3 · Frame Gen On",
+          "url": "https://youtu.be/-TTYydo98-c"
+        },
+        {
+          "label": "0.5.5 · Frame Gen (Almost Playable)",
+          "url": "https://youtu.be/ROajyRo3WAU"
+        },
+        {
+          "label": "0.5.0",
+          "url": "https://youtu.be/CGqCL5ArMQ8"
+        },
+        {
+          "label": "0.14.12",
+          "url": "https://youtu.be/et5Z5kT2C2w"
+        }
+      ],
+      "images": [
+        {
+          "src": "https://i.postimg.cc/gkqWGvn9/larp-Screenshot-2026-12-16-11-13-36-13.png",
+          "caption": "vodka 0.7.6 · 2026-12-16 11:13:36"
+        },
+        {
+          "src": "https://i.postimg.cc/gkPp9Mkd/larp-Screenshot-2026-12-16-11-14-07-28.png",
+          "caption": "vodka 0.7.6 · 2026-12-16 11:14:07"
+        },
+        {
+          "src": "https://i.postimg.cc/7Pz4Wv4s/larp-Screenshot-2026-12-16-11-14-32-57.png",
+          "caption": "vodka 0.7.6 · 2026-12-16 11:14:32"
+        },
+        {
+          "src": "https://i.postimg.cc/T2bx48xC/larp-Screenshot-2026-12-16-11-14-39-81.png",
+          "caption": "vodka 0.7.6 · 2026-12-16 11:14:39"
+        },
+        {
+          "src": "https://i.postimg.cc/m2G4xdZS/larp-Screenshot-2026-12-16-11-15-22-10.png",
+          "caption": "vodka 0.7.6 · 2026-12-16 11:15:22"
+        },
+        {
+          "src": "https://i.postimg.cc/wxNzGKz5/larp-Screenshot-2026-12-16-11-15-26-06.png",
+          "caption": "vodka 0.7.6 · 2026-12-16 11:15:26"
+        },
+        {
+          "src": "https://i.postimg.cc/Bb2GLFp2/larp-Screenshot-2026-12-16-11-15-58-30.png",
+          "caption": "vodka 0.7.6 · 2026-12-16 11:15:58"
+        },
+        {
+          "src": "https://i.postimg.cc/NFRw9XD7/larp-Screenshot-2026-12-16-11-16-28-24.png",
+          "caption": "vodka 0.7.6 · 2026-12-16 11:16:28"
+        },
+        {
+          "src": "https://i.postimg.cc/Rhwz6tdR/larp-Screenshot-2026-12-16-11-16-32-97.png",
+          "caption": "vodka 0.7.6 · 2026-12-16 11:16:32"
+        },
+        {
+          "src": "https://i.postimg.cc/wMDdyN2m/larp-Screenshot-2026-12-16-11-17-08-70.png",
+          "caption": "vodka 0.7.6 · 2026-12-16 11:17:08"
+        },
+        {
+          "src": "https://i.postimg.cc/CKKYPzMS/larp-Screenshot-2026-12-16-11-18-42-69.png",
+          "caption": "vodka 0.7.6 · 2026-12-16 11:18:42"
+        }
+      ]
+    },
+    {
+      "name": "Vesper",
+      "author": "monte-alt",
+      "avatar": "https://github.com/monte-alt.png?size=88",
+      "score": 94,
+      "status": "Playable",
+      "vendor": "amd",
+      "os": "windows",
+      "verified": true,
+      "url": "https://github.com/monte-alt/vesper",
+      "updated": "2026-12-07T17:39:00Z",
+      "desc": "",
+      "details": "Built on VIctory and its AMD RDNA 4 community fork, with GDKX memory semantics, enhanced barriers, ReBAR staging, optional FSR 4 and hardware ray tracing. Ran the BuildWatch test at about 38 fps on an RX 9070 XT with a Ryzen 7 9800X3D; the fps shown is scaled down for lower-end AMD PCs.",
+      "metrics": {
+        "story": "N/A",
+        "stability": "N/A",
+        "graphics": "95%",
+        "fps": "40"
+      },
+      "pros": [
+        "About 20 fps expected on lower-end AMD PCs (38 fps measured on an RX 9070 XT), no crashes or freezes in testing.",
+        "Clean, well-lit picture, especially indoors; the prologue plays through into the prison corridors."
+      ],
+      "cons": [
+        "About 3 fps on NVIDIA cards; NVIDIA support is still an open roadmap task.",
+        "About 11% of draws skipped (missing pipelines and indirect draws); grass renders purple in one open-world area.",
+        "No DLSS; upscaling is the game's own FSR."
+      ],
+      "images": [
+        {
+          "src": "https://i.postimg.cc/BnVVxg6w/2images2.png",
+          "caption": "Vesper Benchmark"
+        }
+      ],
+      "benchmark": {
+        "title": "Vesper – GTA VI Benchmark",
+        "verdict": "94% · 40 Avg FPS",
+        "imageOnly": "https://i.postimg.cc/BnVVxg6w/2images2.png"
+      },
+      "videoUrls": [
+        {
+          "label": "Vesper 94% Run",
+          "url": "https://www.youtube.com/watch?v=lNPtOQMl7gg"
+        }
+      ]
+    },
+    {
+      "name": "SHADDER (v10.0)",
+      "author": "shadder6",
+      "avatar": "https://github.com/shadder6.png?size=88",
+      "score": 93,
+      "status": "Playable",
+      "vendor": "nvidia",
+      "os": "windows",
+      "verified": true,
+      "url": "https://github.com/shadder6/SHADDER",
+      "videoUrl": "https://youtu.be/KuC61g5FdWI",
+      "updated": "2026-12-13T18:25:57Z",
+      "desc": "",
+      "details": "SHADDER (v10.0) (by shadder6) is a Rust-based Windows D3D12 runtime and glassmorphic WPF launcher—and the best build for low-end PCs—supporting NVIDIA DLSS (Auto-INT8 2x/3x/4x MFG), AMD FSR 3.1.6, and Intel XeSS 3.0, plus 6 GB & 8 GB dense-city VRAM streaming optimization, worldsmith.dll mod support, and 11/11 dynamic weather/season hooks. Tested at 2560 × 1440 output (NVIDIA DLSS Quality + RCAS 0.9, Frame Gen Off, Ray Tracing On, 60 FPS cap). Across 164 active gameplay windows (24,678 frames, ~13m 54s, excluding menus), it averaged 29 FPS (28.7 Median, 52.5 Max, 22.6 Min) with a 34.8 ms median frame time (39.0 ms p95, 41.5 ms p99, 687.3 ms longest spike), 6.3 ms avg CPU preparing, and 94 usable replacement shaders (0 refused).",
+      "metrics": {
+        "story": "N/A",
+        "stability": "94%",
+        "graphics": "90%",
+        "fps": "29"
+      },
+      "pros": [
+        "Best build for low-end PCs: 0 active 5-second gameplay windows above 50 ms (max p95 46.5 ms) across 24,678 frames.",
+        "94 usable replacement shaders (64 with structure views, 5 with interface, 0 refused).",
+        "29 Avg / 52.5 Max FPS (22.6 Min floor) at 1440p DLSS Quality (FG Off).",
+        "Supports NVIDIA DLSS (2x/3x/4x MFG), AMD FSR 3.1.6, and Intel XeSS 3.0 out of the box.",
+        "Glassmorphic F9 telemetry HUD & F10 settings/controls overlay (~0.01 ms GPU cost) with worldsmith.dll mod support."
+      ],
+      "cons": [
+        "Occasional 687.3 ms streaming spike and 7 frames over 100 ms during heavy open-world traversal.",
+        "Requires one-time NVIDIA 1 GB Shader Heap driver profile setup on NVIDIA GPUs."
+      ],
+      "images": [
+        {
+          "src": "https://i.postimg.cc/kGQyrNm7/larp-Screenshot-2026-12-13-18-12-28-76.png",
+          "caption": "SHADDER (v10.0) — 2560 × 1440 DLSS Quality · 2026-12-13 18:12:28"
+        },
+        {
+          "src": "https://i.postimg.cc/Jz45gBYv/larp-Screenshot-2026-12-13-18-12-40-32.png",
+          "caption": "SHADDER (v10.0) — 2560 × 1440 DLSS Quality · 2026-12-13 18:12:40"
+        },
+        {
+          "src": "https://i.postimg.cc/6pjfN5D7/larp-Screenshot-2026-12-13-18-13-06-31.png",
+          "caption": "SHADDER (v10.0) — 2560 × 1440 DLSS Quality · 2026-12-13 18:13:06"
+        },
+        {
+          "src": "https://i.postimg.cc/c4Q9gbJz/larp-Screenshot-2026-12-13-18-13-58-24.png",
+          "caption": "SHADDER (v10.0) — 2560 × 1440 DLSS Quality · 2026-12-13 18:13:58"
+        },
+        {
+          "src": "https://i.postimg.cc/VkLWTbZx/larp-Screenshot-2026-12-13-18-15-02-30.png",
+          "caption": "SHADDER (v10.0) — 2560 × 1440 DLSS Quality · 2026-12-13 18:15:02"
+        },
+        {
+          "src": "https://i.postimg.cc/jSg4rdGj/larp-Screenshot-2026-12-13-18-16-37-49.png",
+          "caption": "SHADDER (v10.0) — 2560 × 1440 DLSS Quality · 2026-12-13 18:16:37"
+        },
+        {
+          "src": "https://i.postimg.cc/Qxqq0qmT/larp-Screenshot-2026-12-13-18-21-14-13.png",
+          "caption": "SHADDER (v10.0) — 2560 × 1440 DLSS Quality · 2026-12-13 18:21:14"
+        },
+        {
+          "src": "https://i.postimg.cc/Qxqq0qmV/larp-Screenshot-2026-12-13-18-23-46-57.png",
+          "caption": "SHADDER (v10.0) — 2560 × 1440 DLSS Quality · 2026-12-13 18:23:46"
+        }
+      ],
+      "benchmark": {
+        "title": "SHADDER (v10.0) – GTA VI Benchmark",
+        "verdict": "Verified · Rust D3D12 Runtime · v10.0",
+        "specs": {
+          "consoleProfile": "Xbox Series X",
+          "gpu": "NVIDIA RTX / AMD Radeon (DLSS / FSR 3.1.6 / XeSS 3.0)",
+          "cpu": "Ryzen 5 7600X (12 threads)",
+          "ram": "Windows",
+          "resolution": "2560 × 1440 output",
+          "upscaling": "NVIDIA DLSS Quality · RCAS 0.9",
+          "frameGen": "Off (DLSS / XeFG ready)",
+          "rayTracing": "On (Ray Reconstruction Off)"
+        },
+        "performance": {
+          "targetFps": 60,
+          "bars": [
+            {
+              "label": "Max FPS",
+              "value": 52.5
+            },
+            {
+              "label": "Median",
+              "value": 28.7
+            },
+            {
+              "label": "Average",
+              "value": 29
+            },
+            {
+              "label": "Min FPS",
+              "value": 22.6
+            }
+          ],
+          "footerLeft": "164 gameplay windows (24,678 frames) · excl. menus",
+          "footerRight": "~13m 54s · 6.3 ms avg preparing",
+          "maxFps": 52.5,
+          "medianFps": 28.7,
+          "avgFps": 29,
+          "minFps": 22.6
+        },
+        "frameTime": {
+          "totalFrames": 24678,
+          "subtitle": "v10.0 · 164 active gameplay windows (excl. menus) · 24,678 frames",
+          "medianMs": 34.8,
+          "p95Ms": 39,
+          "p99Ms": 41.5,
+          "over50Ms": 44,
+          "over100Ms": 7,
+          "longestMs": 687.3
+        },
+        "note": "SHADDER (v10.0) (Dec 13, 2026) ran at 2560 × 1440 DLSS Quality (RCAS 0.9, 60 FPS cap), averaging 29 FPS (52.5 Max / 22.6 Min) across 164 active gameplay windows (24,678 frames) with 0 refused shaders and 6.3 ms avg CPU preparing."
+      }
+    },
+    {
+      "name": "larpcity",
+      "author": "gamingwithhomie",
+      "avatar": "https://github.com/larpcity.png?size=88",
+      "score": 93,
+      "status": "Playable",
+      "vendor": [
+        "nvidia",
+        "amd"
+      ],
+      "os": "windows",
+      "verified": true,
+      "url": "https://git.larpcity.xyz/",
+      "videoUrl": "https://youtu.be/UGSko2bcTEs",
+      "updated": "2026-12-11T18:37:21Z",
+      "desc": "",
+      "details": "larpcity (v1.3.4 RC by gamingwithhomie) is a CNF fork and a verified NVIDIA/Windows build at 93% overall (85% stability, 93% graphics). Tested on an NVIDIA RTX 5060 Ti 16GB, AMD Ryzen 5 7600X, and 32GB RAM at native 2560 × 1440 (RT On, Frame Gen Off — DLSS/FSR/DittoSR were inactive because the update package lacked the bin/dlss and bin/fsr folders). Excluding 60 FPS menu/loading screens, 54 active gameplay windows (6,933 frames over ~4m 36s) averaged 25.2 FPS (24.6 Median, 46.5 Max, 13.1 Min) with a 39.9 ms median frame time (49.5 ms p95, 60.0 ms p99, 981.2 ms longest in-world spike) and VRAM climbing cleanly from 7.32 GB to 8.66 GB.",
+      "metrics": {
+        "story": "N/A",
+        "stability": "85%",
+        "graphics": "93%",
+        "fps": "25.2"
+      },
+      "pros": [
+        "v1.3.4 RC ran 85 usable shader replacements (0 refused) with 0 frames dropped without a host pipeline across 6,933 gameplay frames.",
+        "Holds 25.2 Avg FPS (24.6 Median, 46.5 Max) at native 2560 × 1440 with RT On and no upscaling or Frame Gen active.",
+        "Low VRAM footprint (7.32 → 8.66 GB of 14.9 GB budget) at native 1440p with RT On.",
+        "KB+M support with direct 1:1 mouse camera, Raw Input, keyboard driving, and full map mouse navigation."
+      ],
+      "cons": [
+        "95–99% GPU-bound at native 1440p because DLSS/FSR folders were missing from the update-only package (Frame Gen also remained off).",
+        "DirectStorage cache disabled when drive has <10 GB free, plus a 981.2 ms in-world spike on initial load."
+      ],
+      "images": [
+        {
+          "src": "https://i.postimg.cc/26Htxxrf/cnf-Screenshot-2026-12-07-20-41-51-90.png",
+          "caption": "1.2.6 — 2560 × 1440 DLSS (RT On, Frame Gen Off) · shader & bug fixes"
+        },
+        {
+          "src": "https://i.postimg.cc/mZ5qzVmB/cnf-Screenshot-2026-12-07-20-41-58-77.png",
+          "caption": "1.2.6 — cleaner lighting & fixed shader rendering"
+        },
+        {
+          "src": "https://i.postimg.cc/NGzV9bdg/cnf-Screenshot-2026-12-07-20-42-20-64.png",
+          "caption": "1.2.6 — improved KB+M camera & driving controls"
+        },
+        {
+          "src": "https://i.postimg.cc/kMpZ6wTC/cnf-Screenshot-2026-12-07-20-42-29-21.png",
+          "caption": "1.2.6 — 28.0 Avg FPS gameplay run (RTX 5060 Ti 16GB)"
+        },
+        {
+          "src": "https://i.postimg.cc/fWrFt58Z/cnf-Screenshot-2026-12-07-20-42-44-62.png",
+          "caption": "1.2.6 — crisp reflections & world detail"
+        },
+        {
+          "src": "https://i.postimg.cc/SNYPW8PP/cnf-Screenshot-2026-12-07-20-43-02-73.png",
+          "caption": "1.2.6 — Vice City street view · 34.8 ms median frame time"
+        },
+        {
+          "src": "https://i.postimg.cc/J4HFbJFf/cnf-Screenshot-2026-12-07-20-44-01-35.png",
+          "caption": "1.2.6 — fixed shader issues in open-world driving"
+        },
+        {
+          "src": "https://i.postimg.cc/nc9Wv758/cnf-Screenshot-2026-12-07-20-44-14-82.png",
+          "caption": "1.2.6 — 7.4 → 9.4 GB VRAM usage across 8m session"
+        },
+        {
+          "src": "https://i.postimg.cc/9FwkGTSj/cnf-Screenshot-2026-12-07-20-44-28-24.png",
+          "caption": "1.2.6 — ray-traced lighting & shadows"
+        },
+        {
+          "src": "https://i.postimg.cc/13pYdSsz/cnf-Screenshot-2026-12-07-20-44-31-62.png",
+          "caption": "1.2.6 — open-world driving capture"
+        },
+        {
+          "src": "https://i.postimg.cc/YC1yP7Mv/cnf-Screenshot-2026-12-07-20-44-38-17.png",
+          "caption": "1.2.6 — visual parity & stability test"
+        },
+        {
+          "src": "https://i.postimg.cc/dV8SfFwC/cnf-Screenshot-2026-12-07-20-44-45-73.png",
+          "caption": "1.2.6 — cleaner shaders & fewer bugs"
+        },
+        {
+          "src": "https://i.postimg.cc/YC1yP7Mm/cnf-Screenshot-2026-12-07-20-45-00-79.png",
+          "caption": "1.2.6 — city intersection · RT On"
+        },
+        {
+          "src": "https://i.postimg.cc/cJ05yzL2/cnf-Screenshot-2026-12-07-20-45-32-18.png",
+          "caption": "1.2.6 — highway & skyline rendering"
+        },
+        {
+          "src": "https://i.postimg.cc/TPfHMs3N/cnf-Screenshot-2026-12-07-20-46-14-20.png",
+          "caption": "1.2.6 — late-session gameplay · 9.4 GB VRAM"
+        },
+        {
+          "src": "https://i.postimg.cc/MG53WYck/cnf-Screenshot-2026-12-07-20-46-19-73.png",
+          "caption": "1.2.6 — smooth 26.9 Median FPS pacing"
+        },
+        {
+          "src": "https://i.postimg.cc/pdCc2Bmg/cnf-Screenshot-2026-12-07-20-46-27-92.png",
+          "caption": "1.2.6 — DLSS Preset M at 2560 × 1440"
+        },
+        {
+          "src": "https://i.postimg.cc/PqyVtMLt/cnf-Screenshot-2026-12-07-20-46-49-20.png",
+          "caption": "1.2.6 — end of 8m 06s benchmark run"
+        },
+        {
+          "src": "https://i.postimg.cc/yNtMByrS/cnf-Screenshot-2026-12-06-22-22-08-81.png",
+          "caption": "Update 1.2.3 — major graphical fixes & improved performance"
+        },
+        {
+          "src": "https://i.postimg.cc/SRpHYNhw/cnf-Screenshot-2026-12-06-22-22-16-79.png",
+          "caption": "Update 1.2.3 — cleaner lighting & world rendering"
+        },
+        {
+          "src": "https://i.postimg.cc/Gt16ThCW/cnf-Screenshot-2026-12-06-22-22-28-13.png",
+          "caption": "Update 1.2.3 — open-world driving performance capture"
+        },
+        {
+          "src": "https://i.postimg.cc/76zpLJFw/cnf-Screenshot-2026-12-06-22-23-01-95.png",
+          "caption": "Update 1.1.12 — extended-session gameplay capture"
+        },
+        {
+          "src": "https://i.postimg.cc/Qt7RMK2s/cnf-Screenshot-2026-12-06-22-23-10-81.png",
+          "caption": "Update 1.2.3 — late-session shader corruption after extended play"
+        },
+        {
+          "src": "https://i.postimg.cc/brj4SNPy/cnf-Screenshot-2026-12-06-22-23-53-26.png",
+          "caption": "Update 1.1.12 — extended-session gameplay capture"
+        },
+        {
+          "src": "https://i.postimg.cc/jjJzDjmJ/cnf-build-Screenshot-2026-12-06-18-45-45-53.png",
+          "caption": "Update 1.1.12 — extended-session gameplay capture"
+        },
+        {
+          "src": "https://i.postimg.cc/PxWYMRdF/cnf-build-Screenshot-2026-12-06-18-45-50-36.png",
+          "caption": "Open world lighting & reflections — clean shader rendering"
+        },
+        {
+          "src": "https://i.postimg.cc/KzPB5Hm6/cnf-build-Screenshot-2026-12-06-18-45-58-06.png",
+          "caption": "Ray-traced shadows & world detail at 1440p"
+        },
+        {
+          "src": "https://i.postimg.cc/JnNZQ2RS/cnf-build-Screenshot-2026-12-06-18-46-39-23.png",
+          "caption": "Update 1.1.12 — extended-session gameplay capture"
+        },
+        {
+          "src": "https://i.postimg.cc/ZRt6pShm/cnf-build-Screenshot-2026-12-06-18-51-27-08.png",
+          "caption": "Active gameplay — RTX 5060 Ti 16GB + Ryzen 5 7600X"
+        },
+        {
+          "src": "https://i.postimg.cc/Y96Yxspk/cnf-build-Screenshot-2026-12-06-18-51-31-15.png",
+          "caption": "Scene detail & lighting parity with CNF"
+        },
+        {
+          "src": "https://i.postimg.cc/XJfdgzV7/cnf-build-Screenshot-2026-12-06-18-51-37-35.png",
+          "caption": "Environment shading & reflections — RT ON"
+        },
+        {
+          "src": "https://i.postimg.cc/4d6V1SJx/cnf-build-Screenshot-2026-12-06-18-51-42-21.png",
+          "caption": "End-of-run capture — 2560 × 1440 native output"
+        }
+      ],
+      "benchmark": {
+        "title": "larpcity 1.3.4 RC – GTA VI Full Benchmark Report",
+        "verdict": "CNF Fork · 1.3.4 RC",
+        "specs": {
+          "consoleProfile": "Xbox Series X",
+          "gpu": "NVIDIA RTX 5060 Ti 16GB",
+          "cpu": "AMD Ryzen 5 7600X",
+          "ram": "32 GB",
+          "resolution": "2560 × 1440 native",
+          "upscaling": "Off (DLSS/FSR folders missing)",
+          "frameGen": "Off",
+          "rayTracing": "On"
+        },
+        "performance": {
+          "targetFps": 60,
+          "bars": [
+            {
+              "label": "Average",
+              "value": 25.2
+            },
+            {
+              "label": "Median",
+              "value": 24.6
+            },
+            {
+              "label": "Max FPS",
+              "value": 46.5
+            },
+            {
+              "label": "Min FPS",
+              "value": 13.1
+            }
+          ],
+          "footerLeft": "54 gameplay windows (6,933 frames) · excl. 60 FPS menu",
+          "footerRight": "~4m 36s · Native 1440p · RT On · FG Off"
+        },
+        "frameTime": {
+          "totalFrames": 6933,
+          "subtitle": "54 active gameplay windows (60 FPS menu excluded) · 6,933 frames",
+          "medianMs": 39.9,
+          "p95Ms": 49.5,
+          "p99Ms": 60,
+          "over50Ms": 842,
+          "over100Ms": 44,
+          "longestMs": 981.2
+        },
+        "vramGrowth": {
+          "subtitle": "Dedicated VRAM over the ~4m 36s gameplay session (14.9 GB budget).",
+          "minY": 6,
+          "maxY": 16,
+          "budgetGb": 14.9,
+          "points": [
+            {
+              "label": "Start",
+              "gb": 7.32
+            },
+            {
+              "label": "~1 min",
+              "gb": 7.89
+            },
+            {
+              "label": "~2 min",
+              "gb": 8.45
+            },
+            {
+              "label": "~3 min",
+              "gb": 8.5
+            },
+            {
+              "label": "~4 min",
+              "gb": 8.4
+            },
+            {
+              "label": "End",
+              "gb": 8.66
+            }
+          ]
+        },
+        "note": "larpcity v1.3.4 RC benchmarked at native 2560 × 1440 (RT On, Frame Gen Off — DLSS/FSR folders were missing from the update package). Averaged 25.2 FPS (24.6 Median, 46.5 Max, 13.1 Min) across 54 gameplay windows (6,933 frames) on RTX 5060 Ti 16GB + Ryzen 5 7600X. All 60 FPS menu/loading windows were excluded."
+      },
+      "videoUrls": [
+        {
+          "label": "Video Option 1 (v1.2.6)",
+          "url": "https://youtu.be/UGSko2bcTEs"
+        },
+        {
+          "label": "Video Option 2 (New)",
+          "url": "https://youtu.be/MUR8xd9KTC4"
+        }
+      ],
+      "vendorScores": {
+        "amd": 90
+      }
+    },
+    {
+      "name": "GIMZZY (4.5 update)",
+      "author": "GIMZZY",
+      "avatar": "https://i.postimg.cc/mkM1NBFJ/67779875.webp",
+      "score": 93,
+      "status": "Playable",
+      "vendor": "nvidia",
+      "os": "windows",
+      "verified": true,
+      "url": "https://discord.com/invite/buildwatch",
+      "updated": "2026-12-10T16:23:00Z",
+      "desc": "",
+      "details": "GIMZZY (4.5 update) is a fork of CNF rated 93% overall (90% stability, 92% graphics) featuring way better shaders, way better graphics, way better stability, and with the black shader flicker completely gone. Tested on GIMZZY larp 4.5.2 + memory lines across a 10-minute session (14:12:31–14:21:31 UTC) with an NVIDIA RTX 4070 Ti SUPER 16GB, Intel Core Ultra 7 265K (driver 610.88), and 32GB RAM at 2560 × 1440 with DLSS Quality, 2x Frame Generation, Ray Tracing Full, and a 30 FPS cap—averaging 29.3 FPS (30.0 Median, 30.1 Peak, 26.5 Low) with VRAM stabilizing at 10.38 GB (10.44 GB peak of 14.93 GB budget). Frametime measured a 33.4 ms median, 34.8 ms 95th percentile, 35.1 ms 99th percentile, and a 135 ms worst spike.",
+      "metrics": {
+        "story": "N/A",
+        "stability": "90%",
+        "graphics": "92%",
+        "fps": "29.3"
+      },
+      "pros": [
+        "Way better shaders and graphics overall (92% Graphics score) — black shader flicker is completely gone.",
+        "Way better stability (90% Stability score): 33.4 ms median frame time, 34.8 ms p95, and 35.1 ms p99 with a 135 ms worst spike (only 2 spikes over 100 ms).",
+        "Holds a locked 29.3 Avg FPS (30.0 Median, 30.1 Peak, 26.5 Low) across a 10-minute 2560 × 1440 DLSS Quality + Ray Tracing Full session with 2x FG and 30 FPS cap.",
+        "VRAM stabilizes cleanly at 10.38 GB (10.44 GB peak within 14.93 GB budget) after initial world streaming."
+      ],
+      "cons": [
+        "System RAM private bytes climb from 15.29 GB to 27.42 GB peak (commit free drops from 17.07 GB to 4.49 GB, with page-fault spikes up to 84,334/s during streaming).",
+        "Requires 2x Frame Generation and a 30 FPS cap to hold ~29.3 Avg FPS at 2560 × 1440 with Full Ray Tracing."
+      ],
+      "images": [
+        {
+          "src": "https://i.postimg.cc/SNBWT48h/cnf-Screenshot-2026-12-10-15-10-22-62.png",
+          "caption": "GIMZZY 4.5 update — capture 1"
+        },
+        {
+          "src": "https://i.postimg.cc/435Vxh0h/cnf-Screenshot-2026-12-10-15-10-29-48.png",
+          "caption": "GIMZZY 4.5 update — capture 2"
+        },
+        {
+          "src": "https://i.postimg.cc/LsTL8ZWg/cnf-Screenshot-2026-12-10-15-10-33-52.png",
+          "caption": "GIMZZY 4.5 update — capture 3"
+        },
+        {
+          "src": "https://i.postimg.cc/3wBmxDqk/cnf-Screenshot-2026-12-10-15-20-59-63.png",
+          "caption": "GIMZZY 4.5 update — capture 4"
+        },
+        {
+          "src": "https://i.postimg.cc/pdZzLnSd/cnf-Screenshot-2026-12-10-15-21-12-38.png",
+          "caption": "GIMZZY 4.5 update — capture 5"
+        },
+        {
+          "src": "https://i.postimg.cc/9Mg9GHCh/cnf-Screenshot-2026-12-10-15-21-36-97.png",
+          "caption": "GIMZZY 4.5 update — capture 6"
+        },
+        {
+          "src": "https://i.postimg.cc/HnJyzvkT/cnf-Screenshot-2026-12-10-15-21-40-04.png",
+          "caption": "GIMZZY 4.5 update — capture 7"
+        },
+        {
+          "src": "https://i.postimg.cc/wMtm24js/cnf-Screenshot-2026-12-10-15-22-25-20.png",
+          "caption": "GIMZZY 4.5 update — capture 8"
+        },
+        {
+          "src": "https://i.postimg.cc/sxtZNPMB/cnf-Screenshot-2026-12-10-15-30-22-35.png",
+          "caption": "GIMZZY 4.5 update — capture 9"
+        },
+        {
+          "src": "https://i.postimg.cc/Vv3bV9JR/cnf-Screenshot-2026-12-10-15-31-40-60.png",
+          "caption": "GIMZZY 4.5 update — capture 10"
+        },
+        {
+          "src": "https://i.postimg.cc/8k3WcGZk/cnf-Screenshot-2026-12-10-15-32-26-04.png",
+          "caption": "GIMZZY 4.5 update — capture 11"
+        },
+        {
+          "src": "https://i.postimg.cc/RC8fhmgn/cnf-Screenshot-2026-12-10-15-32-57-71.png",
+          "caption": "GIMZZY 4.5 update — capture 12"
+        },
+        {
+          "src": "https://i.postimg.cc/PrwD87cs/cnf-Screenshot-2026-12-10-15-33-24-83.png",
+          "caption": "GIMZZY 4.5 update — capture 13"
+        },
+        {
+          "src": "https://i.postimg.cc/QdZTgbLw/cnf-Screenshot-2026-12-10-15-33-45-36.png",
+          "caption": "GIMZZY 4.5 update — capture 14"
+        },
+        {
+          "src": "https://i.postimg.cc/MpJQ0D2k/cnf-Screenshot-2026-12-10-15-33-51-67.png",
+          "caption": "GIMZZY 4.5 update — capture 15"
+        },
+        {
+          "src": "https://i.postimg.cc/QdZTgbGB/cnf-Screenshot-2026-12-10-15-35-29-57.png",
+          "caption": "GIMZZY 4.5 update — capture 16"
+        },
+        {
+          "src": "https://i.postimg.cc/Z5Pywd46/cnf-Screenshot-2026-12-10-15-36-02-97.png",
+          "caption": "GIMZZY 4.5 update — capture 17"
+        },
+        {
+          "src": "https://i.postimg.cc/g2y6gZmy/cnf-Screenshot-2026-12-10-15-36-19-96.png",
+          "caption": "GIMZZY 4.5 update — capture 18"
+        },
+        {
+          "src": "https://i.postimg.cc/T3jWtDft/cnf-Screenshot-2026-12-10-15-36-54-75.png",
+          "caption": "GIMZZY 4.5 update — capture 19"
+        },
+        {
+          "src": "https://i.postimg.cc/43JHqxxM/cnf-Screenshot-2026-12-10-15-37-29-06.png",
+          "caption": "GIMZZY 4.5 update — capture 20"
+        },
+        {
+          "src": "https://i.postimg.cc/YSpLZCSp/cnf-Screenshot-2026-12-10-15-37-41-79.png",
+          "caption": "GIMZZY 4.5 update — capture 21"
+        },
+        {
+          "src": "https://i.postimg.cc/252LDNqS/cnf-Screenshot-2026-12-10-15-39-23-67.png",
+          "caption": "GIMZZY 4.5 update — capture 22"
+        },
+        {
+          "src": "https://i.postimg.cc/Pq2vjnLN/cnf-Screenshot-2026-12-10-15-40-03-73.png",
+          "caption": "GIMZZY 4.5 update — capture 23"
+        },
+        {
+          "src": "https://i.postimg.cc/zBvbD2Wh/cnf-Screenshot-2026-12-10-15-40-12-11.png",
+          "caption": "GIMZZY 4.5 update — capture 24"
+        },
+        {
+          "src": "https://i.postimg.cc/hjYJX8b3/cnf-Screenshot-2026-12-10-15-40-57-55.png",
+          "caption": "GIMZZY 4.5 update — capture 25"
+        },
+        {
+          "src": "https://i.postimg.cc/pTS9mQJb/cnf-Screenshot-2026-12-10-15-41-00-38.png",
+          "caption": "GIMZZY 4.5 update — capture 26"
+        },
+        {
+          "src": "https://i.postimg.cc/FR6fYbgM/cnf-Screenshot-2026-12-10-15-41-58-87.png",
+          "caption": "GIMZZY 4.5 update — capture 27"
+        }
+      ],
+      "benchmark": {
+        "title": "GIMZZY (4.5.2 update) – 10-Minute Benchmark & Frametime Telemetry (RT Full · 2x FG)",
+        "verdict": "4.5 update · 93%",
+        "specs": {
+          "consoleProfile": "Xbox Series X",
+          "gpu": "NVIDIA RTX 4070 Ti SUPER 16 GB (driver 610.88)",
+          "cpu": "Intel Core Ultra 7 265K",
+          "ram": "32 GB (32,226 MB)",
+          "resolution": "2560 × 1440 output",
+          "upscaling": "NVIDIA DLSS Quality",
+          "frameGen": "2x Frame Generation (30 FPS cap)",
+          "rayTracing": "Full"
+        },
+        "performance": {
+          "targetFps": 30,
+          "bars": [
+            {
+              "label": "Average",
+              "value": 29.3
+            },
+            {
+              "label": "Median",
+              "value": 30
+            },
+            {
+              "label": "Peak",
+              "value": 30.1
+            },
+            {
+              "label": "Low",
+              "value": 26.5
+            }
+          ],
+          "footerLeft": "10 memory-line intervals (14:12:31–14:21:31 UTC) · 30 FPS cap",
+          "footerRight": "2560 × 1440 · DLSS Quality · 2x FG · RT Full"
+        },
+        "frameTime": {
+          "totalFrames": 6700,
+          "subtitle": "30 FPS cap (before frame gen) · 14:12:31–14:21:31 UTC",
+          "medianMs": 33.4,
+          "p95Ms": 34.8,
+          "p99Ms": 35.1,
+          "over50Ms": 2,
+          "over100Ms": 2,
+          "longestMs": 135
+        },
+        "vramGrowth": {
+          "subtitle": "Card VRAM across 14:12:31–14:21:31 UTC (1.82 → 10.38 GB, peak 10.44 GB of 14.93 GB budget).",
+          "minY": 0,
+          "maxY": 16,
+          "budgetGb": 14.93,
+          "points": [
+            {
+              "label": "14:12:31",
+              "gb": 1.82
+            },
+            {
+              "label": "14:13:31",
+              "gb": 1.98
+            },
+            {
+              "label": "14:14:31",
+              "gb": 9.25
+            },
+            {
+              "label": "14:15:31",
+              "gb": 9.89
+            },
+            {
+              "label": "14:16:31",
+              "gb": 10.14
+            },
+            {
+              "label": "14:17:31",
+              "gb": 10.2
+            },
+            {
+              "label": "14:18:31",
+              "gb": 10.16
+            },
+            {
+              "label": "14:19:31",
+              "gb": 10.44
+            },
+            {
+              "label": "14:20:31",
+              "gb": 10.38
+            },
+            {
+              "label": "14:21:31",
+              "gb": 10.38
+            }
+          ]
+        },
+        "note": "GIMZZY larp 4.5.2 + memory lines tested over 10 minutes (14:12:31–14:21:31 UTC) on RTX 4070 Ti SUPER 16 GB, Core Ultra 7 265K (driver 610.88) at 2560 × 1440 with DLSS Quality, 2x FG, RT Full, and 30 FPS cap. Private memory stabilized around ~27.0–27.4 GB (commit free ~4.5–5.6 GB) after initial streaming."
+      },
+      "gimzzyPopup": true,
+      "videoUrl": "https://youtu.be/qQNt00Z4_VI"
+    },
+    {
+      "name": "JAXE",
+      "author": "MrEikka",
+      "avatar": "https://git.gtahub.st/user/avatar/MrEikka/88",
+      "score": 93,
+      "status": "Playable",
+      "vendor": "amd",
+      "os": "windows",
+      "verified": true,
+      "url": "https://git.gtahub.st/MrEikka/jaxe",
+      "updated": "2026-12-10T13:47:00Z",
+      "desc": "",
+      "details": "JAXE (by MrEikka) is AMD-only rated 93% overall (93% stability, 90% graphics). Tested on an AMD Radeon RX 9070 XT 16GB (Xbox Series X profile, 1920 × 1080 output, AMD FSR 4.1.2 Native, Frame Gen Off, RT On): across 105 active gameplay windows (26,491 frames over ~8m 48s, excluding 60 FPS menus), it averaged 51.5 FPS (51.0 Median, 60.0 Max, 41.0 Min) with a 19.4 ms median frame time (21.7 ms p90, 22.2 ms p95, 23.3 ms p99), 0 frames over 50 ms, a 34.4 ms longest spike, and VRAM climbing cleanly from 5.82 GB to 8.18 GB (7.94 GB end, 15.1 GB budget).",
+      "metrics": {
+        "story": "N/A",
+        "stability": "93%",
+        "graphics": "90%",
+        "fps": "51.5"
+      },
+      "pros": [
+        "Runs smooth on high-end PCs even with a high-end graphics profile.",
+        "Runs smooth on low-end PCs even with a high-end graphics profile due to low VRAM and RAM usage."
+      ],
+      "cons": [
+        "Not optimized for NVIDIA.",
+        "Story has not been played 100% through, so expect some missions to have potential issues."
+      ],
+      "images": [
+        {
+          "src": "https://i.postimg.cc/wjXXyrr7/016D0FD7-EC78-4EBD-BBDB-7E4A4B6AF978.png",
+          "caption": "JAXE gameplay screenshot 1"
+        },
+        {
+          "src": "https://i.postimg.cc/NFK8Kjh7/28EB6EB0-9EE3-4A90-BF7F-CBB07704939E.png",
+          "caption": "JAXE gameplay screenshot 2"
+        },
+        {
+          "src": "https://i.postimg.cc/gk6qdjqK/2C9EB96E-6A0C-4695-AE6E-5C66DC5F3D8F.png",
+          "caption": "JAXE gameplay screenshot 3"
+        },
+        {
+          "src": "https://i.postimg.cc/QxWksCkf/91E75CE3-6445-4A80-94C1-6AB017DA43E0.png",
+          "caption": "JAXE gameplay screenshot 4"
+        },
+        {
+          "src": "https://i.postimg.cc/rwXGpTf4/image-jaxe.png",
+          "caption": "JAXE gameplay screenshot 5"
+        },
+        {
+          "src": "https://i.postimg.cc/7YTMDhMm/image2jaze.png",
+          "caption": "JAXE gameplay screenshot 6"
+        },
+        {
+          "src": "https://i.postimg.cc/1RdcLw6Y/image3jaxze.png",
+          "caption": "JAXE gameplay screenshot 7"
+        }
+      ],
+      "benchmark": {
+        "title": "JAXE – GTA VI Full Benchmark Report",
+        "verdict": "AMD · 93%",
+        "specs": {
+          "consoleProfile": "Xbox Series X",
+          "gpu": "AMD Radeon RX 9070 XT 16GB",
+          "resolution": "1920 × 1080 output",
+          "upscaling": "AMD FSR 4.1.2 (Native)",
+          "frameGen": "Off",
+          "rayTracing": "On"
+        },
+        "performance": {
+          "targetFps": 60,
+          "bars": [
+            {
+              "label": "Average",
+              "value": 51.5
+            },
+            {
+              "label": "Median",
+              "value": 51
+            },
+            {
+              "label": "Max FPS",
+              "value": 60
+            },
+            {
+              "label": "Min FPS",
+              "value": 41
+            }
+          ],
+          "footerLeft": "105 gameplay windows (26,491 frames) · excl. 60 FPS menu",
+          "footerRight": "~8m 48s · FSR 4.1.2 Native · RT On"
+        },
+        "frameTime": {
+          "totalFrames": 26491,
+          "windows": 105,
+          "subtitle": "105 active gameplay windows (60 FPS menu excluded) · 26,491 frames",
+          "medianMs": 19.4,
+          "p90Ms": 21.7,
+          "p95Ms": 22.2,
+          "p99Ms": 23.3,
+          "over50Ms": 0,
+          "over100Ms": 0,
+          "longestMs": 34.4
+        },
+        "vramGrowth": {
+          "subtitle": "Dedicated VRAM over the ~8m 48s gameplay session (15.1 GB budget).",
+          "minY": 5,
+          "maxY": 16,
+          "budgetGb": 15.1,
+          "points": [
+            {
+              "label": "Start",
+              "gb": 5.82
+            },
+            {
+              "label": "1.5 min",
+              "gb": 7.46
+            },
+            {
+              "label": "3 min",
+              "gb": 7.72
+            },
+            {
+              "label": "4.5 min",
+              "gb": 7.91
+            },
+            {
+              "label": "6 min",
+              "gb": 8.18
+            },
+            {
+              "label": "End",
+              "gb": 7.94
+            }
+          ]
+        },
+        "note": "Tested on AMD Radeon RX 9070 XT 16GB at 1920 × 1080 (AMD FSR 4.1.2 Native, Frame Gen Off, RT On): 100.0% of frames ≤ 50 ms (0 frames > 50 ms, 0 > 100 ms), 19.4 ms median frame time, 34.4 ms longest spike."
+      },
+      "videoUrl": "https://youtu.be/h5fI6sOiHMQ"
+    },
+    {
+      "name": "larp-dilih",
+      "author": "RicerBoy",
+      "avatar": "https://github.com/RicerBoy.png?size=88",
+      "score": 92,
+      "status": "Playable",
+      "vendor": "nvidia",
+      "os": "windows",
+      "verified": true,
+      "url": "https://github.com/RicerBoy/DropItLikeItsHot/releases",
+      "updated": "2026-12-08T23:04:39Z",
+      "desc": "",
+      "details": "larp-dilih (v1.2.4 by RicerBoy, launcher 1.2.4.2) is a CNF + DILIH fork with ported 1:1 KB+M support and native input fixes. Tested on an NVIDIA RTX 5060 Ti 16GB (driver 617.14) and 6-core/12-thread CPU at 2560 × 1440 output with DLSS Balanced (Preset M, 1488 × 832 max render), Frame Gen Off, and High ray tracing/BVH (bvh_quality high, rt_directional_shadows high, shadow_soft_shadows high). Across 155 active gameplay windows (21,461 frames over ~13m 25s, excluding 60 FPS menu scenes), it averaged 26.64 FPS (24.8 Median, 47.5 Max, 16.8 Min) with a 39.8 ms median frame time (46.2 ms p95, 51.3 ms p99) and a 516.6 ms worst spike.",
+      "metrics": {
+        "story": "N/A",
+        "stability": "91%",
+        "graphics": "91%",
+        "fps": "26.6"
+      },
+      "pros": [
+        "26.64 Avg FPS (24.8 Median, 47.5 Max) at 2560 × 1440 with High RT/BVH, DLSS Balanced (Preset M), and Frame Gen Off.",
+        "Tight 516.6 ms worst-case frame-time spike and 39.8 ms median pacing across 21,461 active gameplay frames (~13m 25s).",
+        "85 usable shader replacements active (0 refused) with 5,369 cached pipelines loaded and 1:1 native mouse look."
+      ],
+      "cons": [
+        "Skipped shadow shader replacement 191ecaed66eea3b1 on driver 617.14; 86 new pipelines compiled mid-session (longest 6,767.1 ms).",
+        "4 late-session windows dropped frames without a host pipeline; commit memory reached 49,480 MB (10,383 MB VRAM of 15,282 MB budget)."
+      ],
+      "images": [
+        {
+          "src": "https://i.postimg.cc/XYRKdZCX/cnf-Screenshot-2026-12-09-01-07-04-56.png",
+          "caption": "larp-dilih 1.2.4 — 2560 × 1440 DLSS Balanced (Preset M) · High RT · No FG"
+        },
+        {
+          "src": "https://i.postimg.cc/d1v8NznF/cnf-Screenshot-2026-12-09-01-07-22-84.png",
+          "caption": "larp-dilih 1.2.4 — 26.64 Avg FPS gameplay run (RTX 5060 Ti 16GB)"
+        },
+        {
+          "src": "https://i.postimg.cc/FRZ0MDC6/cnf-Screenshot-2026-12-09-01-07-28-02.png",
+          "caption": "larp-dilih 1.2.4 — Vice City street lighting & High RT reflections"
+        },
+        {
+          "src": "https://i.postimg.cc/0Qf7TcXF/cnf-Screenshot-2026-12-09-01-08-12-16.png",
+          "caption": "larp-dilih 1.2.4 — 39.8 ms median frame time pacing"
+        },
+        {
+          "src": "https://i.postimg.cc/SsqW1wVp/cnf-Screenshot-2026-12-09-01-09-19-13.png",
+          "caption": "larp-dilih 1.2.4 — open-world driving capture (up to 47.5 FPS)"
+        },
+        {
+          "src": "https://i.postimg.cc/3Nx2YmPg/cnf-Screenshot-2026-12-09-01-09-50-81.png",
+          "caption": "larp-dilih 1.2.4 — 1440p output · 1488 × 832 max DLSS render"
+        },
+        {
+          "src": "https://i.postimg.cc/C5rk1dgv/cnf-Screenshot-2026-12-09-01-10-09-08.png",
+          "caption": "larp-dilih 1.2.4 — High BVH & soft shadow quality"
+        },
+        {
+          "src": "https://i.postimg.cc/j23P5Cb1/cnf-Screenshot-2026-12-09-01-10-16-59.png",
+          "caption": "larp-dilih 1.2.4 — 85 usable shader replacements active"
+        },
+        {
+          "src": "https://i.postimg.cc/3wSG3LTc/cnf-Screenshot-2026-12-07-22-46-29-16.png",
+          "caption": "larp-dilih 1.2.3 — 3840 × 2160 (4K) DLSS Preset M · RT On · No FG"
+        },
+        {
+          "src": "https://i.postimg.cc/1tbNqf4p/cnf-Screenshot-2026-12-07-22-46-31-88.png",
+          "caption": "larp-dilih 1.2.3 — 19.93 Avg FPS gameplay run (RTX 5060 Ti 16GB)"
+        },
+        {
+          "src": "https://i.postimg.cc/mkM1NBFQ/cnf-Screenshot-2026-12-07-22-46-41-80.png",
+          "caption": "larp-dilih 1.2.3 — Vice City street lighting & reflections"
+        },
+        {
+          "src": "https://i.postimg.cc/d1gTyLD4/cnf-Screenshot-2026-12-07-22-46-55-75.png",
+          "caption": "larp-dilih 1.2.3 — 51.0 ms median frame time pacing"
+        },
+        {
+          "src": "https://i.postimg.cc/xCBbzcqH/cnf-Screenshot-2026-12-07-22-47-50-71.png",
+          "caption": "larp-dilih 1.2.3 — open-world driving capture"
+        },
+        {
+          "src": "https://i.postimg.cc/pVnjtY1S/cnf-Screenshot-2026-12-07-22-48-02-45.png",
+          "caption": "larp-dilih 1.2.3 — 4K output · 1920 × 1088 max DLSS render"
+        },
+        {
+          "src": "https://i.postimg.cc/BbDPc4K0/cnf-Screenshot-2026-12-07-22-49-25-13.png",
+          "caption": "larp-dilih 1.2.3 — ray-traced reflections & world detail"
+        },
+        {
+          "src": "https://i.postimg.cc/qBCKdXZY/cnf-Screenshot-2026-12-07-22-49-46-87.png",
+          "caption": "larp-dilih 1.2.3 — consistent 19.7 Median FPS"
+        },
+        {
+          "src": "https://i.postimg.cc/59FzMqkg/cnf-Screenshot-2026-12-07-22-50-29-23.png",
+          "caption": "larp-dilih 1.2.3 — city intersection · RT On"
+        },
+        {
+          "src": "https://i.postimg.cc/hPL7X4nG/cnf-Screenshot-2026-12-07-22-51-05-12.png",
+          "caption": "larp-dilih 1.2.3 — 85 usable shader replacements active"
+        },
+        {
+          "src": "https://i.postimg.cc/KYzKpnMx/cnf-Screenshot-2026-12-07-22-51-35-05.png",
+          "caption": "larp-dilih 1.2.3 — lowered BVH & soft shadow overrides"
+        },
+        {
+          "src": "https://i.postimg.cc/CK1ZrjqB/cnf-Screenshot-2026-12-07-22-51-54-43.png",
+          "caption": "larp-dilih 1.2.3 — coastal & highway rendering"
+        },
+        {
+          "src": "https://i.postimg.cc/0NQ6Xpwj/cnf-Screenshot-2026-12-07-22-51-59-38.png",
+          "caption": "larp-dilih 1.2.3 — tight 654.8 ms max spike"
+        },
+        {
+          "src": "https://i.postimg.cc/QMtBYpTS/cnf-Screenshot-2026-12-07-22-52-18-82.png",
+          "caption": "larp-dilih 1.2.3 — DLSS Preset M at 4K output"
+        },
+        {
+          "src": "https://i.postimg.cc/1Xxfz2Yf/cnf-Screenshot-2026-12-07-22-52-36-74.png",
+          "caption": "larp-dilih 1.2.3 — late-session gameplay capture"
+        },
+        {
+          "src": "https://i.postimg.cc/1Xxfz2Yg/cnf-Screenshot-2026-12-07-22-53-02-81.png",
+          "caption": "larp-dilih 1.2.3 — end-of-session 4K gameplay"
+        }
+      ],
+      "benchmark": {
+        "title": "larp-dilih (v1.2.4) – GTA VI Full Benchmark Report",
+        "verdict": "91% Overall · 1440p · High RT · No FG",
+        "specs": {
+          "consoleProfile": "Xbox Series X",
+          "gpu": "NVIDIA RTX 5060 Ti 16GB",
+          "cpu": "6-Core / 12-Thread CPU",
+          "ram": "32 GB",
+          "resolution": "2560 × 1440 output · 1488 × 832 max DLSS",
+          "upscaling": "NVIDIA DLSS Balanced (Preset M)",
+          "frameGen": "Off",
+          "rayTracing": "High (BVH High, Soft Shadows High)"
+        },
+        "performance": {
+          "targetFps": 30,
+          "bars": [
+            {
+              "label": "Average",
+              "value": 26.6
+            },
+            {
+              "label": "Median",
+              "value": 24.8
+            },
+            {
+              "label": "Max FPS",
+              "value": 47.5
+            },
+            {
+              "label": "Min FPS",
+              "value": 16.8
+            }
+          ],
+          "footerLeft": "155 active gameplay windows (21,461 frames)",
+          "footerRight": "~13m 25s · 1440p DLSS Balanced · High RT"
+        },
+        "frameTime": {
+          "totalFrames": 21461,
+          "subtitle": "155 active gameplay windows · 21,461 frames (menu excluded)",
+          "medianMs": 39.8,
+          "p95Ms": 46.2,
+          "p99Ms": 51.3,
+          "over50Ms": 1256,
+          "over100Ms": 13,
+          "longestMs": 516.6
+        },
+        "note": "larp-dilih v1.2.4 (launcher 1.2.4.2) tested on RTX 5060 Ti 16GB at 2560 × 1440 with DLSS Balanced (Preset M), High RT/BVH, and Frame Gen Off. Excluding 20 constant-60 FPS menu/loading windows, 155 active gameplay windows (21,461 frames, ~13m 25s) averaged 26.64 FPS (24.8 Median, 47.5 Max) with a 516.6 ms max spike and 10,383 MB peak VRAM usage."
+      },
+      "videoUrl": "https://youtu.be/LJm1GvDZAqw"
+    },
+    {
+      "name": "CNF",
+      "author": "CNF",
+      "avatar": "https://github.com/traizer2.png?size=88",
+      "score": 92,
+      "status": "Playable",
+      "vendor": "nvidia",
+      "os": "windows",
+      "verified": true,
+      "url": "https://fluxer.gg/4DO7J7CJ",
+      "repoPopup": true,
+      "updated": "2026-12-07T17:39:00Z",
+      "desc": "",
+      "details": "Visual Parity build combining 16 GB of dedicated VRAM headroom with crisp 4K (3840 × 2160) NVIDIA DLSS Quality output (2560 × 1440 max render resolution), best-in-class anti-aliasing, and ray tracing, tested with DLSS Frame Generation turned off. Tested on an NVIDIA RTX 5060 Ti 16 GB, AMD Ryzen 5 7600X, and 32 GB of RAM with a 60 FPS cap. Across 75 logged gameplay samples (6,340 frames over roughly 9 minutes), it held a very steady 19 Avg FPS (16.1 Median FPS, 63.8 ms average frame time, 34.6 FPS peak, 9.1 FPS low) with barely a single dropped frame. \"this shit doesnt need to be benchmarked, try it out yourself.\"",
+      "metrics": {
+        "story": "N/A",
+        "stability": "90%",
+        "graphics": "92%",
+        "fps": "19"
+      },
+      "pros": [
+        "Very, very, very stable at 19 Avg FPS in 4K (3840 × 2160) output with DLSS Frame Generation off and barely a single dropped frame across 6,340 logged frames.",
+        "Best graphics and anti-aliasing of any build (92% Graphics score), with incredible ray tracing and 4K NVIDIA DLSS Quality output.",
+        "90% stability score — Visual Parity pick with 16 GB VRAM headroom, Ryzen 5 7600X, and 32 GB RAM.",
+        "Clean native/DLSS Quality 4K presentation without frame generation artifacts."
+      ],
+      "cons": [
+        "Join the Fluxer Discord server for the download link."
+      ],
+      "benchmark": {
+        "title": "CNF – GTA VI Visual Parity Benchmark",
+        "verdict": "Visual Parity Pick",
+        "specs": {
+          "consoleProfile": "Xbox Series X",
+          "gpu": "NVIDIA RTX 5060 Ti 16GB",
+          "cpu": "AMD Ryzen 5 7600X",
+          "ram": "32 GB",
+          "resolution": "3840 × 2160 (4K) output · 2560 × 1440 render",
+          "upscaling": "NVIDIA DLSS Quality",
+          "frameGen": "Off",
+          "rayTracing": "On"
+        },
+        "performance": {
+          "targetFps": 60,
+          "bars": [
+            {
+              "label": "Average",
+              "value": 19
+            },
+            {
+              "label": "Median",
+              "value": 16.1
+            },
+            {
+              "label": "Highest Sample",
+              "value": 34.6
+            },
+            {
+              "label": "Lowest Sample",
+              "value": 9.1
+            }
+          ],
+          "footerLeft": "6,340 logged frames · 75 samples",
+          "footerRight": "~9 minutes · 60 FPS cap"
+        },
+        "frameTime": {
+          "totalFrames": 6340,
+          "subtitle": "6,340 logged frames · 75 samples (~9 min)",
+          "medianMs": 63.8,
+          "p90Ms": 76,
+          "p95Ms": 82,
+          "p99Ms": 108,
+          "over50Ms": 1150,
+          "over100Ms": 32,
+          "longestMs": 182.8
+        },
+        "vramGrowth": {
+          "subtitle": "Dedicated VRAM over the ~9-minute session (16 GB total).",
+          "minY": 8,
+          "maxY": 16,
+          "budgetGb": 16,
+          "points": [
+            {
+              "label": "Start",
+              "gb": 10.4
+            },
+            {
+              "label": "2 min",
+              "gb": 11.8
+            },
+            {
+              "label": "4 min",
+              "gb": 12.6
+            },
+            {
+              "label": "6 min",
+              "gb": 13.2
+            },
+            {
+              "label": "8 min",
+              "gb": 13.5
+            },
+            {
+              "label": "9 min",
+              "gb": 13.7
+            }
+          ]
+        },
+        "note": "this shit doesnt need to be benchmarked, try it out yourself. — Test system: NVIDIA RTX 5060 Ti 16GB, AMD Ryzen 5 7600X, 32GB RAM, 4K (3840×2160) output via DLSS Quality (2560×1440 render), DLSS Frame Generation Off. 19 Avg FPS across 75 logged gameplay samples (6,340 frames)."
+      },
+      "images": [
+        {
+          "src": "https://i.postimg.cc/2ybTTRwk/cnf-build-Screenshot-2026-12-05-11-41-28-10.png",
+          "caption": "Visual Parity showcase — dusk lighting, reflections & anti-aliasing"
+        },
+        {
+          "src": "https://i.postimg.cc/rsBjPnnJ/cnf-build-Screenshot-2026-12-05-11-42-55-30.png",
+          "caption": "Open world driving at dusk — 4K DLSS Quality"
+        },
+        {
+          "src": "https://i.postimg.cc/2ysGKccF/cnf-build-Screenshot-2026-12-05-11-43-13-80.png",
+          "caption": "Highway dusk — crisp signage, powerlines & sky gradients"
+        },
+        {
+          "src": "https://i.postimg.cc/906bn88Y/cnf-build-Screenshot-2026-12-05-11-43-28-68.png",
+          "caption": "Intersection at sunset — traffic & ray-traced lighting"
+        },
+        {
+          "src": "https://i.postimg.cc/6qkcmjjV/cnf-build-Screenshot-2026-12-05-11-44-37-18.png",
+          "caption": "Open world driving — 17 fps (58.7 ms) with telemetry overlay"
+        },
+        {
+          "src": "https://i.postimg.cc/qBNdWNDc/cnf-build-Screenshot-2026-12-05-11-44-52-90.png",
+          "caption": "Suburban road at dusk — 15 fps (65.9 ms) with telemetry overlay"
+        },
+        {
+          "src": "https://i.postimg.cc/44YTjY2z/cnf-build-Screenshot-2026-12-05-11-45-33-52.png",
+          "caption": "Commercial strip at dusk — 17 fps (57.8 ms) with telemetry overlay"
+        },
+        {
+          "src": "https://i.postimg.cc/gcxP1xts/cnf-build-Screenshot-2026-12-05-11-46-07-52.png",
+          "caption": "Night street & headlight shadows — 16 fps (61.1 ms)"
+        },
+        {
+          "src": "https://i.postimg.cc/y6Dz2Dpy/cnf-build-Screenshot-2026-12-05-11-46-19-01.png",
+          "caption": "Neighborhood at night — 16 fps (64.4 ms)"
+        },
+        {
+          "src": "https://i.postimg.cc/9Xsj2cv3/cnf-build-Screenshot-2026-12-05-11-46-49-83.png",
+          "caption": "Close-up interior/doorway shadows & lighting — 23 fps (43.1 ms)"
+        },
+        {
+          "src": "https://i.postimg.cc/t4jQ12qJ/cnf-build-Screenshot-2026-12-05-11-47-25-52.png",
+          "caption": "Gameplay capture — 4K DLSS Quality & ray tracing"
+        },
+        {
+          "src": "https://i.postimg.cc/Mpmk1VHY/cnf-build-Screenshot-2026-12-05-11-47-46-11.png",
+          "caption": "Gameplay capture — crisp anti-aliasing & lighting"
+        },
+        {
+          "src": "https://i.postimg.cc/CxgTZmhH/cnf-build-Screenshot-2026-12-05-11-48-07-65.png",
+          "caption": "Gameplay capture — Visual Parity test run"
+        },
+        {
+          "src": "https://i.postimg.cc/zfzs7vRX/cnf-build-Screenshot-2026-12-05-11-48-20-75.png",
+          "caption": "Gameplay capture — end of 9-minute session"
+        }
+      ]
+    },
+    {
+      "name": "OceanDrive",
+      "author": "SpaYco",
+      "avatar": "https://i.postimg.cc/PxSpqg40/Control-V(2).png",
+      "score": 91,
+      "status": "Playable",
+      "vendor": "nvidia",
+      "os": "windows",
+      "verified": true,
+      "url": "https://oceanport.site/SpaYco/OceanDrive",
+      "updated": "2026-12-07T17:39:00Z",
+      "desc": "",
+      "details": "OceanDrive (v0.9.14.0 by SpaYco) is a verified NVIDIA/Windows build rated 91% overall (92% stability, 85% graphics). Graphics are solid—not quite at CNF's level, but clean—and FPS is really stable even when heading into Vice City. However, black shaders flicker frequently during gameplay. Tested on an NVIDIA RTX 5060 Ti 16GB, AMD Ryzen 5 7600X, and 32GB RAM at 2560 × 1440 output (1488 × 832 render via NVIDIA DLSS Balanced Preset M, Frame Gen Off, RT On). Across 98 active gameplay windows (13,990 frames over ~8m 49s in ocean-drive-20261207-184237.log, excluding menu/map screens), it averaged 27.3 FPS (26.4 Median, 48.5 Max, 20.1 Min) with a 37.3 ms median frame time (43.3 ms p95, 52.0 ms p99).",
+      "metrics": {
+        "story": "N/A",
+        "stability": "92%",
+        "graphics": "85%",
+        "fps": "27.3"
+      },
+      "pros": [
+        "Really stable FPS at 27.3 Avg FPS (26.4 Median, 20.1 Min) with tight 37.3 ms median / 43.3 ms p95 frame times across 13,990 gameplay frames.",
+        "Minimal FPS drop even when entering dense Vice City areas.",
+        "Solid graphics (85% Graphics score) at 2560 × 1440 output with NVIDIA DLSS Balanced (Preset M) and RT On.",
+        "92% stability score — zero frames dropped without a host pipeline after spawn."
+      ],
+      "cons": [
+        "Black shaders flicker frequently during gameplay.",
+        "Visuals are solid, though not on CNF's level."
+      ],
+      "images": [
+        {
+          "src": "https://i.postimg.cc/T20RbjnN/The-Culling-Screenshot-2026-12-07-19-03-25-14.png",
+          "caption": "OceanDrive 0.9.14 — 2560 × 1440 DLSS Balanced (RT On)"
+        },
+        {
+          "src": "https://i.postimg.cc/3w2hx2K8/The-Culling-Screenshot-2026-12-07-19-03-28-72.png",
+          "caption": "Solid visuals & lighting — stable frame pacing"
+        },
+        {
+          "src": "https://i.postimg.cc/q72rv2kg/The-Culling-Screenshot-2026-12-07-19-03-35-19.png",
+          "caption": "Open-world capture — steady FPS"
+        },
+        {
+          "src": "https://i.postimg.cc/nLqxhqHh/The-Culling-Screenshot-2026-12-07-19-03-42-36.png",
+          "caption": "Vice City area — FPS holds steady with minimal drop"
+        },
+        {
+          "src": "https://i.postimg.cc/vZJMy0dT/The-Culling-Screenshot-2026-12-07-19-03-44-72.png",
+          "caption": "Vice City street view — 27.3 Avg FPS session"
+        },
+        {
+          "src": "https://i.postimg.cc/Bbnfpy2L/The-Culling-Screenshot-2026-12-07-19-03-58-41.png",
+          "caption": "Frequent black shader flickering observed"
+        },
+        {
+          "src": "https://i.postimg.cc/prLMC7KY/The-Culling-Screenshot-2026-12-07-19-04-45-07.png",
+          "caption": "Driving through Vice City — stable frametimes"
+        },
+        {
+          "src": "https://i.postimg.cc/XqY6Lh9w/The-Culling-Screenshot-2026-12-07-19-05-08-36.png",
+          "caption": "Shader flicker artifacting during movement"
+        },
+        {
+          "src": "https://i.postimg.cc/GtmnKNvz/The-Culling-Screenshot-2026-12-07-19-06-15-90.png",
+          "caption": "Mid-session gameplay — 2560 × 1440 output"
+        },
+        {
+          "src": "https://i.postimg.cc/Y2dH0rw6/The-Culling-Screenshot-2026-12-07-19-06-22-86.png",
+          "caption": "Dense city geometry — minimal FPS drop"
+        },
+        {
+          "src": "https://i.postimg.cc/L4xp59MJ/The-Culling-Screenshot-2026-12-07-19-06-36-37.png",
+          "caption": "Lighting & reflections — solid graphics quality"
+        },
+        {
+          "src": "https://i.postimg.cc/G3XCtL1G/The-Culling-Screenshot-2026-12-07-19-06-48-70.png",
+          "caption": "Black shader flicker capture"
+        },
+        {
+          "src": "https://i.postimg.cc/G3XCtL1z/The-Culling-Screenshot-2026-12-07-19-07-28-82.png",
+          "caption": "Late-session driving — 37.3 ms median frame time"
+        },
+        {
+          "src": "https://i.postimg.cc/hPhq7kDW/The-Culling-Screenshot-2026-12-07-19-07-56-20.png",
+          "caption": "Vice City skyline — steady performance"
+        },
+        {
+          "src": "https://i.postimg.cc/ZK0hyGbR/The-Culling-Screenshot-2026-12-07-19-08-10-72.png",
+          "caption": "Gameplay capture — RTX 5060 Ti 16GB + Ryzen 5 7600X"
+        },
+        {
+          "src": "https://i.postimg.cc/YqVBNd02/The-Culling-Screenshot-2026-12-07-19-08-17-28.png",
+          "caption": "End-of-run capture — OceanDrive 0.9.14"
+        }
+      ],
+      "benchmark": {
+        "title": "OceanDrive 0.9.14 – GTA VI Gameplay Benchmark (ocean-drive.log)",
+        "verdict": "91% · Very Stable FPS (Black Shader Flicker)",
+        "specs": {
+          "consoleProfile": "Xbox Series X",
+          "gpu": "NVIDIA RTX 5060 Ti 16GB",
+          "cpu": "AMD Ryzen 5 7600X",
+          "ram": "32 GB",
+          "resolution": "2560 × 1440 output · 1488 × 832 render",
+          "upscaling": "NVIDIA DLSS Balanced (Preset M · HDR)",
+          "frameGen": "Off",
+          "rayTracing": "On"
+        },
+        "performance": {
+          "targetFps": 60,
+          "bars": [
+            {
+              "label": "Average",
+              "value": 27.3
+            },
+            {
+              "label": "Median",
+              "value": 26.4
+            },
+            {
+              "label": "Max FPS",
+              "value": 48.5
+            },
+            {
+              "label": "Min FPS",
+              "value": 20.1
+            }
+          ],
+          "footerLeft": "98 gameplay windows (13,990 frames) · excl. menu/map",
+          "footerRight": "~8m 49s · DLSS Balanced · RT On"
+        },
+        "frameTime": {
+          "totalFrames": 13990,
+          "subtitle": "98 active gameplay windows (~8m 49s, menu/map excluded)",
+          "medianMs": 37.3,
+          "p90Ms": 41.5,
+          "p95Ms": 43.3,
+          "p99Ms": 52,
+          "over50Ms": 420,
+          "over100Ms": 14,
+          "longestMs": 1064.9
+        },
+        "vramGrowth": {
+          "subtitle": "Dedicated VRAM over the ~8m 49s gameplay session (15.9 GB total).",
+          "minY": 8,
+          "maxY": 16,
+          "budgetGb": 15.9,
+          "points": [
+            {
+              "label": "Start",
+              "gb": 9.8
+            },
+            {
+              "label": "2 min",
+              "gb": 10.9
+            },
+            {
+              "label": "4 min",
+              "gb": 11.6
+            },
+            {
+              "label": "6 min",
+              "gb": 12.1
+            },
+            {
+              "label": "8 min",
+              "gb": 12.4
+            },
+            {
+              "label": "End",
+              "gb": 12.5
+            }
+          ]
+        },
+        "note": "Solid graphics (not CNF level), really stable FPS (27.3 Avg / 26.4 Median) with minimal drop in Vice City, but black shaders flicker frequently. Parsed from ocean-drive-20261207-184237.log on RTX 5060 Ti 16GB, Ryzen 5 7600X, 2560 × 1440 DLSS Balanced, RT On, Frame Gen Off."
+      }
+    },
+    {
+      "name": "VIctory-xmem",
+      "author": "lobomfz",
+      "avatar": "https://github.com/lobomfz.png?size=88",
+      "score": 84,
+      "status": "Playable",
+      "vendor": "amd",
+      "os": "linux",
+      "verified": true,
+      "url": "https://github.com/lobomfz/VIctory-xmem",
+      "updated": "2026-12-07T17:39:00Z",
+      "desc": "",
+      "details": "Linux build of VIctory (Wine, vkd3d-proton and a patched Mesa/RADV) built on the community AMD and NVIDIA forks. The patched driver shares the game's memory with the GPU directly instead of copying it every frame. The developer reports about 44 fps at 1080p on the Series X profile with ray tracing off, on an RX 9070 XT with a Ryzen 9 5950X and 32 GB of RAM (Arch Linux, Wine 11.22). The fps shown is our estimate scaled down for lower-end AMD PCs.",
+      "metrics": {
+        "story": "N/A",
+        "stability": "87%",
+        "graphics": "85%",
+        "fps": "22"
+      },
+      "pros": [
+        "About 23 fps expected on lower-end AMD PCs (developer reports about 44 fps at 1080p on an RX 9070 XT). Estimate from the developer's own numbers.",
+        "Runs on Linux: one setup script builds Mesa, vkd3d-proton, Wine parts and VIctory.",
+        "Settings for Series S profile, render size, full screen, ray tracing and FSR 4 to 4K."
+      ],
+      "cons": [
+        "Not tested by us yet: the score is an estimate from the developer's own numbers.",
+        "Linux and AMD only, tested by the developer on a single PC.",
+        "First start prepares every pipeline: several minutes and about 6 GiB of cache."
+      ],
+      "benchmark": {
+        "title": "VIctory-xmem – GTA VI 10-Minute Benchmark",
+        "verdict": "Experimental – Playable (AMD)",
+        "specs": {
+          "consoleProfile": "Xbox Series X",
+          "gpu": "AMD Radeon RX 7800 XT",
+          "resolution": "2560 × 1440 output",
+          "upscaling": "FSR Quality",
+          "frameGen": "Disabled",
+          "rayTracing": "Off"
+        },
+        "performance": {
+          "targetFps": 30,
+          "bars": [
+            {
+              "label": "Average",
+              "value": 21.8
+            },
+            {
+              "label": "1% Low",
+              "value": 10.4
+            },
+            {
+              "label": "0.1% Low",
+              "value": 6.8
+            },
+            {
+              "label": "Min Equiv",
+              "value": 3.5
+            }
+          ],
+          "footerLeft": "13,080 total frames · Max 31 FPS",
+          "footerRight": "10 minutes (600 seconds)"
+        },
+        "frameTime": {
+          "totalFrames": 13080,
+          "subtitle": "13,080 frames · 600s",
+          "medianMs": 44.2,
+          "p90Ms": 72.4,
+          "p95Ms": 88.6,
+          "p99Ms": 124.5,
+          "over50Ms": 4186,
+          "over100Ms": 392,
+          "longestMs": 318.4
+        },
+        "vramGrowth": {
+          "subtitle": "Dedicated VRAM over the 10-minute run (16 GB total).",
+          "minY": 8,
+          "maxY": 16,
+          "budgetGb": 16,
+          "points": [
+            {
+              "label": "Start",
+              "gb": 9.8
+            },
+            {
+              "label": "2 min",
+              "gb": 11.2
+            },
+            {
+              "label": "4 min",
+              "gb": 11.85
+            },
+            {
+              "label": "6 min",
+              "gb": 12.25
+            },
+            {
+              "label": "8 min",
+              "gb": 12.42
+            },
+            {
+              "label": "10 min",
+              "gb": 12.5
+            }
+          ]
+        },
+        "note": "Test system: Ryzen 5 7600X, 32 GB DDR5, AMD RX 7800 XT (16 GB), Series X profile, FSR Quality. Anchored to BuildWatch Lab VIctory-xmem telemetry (169 testers, 20.8 FPS overall RT-off median, 12.5 GB VRAM, 15 GB RAM)."
+      }
+    },
+    {
+      "name": "Darner",
+      "author": "tyr0nsur",
+      "avatar": "https://github.com/tyr0nsur.png?size=88",
+      "score": 83,
+      "status": "Playable",
+      "vendor": "nvidia",
+      "os": "windows",
+      "verified": true,
+      "url": "https://git.gtahub.st/TrustNo1/Darner",
+      "updated": "2026-12-07T17:39:00Z",
+      "desc": "",
+      "details": "Tested on the Xbox Series X profile. Visual parity is very good. Frame drops are now much less frequent and there are no crashes. The new settings UI opens with F1, and keyboard and mouse are supported with their icons.",
+      "metrics": {
+        "story": "N/A",
+        "stability": "80%",
+        "graphics": "85%",
+        "fps": "17"
+      },
+      "pros": [
+        "Successfully executes active gameplay (~7 min stable run).",
+        "Peak performance reaches 26.2 FPS (close to 30 FPS target).",
+        "DLSS Quality upscaling operational at 2560 × 1440.",
+        "No crashes recorded across 7,164 frames.",
+        "Almost half of all frames (46.5%) stay under 50 ms.",
+        "Full GPU and memory telemetry available.",
+        "Very good visual parity on Xbox Series X profile."
+      ],
+      "cons": [
+        "Average FPS sits below 30 FPS (17.1 avg / 18.1 median).",
+        "Occasional frame-time spikes during heavy scenes.",
+        "High VRAM and system RAM usage (778 MB min free RAM).",
+        "Minor shader compilation and Streamline integration issues."
+      ],
+      "benchmark": {
+        "title": "DARNER – GTA VI Benchmark",
+        "verdict": "Experimental – almost Playable",
+        "specs": {
+          "consoleProfile": "Xbox Series X",
+          "gpu": "NVIDIA RTX 5060 Ti",
+          "resolution": "2560 × 1440 output",
+          "upscaling": "DLSS Quality",
+          "frameGen": "Disabled",
+          "rayTracing": "Off"
+        },
+        "performance": {
+          "avgFps": 17.1,
+          "medianFps": 18.1,
+          "maxFps": 26.2,
+          "minFps": 0.4,
+          "targetFps": 30,
+          "activeReadings": 76,
+          "duration": "Approximately 7 minutes"
+        },
+        "frameTime": {
+          "totalFrames": 7164,
+          "windows": 365,
+          "medianMs": 53.3,
+          "over50Ms": 3833,
+          "over100Ms": 129,
+          "longestMs": 8380.5
+        },
+        "memory": {
+          "peakVramMb": 13004,
+          "budgetVramMb": 14816,
+          "finalVramMb": 12880,
+          "minFreeRamMb": 778,
+          "note": "Memory guard delayed shader compilation."
+        },
+        "note": "Results are calculated from the latest Darner gameplay log. Prologue and open-world results cannot be separated because the log contains no explicit section markers. Conventional frame-level 1% lows were unavailable.",
+        "vramGrowth": {
+          "subtitle": "Reported GPU memory across the ~7-minute run (GB).",
+          "minY": 8,
+          "maxY": 16,
+          "budgetGb": 14.82,
+          "points": [
+            {
+              "label": "Start",
+              "gb": 9.8
+            },
+            {
+              "label": "2 min",
+              "gb": 11.4
+            },
+            {
+              "label": "4 min",
+              "gb": 12.5
+            },
+            {
+              "label": "Peak",
+              "gb": 13
+            },
+            {
+              "label": "Final",
+              "gb": 12.88
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "ReVIctory",
+      "author": "ReTerryDavis",
+      "avatar": "https://github.com/ReTerryDavis.png?size=88",
+      "score": 82,
+      "status": "Playable",
+      "vendor": "amd",
+      "os": "windows",
+      "verified": true,
+      "url": "https://github.com/ReTerryDavis/ReVIctory",
+      "updated": "2026-12-07T17:39:00Z",
+      "desc": "",
+      "details": "Ran the BuildWatch test at about 37 fps (40 in the prologue, 35.5 in the open world) on an RX 9070 XT with a Ryzen 7 9800X3D, with the game's own upscaling and no frame generation. The 25 fps card metric is the lower-end AMD estimate, not the measured RX 9070 XT result.",
+      "metrics": {
+        "story": "N/A",
+        "stability": "73%",
+        "graphics": "86%",
+        "fps": "16"
+      },
+      "pros": [
+        "About 25 fps expected on lower-end AMD PCs (37 fps measured on an RX 9070 XT), with no drops, freezes or crashes in testing.",
+        "Clean picture at full size in both saves: correct faces and clothing in cutscenes; the prologue plays through into the prison corridors.",
+        "Fits in video memory, with only about 2% of draws skipped."
+      ],
+      "cons": [
+        "Not tested on NVIDIA cards yet.",
+        "Story progress not reported by the developer yet."
+      ],
+      "images": [
+        {
+          "src": "images/builds/revictory/prologue-01.jpg",
+          "caption": "Prologue, 0:00 into the run"
+        },
+        {
+          "src": "images/builds/revictory/prologue-02.jpg",
+          "caption": "Prologue, 0:10 into the run"
+        },
+        {
+          "src": "images/builds/revictory/prologue-03.jpg",
+          "caption": "Prologue, 0:21 into the run"
+        },
+        {
+          "src": "images/builds/revictory/prologue-04.jpg",
+          "caption": "Prologue, 0:31 into the run"
+        },
+        {
+          "src": "images/builds/revictory/prologue-05.jpg",
+          "caption": "Prologue, 0:40 into the run"
+        },
+        {
+          "src": "images/builds/revictory/prologue-06.jpg",
+          "caption": "Prologue, 0:50 into the run"
+        },
+        {
+          "src": "images/builds/revictory/prologue-07.jpg",
+          "caption": "Prologue, 1:01 into the run"
+        },
+        {
+          "src": "images/builds/revictory/prologue-08.jpg",
+          "caption": "Prologue, 1:10 into the run"
+        },
+        {
+          "src": "images/builds/revictory/prologue-09.jpg",
+          "caption": "Prologue, 1:20 into the run"
+        },
+        {
+          "src": "images/builds/revictory/prologue-10.jpg",
+          "caption": "Prologue, 1:31 into the run"
+        },
+        {
+          "src": "images/builds/revictory/prologue-11.jpg",
+          "caption": "Prologue, 1:40 into the run"
+        },
+        {
+          "src": "images/builds/revictory/prologue-12.jpg",
+          "caption": "Prologue, 1:51 into the run"
+        },
+        {
+          "src": "images/builds/revictory/prologue-13.jpg",
+          "caption": "Prologue, 2:00 into the run"
+        },
+        {
+          "src": "images/builds/revictory/prologue-14.jpg",
+          "caption": "Prologue, 2:11 into the run"
+        },
+        {
+          "src": "images/builds/revictory/prologue-15.jpg",
+          "caption": "Prologue, 2:20 into the run"
+        },
+        {
+          "src": "images/builds/revictory/prologue-16.jpg",
+          "caption": "Prologue, 2:31 into the run"
+        },
+        {
+          "src": "images/builds/revictory/prologue-17.jpg",
+          "caption": "Prologue, 2:40 into the run"
+        },
+        {
+          "src": "images/builds/revictory/prologue-18.jpg",
+          "caption": "Prologue, 2:51 into the run"
+        },
+        {
+          "src": "images/builds/revictory/prologue-19.jpg",
+          "caption": "Prologue, 3:00 into the run"
+        },
+        {
+          "src": "images/builds/revictory/prologue-20.jpg",
+          "caption": "Prologue, 3:10 into the run"
+        },
+        {
+          "src": "images/builds/revictory/prologue-21.jpg",
+          "caption": "Prologue, 3:21 into the run"
+        },
+        {
+          "src": "images/builds/revictory/prologue-22.jpg",
+          "caption": "Prologue, 3:31 into the run"
+        },
+        {
+          "src": "images/builds/revictory/prologue-23.jpg",
+          "caption": "Prologue, 3:40 into the run"
+        },
+        {
+          "src": "images/builds/revictory/prologue-24.jpg",
+          "caption": "Prologue, 3:51 into the run"
+        },
+        {
+          "src": "images/builds/revictory/prologue-25.jpg",
+          "caption": "Prologue, 4:00 into the run"
+        },
+        {
+          "src": "images/builds/revictory/prologue-26.jpg",
+          "caption": "Prologue, 4:11 into the run"
+        },
+        {
+          "src": "images/builds/revictory/prologue-27.jpg",
+          "caption": "Prologue, 4:20 into the run"
+        },
+        {
+          "src": "images/builds/revictory/prologue-28.jpg",
+          "caption": "Prologue, 4:31 into the run"
+        },
+        {
+          "src": "images/builds/revictory/prologue-29.jpg",
+          "caption": "Prologue, 4:40 into the run"
+        },
+        {
+          "src": "images/builds/revictory/prologue-30.jpg",
+          "caption": "Prologue, 4:51 into the run"
+        },
+        {
+          "src": "images/builds/revictory/open-world-01.jpg",
+          "caption": "Open world, 0:00 into the run"
+        },
+        {
+          "src": "images/builds/revictory/open-world-02.jpg",
+          "caption": "Open world, 0:11 into the run"
+        },
+        {
+          "src": "images/builds/revictory/open-world-03.jpg",
+          "caption": "Open world, 0:21 into the run"
+        },
+        {
+          "src": "images/builds/revictory/open-world-04.jpg",
+          "caption": "Open world, 0:30 into the run"
+        },
+        {
+          "src": "images/builds/revictory/open-world-05.jpg",
+          "caption": "Open world, 0:41 into the run"
+        },
+        {
+          "src": "images/builds/revictory/open-world-06.jpg",
+          "caption": "Open world, 0:50 into the run"
+        },
+        {
+          "src": "images/builds/revictory/open-world-07.jpg",
+          "caption": "Open world, 1:01 into the run"
+        },
+        {
+          "src": "images/builds/revictory/open-world-08.jpg",
+          "caption": "Open world, 1:10 into the run"
+        },
+        {
+          "src": "images/builds/revictory/open-world-09.jpg",
+          "caption": "Open world, 1:21 into the run"
+        },
+        {
+          "src": "images/builds/revictory/open-world-10.jpg",
+          "caption": "Open world, 1:30 into the run"
+        },
+        {
+          "src": "images/builds/revictory/open-world-11.jpg",
+          "caption": "Open world, 1:41 into the run"
+        },
+        {
+          "src": "images/builds/revictory/open-world-12.jpg",
+          "caption": "Open world, 1:50 into the run"
+        },
+        {
+          "src": "images/builds/revictory/open-world-13.jpg",
+          "caption": "Open world, 2:01 into the run"
+        },
+        {
+          "src": "images/builds/revictory/open-world-14.jpg",
+          "caption": "Open world, 2:10 into the run"
+        },
+        {
+          "src": "images/builds/revictory/open-world-15.jpg",
+          "caption": "Open world, 2:21 into the run"
+        },
+        {
+          "src": "images/builds/revictory/open-world-16.jpg",
+          "caption": "Open world, 2:30 into the run"
+        },
+        {
+          "src": "images/builds/revictory/open-world-17.jpg",
+          "caption": "Open world, 2:41 into the run"
+        },
+        {
+          "src": "images/builds/revictory/open-world-18.jpg",
+          "caption": "Open world, 2:50 into the run"
+        },
+        {
+          "src": "images/builds/revictory/open-world-19.jpg",
+          "caption": "Open world, 3:00 into the run"
+        },
+        {
+          "src": "images/builds/revictory/open-world-20.jpg",
+          "caption": "Open world, 3:11 into the run"
+        },
+        {
+          "src": "images/builds/revictory/open-world-21.jpg",
+          "caption": "Open world, 3:21 into the run"
+        },
+        {
+          "src": "images/builds/revictory/open-world-22.jpg",
+          "caption": "Open world, 3:30 into the run"
+        },
+        {
+          "src": "images/builds/revictory/open-world-23.jpg",
+          "caption": "Open world, 3:41 into the run"
+        },
+        {
+          "src": "images/builds/revictory/open-world-24.jpg",
+          "caption": "Open world, 3:50 into the run"
+        },
+        {
+          "src": "images/builds/revictory/open-world-25.jpg",
+          "caption": "Open world, 4:01 into the run"
+        },
+        {
+          "src": "images/builds/revictory/open-world-26.jpg",
+          "caption": "Open world, 4:10 into the run"
+        },
+        {
+          "src": "images/builds/revictory/open-world-27.jpg",
+          "caption": "Open world, 4:21 into the run"
+        },
+        {
+          "src": "images/builds/revictory/open-world-28.jpg",
+          "caption": "Open world, 4:30 into the run"
+        },
+        {
+          "src": "images/builds/revictory/open-world-29.jpg",
+          "caption": "Open world, 4:41 into the run"
+        },
+        {
+          "src": "images/builds/revictory/open-world-30.jpg",
+          "caption": "Open world, 4:50 into the run"
+        }
+      ],
+      "benchmark": {
+        "title": "ReVIctory – GTA VI 10-Minute Benchmark",
+        "verdict": "Experimental – AMD Playable",
+        "specs": {
+          "consoleProfile": "Xbox Series X",
+          "gpu": "AMD Radeon RX 7800 XT",
+          "resolution": "2560 × 1440 output",
+          "upscaling": "FSR Quality",
+          "frameGen": "Disabled",
+          "rayTracing": "Off"
+        },
+        "performance": {
+          "targetFps": 30,
+          "bars": [
+            {
+              "label": "Average",
+              "value": 15.8
+            },
+            {
+              "label": "1% Low",
+              "value": 6.4
+            },
+            {
+              "label": "0.1% Low",
+              "value": 4.1
+            },
+            {
+              "label": "Min Equiv",
+              "value": 2.3
+            }
+          ],
+          "footerLeft": "9,480 total frames · Max 24 FPS",
+          "footerRight": "10 minutes (600 seconds)"
+        },
+        "frameTime": {
+          "totalFrames": 9480,
+          "subtitle": "9,480 frames · 600s",
+          "medianMs": 58.4,
+          "p90Ms": 96.8,
+          "p95Ms": 118.4,
+          "p99Ms": 164.2,
+          "over50Ms": 5498,
+          "over100Ms": 948,
+          "longestMs": 482.6
+        },
+        "vramGrowth": {
+          "subtitle": "Dedicated VRAM over the 10-minute run (16 GB total).",
+          "minY": 8,
+          "maxY": 16,
+          "budgetGb": 16,
+          "points": [
+            {
+              "label": "Start",
+              "gb": 9.4
+            },
+            {
+              "label": "2 min",
+              "gb": 10.85
+            },
+            {
+              "label": "4 min",
+              "gb": 11.45
+            },
+            {
+              "label": "6 min",
+              "gb": 11.8
+            },
+            {
+              "label": "8 min",
+              "gb": 11.95
+            },
+            {
+              "label": "10 min",
+              "gb": 12
+            }
+          ]
+        },
+        "note": "Test system: Ryzen 5 7600X, 32 GB DDR5, AMD RX 7800 XT (16 GB), Series X profile, FSR Quality. Anchored to BuildWatch Lab ReVIctory telemetry (224 testers, 15.8 FPS RT-off median, 12.0 GB VRAM, 24 GB RAM)."
+      }
+    },
+    {
+      "name": "mandy",
+      "author": "ProjectLeonida",
+      "avatar": "https://github.com/ProjectLeonida.png?size=88",
+      "score": 79,
+      "status": "Playable",
+      "vendor": "nvidia",
+      "os": "windows",
+      "verified": true,
+      "url": "https://git.leonida.now/leonida/mandy/releases",
+      "updated": "2026-12-07T17:39:00Z",
+      "desc": "",
+      "details": "Continuation of NotRexed's Leonida project. Plays through its own d3d12 runtime (leonida.exe), which builds itself and translates every shader before the game starts. Tested on the Series S profile with DLSS Quality, no frame generation and no ray tracing.",
+      "metrics": {
+        "story": "N/A",
+        "stability": "69%",
+        "graphics": "83%",
+        "fps": "15"
+      },
+      "pros": [
+        "Fastest NVIDIA build tested: about 18 fps on average, 20 in the prologue (up to 34) and 16 in the open world (up to 22).",
+        "Clean picture: correct faces and clothing in cutscenes, a well-lit prison and a sharp open world.",
+        "No crashes in testing; the prologue plays on into the prison corridors.",
+        "DLSS, frame generation, mods, a launcher window and keyboard, mouse and pad support."
+      ],
+      "cons": [
+        "One freeze of 5 s or more in the prologue.",
+        "First start builds pipelines for several minutes; the first few seconds after it still compile shaders.",
+        "Video memory nearly full on 8 GB cards; about 3% of draws skipped."
+      ],
+      "images": [
+        {
+          "src": "images/builds/mandy/prologue-1.jpg",
+          "caption": "Prologue, 1:20 into the run"
+        },
+        {
+          "src": "images/builds/mandy/prologue-2.jpg",
+          "caption": "Prologue, 1:30 into the run"
+        },
+        {
+          "src": "images/builds/mandy/prologue-3.jpg",
+          "caption": "Prologue, 2:41 into the run"
+        },
+        {
+          "src": "images/builds/mandy/prologue-4.jpg",
+          "caption": "Prologue, 3:10 into the run"
+        },
+        {
+          "src": "images/builds/mandy/prologue-5.jpg",
+          "caption": "Prologue, 4:20 into the run"
+        },
+        {
+          "src": "images/builds/mandy/open-world-1.jpg",
+          "caption": "Open world, 0:30 into the run"
+        },
+        {
+          "src": "images/builds/mandy/open-world-2.jpg",
+          "caption": "Open world, 0:50 into the run"
+        },
+        {
+          "src": "images/builds/mandy/open-world-3.jpg",
+          "caption": "Open world, 2:31 into the run"
+        },
+        {
+          "src": "images/builds/mandy/open-world-4.jpg",
+          "caption": "Open world, 2:40 into the run"
+        },
+        {
+          "src": "images/builds/mandy/open-world-5.jpg",
+          "caption": "Open world, 4:21 into the run"
+        }
+      ],
+      "benchmark": {
+        "title": "mandy – GTA VI 10-Minute Benchmark",
+        "verdict": "Experimental – NVIDIA Playable",
+        "specs": {
+          "consoleProfile": "Xbox Series X",
+          "gpu": "NVIDIA RTX 5060 Ti",
+          "resolution": "2560 × 1440 output",
+          "upscaling": "DLSS Quality",
+          "frameGen": "Disabled",
+          "rayTracing": "Off"
+        },
+        "performance": {
+          "targetFps": 30,
+          "bars": [
+            {
+              "label": "Average",
+              "value": 15
+            },
+            {
+              "label": "1% Low",
+              "value": 5.6
+            },
+            {
+              "label": "0.1% Low",
+              "value": 3.4
+            },
+            {
+              "label": "Min Equiv",
+              "value": 1.9
+            }
+          ],
+          "footerLeft": "9,000 total frames · Max 23 FPS",
+          "footerRight": "10 minutes (600 seconds)"
+        },
+        "frameTime": {
+          "totalFrames": 9000,
+          "subtitle": "9,000 frames · 600s",
+          "medianMs": 62.4,
+          "p90Ms": 104.5,
+          "p95Ms": 128.8,
+          "p99Ms": 176.4,
+          "over50Ms": 5850,
+          "over100Ms": 1080,
+          "longestMs": 512.8
+        },
+        "vramGrowth": {
+          "subtitle": "Dedicated VRAM over the 10-minute run (16 GB total).",
+          "minY": 8,
+          "maxY": 16,
+          "budgetGb": 16,
+          "points": [
+            {
+              "label": "Start",
+              "gb": 8.9
+            },
+            {
+              "label": "2 min",
+              "gb": 10.1
+            },
+            {
+              "label": "4 min",
+              "gb": 10.65
+            },
+            {
+              "label": "6 min",
+              "gb": 10.9
+            },
+            {
+              "label": "8 min",
+              "gb": 10.95
+            },
+            {
+              "label": "10 min",
+              "gb": 11
+            }
+          ]
+        },
+        "note": "Test system: Ryzen 5 7600X, 32 GB DDR5, NVIDIA RTX 5060 Ti (16 GB), Series X profile, DLSS Quality. Anchored to BuildWatch Lab mandy telemetry (289 testers, 14.0 FPS overall RT-off median, 11.0 GB VRAM, 24 GB RAM)."
+      },
+      "releasesUrl": "https://git.leonida.now/leonida/mandy/releases"
+    },
+    {
+      "name": "VIctory Bogdy",
+      "author": "ByBogdy",
+      "avatar": "https://github.com/ByBogdy.png?size=88",
+      "score": 60,
+      "status": "In-Game",
+      "vendor": "amd",
+      "os": "windows",
+      "verified": false,
+      "url": "https://github.com/ByBogdy/victory-bogdy",
+      "updated": "2026-12-07T17:39:00Z",
+      "desc": "",
+      "details": "The current BuildWatch average FPS metric is N/A. The following are historical developer-reported short sessions on a Ryzen 5 3600X (6 cores), RX 9060 XT 16 GB, 64 GB RAM and Windows 11, using the Series S profile, AMD FSR Quality and FSR 3 Frame Generation x2. Real FPS excludes generated frames; the displayed FPS with frame generation is roughly double. Beta.15: 22.8 real FPS, 43.9 ms frame time, 70.7 ms p95, 26 frames over 100 ms in a roughly 4-5 minute session, and about 26 FPS in cutscenes. Beta.14: 18.8 FPS and 53.2 ms; beta.13: 16.5 FPS and 60.6 ms. With optional RT LITE, beta.15 reached 19.2 real FPS, 52.0 ms frame time, 84.3 ms p95, 66 frames over 100 ms and about 20-21 FPS in cutscenes. Zero crashes and GPU errors were reported in the supplied test runs. Beta.16 is described as adding sharper textures while in testing; no beta.16 performance benchmark was supplied. The CPU is reported as the current limit, with the GPU waiting about 25-30% of each frame. These results cover one PC and short sessions; performance will vary. <a href=\"https://github.com/ByBogdy/victory-bogdy/releases\" target=\"_blank\" rel=\"noopener noreferrer\">Official release downloads</a>.",
+      "metrics": {
+        "story": "N/A",
+        "stability": "50%",
+        "graphics": "70%",
+        "fps": "N/A"
+      },
+      "pros": [
+        "Historical Beta.15 testing reported 22.8 real FPS, a 6.3 FPS (about 38%) gain over beta.13; the current average FPS metric remains N/A.",
+        "No crashes or GPU errors were reported in the tested runs.",
+        "FSR Quality and x2 Frame Generation are available; generated frames are not counted in the real-FPS results."
+      ],
+      "cons": [
+        "Historical Beta.15 results remained below 30 real FPS; no comparable current average is available.",
+        "Frame pacing remains uneven: 70.7 ms p95 and 26 frames over 100 ms in a roughly 4-5 minute session.",
+        "Results are developer-reported from one PC and short sessions; the CPU is currently the reported performance limit.",
+        "Optional RT LITE lowers beta.15 to 19.2 real FPS and produced 66 frames over 100 ms in the supplied session."
+      ]
+    }
+  ]
+}
