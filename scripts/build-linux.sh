@@ -162,6 +162,49 @@ Install them for your distribution:
     exit 1
 fi
 
+# Register this AppImage with the user's menu so desktop shells (Wayland and X11) can match
+# the window's application id to a desktop entry with the ViceLauncher icon. Leave an entry
+# installed by a package or install-linux.sh alone.
+APP_ID="io.github.luckyhead11.ViceLauncher"
+ensure_desktop() {
+    [[ -n "${APPIMAGE:-}" && -f "$APPIMAGE" ]] || return 0
+    local data="${XDG_DATA_HOME:-$HOME/.local/share}"
+    local apps="$data/applications"
+    local icons="$data/icons/hicolor/256x256/apps"
+    local desktop="$apps/$APP_ID.desktop"
+    local icon="$icons/$APP_ID.png"
+    if [[ -f "$desktop" ]] && ! grep -q '^X-ViceLauncher-AppImage=true$' "$desktop" 2>/dev/null; then
+        return 0
+    fi
+    mkdir -p "$apps" "$icons" 2>/dev/null || return 0
+    cp -f "$HERE/$APP_ID.png" "$icon" 2>/dev/null || return 0
+    local exec_path="$APPIMAGE"
+    exec_path="${exec_path//\\/\\\\}"
+    exec_path="${exec_path//\"/\\\"}"
+    exec_path="${exec_path//\$/\\\$}"
+    exec_path="${exec_path//\`/\\\`}"
+    exec_path="${exec_path//%/%%}"
+    cat > "$desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=ViceLauncher
+GenericName=GTA VI port launcher
+Comment=Install and run the public GTA VI PC port projects, with Proton for Windows builds
+Exec="$exec_path"
+Icon=$APP_ID
+Terminal=false
+Categories=Game;
+Keywords=GTA;Proton;Wine;launcher;
+StartupNotify=true
+StartupWMClass=$APP_ID
+X-ViceLauncher-AppImage=true
+DESKTOP
+    chmod 644 "$desktop" 2>/dev/null || true
+    command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database -q "$apps" >/dev/null 2>&1 || true
+    command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -q -f -t "$data/icons/hicolor" >/dev/null 2>&1 || true
+}
+ensure_desktop
+
 exec python3 "$APP" "$@"
 EOF
     chmod +x "$APPDIR/AppRun"
@@ -180,7 +223,7 @@ if command -v dpkg-deb >/dev/null 2>&1; then
     copy_payload "$DEB_ROOT/opt/vicelauncher"
     ln -sf /opt/vicelauncher/vicelauncher "$DEB_ROOT/usr/bin/vicelauncher"
     cp -f "$HERE/src/logo.png" "$DEB_ROOT/usr/share/icons/hicolor/256x256/apps/$APP_ID.png"
-    cat > "$DEB_ROOT/usr/share/applications/vicelauncher.desktop" <<EOF
+    cat > "$DEB_ROOT/usr/share/applications/$APP_ID.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=ViceLauncher
@@ -188,7 +231,7 @@ GenericName=GTA VI port launcher
 Comment=Install and run the public GTA VI PC port projects, with Proton for Windows builds
 Exec=/opt/vicelauncher/vicelauncher
 TryExec=/opt/vicelauncher/vicelauncher
-Icon=/usr/share/icons/hicolor/256x256/apps/$APP_ID.png
+Icon=$APP_ID
 Terminal=false
 Categories=Game;
 Keywords=GTA;Proton;Wine;launcher;
@@ -221,7 +264,7 @@ if command -v rpmbuild >/dev/null 2>&1; then
     mkdir -p "$RPM_TOP/SPECS" "$RPM_TOP/SOURCES" "$RPM_TOP/BUILD" "$RPM_TOP/BUILDROOT" "$RPM_TOP/RPMS" "$RPM_TOP/SRPMS"
     copy_payload "$RPM_TOP/SOURCES/payload"
     cp -f "$HERE/src/logo.png" "$RPM_TOP/SOURCES/icon.png"
-    cat > "$RPM_TOP/SOURCES/vicelauncher.desktop" <<EOF
+    cat > "$RPM_TOP/SOURCES/$APP_ID.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=ViceLauncher
@@ -229,7 +272,7 @@ GenericName=GTA VI port launcher
 Comment=Install and run the public GTA VI PC port projects, with Proton for Windows builds
 Exec=/opt/vicelauncher/vicelauncher
 TryExec=/opt/vicelauncher/vicelauncher
-Icon=/usr/share/icons/hicolor/256x256/apps/$APP_ID.png
+Icon=$APP_ID
 Terminal=false
 Categories=Game;
 Keywords=GTA;Proton;Wine;launcher;
@@ -258,13 +301,13 @@ mkdir -p %{buildroot}/opt/vicelauncher %{buildroot}/usr/bin \
          %{buildroot}/usr/share/applications %{buildroot}/usr/share/icons/hicolor/256x256/apps
 cp -a %{_sourcedir}/payload/. %{buildroot}/opt/vicelauncher/
 ln -sf /opt/vicelauncher/vicelauncher %{buildroot}/usr/bin/vicelauncher
-install -Dm644 %{_sourcedir}/vicelauncher.desktop %{buildroot}/usr/share/applications/vicelauncher.desktop
+install -Dm644 %{_sourcedir}/$APP_ID.desktop %{buildroot}/usr/share/applications/$APP_ID.desktop
 install -Dm644 %{_sourcedir}/icon.png %{buildroot}/usr/share/icons/hicolor/256x256/apps/$APP_ID.png
 
 %files
 /opt/vicelauncher
 /usr/bin/vicelauncher
-/usr/share/applications/vicelauncher.desktop
+/usr/share/applications/$APP_ID.desktop
 /usr/share/icons/hicolor/256x256/apps/$APP_ID.png
 
 %changelog

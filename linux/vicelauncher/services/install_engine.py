@@ -137,6 +137,113 @@ def find_game_exe(game_dir: str, exclude: Optional[str] = None) -> Optional[str]
     return fallback
 
 
+# PengVIn's native loader and plan check these names with exact lowercase at the top of its game
+# folder. Windows dumps can carry them in another case (or the executable below a subfolder).
+PENGVIN_GAME_NAMES = (
+    "game_scarlett_master.exe", "shaders.rpf", "msvcp140.dll", "vcruntime140.dll",
+    "vcruntime140_1.dll", "libHttpClient.GDK.dll", "Bink2Scarlett.dll",
+    "amd_fidelityfx_upscaler_xbox.dll",
+)
+PENGVIN_RADV_REL = ("deps", "mesa-inst", "share", "vulkan", "icd.d", "radeon_icd.x86_64.json")
+
+
+def _file_size(path: str) -> int:
+    try:
+        return os.path.getsize(path)
+    except OSError:
+        return 0
+
+
+def link_game_exe_into(game_dir: str, exe_path: str,
+                        log: Optional[Callable[[str], None]] = None) -> Optional[str]:
+    """Link an executable found outside the game tree into the port workspace root (never the source)."""
+    target = os.path.join(game_dir, "game_scarlett_master.exe")
+    if os.path.isfile(target):
+        return target
+    try:
+        os.makedirs(game_dir, exist_ok=True)
+        if os.path.lexists(target):
+            os.unlink(target)
+        try:
+            os.link(exe_path, target)
+        except OSError:
+            os.symlink(os.path.realpath(exe_path), target)
+        if log is not None:
+            log(f"Auto-fix: linked game_scarlett_master.exe from {exe_path} into the port workspace.")
+        return target
+    except OSError as ex:
+        if log is not None:
+            log(f"Could not link game_scarlett_master.exe from {exe_path}: {ex}")
+        return None
+
+
+def ensure_pengvin_game_names(game_dir: str, log: Optional[Callable[[str], None]] = None) -> List[str]:
+    """Give PengVIn's workspace the exact lowercase top-level game names it checks, via aliases.
+
+    Aliases live only in the port's hardlinked workspace; the user's game folder and the
+    original workspace names are untouched. Returns the alias names that were created.
+    """
+    if not os.path.isdir(game_dir):
+        return []
+    files = hardlinker.all_files(game_dir)
+    root = os.path.abspath(game_dir)
+    made: List[str] = []
+    for name in PENGVIN_GAME_NAMES:
+        target = os.path.join(game_dir, name)
+        if os.path.isfile(target):
+            continue
+        if name == "game_scarlett_master.exe":
+            src = find_game_exe(game_dir)
+        else:
+            candidates = [f for f in files
+                          if os.path.basename(f).lower() == name.lower()
+                          and os.path.realpath(f) != os.path.realpath(target)]
+            candidates = [f for f in candidates if os.path.isfile(f)]
+            src = max(candidates, key=lambda f: (os.path.abspath(os.path.dirname(f)) == root,
+                                                 _file_size(f)), default=None)
+        if not src:
+            continue
+        try:
+            if os.path.lexists(target):
+                os.unlink(target)
+            try:
+                os.symlink(os.path.relpath(src, game_dir), target)
+            except OSError:
+                os.link(src, target)
+            made.append(name)
+            if log is not None:
+                log(f"PengVIn game file alias: {name} -> {os.path.relpath(src, game_dir)}")
+        except OSError as ex:
+            if log is not None:
+                log(f"Could not alias {name} for PengVIn: {ex}")
+    return made
+
+
+def pengvin_radv_path() -> str:
+    return os.path.join(paths.data_home(), "PengVIn", *PENGVIN_RADV_REL)
+
+
+def pengvin_runtime_ready() -> bool:
+    return os.path.isfile(pengvin_radv_path())
+
+
+def ensure_pengvin_runtime(recipe: Recipe, exe: str, workdir: str,
+                           log: Callable[[str], None], cancel: Optional[CancelToken] = None) -> None:
+    """Finish an existing PengVIn install whose one-time patched RADV / SDK setup never ran."""
+    icd = pengvin_radv_path()
+    if pengvin_runtime_ready() or not os.path.isfile(exe):
+        return
+    log("PengVIn's patched RADV is missing; running pengvin setup (builds Mesa once, can take a while)…")
+    toolchain.ensure_setup_tools(list(recipe.setup_tools or []), log, cancel)
+    code = run([exe, "setup"], workdir or os.path.dirname(exe), None, log, cancel)
+    if code != 0:
+        raise RuntimeError(f"pengvin setup exited with {code}. It names the missing tool or package in the log; "
+                           "install that, then launch again.")
+    if not os.path.isfile(icd):
+        raise RuntimeError("pengvin setup finished but left no patched RADV at " + icd)
+    log("PengVIn's patched RADV is ready.")
+
+
 def find_real_game_exe(game_folder: str, min_bytes: int = MIN_GAME_EXE_BYTES) -> Optional[str]:
     """When the chosen folder holds a 32-bit repack installer/shortcut, look nearby for the real 64-bit exe.
 
@@ -479,6 +586,12 @@ class InstallEngine:
             if result.skipped > 0:
                 log(f"Skipped {result.skipped} file(s) this user cannot read.")
             state.snapshot = hardlinker.snapshot(game_root)
+        if (self.effort.id or "").lower() == "pengvin":
+            if find_game_exe(game_dir) is None:
+                real = find_real_game_exe(game_root, min_bytes=0)
+                if real:
+                    link_game_exe_into(game_dir, real, log)
+            ensure_pengvin_game_names(game_dir, log)
 
         # 2. the port itself
         src = self.recipe.source.type

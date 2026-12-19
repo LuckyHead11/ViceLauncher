@@ -108,7 +108,7 @@ window.vl .brand-sub {{ font-size: 11px; font-weight: 600; color: {p['tab']}; }}
 
 /* buttons */
 window.vl button {{
-  font-family: {SANS}; font-size: 13px; border-radius: {medium}; padding: 8px 16px; min-height: 32px;
+  font-family: {SANS}; font-size: 13px; border-radius: {medium}; padding: 4px 16px; min-height: 22px;
   box-shadow: none; text-shadow: none; -gtk-icon-shadow: none;
   transition: background-color 120ms ease-out, opacity 120ms ease-out, color 120ms ease-out;
 }}
@@ -129,7 +129,7 @@ window.vl button.danger {{
   background: transparent; color: {p['danger']}; border: 1px solid {p['danger']}; font-weight: 600;
 }}
 window.vl button.danger:hover {{ background: alpha({p['danger']}, 0.14); color: {p['danger']}; }}
-window.vl button.ghost {{ background: transparent; color: {p['muted']}; border: none; padding: 6px 10px; min-height: 32px; }}
+window.vl button.ghost {{ background: transparent; color: {p['muted']}; border: none; padding: 5px 10px; min-height: 22px; }}
 window.vl button.ghost:hover {{ color: {p['text']}; background: {p['panel']}; }}
 window.vl menubutton.ghost > button, window.vl menubutton.ghost {{
   background: transparent; border: none; box-shadow: none; color: {p['muted']};
@@ -143,25 +143,27 @@ window.vl button.success {{ background: {p['success']}; border: 1px solid {p['su
 window.vl button.success:hover {{ color: {p['success_text']}; background: {p['success']}; }}
 window.vl button.star {{ background: transparent; color: {p['accent']}; border: none; padding: 5px 8px; font-weight: 600; }}
 window.vl button.star:hover {{ background: {p['panel']}; }}
-window.vl button.ghost.sortable {{ padding: 2px 2px; font-size: 11px; font-weight: 600; background: transparent; min-height: 22px; }}
+window.vl button.ghost.sortable {{ padding: 2px 2px; font-size: 11px; font-weight: 600; background: transparent; min-height: 18px; }}
 window.vl .primary-ring {{
   background-image: linear-gradient(90deg, {outline}); border-radius: {medium}; padding: 2px;
 }}
 window.vl .primary-ring.disabled {{ opacity: 0.45; }}
 window.vl .primary-ring > button {{
   background: {p['panel']}; color: {p['text']}; font-weight: 600; border: none; border-radius: {small};
-  padding: 9px 22px;
+  padding: 8px 22px; min-height: 18px;
 }}
 window.vl .primary-ring > button:hover {{ background: {p['panel2']}; }}
 window.vl .primary-ring > button:active {{ background: {p['line']}; }}
 window.vl .primary-ring > button:disabled {{ color: {p['muted']}; opacity: 1; }}
-window.vl .primary-ring.big > button {{ padding: 10px 24px; font-size: 15px; min-width: 190px; }}
+/* min-width is the content box: + 48px padding and the 4px ring give the Windows 190px / 138px widths. */
+window.vl .primary-ring.big > button {{ padding: 10px 24px; font-size: 15px; min-width: 138px; min-height: 20px; }}
+window.vl .primary-ring.detail > button {{ padding: 8px 24px; font-size: 13.5px; min-width: 86px; min-height: 18px; }}
 
 /* segmented toggle: a subtle boxed control, like the WPF Segment style */
 window.vl .segmented {{ background: transparent; border: 1px solid {p['line']}; border-radius: 4px; padding: 2px; }}
 window.vl .segmented button {{
   background: transparent; color: {p['muted']}; border: 1px solid transparent; border-radius: 3px;
-  padding: 2px 7px; font-size: 11.5px; box-shadow: none; min-height: 22px;
+  padding: 2px 7px; font-size: 11.5px; box-shadow: none; min-height: 18px;
 }}
 window.vl .segmented button:hover {{ background: {p['panel2']}; }}
 window.vl .segmented button:checked {{
@@ -169,12 +171,12 @@ window.vl .segmented button:checked {{
 }}
 
 /* check boxes */
-window.vl checkbutton {{ color: {p['text']}; padding: 2px 0; min-height: 32px; }}
+window.vl checkbutton {{ color: {p['text']}; padding: 1px 0; min-height: 22px; }}
 window.vl checkbutton.small {{ font-size: 11.5px; }}
-window.vl checkbutton.railcheck {{ min-height: 22px; padding: 0; font-size: 11px; }}
+window.vl checkbutton.railcheck {{ min-height: 20px; padding: 0; font-size: 11px; }}
 window.vl checkbutton check {{
-  background: transparent; border: 1px solid {p['line']}; border-radius: {small}; min-width: 16px;
-  min-height: 16px; margin: 0 9px 0 0; box-shadow: none; color: transparent;
+  background: transparent; border: 1px solid {p['line']}; border-radius: 3px; min-width: 15px;
+  min-height: 15px; margin: 0 9px 0 0; box-shadow: none; color: transparent;
 }}
 window.vl checkbutton check:checked {{
   background-color: {p['accent']}; border-color: {p['accent']}; color: {p['accent_text']};
@@ -187,17 +189,17 @@ window.vl progressbar progress {{
   background-color: transparent; background-image: linear-gradient(90deg, {prog});
   border: none; border-radius: {small}; min-height: 6px; margin: 0; min-width: 0;
 }}
-window.vl progressbar.thin trough, window.vl progressbar.thin progress {{ min-height: 3px; }}
+window.vl progressbar.thin trough, window.vl progressbar.thin progress {{ min-height: 2px; }}
 window.vl progressbar.bar4 trough, window.vl progressbar.bar4 progress {{ min-height: 4px; }}
 
 /* entries and text */
 window.vl entry {{
-  background: {p['panel2']}; color: {p['text']}; border: 1px solid {p['line']}; border-radius: {medium};
-  font-size: 12.5px; box-shadow: none; min-height: 30px; padding: 0 8px;
+  background: {p['panel2']}; color: {p['text']}; border: 1px solid {p['line']}; border-radius: 4px;
+  font-size: 12.5px; box-shadow: none; min-height: 24px; padding: 2px 8px;
   caret-color: {p['text']}; outline: none;
 }}
 window.vl entry.mono, window.vl entry.mono text {{ font-family: {MONO}; font-size: 11.5px; }}
-window.vl entry.railsearch {{ min-height: 26px; padding: 2px 8px; border-radius: 4px; font-size: 12px; }}
+window.vl entry.railsearch {{ min-height: 20px; padding: 2px 8px; border-radius: 4px; font-size: 12px; }}
 window.vl entry:focus-within {{ border-color: {p['accent']}; }}
 window.vl entry:disabled {{ background: {p['panel']}; color: {p['muted']}; opacity: 1; }}
 window.vl textview.log, window.vl textview.log text {{
@@ -226,14 +228,14 @@ window.vl scrollbar slider:hover {{ background: {p['muted']}; }}
 /* port table */
 window.vl list.ports, window.vl list.ports > row {{ background: transparent; }}
 window.vl list.ports > row {{
-  border-radius: {small}; margin: 1px 0; padding: 0; min-height: 36px; outline: none; box-shadow: none;
+  border-radius: 4px; margin: 1px 0; padding: 0; min-height: 36px; outline: none; box-shadow: none;
 }}
-window.vl list.ports > row:hover {{ background: {p['panel']}; }}
+window.vl list.ports > row:hover {{ background: {p['panel']}; box-shadow: inset 0 0 0 1px {p['line']}; }}
 window.vl list.ports > row:selected {{ background: {p['panel2']}; box-shadow: inset 0 0 0 1px {p['line']}; color: {p['text']}; }}
-window.vl list.ports > row .rail {{ min-width: 3px; border-radius: {pill}; margin: 7px 0; background: transparent; }}
+window.vl list.ports > row .rail {{ min-width: 3px; border-radius: 1.5px; margin: 7px 0; background: transparent; }}
 window.vl list.ports > row:selected .rail {{ background-image: linear-gradient(180deg, {rail}); }}
 window.vl .tablehead {{ border-bottom: 1px solid {p['line']}; }}
-window.vl .rowchip {{ background: {p['panel2']}; border: 1px solid {p['line']}; border-radius: {small}; padding: 0 5px; }}
+window.vl .rowchip {{ background: {p['panel2']}; border: 1px solid {p['line']}; border-radius: 3px; padding: 0 4px; }}
 window.vl .rowchip label {{ font-size: 11px; font-weight: 700; }}
 window.vl .chip {{ background: {p['panel2']}; border: 1px solid {p['line']}; border-radius: {small}; padding: 2px 7px; }}
 window.vl .chip label {{ font-family: {MONO}; font-size: 11px; color: {p['muted']}; }}
@@ -280,7 +282,7 @@ window.vl .playstat {{
 window.vl .favcard {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: {large}; padding: 16px; }}
 window.vl .chartcard {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: {large}; padding: 12px 14px; }}
 window.vl button.smallbtn {{ font-size: 11px; padding: 3px 8px; }}
-window.vl button.ghost.railtool {{ padding: 2px 4px; min-height: 22px; font-size: 11px; font-weight: 400; border-radius: 5px; }}
+window.vl button.ghost.railtool {{ padding: 2px 4px; min-height: 18px; font-size: 11px; font-weight: 400; border-radius: 5px; }}
 
 
 /* detail pane */
@@ -345,17 +347,17 @@ window.vl .banddot.mid, window.vl .banddot.accent {{ color: {p['accent']}; }}
 window.vl .banddot.ok, window.vl .banddot.success {{ color: {p['success']}; }}
 /* Settings: the same four-section window as the Windows build. */
 window.vl .settings-card {{
-  background: {p['panel']}; border: 1px solid {p['line']}; border-radius: {large}; padding: 16px;
+  background: {p['panel']}; border: 1px solid {p['line']}; border-radius: 10px; padding: 16px;
 }}
 window.vl .cardtitle {{ font-size: 12px; font-weight: 600; }}
 window.vl .settings-h1 {{ font-size: 20px; font-weight: 600; }}
 window.vl .navrail {{ border-right: 1px solid {p['line']}; padding: 18px 12px; }}
 window.vl .navrail button {{
-  background: transparent; border: none; border-radius: {medium}; padding: 7px 10px;
-  color: {p['muted']}; font-weight: 500;
+  background: transparent; border: 1px solid transparent; border-radius: 7px; padding: 4px 11px;
+  min-height: 22px; margin-bottom: 1px; color: {p['muted']}; font-size: 12.5px; font-weight: 400;
 }}
-window.vl .navrail button:hover {{ background: {p['panel']}; color: {p['text']}; }}
-window.vl .navrail button:checked {{ background: {p['panel2']}; color: {p['text']}; }}
+window.vl .navrail button:hover {{ background: {p['panel2']}; color: {p['text']}; }}
+window.vl .navrail button:checked {{ background: {p['panel2']}; color: {p['text']}; font-weight: 600; }}
 window.vl .goldrank {{ font-size: 24px; font-weight: 600; }}
 window.vl.deck .goldrank {{ font-size: 30px; }}
 window.vl .warn-card {{ background: {p['panel']}; border: 1px solid {p['warn']}; border-radius: {large}; padding: 11px 14px; }}
@@ -384,7 +386,8 @@ window.vl .stepnum {{
 
 /* dropdowns and popovers */
 window.vl dropdown > button, window.vl dropdown button.combo {{
-  background: {p['panel2']}; color: {p['text']}; border: 1px solid {p['line']}; border-radius: {medium}; padding: 6px 10px; min-height: 32px;
+  background: {p['panel2']}; color: {p['text']}; border: 1px solid {p['line']}; border-radius: 4px;
+  padding: 3px 8px; min-height: 22px; font-size: 12.5px;
 }}
 popover.background > contents, popover > contents {{
   background-color: {p['panel']}; color: {p['text']}; border: 1px solid {p['line']}; border-radius: {small};

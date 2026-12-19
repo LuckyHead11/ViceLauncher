@@ -10,7 +10,8 @@ APP_ID="io.github.luckyhead11.ViceLauncher"
 HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
 BIN="$HOME/.local/bin"
-DESKTOP="$DATA/applications/vicelauncher.desktop"
+DESKTOP="$DATA/applications/$APP_ID.desktop"
+DESKTOP_OLD="$DATA/applications/vicelauncher.desktop"
 ICON="$DATA/icons/hicolor/256x256/apps/$APP_ID.png"
 
 # Desktop entries are a command line: a path with a space has to be quoted and escaped.
@@ -26,7 +27,7 @@ if [[ "${1:-}" == "--uninstall" ]]; then
         esac
     done
     [[ -L "$BIN/vicelauncher" ]] && rm -f "$BIN/vicelauncher"
-    rm -f "$DESKTOP" "$ICON"
+    rm -f "$DESKTOP" "$DESKTOP_OLD" "$ICON"
     command -v update-desktop-database >/dev/null && update-desktop-database -q "$DATA/applications" || true
     if [[ "$PURGE" -eq 1 ]]; then
         # --purge also removes settings, caches and every port this launcher installed.
@@ -73,7 +74,8 @@ GenericName=GTA VI port launcher
 Comment=Install and run the public GTA VI PC port projects, with Proton for Windows builds
 Exec=$DESKTOP_EXEC
 TryExec=$HERE/vicelauncher
-Icon=$ICON
+# The application id names the desktop entry so desktop shells match the running window and its icon.
+Icon=$APP_ID
 Terminal=false
 Categories=Game;
 Keywords=GTA;Proton;Wine;launcher;
@@ -81,9 +83,10 @@ StartupNotify=true
 StartupWMClass=$APP_ID
 EOF
 chmod 644 "$DESKTOP"
+rm -f "$DESKTOP_OLD"
 
 command -v update-desktop-database >/dev/null && update-desktop-database -q "$DATA/applications" || true
-command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -q -t "$DATA/icons/hicolor" 2>/dev/null || true
+command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -q -f -t "$DATA/icons/hicolor" 2>/dev/null || true
 
 echo "Installed:"
 echo "  $BIN/vicelauncher -> $HERE/vicelauncher"

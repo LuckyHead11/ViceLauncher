@@ -77,7 +77,7 @@ def _session_weighted(rows, pick) -> float:
 from .settings_window import SettingsWindow
 from .tools_window import ToolsWindow
 from .whats_new_window import WhatsNewWindow
-from .widgets import (Bar, PrimaryButton, background, box, button, check, confirm, copy_text, count_text,
+from .widgets import (Bar, PrimaryButton, WrapRow, background, box, button, check, confirm, copy_text, count_text,
                       divider, field_label,
                       fit_to_screen, inform, label, logo, margins, open_uri, scrolled, segmented, style_window,
                       text_view, ui)
@@ -2820,81 +2820,64 @@ class MainWindow(Gtk.ApplicationWindow):
         # Two visible rows, matching the Windows port card.
         outer = box(True, 0)
 
-        def action_row() -> Gtk.FlowBox:
-            flow = Gtk.FlowBox()
-            flow.set_selection_mode(Gtk.SelectionMode.NONE)
-            flow.set_homogeneous(False)
-            flow.set_min_children_per_line(1)
-            flow.set_max_children_per_line(8)
-            flow.set_column_spacing(8)
-            flow.set_row_spacing(6)
-            return flow
+        def action_row() -> WrapRow:
+            return WrapRow(8)
 
         primary_row = action_row()
-        self.primary = PrimaryButton("", self._primary_clicked, big=True)
-        self.primary.button.set_size_request(138, -1)
-        primary_row.append(self.primary.widget)
-        self.mods_button = margins(button("Mods", "secondary", self._open_port_mods,
-                                          tooltip="The mods that work on this port, and what is installed"),
-                                   left=8)
-        self.mods_button.set_visible(False)
-        primary_row.append(self.mods_button)
-        self.cancel_button = margins(button("Cancel", "secondary", self._cancel_install), left=8)
-        self.cancel_button.set_visible(False)
-        primary_row.append(self.cancel_button)
-        self.tools_button = margins(button("Tools", "secondary", self._open_tools), left=8)
-        primary_row.append(self.tools_button)
-        self.no_mods_button = margins(button("Launch without mods", "ghost", self._launch_no_mods,
-                                             tooltip="Start this port with its mods folder ignored for this run"),
-                                      left=8)
-        self.no_mods_button.set_visible(False)
-        primary_row.append(self.no_mods_button)
-        primary_row.append(margins(button("Save manager", "secondary", self._open_save_manager,
-                                          tooltip="Keep, import, restore and share this port's saves"), left=8))
+        self.primary_row = primary_row
+        self.primary = PrimaryButton("", self._primary_clicked)
+        self.primary.widget.add_css_class("detail")
+        primary_row.add(self.primary.widget)
+        self.mods_button = primary_row.add(button("Mods", "secondary", self._open_port_mods,
+                                  tooltip="The mods that work on this port, and what is installed"), False)
+        self.no_mods_button = primary_row.add(
+            button("Launch without mods", "secondary", self._launch_no_mods,
+                   tooltip="Start this port with its mods folder ignored for this run"), False)
+        self.cancel_button = primary_row.add(button("Cancel", "secondary", self._cancel_install), False)
+        primary_row.add(button("Save manager", "secondary", self._open_save_manager,
+                              tooltip="Keep, import, restore and share this port's saves"))
         pinned = (self.settings.favorite_port or "").lower() == self.effort.id.lower()
-        primary_row.append(margins(button("\u2605 Pinned" if pinned else "\u2606 Pin to Play", "ghost",
-                                          self._toggle_favorite, tooltip="Pin this port to the Play screen"),
-                                   left=8))
+        primary_row.add(button("\u2605 Pinned" if pinned else "\u2606 Pin to Play", "ghost",
+                               self._toggle_favorite, tooltip="Pin this port to the Play screen"))
+        primary_row.add(margins(button("Tools", "ghost", self._open_tools), left=8))
         badge = box(False, 0, "runtime-chip")
         badge.set_valign(Gtk.Align.CENTER)
         self.runtime_badge = label("", "text", ellipsize=True, max_chars=26)
         badge.append(self.runtime_badge)
         badge.set_tooltip_text("How this port runs on Linux. Change it under Options \u2192 Runtime.")
-        badge.set_visible(not self.deck_layout)
-        primary_row.append(margins(badge, left=8))
+        primary_row.add(margins(badge, left=8), not self.deck_layout)
         self._update_runtime_badge()
         outer.append(primary_row)
         outer.append(margins(divider(), top=0, bottom=8))
 
         secondary_row = action_row()
-        secondary_row.append(button("Open folder", "ghost",
-                                    lambda: open_uri(self, paths.port_dir(self.settings, self.effort.id))))
-        secondary_row.append(margins(button("Desktop shortcut", "ghost", self._make_shortcut,
-                                            tooltip="Put a shortcut on the Desktop that starts this port"), left=4))
+        self.secondary_row = secondary_row
+        secondary_row.add(button("Open folder", "ghost",
+                                 lambda: open_uri(self, paths.port_dir(self.settings, self.effort.id))))
+        secondary_row.add(button("Desktop shortcut", "ghost", self._make_shortcut,
+                                 tooltip="Put a shortcut on the Desktop that starts this port"))
         repo_url = _repo_web((self.recipe.web_url if self.recipe is not None else "")
                              or self.effort.repo or "")
         if repo_url:
             repo_button = self._repo_button(repo_url)
             repo_button.remove_css_class("secondary")
             repo_button.add_css_class("ghost")
-            secondary_row.append(repo_button)
+            secondary_row.add(repo_button)
         prepared = bool(self.state is not None and self.state.shaders_prepared_at)
-        self.prep_button = margins(button("Prepare shaders again" if prepared else "Prepare shaders",
-                                          "ghost", self._prepare_clicked), left=4)
-        self.prep_button.set_visible(self._can_prepare())
-        secondary_row.append(self.prep_button)
+        self.prep_button = secondary_row.add(
+            button("Prepare shaders again" if prepared else "Prepare shaders", "ghost", self._prepare_clicked),
+            self._can_prepare())
         if self.settings.share_data is True and port_store.port_exists(self.settings, self.effort.id):
-            secondary_row.append(margins(button("Review", "ghost", self._open_review,
-                                                tooltip="Post a public review of this port: a verdict, and the "
-                                                        "machine it ran on."), left=4))
+            secondary_row.add(button("Review", "ghost", self._open_review,
+                                     tooltip="Post a public review of this port: a verdict, and the "
+                                             "machine it ran on."))
         if runners.is_user_entry(self.effort.id):
-            secondary_row.append(margins(button("Edit runner", "ghost", self._edit_runner_clicked), left=4))
-        self.log_toggle = margins(button("Log", "ghost", self._toggle_log), left=4)
+            secondary_row.add(button("Edit runner", "ghost", self._edit_runner_clicked))
+        self.log_toggle = secondary_row.add(button("Log", "ghost", self._toggle_log))
         self.log_toggle.set_sensitive(False)
-        secondary_row.append(self.log_toggle)
-        self.uninstall_button = margins(button("Uninstall", "danger", self._uninstall_clicked), left=4)
-        self.uninstall_button.set_visible(port_store.port_exists(self.settings, self.effort.id))
-        secondary_row.append(self.uninstall_button)
+        self.uninstall_button = secondary_row.add(
+            button("Uninstall", "danger", self._uninstall_clicked),
+            port_store.port_exists(self.settings, self.effort.id))
         outer.append(secondary_row)
 
         if self.state is not None and self.state.playtime_seconds >= 60:
@@ -3579,6 +3562,12 @@ class MainWindow(Gtk.ApplicationWindow):
         if self.effort is None or self.recipe is None or self.prep_button is None:
             return
         self.prep_button.set_label("Stop shaders")
+        if (self.effort.id or "").lower() == "pengvin":
+            try:
+                install_engine.ensure_pengvin_game_names(
+                    paths.game_dir(self.settings, self.effort.id), self.append_log)
+            except OSError as ex:
+                self.append_log("Could not prepare PengVIn's game folder names: " + str(ex))
         prep = shaders.ShaderPrep(self.settings, self.effort.id, self.recipe,
                                   lambda line: ui(self.append_log, line),
                                   lambda status: ui(self._shader_status, status))
@@ -4007,7 +3996,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 self._update_progress(InstallProgress("Ready", 100, "Installed · " + ago(new_state.installed_at_dt())))
                 self.set_status(f"{effort.name} is installed.")
                 if self.uninstall_button is not None:
-                    self.uninstall_button.set_visible(True)
+                    self.secondary_row.show_item(self.uninstall_button, True)
                 if current is not None:
                     current.set_unknown()
                 self._update_runtime_badge()
@@ -4508,6 +4497,23 @@ class MainWindow(Gtk.ApplicationWindow):
                     game_exe = install_engine.find_game_exe(game_dir, exclude=exe)
             except Exception as ex:
                 self.append_log("Could not sync new game files: " + str(ex))
+        if (effort.id or "").lower() == "pengvin" and os.path.isdir(game_dir):
+            try:
+                if game_exe is None and self.settings.game_folder:
+                    real = install_engine.find_real_game_exe(self.settings.game_folder, min_bytes=0)
+                    if real:
+                        install_engine.link_game_exe_into(game_dir, real, self.append_log)
+                install_engine.ensure_pengvin_game_names(game_dir, self.append_log)
+                game_exe = install_engine.find_game_exe(game_dir, exclude=exe)
+            except OSError as ex:
+                self.append_log("Could not prepare PengVIn's game folder names: " + str(ex))
+            if game_exe is None:
+                msg = (f"No game_scarlett_master.exe was found in {self.settings.game_folder or game_dir} or beside it. "
+                       "Put the game's executable (about 115 MB) in the game folder, then press Launch again.")
+                self.set_status("GAME EXECUTABLE MISSING")
+                self.append_log("Cannot launch: " + msg)
+                inform(self, "Game executable missing", msg)
+                return
         mapper = proton.to_wine_path if use_proton else None
         try:
             argv = launcher.build_argv(recipe, self.flags, game_dir, game_exe, map_path=mapper)
@@ -4643,6 +4649,10 @@ class MainWindow(Gtk.ApplicationWindow):
                                "Settings > Proton & compatibility. See the log.")
 
         def work_fn() -> LaunchAttempt:
+            if (effort.id or "").lower() == "pengvin":
+                ui(self._set_launch_status, "Preparing PengVIn…")
+                install_engine.ensure_pengvin_runtime(
+                    recipe, exe, work, lambda line: self.enqueue(line, True), cancel)
             attempt = run_with_fallback(exe, argv)
             # A fast failure with a command-line complaint: these packages often ship a launcher and a
             # separate engine binary. Retry once against the engine, which is what runs a title.
@@ -4917,6 +4927,8 @@ class MainWindow(Gtk.ApplicationWindow):
         if "no such file" in low and "game_scarlett_master" in low:
             self.append_log("Fix: the folder in Settings does not hold the game executable. Point it at the folder "
                             "that does.")
+        if "has no game_scarlett_master" in low:
+            self.append_log("Fix: put game_scarlett_master.exe in the game folder chosen in Settings, then launch again.")
         if "storage" in low and "denied" in low:
             self.append_log(f"Fix: a port could not write its cache. Check that {paths.local_root()} is writable.")
         if "vk_error" in low or "vkcreateinstance" in low or "no adapters found" in low:
@@ -5006,29 +5018,32 @@ class MainWindow(Gtk.ApplicationWindow):
             self.primary.set_tooltip_text(
                 "The author has not published this build, so there is nothing to install or launch.")
             if self.no_mods_button is not None:
-                self.no_mods_button.set_visible(False)
-            self.cancel_button.set_visible(False)
+                self.primary_row.show_item(self.no_mods_button, False)
+            self.primary_row.show_item(self.cancel_button, False)
             return
         if self.no_mods_button is not None:
-            self.no_mods_button.set_visible(False)
+            self.primary_row.show_item(self.no_mods_button, False)
         this_uninstalling = (self.uninstalling_id is not None and self.effort is not None
                              and self.uninstalling_id == self.effort.id)
         this_busy = self.busy and self.effort is not None and self.installing_id == self.effort.id
         self.primary.set_sensitive(True)
-        self.cancel_button.set_visible(this_busy and not this_uninstalling)
+        self.primary_row.show_item(self.cancel_button, this_busy and not this_uninstalling)
         if self.install_all_button is not None:
             self.install_all_button.set_sensitive(not self.busy and not self.running)
         if self.update_all_button is not None:
             self.update_all_button.set_sensitive(not self.busy and not self.running)
         if self.prep_button is not None:
-            self.prep_button.set_visible(self._can_prepare() and not self.busy and not self.running
-                                         and self.prep is None)
+            self.secondary_row.show_item(
+                self.prep_button,
+                self._can_prepare() and not self.busy and not self.running and self.prep is None)
         if self.uninstall_button is not None and self.effort is not None:
-            self.uninstall_button.set_visible(port_store.port_exists(self.settings, self.effort.id))
+            self.secondary_row.show_item(
+                self.uninstall_button, port_store.port_exists(self.settings, self.effort.id))
             self.uninstall_button.set_sensitive(not self.busy and not self.running)
         if self.mods_button is not None and self.effort is not None:
             # A mod's page belongs to a port that is here: nothing can be installed into a missing one.
-            self.mods_button.set_visible(port_store.port_exists(self.settings, self.effort.id))
+            self.primary_row.show_item(
+                self.mods_button, port_store.port_exists(self.settings, self.effort.id))
             self.mods_button.set_sensitive(not self.busy and not self.running)
         if this_uninstalling:
             self.primary.set_label("Uninstalling…")
@@ -5061,7 +5076,7 @@ class MainWindow(Gtk.ApplicationWindow):
             self.primary.set_label("Launch" + (f" ({count} mod{'s' if count != 1 else ''})" if count else ""))
             # Always here beside Launch: the folder is parked for the run, whatever the core reads.
             if self.no_mods_button is not None:
-                self.no_mods_button.set_visible(True)
+                self.primary_row.show_item(self.no_mods_button, True)
             return
         if (self.effort is not None and not port_store.port_exists(self.settings, self.effort.id)
                 and (self.recipe is None or (self.recipe.source.type or "") == "manual"

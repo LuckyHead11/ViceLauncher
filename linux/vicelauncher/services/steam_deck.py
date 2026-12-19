@@ -14,11 +14,14 @@ import sys
 import zlib
 from typing import Dict, List, Optional, Tuple
 
+from .. import APP_ID
 from . import paths, port_store, recipe_store, runners
 
 # Binary VDF types Steam uses. 0x00 = object, 0x01 = string, 0x02 = int32, 0x07 = uint64.
 _B_OBJ, _B_STR, _B_INT, _B_U64, _B_END = 0x00, 0x01, 0x02, 0x07, 0x08
 _LABEL = "ViceLauncher"
+_LAUNCHER_DESKTOP = f"{APP_ID}.desktop"
+_LEGACY_LAUNCHER_DESKTOP = "vicelauncher.desktop"
 
 
 # ----------------------------------------------------------------------------- device detection
@@ -156,7 +159,7 @@ def _write_desktop(settings, ids: List[str], include_launcher: bool = True) -> L
             f"Icon={icon or 'applications-games'}\n"
             "Terminal=false\n"
             "Categories=Game;\n"
-            "StartupWMClass=ViceLauncher\n"
+            f"StartupWMClass={APP_ID}\n"
         )
         try:
             tmp = path + ".tmp"
@@ -169,7 +172,7 @@ def _write_desktop(settings, ids: List[str], include_launcher: bool = True) -> L
             pass
 
     if include_launcher:
-        put("vicelauncher.desktop", _LABEL, "The ports, at a glance", "")
+        put(_LAUNCHER_DESKTOP, _LABEL, "The ports, at a glance", "")
     for pid in ids:
         entry = runners.find(pid)
         name = entry.name if entry else pid
@@ -409,10 +412,10 @@ def unregister(port_ids: Optional[List[str]] = None) -> str:
     for filename in os.listdir(folder) if os.path.isdir(folder) else []:
         if not filename.endswith(".desktop"):
             continue
-        mine = filename == "vicelauncher.desktop" or filename.startswith("vicelauncher-")
+        mine = filename in (_LAUNCHER_DESKTOP, _LEGACY_LAUNCHER_DESKTOP) or filename.startswith("vicelauncher-")
         if not mine:
             continue
-        if ids and not (filename == "vicelauncher.desktop" or
+        if ids and not (filename in (_LAUNCHER_DESKTOP, _LEGACY_LAUNCHER_DESKTOP) or
                         any(filename == f"vicelauncher-{pid}.desktop" for pid in ids)):
             continue
         try:

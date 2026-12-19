@@ -55,8 +55,9 @@ class SettingsWindow(Gtk.Window):
         # The same four sections, in the same order as the Windows settings window.
         rail = box(True, 0, "navrail")
         rail.set_size_request(182, -1)
+        rail.set_hexpand(False)
         body.append(rail)
-        rail.append(margins(label("SETTINGS", "colhead"), left=10, top=4, bottom=10))
+        rail.append(margins(label("SETTINGS", "colhead"), left=10, bottom=10))
 
         self.stack = Gtk.Stack()
         self.stack.set_hexpand(True)
@@ -69,7 +70,6 @@ class SettingsWindow(Gtk.Window):
                            ("sessions", "Statistics"), ("advanced", "Advanced")):
             nav = Gtk.ToggleButton(label=title)
             nav.set_halign(Gtk.Align.FILL)
-            nav.set_hexpand(True)
             child = nav.get_child()
             if isinstance(child, Gtk.Label):
                 child.set_xalign(0)
@@ -83,7 +83,10 @@ class SettingsWindow(Gtk.Window):
 
         def page(key: str, title: str, blurb: str) -> Gtk.Box:
             content_box = box(True, 0)
-            content_box.set_size_request(700, -1)
+            content_box.set_size_request(720, -1)
+            content_box.set_halign(Gtk.Align.START)
+            content_box.set_valign(Gtk.Align.START)
+            content_box.set_hexpand(False)
             content_box.set_margin_top(20)
             content_box.set_margin_bottom(24)
             content_box.set_margin_start(26)
@@ -93,16 +96,16 @@ class SettingsWindow(Gtk.Window):
             holder = box(True, 0)
             content_box.append(holder)
             column = box(True, 0)
-            column.set_halign(Gtk.Align.CENTER)
+            column.set_halign(Gtk.Align.FILL)
             column.set_hexpand(True)
             column.append(content_box)
-            sw = scrolled(column, h=True)
+            sw = scrolled(column, h=False)
             sw.set_vexpand(True)
             self.stack.add_named(sw, key)
             return holder
 
         def card(title: str) -> Gtk.Box:
-            panel = box(True, 8, "settings-card")
+            panel = box(True, 0, "settings-card")
             if title.strip():
                 panel.append(margins(label(title, "cardtitle"), bottom=10))
             return panel

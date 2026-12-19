@@ -2328,7 +2328,7 @@
       "files": [
         {
           "path": "setup.sh",
-          "text": "#!/usr/bin/env bash\nset -euo pipefail\n\napp=$(cd -- \"$(dirname -- \"$0\")\" && pwd)\ncd \"$app\"\n\necho \"Building PengVIn from source (release, locked). The first build downloads crates and can take a while...\"\nexport CARGO_TARGET_DIR=\"$app/target\"\ncargo build --release --locked -p pengvin\nexe=\"$app/target/release/pengvin\"\nif [ ! -x \"$exe\" ]; then\n  echo \"PengVIn: cargo finished without producing target/release/pengvin.\" >&2\n  exit 40\nfi\n\"$exe\" --version\n\ndata=\"${XDG_DATA_HOME:-$HOME/.local/share}/PengVIn\"\nmkdir -p \"$data\"\ncommit=$(git -C \"$app\" rev-parse HEAD)\nbuild=\"$data/build\"\n# PengVIn builds on-demand native mods from ~/.local/share/PengVIn/build; keep it at the installed commit.\nif [ -e \"$build\" ]; then\n  if git -C \"$build\" rev-parse --git-dir >/dev/null 2>&1; then\n    git -C \"$build\" cat-file -e \"$commit^{commit}\" 2>/dev/null || git -C \"$build\" fetch -q \"$app\" \"$commit\" 2>/dev/null || true\n    git -C \"$build\" checkout -q -f --detach \"$commit\" 2>/dev/null || rm -rf -- \"$build\"\n  else\n    rm -rf -- \"$build\"\n  fi\nfi\nif [ ! -e \"$build\" ]; then\n  git -C \"$app\" worktree prune\n  git -C \"$app\" worktree add -q --detach \"$build\" \"$commit\"\nfi\ngit -C \"$build\" clean -qfd\n\necho \"Installing PengVIn into $data ...\"\n\"$exe\" install --source \"$app\"\nchmod +x \"$app/run.sh\" \"$app/shaders.sh\"\n"
+          "text": "#!/usr/bin/env bash\nset -euo pipefail\n\napp=$(cd -- \"$(dirname -- \"$0\")\" && pwd)\ncd \"$app\"\n\necho \"Building PengVIn from source (release, locked). The first build downloads crates and can take a while...\"\nexport CARGO_TARGET_DIR=\"$app/target\"\ncargo build --release --locked -p pengvin\nexe=\"$app/target/release/pengvin\"\nif [ ! -x \"$exe\" ]; then\n  echo \"PengVIn: cargo finished without producing target/release/pengvin.\" >&2\n  exit 40\nfi\n\"$exe\" --version\n\ndata=\"${XDG_DATA_HOME:-$HOME/.local/share}/PengVIn\"\nmkdir -p \"$data\"\ncommit=$(git -C \"$app\" rev-parse HEAD)\nbuild=\"$data/build\"\n# PengVIn builds on-demand native mods from ~/.local/share/PengVIn/build; keep it at the installed commit.\nif [ -e \"$build\" ]; then\n  if git -C \"$build\" rev-parse --git-dir >/dev/null 2>&1; then\n    git -C \"$build\" cat-file -e \"$commit^{commit}\" 2>/dev/null || git -C \"$build\" fetch -q \"$app\" \"$commit\" 2>/dev/null || true\n    git -C \"$build\" checkout -q -f --detach \"$commit\" 2>/dev/null || rm -rf -- \"$build\"\n  else\n    rm -rf -- \"$build\"\n  fi\nfi\nif [ ! -e \"$build\" ]; then\n  git -C \"$app\" worktree prune\n  git -C \"$app\" worktree add -q --detach \"$build\" \"$commit\"\nfi\ngit -C \"$build\" clean -qfd\n\necho \"Installing PengVIn into $data ...\"\n\"$exe\" install --source \"$app\"\nunset CARGO_TARGET_DIR\necho \"Setting up PengVIn's patched RADV and graphics dependencies ...\"\n\"$exe\" setup\nchmod +x \"$app/run.sh\" \"$app/shaders.sh\"\n"
         },
         {
           "path": "run.sh",
@@ -2342,7 +2342,14 @@
       "setupTools": [
         "glslangValidator",
         "rustup",
-        "cc"
+        "cc",
+        "c++",
+        "python3",
+        "pkg-config",
+        "ninja",
+        "make",
+        "flex",
+        "bison"
       ],
       "flags": [
         {

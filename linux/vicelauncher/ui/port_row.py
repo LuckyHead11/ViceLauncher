@@ -245,7 +245,7 @@ class PortRow:
 
         top = box(False, 0)
         self.name_label = label(e.name, "semibold", ellipsize=True, selectable=False)
-        self.name_label.set_hexpand(True)
+        self.name_label.set_max_width_chars(24)
         top.append(self.name_label)
         self.warn = label("\u26a0", "warn-text", "small", selectable=False)
         self.warn.set_margin_start(6)
@@ -256,12 +256,15 @@ class PortRow:
         self.trend_label = label("", "success-text", "small", selectable=False)
         self.trend_label.set_margin_start(6)
         top.append(self.trend_label)
-        top.append(label("FIT", "mono", "muted", "tiny", selectable=False))
-        self.fit_label = label("", "mono12", selectable=False)
+        fit_caption = label("FIT", "mono", "muted", selectable=False)
+        fit_caption.set_margin_start(8)
+        fit_caption.set_margin_end(4)
+        top.append(fit_caption)
+        self.fit_label = label("", "mono", selectable=False)
         top.append(self.fit_label)
         stack.append(top)
 
-        bottom = box(False, 6)
+        bottom = box(False, 4)
         self.nv_chip = chip("NVIDIA", "nvidia-text")
         self.amd_chip = chip("AMD", "amd-text")
         self.intel_chip = chip("INTEL", "intel-text")
@@ -273,13 +276,11 @@ class PortRow:
         bottom.append(self.linux_chip)
         bottom.append(self.nuked_chip)
         self.pct_label = label("", "mono", "muted", selectable=False)
+        self.pct_label.set_margin_start(2)
         bottom.append(self.pct_label)
         self.reviews_label = label("", "mono", "muted", "tiny", selectable=False)
+        self.reviews_label.set_margin_start(4)
         bottom.append(self.reviews_label)
-
-        spacer = box(False)
-        spacer.set_hexpand(True)
-        bottom.append(spacer)
         stack.append(bottom)
 
     def refresh(self) -> None:

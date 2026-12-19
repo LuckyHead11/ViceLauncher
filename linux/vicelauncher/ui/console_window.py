@@ -713,6 +713,7 @@ class ConsoleWindow(Gtk.Window):
         self._prompting = True
 
         def answer(ok: bool):
+            # Cancel closes the prompt, not the console: allow the next close request to ask again.
             self._prompting = False
             if ok:
                 self._stop()

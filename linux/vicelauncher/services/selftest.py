@@ -490,9 +490,57 @@ def run() -> int:
                   r.prep.type == "setup-cmd"
                   and "cargo build --release --locked -p pengvin" in pv_setup
                   and '"$exe" install --source "$app"' in pv_setup
+                  and '"$exe" setup' in pv_setup
                   and "worktree add" in pv_setup and "XDG_DATA_HOME" in pv_setup
                   and "glslangValidator" in r.setup_tools and "cc" in r.setup_tools
                   and "rustup" in r.setup_tools, r.prep.type)
+            check("PengVIn's installer sets up its patched RADV build tools",
+                  {"glslangValidator", "rustup", "cc", "c++", "python3", "pkg-config",
+                   "ninja", "make", "flex", "bison"} <= set(r.setup_tools), str(r.setup_tools))
+            if os.name != "nt":
+                pv_game = tempfile.mkdtemp(prefix="vl-pengvin-names-")
+                try:
+                    with open(os.path.join(pv_game, "GAME_SCARLETT_MASTER.EXE"), "wb") as f:
+                        f.write(b"MZ" + b"\0" * 64)
+                    with open(os.path.join(pv_game, "SHADERS.RPF"), "wb") as f:
+                        f.write(b"rpf")
+                    os.makedirs(os.path.join(pv_game, "Content"))
+                    with open(os.path.join(pv_game, "Content", "msvcp140.DLL"), "wb") as f:
+                        f.write(b"MZ")
+                    pv_made = install_engine.ensure_pengvin_game_names(pv_game)
+                    check("PengVIn gets exact lowercase game names without renaming the originals",
+                          os.path.isfile(os.path.join(pv_game, "game_scarlett_master.exe"))
+                          and os.path.islink(os.path.join(pv_game, "game_scarlett_master.exe"))
+                          and os.path.isfile(os.path.join(pv_game, "shaders.rpf"))
+                          and os.path.isfile(os.path.join(pv_game, "msvcp140.dll"))
+                          and os.path.isfile(os.path.join(pv_game, "GAME_SCARLETT_MASTER.EXE"))
+                          and os.path.isfile(os.path.join(pv_game, "SHADERS.RPF"))
+                          and {"game_scarlett_master.exe", "shaders.rpf",
+                               "msvcp140.dll"} <= set(pv_made), str(pv_made))
+                finally:
+                    from . import fs_util as _fsu
+                    _fsu.delete_tree(pv_game)
+            if os.name != "nt":
+                pv_root = tempfile.mkdtemp(prefix="vl-pengvin-near-")
+                try:
+                    os.makedirs(os.path.join(pv_root, "GTA6_Xbox"))
+                    os.makedirs(os.path.join(pv_root, "EXE"))
+                    pe = bytearray(0x200)
+                    pe[0:2] = b"MZ"
+                    pe[0x3C:0x40] = (0x80).to_bytes(4, "little")
+                    pe[0x80:0x84] = b"PE\0\0"
+                    pe[0x98:0x9A] = (0x20B).to_bytes(2, "little")
+                    with open(os.path.join(pv_root, "EXE", "game_scarlett_master.exe"), "wb") as f:
+                        f.write(pe)
+                    near = install_engine.find_real_game_exe(os.path.join(pv_root, "GTA6_Xbox"), min_bytes=0)
+                    ws = os.path.join(pv_root, "ws", "game")
+                    linked = install_engine.link_game_exe_into(ws, near or "")
+                    check("a game executable kept beside the chosen folder is found and linked into the workspace",
+                          near is not None and linked is not None and os.path.isfile(linked),
+                          f"{near} -> {linked}")
+                finally:
+                    from . import fs_util as _fsu
+                    _fsu.delete_tree(pv_root)
             check("PengVIn runs its installed binary against the linked game folder",
                   r.run.exe == "app/run.sh" and r.run.args == 'run --game "{game}"'
                   and "current/pengvin" in pv_run and 'exec "$exe" "$@"' in pv_run,
@@ -2490,7 +2538,7 @@ def run() -> int:
             check("unregister removes only the launcher's shortcuts", names == ["A real game", "Another"],
                   repr(names))
             check("and the picker entries", not os.path.exists(
-                os.path.join(tmp, "applications", "vicelauncher.desktop")))
+                os.path.join(tmp, "applications", "io.github.luckyhead11.ViceLauncher.desktop")))
         finally:
             (steam_deck._shortcuts_files, steam_deck._launcher, steam_deck.launcher_icon,
              steam_deck.steam_running, steam_deck.applications_dir) = saved

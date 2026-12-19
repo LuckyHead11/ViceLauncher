@@ -788,6 +788,10 @@ TOOL_PACKAGES = {
     "make": {"fedora": "make", "debian": "make", "arch": "make", "suse": "make"},
     "flex": {"fedora": "flex", "debian": "flex", "arch": "flex", "suse": "flex"},
     "bison": {"fedora": "bison", "debian": "bison", "arch": "bison", "suse": "bison"},
+    "c++": {"fedora": "gcc-c++", "debian": "g++", "arch": "gcc", "suse": "gcc-c++"},
+    "python3": {"fedora": "python3", "debian": "python3", "arch": "python", "suse": "python3"},
+    "pkg-config": {"fedora": "pkgconf-pkg-config", "debian": "pkg-config", "arch": "pkgconf",
+                   "suse": "pkgconf-pkg-config"},
     "wine": {"fedora": "wine", "debian": "wine", "arch": "wine", "suse": "wine"},
 }
 

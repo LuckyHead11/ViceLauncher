@@ -9,7 +9,7 @@ from typing import Callable, Iterable, Optional
 
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango
 
-from .. import resource
+from .. import APP_ID, resource
 from ..services import debug_log, notifier
 from . import theme
 
@@ -99,6 +99,34 @@ def button(text: str, kind: str = "secondary", on_click: Optional[Callable] = No
     if tooltip:
         b.set_tooltip_text(tooltip)
     return b
+
+
+class WrapRow(Gtk.FlowBox):
+    """A wrapping row packed from the left, without the gaps FlowBox leaves when it fills or wraps hidden items."""
+
+    def __init__(self, spacing: int = 8) -> None:
+        super().__init__()
+        self.set_selection_mode(Gtk.SelectionMode.NONE)
+        self.set_homogeneous(False)
+        self.set_min_children_per_line(1)
+        self.set_max_children_per_line(16)
+        self.set_column_spacing(spacing)
+        self.set_row_spacing(spacing)
+        self.set_halign(Gtk.Align.START)
+        self.set_valign(Gtk.Align.START)
+
+    def add(self, child: Gtk.Widget, visible: bool = True) -> Gtk.Widget:
+        self.append(child)
+        self.show_item(child, visible)
+        return child
+
+    def show_item(self, child: Optional[Gtk.Widget], visible: bool) -> None:
+        if child is None:
+            return
+        child.set_visible(visible)
+        wrapper = child.get_parent()
+        if wrapper is not None:
+            wrapper.set_visible(visible)
 
 
 class PrimaryButton:
@@ -291,6 +319,13 @@ def fit_to_screen(win: Gtk.Window, width: int, height: int) -> None:
 
 def style_window(win: Gtk.Window) -> None:
     win.add_css_class("vl")
+    try:
+        # X11/compositors that still read the window's icon name get the app icon too; Wayland
+        # matches the application id to the installed $APP_ID.desktop entry and its icon.
+        if hasattr(win, "set_icon_name"):
+            win.set_icon_name(APP_ID)
+    except Exception:  # noqa: BLE001 - an icon name must never stop a window opening
+        pass
     if theme.deck_on():
         win.add_css_class("deck")
 
@@ -384,10 +419,14 @@ def confirm(parent: Gtk.Window, message: str, detail: str, ok: str, on_answer: C
     root.append(row)
 
     def closed(*_args):
+        nonlocal answered
         if answered:
             return False
-        answer(False)
-        return True
+        # Closing the prompt with its window X is a No: let GTK finish closing it instead of
+        # calling win.close() recursively here, which GTK ignores and leaves the prompt stuck.
+        answered = True
+        on_answer(False)
+        return False
 
     win.connect("close-request", closed)
     _present_dialog(win, parent)
