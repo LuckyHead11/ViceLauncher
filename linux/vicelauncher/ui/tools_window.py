@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 from typing import Callable, List, Optional
 
-from gi.repository import GLib, Gtk
+from gi.repository import GLib, Gio, Gtk
 
 from ..model import Effort, GameFolderScan, PortState, Recipe, Settings
 from ..services import activity, gamecheck, paths, port_store, prefs, saves, shaders
@@ -250,7 +250,7 @@ class ToolsWindow(Gtk.Window):
         f = Gtk.FileFilter()
         f.set_name("Save archives (*.zip)")
         f.add_pattern("*.zip")
-        store = Gtk.FileFilterStore()
+        store = Gio.ListStore.new(Gtk.FileFilter)
         store.append(f)
         dlg.set_filters(store)
         dlg.open(self, None, lambda d, res: self._picked(d, res, on_pick))

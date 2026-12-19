@@ -67,6 +67,8 @@ def fetch_readme(recipe: Recipe) -> Optional[str]:
     if not recipe.repo.strip():
         return None
     url = recipe.readme_url
+    if not url:
+        return None
     try:
         text = http.get_text(url, timeout=15)
         return text[:200_000]

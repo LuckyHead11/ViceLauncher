@@ -6,7 +6,7 @@ from typing import Callable, List, Optional
 
 from gi.repository import Gtk
 
-from .widgets import box, button, count_text, fit_to_screen, label, margins, scrolled, style_window
+from .widgets import Bar, box, button, count_text, fit_to_screen, label, margins, scrolled, style_window
 
 
 class InstallQueueWindow(Gtk.Window):
@@ -32,9 +32,9 @@ class InstallQueueWindow(Gtk.Window):
         root.append(label(f"{verb} queue", "h-big"))
         self.current = label(f"{verb}ing the queue…", "meta", wrap=True)
         root.append(self.current)
-        self.progress = Gtk.ProgressBar()
+        self.progress = Bar()
         self.progress.set_visible(False)
-        root.append(self.progress)
+        root.append(self.progress.widget)
 
         self.listbox = Gtk.ListBox()
         self.listbox.add_css_class("ports")
@@ -114,7 +114,7 @@ class InstallQueueWindow(Gtk.Window):
             self.progress.set_indeterminate(True)
         else:
             self.progress.set_indeterminate(False)
-            self.progress.set_fraction(max(0.0, min(1.0, (percent or 0) / 100.0)))
+            self.progress.set_value(percent)
         if detail:
             self.current.set_text(detail)
 

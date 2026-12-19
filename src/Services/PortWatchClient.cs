@@ -515,6 +515,8 @@ public static class PortWatchClient
             if (old.Blockers.Length == 0) old.Blockers = fresh.Blockers;
             MergeGpu(old, fresh.Gpu);
             old.Verified = old.Verified || fresh.Verified;
+            if (old.Platform.Length == 0 && fresh.Platform.Length > 0) old.Platform = fresh.Platform;
+            if (old.LinuxFit == 0 && fresh.LinuxFit > 0) old.LinuxFit = fresh.LinuxFit;
         }
 
         void Add(Effort effort)
@@ -762,7 +764,13 @@ public static class PortWatchClient
         {
             var runner = RunnerCatalog.Find(effort.Id);
             if (runner is null) continue;
-            MergeGpu(effort, runner.Gpu ?? Array.Empty<string>());
+            // A shipped runner that targets one vendor and only runs natively on Linux is authoritative
+            // for the GPU list: community reports from other vendors or Windows do not widen its targets.
+            if (string.Equals(runner.Platform, "linux", StringComparison.OrdinalIgnoreCase)
+                && runner.Gpu is { Length: > 0 })
+                effort.Gpu = NormalizeGpuNames(runner.Gpu);
+            else
+                MergeGpu(effort, runner.Gpu ?? Array.Empty<string>());
             if (effort.Repo.Length == 0)
                 effort.Repo = runner.Recipe?.Repo is { Length: > 0 } rr ? rr : runner.Repo ?? "";
             if (effort.Platform.Length == 0) effort.Platform = runner.Platform ?? "";

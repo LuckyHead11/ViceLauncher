@@ -3,28 +3,130 @@
   "display": "PengVIn",
   "repo": "rad:z2K8fticzSEZb5PF9YDFk2GHY3V3b@iris.radicle.network",
   "branch": "main",
-  "homepage": "rad:z2K8fticzSEZb5PF9YDFk2GHY3V3b@iris.radicle.network",
+  "homepage": "https://radicle.network/nodes/iris.radicle.network/rad%3Az2K8fticzSEZb5PF9YDFk2GHY3V3b",
   "source": {
     "type": "git",
     "dest": "app"
   },
   "prep": {
-    "type": "none"
+    "type": "setup-cmd",
+    "args": ""
   },
   "run": {
-    "exe": "app\\pengvin.exe",
-    "args": "",
+    "exe": "app/run.sh",
+    "args": "run --game \"{game}\"",
     "workingDir": "app"
   },
-  "flags": [],
+  "shaderPrep": {
+    "exe": "app/shaders.sh",
+    "args": "",
+    "label": "Prepare shaders"
+  },
+  "files": [
+    {
+      "path": "setup.sh",
+      "text": "#!/usr/bin/env bash\nset -euo pipefail\n\napp=$(cd -- \"$(dirname -- \"$0\")\" && pwd)\ncd \"$app\"\n\necho \"Building PengVIn from source (release, locked). The first build downloads crates and can take a while...\"\nexport CARGO_TARGET_DIR=\"$app/target\"\ncargo build --release --locked -p pengvin\nexe=\"$app/target/release/pengvin\"\nif [ ! -x \"$exe\" ]; then\n  echo \"PengVIn: cargo finished without producing target/release/pengvin.\" >&2\n  exit 40\nfi\n\"$exe\" --version\n\ndata=\"${XDG_DATA_HOME:-$HOME/.local/share}/PengVIn\"\nmkdir -p \"$data\"\ncommit=$(git -C \"$app\" rev-parse HEAD)\nbuild=\"$data/build\"\n# PengVIn builds on-demand native mods from ~/.local/share/PengVIn/build; keep it at the installed commit.\nif [ -e \"$build\" ]; then\n  if git -C \"$build\" rev-parse --git-dir >/dev/null 2>&1; then\n    git -C \"$build\" cat-file -e \"$commit^{commit}\" 2>/dev/null || git -C \"$build\" fetch -q \"$app\" \"$commit\" 2>/dev/null || true\n    git -C \"$build\" checkout -q -f --detach \"$commit\" 2>/dev/null || rm -rf -- \"$build\"\n  else\n    rm -rf -- \"$build\"\n  fi\nfi\nif [ ! -e \"$build\" ]; then\n  git -C \"$app\" worktree prune\n  git -C \"$app\" worktree add -q --detach \"$build\" \"$commit\"\nfi\ngit -C \"$build\" clean -qfd\n\necho \"Installing PengVIn into $data ...\"\n\"$exe\" install --source \"$app\"\nchmod +x \"$app/run.sh\" \"$app/shaders.sh\"\n"
+    },
+    {
+      "path": "run.sh",
+      "text": "#!/bin/sh\nset -eu\ndata=\"${XDG_DATA_HOME:-$HOME/.local/share}/PengVIn\"\nexe=\"$data/current/pengvin\"\nif [ ! -x \"$exe\" ]; then\n  echo \"PengVIn is not installed yet at $exe. Press Install in ViceLauncher first.\" >&2\n  exit 13\nfi\nexec \"$exe\" \"$@\"\n"
+    },
+    {
+      "path": "shaders.sh",
+      "text": "#!/bin/sh\nset -eu\napp=$(CDPATH= cd -- \"$(dirname -- \"$0\")\" && pwd)\nport=$(dirname -- \"$app\")\ndata=\"${XDG_DATA_HOME:-$HOME/.local/share}/PengVIn\"\nexe=\"$data/current/pengvin\"\nif [ ! -x \"$exe\" ]; then\n  echo \"PengVIn is not installed yet at $exe. Press Install in ViceLauncher first.\" >&2\n  exit 13\nfi\nexec \"$exe\" shaders --game \"$port/game\" compile\n"
+    }
+  ],
+  "setupTools": [
+    "glslangValidator",
+    "rustup",
+    "cc"
+  ],
+  "flags": [
+    {
+      "key": "--precompile {value}",
+      "label": "Shader precompile before play",
+      "desc": "smart compiles the essential shaders first, first the previously used ones, all everything, off none. Leave unticked for PengVIn's own default (all); smart starts much sooner on the first run.",
+      "kind": "Value",
+      "default": "smart",
+      "value": "smart",
+      "section": "Shaders"
+    },
+    {
+      "key": "--set display.output={value}",
+      "label": "Output resolution",
+      "desc": "monitor matches the screen, or a size such as 1920x1080, 2560x1440 or 3840x2160.",
+      "kind": "Value",
+      "default": "2560x1440",
+      "value": "2560x1440",
+      "section": "Display"
+    },
+    {
+      "key": "--set display.upscaler={value}",
+      "label": "Upscaler",
+      "desc": "title keeps the built-in TAAU, fsr4 uses AMD FSR 4 on RDNA 2+, fsr3 uses AMD FSR 3.1, then dlss, xess or off for native resolution.",
+      "kind": "Value",
+      "default": "fsr4",
+      "value": "fsr4",
+      "section": "Display"
+    },
+    {
+      "key": "--set display.upscaler_quality={value}",
+      "label": "Upscaler quality",
+      "desc": "native, ultra_quality, quality, balanced, performance or ultra_performance. Lower is faster but blurrier.",
+      "kind": "Value",
+      "default": "quality",
+      "value": "quality",
+      "section": "Display"
+    },
+    {
+      "key": "--set display.frame_generation={value}",
+      "label": "Frame generation",
+      "desc": "off, fsr (AMD FSR frame generation), lite or full (DLSS frame generation), xefg or apex_nr. Needs an upscaler; Lite/Full need NVIDIA's game files.",
+      "kind": "Value",
+      "default": "fsr",
+      "value": "fsr",
+      "section": "Frame generation"
+    },
+    {
+      "key": "--set display.ray_tracing={value}",
+      "label": "Ray tracing",
+      "desc": "on, off or custom. Turning it off saves GPU time and memory on Radeon cards.",
+      "kind": "Value",
+      "default": "off",
+      "value": "off",
+      "section": "Graphics"
+    },
+    {
+      "key": "--set display.vsync=true",
+      "label": "VSync",
+      "desc": "Stops tearing; adds some input lag.",
+      "kind": "Switch",
+      "default": "",
+      "section": "Display"
+    },
+    {
+      "key": "--set display.fullscreen=true",
+      "label": "Fullscreen",
+      "desc": "Start in fullscreen instead of a window.",
+      "kind": "Switch",
+      "default": "",
+      "section": "Display"
+    },
+    {
+      "key": "--set title.console={value}",
+      "label": "Xbox console profile",
+      "desc": "series-x is the full 10 GB Series X profile; series-s is the lighter Series S profile for cards short on VRAM.",
+      "kind": "Value",
+      "default": "series-s",
+      "value": "series-s",
+      "section": "Console"
+    }
+  ],
   "writable": [
     "*.log",
-    "*.cfg",
-    "Saves/**",
-    "cache/**",
-    "state/**",
-    "logs/**"
+    "logs/**",
+    "cache/**"
   ],
-  "notes": "PortWatch port. Recipe assembled from the project README; adjust install/run details in Tools if the project changes layout.",
-  "saves": "%LOCALAPPDATA%/victory/data/7952987A/saves"
+  "saves": "$XDG_DATA_HOME/PengVIn/saves",
+  "notes": "PengVIn is a native Linux runtime for GTA VI, built for AMD Radeon RDNA 2/3/4 cards (mostly tuned for RDNA 4). Windows is not supported and NVIDIA support is not here yet, so it is listed as a native Linux AMD-only build. Installation clones the Radicle-served repository over HTTPS, builds the Rust workspace with cargo (Git, Rustup, a C compiler and glslangValidator are needed) and installs it with PengVIn's own installer into ~/.local/share/PengVIn, with a source checkout under PengVIn/build for building native mods on demand. Saves and native .so mods live in ~/.local/share/PengVIn (the mods are managed from PengVIn's own Mods page), settings in ~/.config/PengVIn/config.toml and logs in ~/.local/state/PengVIn/runs. The launcher updates it from the same repository and runs it directly without Proton. The first shader precompile can take a while; Prepare shaders or the Shader precompile option can do that ahead of time. Updating or installing it through PengVIn's own Update button still needs Radicle."
 }

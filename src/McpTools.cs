@@ -525,6 +525,8 @@ public partial class MainWindow
                 if (!state.IsReady || !state.CanLaunch)
                     throw new InvalidOperationException($"{row.Name} is not ready to launch (phase {state.Phase}).");
                 if (_recipe is null) throw new InvalidOperationException($"{row.Name} has no launch recipe in this build.");
+                if (LinuxOnlyHere(row.Effort))
+                    throw new InvalidOperationException("This build is native to Linux; launch it with ViceLauncher on Linux.");
                 _ = LaunchAsync(noMods);
                 return Dump(new Dictionary<string, object?>
                 {

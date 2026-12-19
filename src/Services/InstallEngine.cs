@@ -537,23 +537,38 @@ public sealed class InstallEngine
     private async Task DownloadAsync(string url, string file, long expected, IProgress<InstallProgress> progress,
                                      Action<string> log, CancellationToken ct)
     {
+        // A Gitea mirror's asset redirect (lucia.st) can time out or be filtered while the original
+        // GitHub release still answers. Try that source before giving up on the attempt (#291).
+        var candidates = new List<string> { url };
+        candidates.AddRange(MirrorFallbacks(url));
         Exception? last = null;
         for (var attempt = 1; attempt <= 3; attempt++)
         {
-            try
+            for (var i = 0; i < candidates.Count; i++)
             {
-                await DownloadOnceAsync(url, file, expected, progress, ct);
-                if (attempt > 1) log("Download completed after retrying.");
-                return;
-            }
-            catch (Exception ex) when (!ct.IsCancellationRequested && IsTransientNetwork(ex))
-            {
-                last = ex;
-                try { if (File.Exists(file)) File.Delete(file); } catch { }
-                if (attempt < 3)
+                var candidate = candidates[i];
+                try
                 {
-                    log($"Download interrupted ({NetworkReason(ex)}); retrying {attempt + 1} of 3.");
-                    await Task.Delay(TimeSpan.FromSeconds(2 * attempt), ct);
+                    await DownloadOnceAsync(candidate, file, expected, progress, ct);
+                    if (i > 0) log("Downloaded from GitHub after the mirror download failed.");
+                    else if (attempt > 1) log("Download completed after retrying.");
+                    return;
+                }
+                catch (Exception ex) when (!ct.IsCancellationRequested
+                                           && (IsTransientNetwork(ex) || IsHttpStatusFailure(ex)))
+                {
+                    last = ex;
+                    try { if (File.Exists(file)) File.Delete(file); } catch { }
+                    if (i + 1 < candidates.Count && !ct.IsCancellationRequested)
+                    {
+                        log($"Mirror download failed ({NetworkReason(ex)}); trying GitHub instead.");
+                        continue;
+                    }
+                    if (attempt < 3 && !ct.IsCancellationRequested)
+                    {
+                        log($"Download interrupted ({NetworkReason(ex)}); retrying {attempt + 1} of 3.");
+                        await Task.Delay(TimeSpan.FromSeconds(2 * attempt), ct);
+                    }
                 }
             }
         }
@@ -562,8 +577,57 @@ public sealed class InstallEngine
         throw new InvalidOperationException("The download connection failed after 3 attempts: " + reason, last);
     }
 
+    /// <summary>Original GitHub download URLs for a Gitea/lucia.st mirror asset, when it has a GitHub form.</summary>
+    internal static List<string> MirrorFallbacks(string url)
+    {
+        var out_ = new List<string>();
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return out_;
+        var host = uri.Host.ToLowerInvariant();
+        var seg = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        void AddGitHub(string owner, string repo, string tag, string asset)
+        {
+            if (owner.Length == 0 || repo.Length == 0 || tag.Length == 0 || asset.Length == 0) return;
+            var fallback = $"https://github.com/{owner}/{repo}/releases/download/{tag}/{asset}";
+            if (!string.Equals(fallback, url, StringComparison.OrdinalIgnoreCase)) out_.Add(fallback);
+        }
+        if (host == "git.gtahub.st")
+        {
+            if (seg.Length >= 6 && seg[0].Equals("github", StringComparison.OrdinalIgnoreCase)
+                && seg[1].Contains("--") && seg[2].Equals("releases", StringComparison.OrdinalIgnoreCase)
+                && seg[3].Equals("download", StringComparison.OrdinalIgnoreCase))
+            {
+                var parts = seg[1].Split("--", 2);
+                AddGitHub(parts[0], parts[1], seg[4], string.Join("/", seg.Skip(5)));
+            }
+            else if (seg.Length >= 5 && seg[2].Equals("releases", StringComparison.OrdinalIgnoreCase)
+                     && seg[3].Equals("download", StringComparison.OrdinalIgnoreCase))
+            {
+                AddGitHub(seg[0], seg[1], seg[4], string.Join("/", seg.Skip(5)));
+            }
+        }
+        else if (host == "lucia.st")
+        {
+            if (seg.Length >= 4 && seg[0].Equals("releases", StringComparison.OrdinalIgnoreCase)
+                && seg[1].Contains("--"))
+            {
+                var parts = seg[1].Split("--", 2);
+                AddGitHub(parts[0], parts[1], seg[2], string.Join("/", seg.Skip(3)));
+            }
+        }
+        else if (host == "git.larpcity.xyz" && seg.Length >= 5
+                 && seg[2].Equals("releases", StringComparison.OrdinalIgnoreCase)
+                 && seg[3].Equals("download", StringComparison.OrdinalIgnoreCase))
+        {
+            AddGitHub(seg[0], seg[1], seg[4], string.Join("/", seg.Skip(5)));
+        }
+        return out_;
+    }
+
     private static bool IsTransientNetwork(Exception ex) =>
         ex is HttpRequestException or IOException or TaskCanceledException;
+
+    private static bool IsHttpStatusFailure(Exception ex) =>
+        ex is InvalidOperationException && ex.Message.StartsWith("The download failed: HTTP", StringComparison.Ordinal);
 
     private static string NetworkReason(Exception ex)
     {
@@ -648,24 +712,131 @@ public sealed class InstallEngine
         return Path.IsPathRooted(replaced) ? replaced : Path.Combine(PortDir, replaced);
     }
 
+    internal const long ExpectedGameExeBytes = 120181760;
+    internal const long MinGameExeBytes = 50L << 20;
+
+    /// <summary>True for PE32+, false for PE32 (e.g. a 32-bit repack installer named like the game), null if unknown.</summary>
+    internal static bool? Is64BitExe(string path)
+    {
+        try
+        {
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var head = new byte[0x40];
+            if (fs.Read(head, 0, head.Length) < head.Length || head[0] != (byte)'M' || head[1] != (byte)'Z') return null;
+            var offset = BitConverter.ToUInt32(head, 0x3C);
+            if (offset == 0 || offset > 1 << 30) return null;
+            fs.Position = offset;
+            var pe = new byte[26];
+            if (fs.Read(pe, 0, pe.Length) < pe.Length || pe[0] != (byte)'P' || pe[1] != (byte)'E'
+                || pe[2] != 0 || pe[3] != 0) return null;
+            var magic = BitConverter.ToUInt16(pe, 24);
+            return magic == 0x20B ? true : magic == 0x10B ? false : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    internal static bool Is32BitProgram(string path) => Is64BitExe(path) == false;
+
+    private static string BestGameCandidate(IEnumerable<string> candidates)
+    {
+        string? best = null;
+        (int rank, bool expected, long size) bestRank = (-1, false, -1);
+        foreach (var file in candidates)
+        {
+            var bits = Is64BitExe(file);
+            long size;
+            try { size = new FileInfo(file).Length; } catch { continue; }
+            var rank = (bits == true ? 2 : bits is null ? 1 : 0, size == ExpectedGameExeBytes, size);
+            if (best is null || rank.CompareTo(bestRank) > 0)
+            {
+                best = file;
+                bestRank = rank;
+            }
+        }
+        return best ?? "";
+    }
+
     public static string? FindGameExe(string gameDir)
     {
         if (!Directory.Exists(gameDir)) return null;
 
         var files = Hardlinker.AllFiles(gameDir);
         var known = new[] { "game_scarlett_master.exe", "GTA6.exe", "Default.exe" };
+        string? fallback = null;
         foreach (var name in known)
         {
-            var hit = files.FirstOrDefault(f =>
-                string.Equals(Path.GetFileName(f), name, StringComparison.OrdinalIgnoreCase));
-            if (hit is not null) return hit;
+            var same = files.Where(f =>
+                string.Equals(Path.GetFileName(f), name, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (same.Count == 0) continue;
+            var pick = BestGameCandidate(same);
+            if (pick.Length == 0) continue;
+            if (Is64BitExe(pick) == true) return pick;
+            fallback ??= pick;
         }
 
-        return files
-            .Where(f => f.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-            .Select(f => new FileInfo(f))
-            .OrderByDescending(f => f.Length)
-            .FirstOrDefault()?.FullName;
+        var others = files.Where(f => f.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)).ToList();
+        if (others.Count > 0)
+        {
+            var pick = BestGameCandidate(others);
+            if (pick.Length > 0 && Is64BitExe(pick) == true) return pick;
+            if (pick.Length > 0) fallback ??= pick;
+        }
+        return fallback;
+    }
+
+    /// <summary>
+    /// When the chosen folder holds a 32-bit repack installer/shortcut named like the game, find the
+    /// real 64-bit game executable there (3 levels) or in the parent folder (2 levels).
+    /// </summary>
+    public static string? FindRealGameExe(string? gameFolder, long minBytes = MinGameExeBytes)
+    {
+        if (string.IsNullOrWhiteSpace(gameFolder) || !Directory.Exists(gameFolder)) return null;
+        var root = Path.GetFullPath(gameFolder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var roots = new List<(string Dir, int Depth)> { (root, 3) };
+        var parent = Directory.GetParent(root)?.FullName;
+        if (!string.IsNullOrWhiteSpace(parent) && !string.Equals(parent, root, StringComparison.OrdinalIgnoreCase))
+            roots.Add((parent, 2));
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        string? best = null;
+        long bestSize = -1;
+        foreach (var (start, maxDepth) in roots)
+        {
+            var queue = new Queue<(string Dir, int Depth)>();
+            queue.Enqueue((start, 0));
+            while (queue.Count > 0)
+            {
+                var (dir, depth) = queue.Dequeue();
+                if (!seen.Add(dir)) continue;
+                string[] entries;
+                try { entries = Directory.GetFileSystemEntries(dir); } catch { continue; }
+                foreach (var entry in entries)
+                {
+                    try
+                    {
+                        if (Directory.Exists(entry))
+                        {
+                            if (depth >= maxDepth) continue;
+                            var info = new DirectoryInfo(entry);
+                            if ((info.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                            queue.Enqueue((entry, depth + 1));
+                            continue;
+                        }
+                        if (!string.Equals(Path.GetFileName(entry), "game_scarlett_master.exe", StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        var size = new FileInfo(entry).Length;
+                        if (size < minBytes || Is64BitExe(entry) != true) continue;
+                        if (size == ExpectedGameExeBytes) return entry;
+                        if (size > bestSize) { best = entry; bestSize = size; }
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                }
+            }
+            if (best is not null) return best;
+        }
+        return best;
     }
 
     /// <summary>A file whose change could be the port writing through a hardlink: the game's data or code.</summary>

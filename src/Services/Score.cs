@@ -14,9 +14,18 @@ public static class Score
         ("loads", 10), ("boots", 20), ("menu", 30), ("world", 40), ("playable", 50)
     };
 
-    /// <summary>The gold outline's port: the furthest along that has a repository to install from.</summary>
-    public static Effort? FurthestAlong(IEnumerable<Effort> rows) =>
-        rows.Where(e => e.Percent > 0 && !string.IsNullOrWhiteSpace(e.Repo))
+    /// <summary>Whether this build can run on this PC: its OS and GPU vendor are supported here.</summary>
+    public static bool SupportedHere(Effort e, Rig rig, bool windows = false)
+    {
+        if (windows && string.Equals(e.Platform, "linux", StringComparison.OrdinalIgnoreCase)) return false;
+        return !WrongVendor(e, rig);
+    }
+
+    /// <summary>The gold outline's port: the furthest along that runs on this PC and has a repository.
+    /// Without a rig, only the repository requirement applies.</summary>
+    public static Effort? FurthestAlong(IEnumerable<Effort> rows, Rig? rig = null, bool windows = false) =>
+        rows.Where(e => e.Percent > 0 && !string.IsNullOrWhiteSpace(e.Repo)
+                        && (rig is null || SupportedHere(e, rig, windows)))
             .OrderByDescending(e => e.Percent)
             .FirstOrDefault();
 

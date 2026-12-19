@@ -6,7 +6,7 @@ import datetime as _dt
 import os
 from typing import Callable, Optional
 
-from gi.repository import GLib, Gtk
+from gi.repository import GLib, Gio, Gtk
 
 from ..model import Effort, Recipe, Settings
 from ..services import port_store, save_manager, saves
@@ -265,7 +265,7 @@ class SaveManagerWindow(Gtk.Window):
         f = Gtk.FileFilter()
         f.set_name("Save archives (*.zip)")
         f.add_pattern("*.zip")
-        store = Gtk.FileFilterStore()
+        store = Gio.ListStore.new(Gtk.FileFilter)
         store.append(f)
         dlg.set_filters(store)
         dlg.open(self, None, self._zip_picked)

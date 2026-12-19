@@ -87,6 +87,7 @@ public static class FlagScanner
     {
         if (string.IsNullOrWhiteSpace(recipe.Repo)) return null;
         var url = recipe.ReadmeUrl;
+        if (string.IsNullOrWhiteSpace(url)) return null;
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };

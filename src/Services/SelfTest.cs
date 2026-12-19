@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Threading;
 using System.Windows.Documents;
 using ViceLauncher.Controls;
 using ViceLauncher.Model;
@@ -259,9 +260,173 @@ public static class SelfTest
         var mini = RunnerCatalog.Find("minixs");
         Check("MiniXS ships with no progress score until Build Watch ranks it",
               mini is not null && mini.Percent < 0 && mini.Fps > 0, mini?.Percent.ToString() ?? "none");
+        var amer = RunnerCatalog.Find("amer");
+        Check("AMER ships as a 6 GB-tuned runner with its release recipe",
+              amer is not null && amer.Repo == "MorizBrasco/amer"
+              && amer.Recipe.Source.Type == "release" && amer.Recipe.Source.Asset == "AMER-*-Win64.zip"
+              && amer.Recipe.Vram == 6 && amer.Recipe.Run.Exe == "app\\run-vicelauncher.cmd"
+              && (amer.Recipe.Saves ?? "").Replace('\\', '/').TrimEnd('/') == "app/data/7952987A/saves",
+              (amer?.Repo ?? "none") + " " + (amer?.Recipe.Saves ?? ""));
+        var amerRun = amer?.Recipe.Files.FirstOrDefault(f => f.Path == "run-vicelauncher.cmd")?.Text ?? "";
+        Check("AMER's wrapper picks its standard/No-RT/Legacy cores and applies VRAM tiers",
+              amerRun.Contains("bin\\larp.exe") && amerRun.Contains("bin\\legacy\\larp-legacy.exe")
+              && amerRun.Contains("LARP_TIER_A_TUNE") && amerRun.Contains("LARP_KEPT_MIPS_MB")
+              && amerRun.Contains("series-s") && amerRun.Contains("series-x") && amerRun.Contains("--execute"),
+              amerRun.Length.ToString());
+        Check("AMER ships a shader compile action",
+              amer?.Recipe.ShaderPrep.IsConfigured == true && (amer.Recipe.ShaderPrep.Args ?? "").Contains("{game}"),
+              amer?.Recipe.ShaderPrep.Args ?? "none");
+        if (amer is not null)
+        {
+            var amerFit = RunnerCatalog.ToEffort(amer);
+            amerFit.Percent = 0;
+            amerFit.Vram = amer.Recipe.Vram;
+            var six = new Rig { GpuVendor = "NVIDIA", GpuName = "test card", VramGb = 6 };
+            var eight = new Rig { GpuVendor = "NVIDIA", GpuName = "test card", VramGb = 8 };
+            var big = new Rig { GpuVendor = "NVIDIA", GpuName = "test card", VramGb = 12 };
+            Check("AMER's 6 GB tuning raises fit on 6 GB and 8 GB cards",
+                Score.Fit(amerFit, six) >= Score.Fit(amerFit, big) + 10
+                && Score.Fit(amerFit, eight) >= Score.Fit(amerFit, big) + 10,
+                $"{Score.Fit(amerFit, six)} {Score.Fit(amerFit, eight)} vs {Score.Fit(amerFit, big)}");
+        }
+        // PengVIn: native Linux, AMD RDNA only, served over Radicle. Windows must not install or launch it.
+        var pengvin = RunnerCatalog.Find("pengvin");
+        var pengvinRecipe = pengvin?.Recipe;
+        Check("PengVIn ships as a native Linux, AMD-only runner",
+            pengvin is not null && pengvin.Platform == "linux" && pengvin.LinuxFit == 98
+            && pengvin.Gpu.Length == 1 && pengvin.Gpu[0] == "AMD"
+            && (pengvinRecipe?.Repo ?? "").StartsWith("rad:", StringComparison.OrdinalIgnoreCase),
+            (pengvin?.Platform ?? "none") + " " + string.Join("/", pengvin?.Gpu ?? Array.Empty<string>()));
+        Check("PengVIn clones and links through Radicle over HTTPS",
+            pengvinRecipe is not null && pengvinRecipe.IsUrl
+            && pengvinRecipe.CloneUrl == "https://iris.radicle.network/rad:z2K8fticzSEZb5PF9YDFk2GHY3V3b.git"
+            && pengvinRecipe.WebUrl == "https://radicle.network/nodes/iris.radicle.network/rad%3Az2K8fticzSEZb5PF9YDFk2GHY3V3b"
+            && pengvinRecipe.ReadmeUrl == "",
+            (pengvinRecipe?.CloneUrl ?? "none") + " | " + (pengvinRecipe?.WebUrl ?? "none"));
+        var radRecipe = new Recipe { Repo = "rad:z2Test@seed.example.net" };
+        Check("a Radicle recipe maps its id and seed to a clone URL",
+            radRecipe.IsUrl && radRecipe.CloneUrl == "https://seed.example.net/rad:z2Test.git"
+            && radRecipe.WebUrl.StartsWith("https://radicle.network/nodes/seed.example.net/", StringComparison.Ordinal)
+            && radRecipe.ReadmeUrl == "",
+            radRecipe.CloneUrl);
+        var pvSetup = pengvinRecipe?.Files.FirstOrDefault(f => f.Path == "setup.sh")?.Text ?? "";
+        var pvRun = pengvinRecipe?.Files.FirstOrDefault(f => f.Path == "run.sh")?.Text ?? "";
+        var pvShaders = pengvinRecipe?.Files.FirstOrDefault(f => f.Path == "shaders.sh")?.Text ?? "";
+        Check("PengVIn builds with cargo and installs with its own installer",
+            pengvinRecipe?.Prep.Type == "setup-cmd"
+            && pvSetup.Contains("cargo build --release --locked -p pengvin", StringComparison.Ordinal)
+            && pvSetup.Contains("install --source", StringComparison.Ordinal)
+            && pvSetup.Contains("worktree add", StringComparison.Ordinal)
+            && pvSetup.Contains("XDG_DATA_HOME", StringComparison.Ordinal)
+            && pengvinRecipe.SetupTools.Contains("glslangValidator")
+            && pengvinRecipe.SetupTools.Contains("cc"),
+            pengvinRecipe?.Prep.Type ?? "none");
+        Check("PengVIn runs its installed binary against the linked game folder",
+            pengvinRecipe is not null && pengvinRecipe.Run.Exe == "app/run.sh"
+            && pengvinRecipe.Run.Args == "run --game \"{game}\""
+            && pvRun.Contains("current/pengvin", StringComparison.Ordinal)
+            && pvRun.Contains("exec \"$exe\" \"$@\"", StringComparison.Ordinal),
+            pengvinRecipe?.Run.Args ?? "none");
+        Check("PengVIn prepares shaders ahead of a run",
+            pengvinRecipe?.ShaderPrep.IsConfigured == true && pengvinRecipe.ShaderPrep.Exe == "app/shaders.sh"
+            && pvShaders.Contains("shaders --game \"$port/game\" compile", StringComparison.Ordinal)
+            && pvShaders.Contains("current/pengvin", StringComparison.Ordinal),
+            pengvinRecipe?.ShaderPrep.Exe ?? "none");
+        Check("PengVIn keeps its saves and native mods in the XDG data folder",
+            (pengvinRecipe?.Saves ?? "") == "$XDG_DATA_HOME/PengVIn/saves"
+            && ModLayout.For(new Settings(), "pengvin").Family == "pengvin"
+            && ModRules.FamilyLabel("pengvin") == "PengVIn",
+            pengvinRecipe?.Saves ?? "none");
+        Check("PengVIn options pass --precompile and --set to its run command",
+            pengvinRecipe is not null
+            && pengvinRecipe.Flags.Any(f => f.Key == "--precompile {value}" && f.Kind == FlagKind.Value)
+            && pengvinRecipe.Flags.Any(f => f.Key == "--set display.upscaler={value}" && f.Value == "fsr4")
+            && pengvinRecipe.Flags.Any(f => f.Key == "--set display.ray_tracing={value}" && f.Value == "off"),
+            pengvinRecipe is null ? "none" : pengvinRecipe.Flags.Count.ToString());
+        var pvGta = "{\"loads\":1,\"boots\":1,\"menu\":1,\"world\":1,\"playable\":1,\"render\":0.99,\"fps\":33.7,\"vramGb\":10,\"ramGb\":10}";
+        var pvMode = "{\"testers\":85,\"gta\":" + pvGta + ",\"lab\":{\"score\":98,\"playable\":true,\"tracks\":{\"memory\":0.88}}}";
+        var pvCommunity = "{\"builds\":{\"pengvin\":{\"name\":\"PengVIn\",\"status\":\"testing\",\"repo\":\"rad:z2K8fticzSEZb5PF9YDFk2GHY3V3b@iris.radicle.network\"," +
+            "\"gta\":" + pvGta + ",\"lab\":{\"score\":98,\"playable\":true,\"tracks\":{\"memory\":0.88}},\"testers\":85,\"rt\":\"on\"," +
+            "\"byVendor\":{\"NVIDIA\":{\"reports\":7},\"AMD\":{\"reports\":78}},\"byOs\":{\"Windows\":{\"reports\":20},\"Linux\":{\"reports\":65}}," +
+            "\"modes\":{\"on\":" + pvMode + "}}}}";
+        var pvParsed = PortWatchClient.Parse("{\"efforts\":[]}", pvCommunity, new Dictionary<string, string[]>());
+        var pvRow = pvParsed.FirstOrDefault(e => e.Id == "pengvin");
+        Check("PortWatch lists PengVIn as a native Linux AMD-only port",
+            pvRow is not null && pvRow.Platform == "linux"
+            && pvRow.Gpu.Length == 1 && pvRow.Gpu[0] == "AMD"
+            && pvRow.LinuxFit == 98 && Math.Abs(pvRow.Percent - 98) < 0.01,
+            pvRow is null ? "missing" : pvRow.Platform + " " + string.Join("/", pvRow.Gpu));
+        Check("Windows rates PengVIn zero for fit, whoever's card it is",
+            pvRow is not null
+            && Score.Fit(pvRow, new Rig { GpuVendor = "AMD", GpuName = "Radeon", VramGb = 16 }) == 0
+            && Score.Fit(pvRow, new Rig { GpuVendor = "NVIDIA", GpuName = "GeForce", VramGb = 12 }) == 0);
+        var pvRefusal = "";
+        try
+        {
+            new InstallEngine(new Settings(), new Effort { Id = "pengvin", Platform = "linux" }, pengvinRecipe ?? new Recipe())
+                .InstallAsync(new PortState(), new Progress<InstallProgress>(), _ => { }, CancellationToken.None)
+                .GetAwaiter().GetResult();
+        }
+        catch (InvalidOperationException ex) { pvRefusal = ex.Message; }
+        Check("Windows refuses to install PengVIn", pvRefusal.Contains("native to Linux", StringComparison.Ordinal), pvRefusal);
+        Check("only Build Watch-only ports get a warning sign",
+            new PortRow(new Effort { Id = "bw-probe", FromBuildWatch = true, FromPortwatch = false }, new PortState(), false).Warned
+            && !new PortRow(new Effort { Id = "retired-probe", Retired = true }, new PortState(), false).Warned
+            && !new PortRow(new Effort { Id = "custom-probe", FromBuildWatch = false, FromPortwatch = false }, new PortState(), false).Warned);
+
         Check("an unrated port shows a dash, not 0%",
               new Effort { Percent = 0, Fps = 30, Gpu = new[] { "NVIDIA" } }.Meta.Contains("\u2014"),
               new Effort { Percent = 0, Fps = 30, Gpu = new[] { "NVIDIA" } }.Meta);
+
+        // A 32-bit repack installer named game_scarlett_master.exe must not be launched as the game
+        // (#299): the real 64-bit game is preferred, or found nearby when the chosen folder has only
+        // the stub. Gitea/lucia.st downloads also keep their original GitHub URL as a fallback (#290/#291).
+        byte[] FakePe(bool x64)
+        {
+            var bytes = new byte[0x200];
+            bytes[0] = (byte)'M'; bytes[1] = (byte)'Z';
+            BitConverter.GetBytes(0x80).CopyTo(bytes, 0x3C);
+            bytes[0x80] = (byte)'P'; bytes[0x81] = (byte)'E';
+            BitConverter.GetBytes((ushort)(x64 ? 0x20B : 0x10B)).CopyTo(bytes, 0x98);
+            return bytes;
+        }
+        var peRoot = Path.Combine(Path.GetTempPath(), "vl-pe-test-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var stubDir = Path.Combine(peRoot, "shortcut");
+            var realDir = Path.Combine(peRoot, "Game Files");
+            Directory.CreateDirectory(stubDir);
+            Directory.CreateDirectory(realDir);
+            var stub = Path.Combine(stubDir, "game_scarlett_master.exe");
+            var real = Path.Combine(realDir, "game_scarlett_master.exe");
+            File.WriteAllBytes(stub, FakePe(false));
+            File.WriteAllBytes(real, FakePe(true));
+            Check("PE header check tells a 32-bit stub from the 64-bit game",
+                  InstallEngine.Is32BitProgram(stub) && InstallEngine.Is64BitExe(real) == true,
+                  InstallEngine.Is64BitExe(stub)?.ToString() + " / " + InstallEngine.Is64BitExe(real)?.ToString());
+            Check("find_game_exe prefers the 64-bit game over a same-named 32-bit stub",
+                  InstallEngine.FindGameExe(peRoot) == real, InstallEngine.FindGameExe(peRoot) ?? "none");
+            var onlyStubRoot = Path.Combine(peRoot, "only-stub");
+            Directory.CreateDirectory(onlyStubRoot);
+            var onlyStub = Path.Combine(onlyStubRoot, "game_scarlett_master.exe");
+            File.WriteAllBytes(onlyStub, FakePe(false));
+            Check("a folder with only the 32-bit stub finds the real game nearby",
+                  InstallEngine.FindRealGameExe(onlyStubRoot, 0) == real,
+                  InstallEngine.FindRealGameExe(onlyStubRoot, 0) ?? "none");
+        }
+        finally
+        {
+            try { Directory.Delete(peRoot, true); } catch { }
+        }
+        Check("mirror asset URLs fall back to their original GitHub downloads",
+              InstallEngine.MirrorFallbacks(
+                  "https://git.gtahub.st/github/skuza-oss--vodka/releases/download/v0.7.7/vodka-win64.zip")
+              .SequenceEqual(new[] { "https://github.com/skuza-oss/vodka/releases/download/v0.7.7/vodka-win64.zip" })
+              && InstallEngine.MirrorFallbacks(
+                  "https://lucia.st/releases/skuza-oss--vodka/v0.7.7/vodka-win64.zip")
+              .SequenceEqual(new[] { "https://github.com/skuza-oss/vodka/releases/download/v0.7.7/vodka-win64.zip" }),
+              string.Join(",", InstallEngine.MirrorFallbacks(
+                  "https://git.gtahub.st/github/skuza-oss--vodka/releases/download/v0.7.7/vodka-win64.zip")));
 
         // A 16 GB PC must not start four rustc jobs at once; Vice-Tay ran out of memory (#174).
         Check("cargo is capped on a 16 GB, 4-core PC", Toolchain.CargoJobsFor(16, 4) == 2,
@@ -841,6 +1006,17 @@ public static class SelfTest
         Check("the gold outline skips a port with no repository", lead?.Id == "linked", lead?.Id ?? "none");
         Check("and nothing is marked when no port has a repository",
             Score.FurthestAlong(new List<Effort> { new() { Id = "hosted", Percent = 50 } }) is null);
+        var goldRig = new Rig { GpuVendor = "AMD", GpuName = "test Radeon", VramGb = 16 };
+        var linuxBest = new Effort { Id = "linux-best", Percent = 98, Repo = "rad:x", Platform = "linux", Gpu = new[] { "AMD" } };
+        var amdNext = new Effort { Id = "amd-next", Percent = 80, Repo = "owner/amd", Gpu = new[] { "AMD" } };
+        var nvBest = new Effort { Id = "nv-best", Percent = 95, Repo = "owner/nv", Gpu = new[] { "NVIDIA" } };
+        Check("the gold outline skips Linux-only ports on Windows",
+            Score.FurthestAlong(new[] { linuxBest, amdNext }, goldRig, windows: true)?.Id == "amd-next");
+        Check("and takes the Linux-only lead on Linux",
+            Score.FurthestAlong(new[] { linuxBest, amdNext }, goldRig, windows: false)?.Id == "linux-best");
+        Check("the gold outline skips a wrong-vendor port",
+            Score.FurthestAlong(new[] { nvBest, amdNext }, goldRig, windows: true)?.Id == "amd-next"
+            && Score.FurthestAlong(new[] { nvBest, amdNext }, new Rig { GpuVendor = "NVIDIA" }, windows: true)?.Id == "nv-best");
 
         // A switch that is on by default needs its off value, or unchecking it changes nothing.
         var cnf = RecipeStore.Load("cnf");

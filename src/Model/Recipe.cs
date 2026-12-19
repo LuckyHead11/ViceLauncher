@@ -194,18 +194,31 @@ public sealed class Recipe
     /// </summary>
     private bool HasScheme => Repo.Contains("://", System.StringComparison.Ordinal);
 
+    private bool IsRadicle => (Repo ?? "").Trim().StartsWith("rad:", System.StringComparison.OrdinalIgnoreCase);
+
     /// <summary>A host path written without its scheme, such as git.gtahub.st/owner/name.</summary>
     private bool IsForgePath
     {
         get
         {
-            if (HasScheme) return false;
+            if (HasScheme || IsRadicle) return false;
             var parts = Repo.Trim().TrimEnd('/').Split('/', System.StringSplitOptions.RemoveEmptyEntries);
             return parts.Length >= 3 && parts[0].Contains('.');
         }
     }
 
-    public bool IsUrl => HasScheme || IsForgePath;
+    public bool IsUrl => HasScheme || IsForgePath || IsRadicle;
+
+    /// <summary>rad:&lt;id&gt;[@&lt;host&gt;]: the repository id and the Radicle seed that serves it.</summary>
+    private static (string Id, string Host) RadicleParts(string text)
+    {
+        var raw = (text ?? "").Trim();
+        if (raw.StartsWith("rad:", System.StringComparison.OrdinalIgnoreCase)) raw = raw[4..];
+        var at = raw.IndexOf('@');
+        var id = (at >= 0 ? raw[..at] : raw).Trim();
+        var host = (at >= 0 ? raw[(at + 1)..] : "").Trim();
+        return (id, host.Length > 0 ? host : "iris.radicle.network");
+    }
 
     private string RepoBaseUrl
     {
@@ -213,6 +226,11 @@ public sealed class Recipe
         {
             var repo = (Repo ?? "").Trim().TrimEnd('/');
             if (repo.Length == 0) return "";
+            if (IsRadicle)
+            {
+                var (id, host) = RadicleParts(repo);
+                return id.Length == 0 ? "" : $"https://radicle.network/nodes/{host}/{System.Uri.EscapeDataString("rad:" + id)}";
+            }
             if (!HasScheme) repo = (IsForgePath ? "https://" : "https://github.com/") + repo;
             return repo.EndsWith(".git", System.StringComparison.OrdinalIgnoreCase) ? repo[..^4] : repo;
         }
@@ -232,6 +250,11 @@ public sealed class Recipe
                 return Clone.TrimEnd('/') + (Clone.EndsWith(".git", System.StringComparison.OrdinalIgnoreCase) ? "" : ".git");
             var repo = (Repo ?? "").Trim().TrimEnd('/');
             if (repo.Length == 0) return "";
+            if (IsRadicle)
+            {
+                var (id, host) = RadicleParts(repo);
+                return id.Length == 0 ? "" : $"https://{host}/rad:{id}.git";
+            }
             if (!HasScheme) repo = (IsForgePath ? "https://" : "https://github.com/") + repo;
             return repo.EndsWith(".git", System.StringComparison.OrdinalIgnoreCase) ? repo : repo + ".git";
         }
@@ -246,7 +269,7 @@ public sealed class Recipe
         get
         {
             var repo = (Repo ?? "").Trim().TrimEnd('/');
-            if (repo.Length == 0) return "";
+            if (repo.Length == 0 || IsRadicle) return "";
             if (HasScheme)
             {
                 var gh = repo.IndexOf("github.com/", System.StringComparison.OrdinalIgnoreCase);

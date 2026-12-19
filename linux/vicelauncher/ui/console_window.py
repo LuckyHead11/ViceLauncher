@@ -426,10 +426,10 @@ class ConsoleWindow(Gtk.Window):
             self.fps_meta.set_text("Waiting for the port's frame-rate line.")
             self._update_bands(None)
             return
-        self.fps_avg.set_text(f"{stats.avg:0.#}")
-        self.fps_median.set_text(f"{stats.median:0.#}")
-        self.fps_low1.set_text(f"{stats.low1:0.#}")
-        self.fps_low5.set_text(f"{stats.low5:0.#}")
+        self.fps_avg.set_text(f"{stats.avg:.1f}")
+        self.fps_median.set_text(f"{stats.median:.1f}")
+        self.fps_low1.set_text(f"{stats.low1:.1f}")
+        self.fps_low5.set_text(f"{stats.low5:.1f}")
         self.fps_meta.set_text(f"{stats.frames:,} frames  ·  {_duration(stats.measured)} measured")
         self._update_bands(stats.bands)
 

@@ -12,7 +12,6 @@ import shutil
 import stat
 import time
 import urllib.parse
-import zipfile
 from dataclasses import dataclass
 from typing import Callable, List, Optional
 
@@ -74,31 +73,118 @@ def resolve_path(settings: Settings, pid: str, relative: str) -> Optional[str]:
     return os.path.normpath(replaced if os.path.isabs(replaced) else os.path.join(port, replaced))
 
 
+EXPECTED_GAME_EXE_BYTES = 120181760
+MIN_GAME_EXE_BYTES = 50 << 20
+
+
+def pe_is_64bit(path: str) -> Optional[bool]:
+    """True for PE32+, False for PE32 (a 32-bit installer/shortcut), None when not a readable PE."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(0x40)
+            if len(head) < 0x40 or head[:2] != b"MZ":
+                return None
+            offset = int.from_bytes(head[0x3C:0x40], "little")
+            if offset <= 0 or offset > (1 << 30):
+                return None
+            f.seek(offset)
+            pe = f.read(26)
+            if len(pe) < 26 or pe[:4] != b"PE\0\0":
+                return None
+            magic = int.from_bytes(pe[24:26], "little")
+            if magic == 0x20B:
+                return True
+            if magic == 0x10B:
+                return False
+            return None
+    except OSError:
+        return None
+
+
+def _game_exe_rank(path: str):
+    is64 = pe_is_64bit(path)
+    try:
+        size = os.path.getsize(path)
+    except OSError:
+        size = 0
+    return (2 if is64 is True else 1 if is64 is None else 0,
+            size == EXPECTED_GAME_EXE_BYTES, size)
+
+
 def find_game_exe(game_dir: str, exclude: Optional[str] = None) -> Optional[str]:
+    """The game's executable; a 64-bit image beats a 32-bit installer/shortcut of the same name."""
     if not os.path.isdir(game_dir):
         return None
     excl = os.path.realpath(exclude) if exclude else None
-    files = hardlinker.all_files(game_dir)
-    by_name = {}
-    for f in files:
-        if excl and os.path.realpath(f) == excl:
-            continue
-        by_name.setdefault(os.path.basename(f).lower(), f)
+    files = [f for f in hardlinker.all_files(game_dir)
+             if not excl or os.path.realpath(f) != excl]
+    fallback = None
     for name in KNOWN_GAME_EXES:
-        hit = by_name.get(name.lower())
-        if hit is not None:
-            return hit
-    exes = []
-    for f in files:
-        if excl and os.path.realpath(f) == excl:
+        same = [f for f in files if os.path.basename(f).lower() == name.lower()]
+        if not same:
             continue
-        base = os.path.basename(f).lower()
-        if base.endswith(".exe") and base not in KNOWN_PORT_EXES:
+        pick = max(same, key=_game_exe_rank)
+        if pe_is_64bit(pick) is True:
+            return pick
+        fallback = fallback or pick
+    others = [f for f in files if f.lower().endswith(".exe")
+              and os.path.basename(f).lower() not in KNOWN_PORT_EXES]
+    if others:
+        pick = max(others, key=_game_exe_rank)
+        if pe_is_64bit(pick) is True:
+            return pick
+        fallback = fallback or pick
+    return fallback
+
+
+def find_real_game_exe(game_folder: str, min_bytes: int = MIN_GAME_EXE_BYTES) -> Optional[str]:
+    """When the chosen folder holds a 32-bit repack installer/shortcut, look nearby for the real 64-bit exe.
+
+    Searches the chosen folder (up to 3 levels) and its parent (2 levels), preferring the
+    supported 1.0.2.1 executable size. Returns the executable path, or None.
+    """
+    if not game_folder or not os.path.isdir(game_folder):
+        return None
+    roots = [(os.path.abspath(game_folder), 3)]
+    parent = os.path.dirname(roots[0][0])
+    if parent and parent != roots[0][0]:
+        roots.append((parent, 2))
+    best = None
+    best_size = -1
+    seen = set()
+    for root, max_depth in roots:
+        queue = [(root, 0)]
+        while queue:
+            folder, depth = queue.pop(0)
+            key = os.path.normcase(folder)
+            if key in seen:
+                continue
+            seen.add(key)
             try:
-                exes.append((os.path.getsize(f), f))
+                with os.scandir(folder) as it:
+                    entries = list(it)
             except OSError:
-                pass
-    return max(exes)[1] if exes else None
+                continue
+            for entry in entries:
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        if depth < max_depth and not hardlinker.is_protected(entry.name):
+                            queue.append((entry.path, depth + 1))
+                        continue
+                    if entry.name.lower() != "game_scarlett_master.exe" or not entry.is_file():
+                        continue
+                    size = entry.stat().st_size
+                    if size < min_bytes or pe_is_64bit(entry.path) is not True:
+                        continue
+                    if size == EXPECTED_GAME_EXE_BYTES:
+                        return entry.path
+                    if size > best_size:
+                        best, best_size = entry.path, size
+                except OSError:
+                    continue
+        if best is not None:
+            return best
+    return best
 
 
 def is_game_asset(relative: str) -> bool:
@@ -169,6 +255,19 @@ def asset_kind(name: str) -> str:
     return vendor + "|" + system
 
 
+def _github_api_fallback(list_url: str) -> str:
+    """The original GitHub releases API for a Gitea mirror path such as .../github/owner--name/..."""
+    m = re.match(r"https://([^/]+)/api/v1/repos/([^/]+)/([^/?]+)/releases", list_url or "")
+    if not m:
+        return ""
+    host, owner, name = m.group(1).lower(), m.group(2), m.group(3)
+    if host not in ("git.gtahub.st", "git.larpcity.xyz"):
+        return ""
+    if owner.lower() == "github" and "--" in name:
+        owner, name = name.split("--", 1)
+    return f"https://api.github.com/repos/{owner}/{name}/releases?per_page=50"
+
+
 def resolve_release(repo: str, pattern: str, tag_glob: str = "", preferred: str = "") -> ReleaseAsset:
     """The release asset a recipe names.
 
@@ -186,7 +285,29 @@ def resolve_release(repo: str, pattern: str, tag_glob: str = "", preferred: str 
         raise RuntimeError(f"Could not work out the release host for {repo}.")
     list_mode = bool(wanted) or gitea
     url = list_url if list_mode else f"https://api.github.com/repos/{repo}/releases/latest"
-    status, _h, raw = http.request(url, {"Accept": "application/vnd.github+json"}, timeout=25)
+    urls = [url]
+    if gitea:
+        fallback = _github_api_fallback(list_url)
+        if fallback:
+            urls.append(fallback)
+    first_error = None
+    status, raw = 0, b""
+    for i, candidate in enumerate(urls):
+        try:
+            status, _h, raw = http.request(candidate, {"Accept": "application/vnd.github+json"}, timeout=25)
+        except Exception as ex:  # noqa: BLE001 - a mirror can be blocked while GitHub answers
+            if first_error is None:
+                first_error = ex
+            if i + 1 < len(urls):
+                continue
+            raise
+        if status >= 400 and first_error is not None:
+            if i + 1 < len(urls):
+                continue
+            raise RuntimeError(f"The release mirror failed ({first_error}); GitHub answered HTTP {status}.")
+        if status in (404, 451) and i + 1 < len(urls) and first_error is None:
+            continue
+        break
     if status == 404:
         raise RuntimeError("This project or its latest release is gone — repositories like these get taken down. "
                            "Nothing was installed.")
@@ -553,8 +674,9 @@ class InstallEngine:
         try:
             if os.path.lexists(temp):
                 fs_util.delete_tree(temp)
-            with zipfile.ZipFile(zip_path) as z:
-                z.extractall(temp)   # extractall drops absolute paths and ".." components
+            skipped = fs_util.extract_zip(zip_path, temp)
+            if skipped:
+                log(f"Skipped {skipped} unsafe path(s) in the archive.")
             for root, _dirs, files in os.walk(temp):
                 for name in files:
                     _make_executable_if_native(os.path.join(root, name))

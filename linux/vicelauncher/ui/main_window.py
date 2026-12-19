@@ -439,41 +439,35 @@ class MainWindow(Gtk.ApplicationWindow):
         table.set_size_request(344, -1)
         table.set_hexpand(False)
 
-        # Header: ALL PORTS, the count and the compatibility switch.
-        header = box(False, 8)
-        margins(header, left=14, right=10, top=8, bottom=4)
-        header.append(label("ALL PORTS", "colhead"))
-        self.port_count = label("", "meta", "small")
-        header.append(self.port_count)
-        self.filter_note = label("", "meta", "small")
-        header.append(self.filter_note)
+        # Header: ALL PORTS with the count, then the compact inline actions on the right.
+        header = box(True, 0)
+        margins(header, left=16, right=10, top=4, bottom=0)
+        head_line = box(False, 8)
+        head_line.append(label("ALL PORTS", "colhead"))
         spacer = box(False)
         spacer.set_hexpand(True)
-        header.append(spacer)
-        self.incompat_check = check("Show incompatible", False, self._show_incompat_changed)
-        self.incompat_check.add_css_class("small")
-        self.incompat_check.set_tooltip_text("Also show builds made for another GPU vendor")
-        header.append(self.incompat_check)
-        table.append(header)
+        head_line.append(spacer)
+        self.port_count = label("", "mono", "muted", xalign=1.0)
+        head_line.append(self.port_count)
+        header.append(head_line)
 
-        # Inline list actions, matching the Windows rail.
         actions = box(False, 6)
-        margins(actions, left=14, right=10, top=2, bottom=4)
+        actions.set_halign(Gtk.Align.END)
         for extra in (self.refresh_button, self.install_all_button, self.update_all_button, self.runner_button):
-            extra.add_css_class("smallbtn")
-            extra.set_hexpand(True)
-            extra.set_halign(Gtk.Align.FILL)
+            extra.add_css_class("railtool")
+            extra.set_hexpand(False)
             child = extra.get_child()
             if isinstance(child, Gtk.Label):
                 child.set_xalign(0.5)
             actions.append(extra)
-        table.append(actions)
+        header.append(actions)
+        table.append(header)
 
         # Search row.
         find = box(False, 8)
-        find.set_size_request(-1, 34)
-        margins(find, left=14, right=10, top=4, bottom=2)
-        self.search_box = Gtk.SearchEntry()
+        margins(find, left=14, right=14, top=4, bottom=2)
+        self.search_box = Gtk.Entry()
+        self.search_box.add_css_class("railsearch")
         self.search_box.set_placeholder_text("Search ports")
         self.search_box.set_hexpand(True)
         self.search_box.set_tooltip_text("Search by port name or repository")
@@ -481,23 +475,23 @@ class MainWindow(Gtk.ApplicationWindow):
             self.search_box.update_property([Gtk.AccessibleProperty.LABEL], ["Search ports"])
         except Exception:  # noqa: BLE001
             pass
-        self.search_box.connect("search-changed", lambda *_: self._apply_filter())
+        self.search_box.connect("changed", lambda *_: self._apply_filter())
         find.append(self.search_box)
         table.append(find)
 
         # Quick filters.
         controls = box(False, 8)
-        controls.set_size_request(-1, 32)
-        margins(controls, left=14, right=10, top=4, bottom=2)
+        margins(controls, left=14, right=10, top=6, bottom=2)
         self.filter_key = "all"
         self.filter_switch = segmented(("All", "Installed", "Update", "Custom"), 0,
                                        self._filter_changed)
+        self.filter_switch.set_halign(Gtk.Align.START)
         controls.append(self.filter_switch)
         table.append(controls)
 
-        # Sort row: the same five text headers as Windows.
-        sort_row = box(False, 6)
-        margins(sort_row, left=14, right=10, top=2, bottom=4)
+        # Sort row: the same five text headers as Windows, with the filter note at the right.
+        sort_row = box(False, 4)
+        margins(sort_row, left=14, right=10, top=4, bottom=2)
         sort_row.append(label("SORT", "colhead"))
         self.sort_buttons = {}
         titles = {"fit": "FIT", "speed": "SPEED", "graphics": "GRAPHICS",
@@ -508,8 +502,21 @@ class MainWindow(Gtk.ApplicationWindow):
             sort_btn.set_hexpand(False)
             self.sort_buttons[key] = sort_btn
             sort_row.append(sort_btn)
+        self.filter_note = label("", "meta", "small", xalign=1.0, ellipsize=True)
+        self.filter_note.set_hexpand(True)
+        sort_row.append(self.filter_note)
         table.append(sort_row)
         self._update_sort_heads()
+
+        # Compatibility switch keeps its own row below the sort heads.
+        incompat_row = box(False, 8)
+        margins(incompat_row, left=14, right=10, top=2, bottom=2)
+        self.incompat_check = check("Show incompatible", False, self._show_incompat_changed)
+        self.incompat_check.add_css_class("railcheck")
+        self.incompat_check.set_tooltip_text("Also show builds made for another GPU vendor")
+        self.incompat_check.set_halign(Gtk.Align.START)
+        incompat_row.append(self.incompat_check)
+        table.append(incompat_row)
 
         self.port_list = Gtk.ListBox()
         self.port_list.add_css_class("ports")
@@ -2087,9 +2094,9 @@ class MainWindow(Gtk.ApplicationWindow):
         background(lambda: repo_check.check_all(checkable), self._apply_repo_checks)
 
         ordered.sort(key=lambda e: (-e.fit, -e.percent))
-        # The gold outline marks the port that is furthest along, but only one with a repository:
-        # a hosted build with no link cannot be installed or looked at, so it must not lead.
-        best = score.furthest_along(ordered)
+        # The gold outline marks the furthest-along port that runs on this PC, and only one
+        # with a repository: a hosted build with no link cannot be installed or looked at.
+        best = score.furthest_along(ordered, self.rig, sys.platform.startswith("win"))
         for i, e in enumerate(ordered):
             e.rank = i + 1
 
@@ -2428,7 +2435,6 @@ class MainWindow(Gtk.ApplicationWindow):
                 row["percent"].set_text("Working…" if task.percent is None else f"{task.percent:.0f}%")
                 row["bar"].widget.set_visible(True)
                 if task.percent is None:
-                    row["bar"].widget.set_fraction(0.0)
                     row["bar"].set_indeterminate(True)
                 else:
                     row["bar"].set_indeterminate(False)
@@ -2450,7 +2456,6 @@ class MainWindow(Gtk.ApplicationWindow):
             self.activity_overall.widget.set_visible(show_overall)
             if any(task.percent is None for task in active):
                 self.activity_percent.set_text("Working…")
-                self.activity_overall.widget.set_fraction(0.0)
                 self.activity_overall.set_indeterminate(True)
             else:
                 avg = sum(task.percent or 0 for task in active) / len(active)
@@ -2616,7 +2621,7 @@ class MainWindow(Gtk.ApplicationWindow):
             return
         e = self.effort
         self.detail.append(self._build_header(e))
-        if e.from_buildwatch and not e.from_portwatch:
+        if e.from_buildwatch and not e.from_portwatch and not runners.is_user_entry(e.id):
             self.detail.append(self._build_buildwatch_notice())
         if (self.recipe.notice.title or "").strip():
             card = self._build_recipe_notice()
@@ -2638,10 +2643,6 @@ class MainWindow(Gtk.ApplicationWindow):
         threading.Thread(target=self._load_live, args=(e.id,), daemon=True).start()
         if not looks_private(e.name) and not recipe_store.has_recipe(e.id):
             card = self._build_unsupported()
-            if card is not None:
-                self.detail.append(card)
-        if runners.is_user_entry(e.id):
-            card = self._build_custom_notice()
             if card is not None:
                 self.detail.append(card)
         self.detail.append(self._build_actions())
@@ -2694,13 +2695,16 @@ class MainWindow(Gtk.ApplicationWindow):
         return True
 
     def _progress_place(self, e: Effort) -> int:
-        """1..3 for the furthest-along ports that have a repository, else 0."""
+        """1..3 for the furthest-along supported ports on this PC that have a repository, else 0."""
+        windows = sys.platform.startswith("win")
         if (not (e.repo or "").strip() or (e.percent or 0) <= 0
-                or (e.from_buildwatch and not e.from_portwatch)):
+                or (e.from_buildwatch and not e.from_portwatch)
+                or not score.supported_here(e, self.rig, windows)):
             return 0
         ranked = sorted((r.effort for r in self.rows
                          if (r.effort.repo or "").strip() and (r.effort.percent or 0) > 0
-                         and not (r.effort.from_buildwatch and not r.effort.from_portwatch)),
+                         and not (r.effort.from_buildwatch and not r.effort.from_portwatch)
+                         and score.supported_here(r.effort, self.rig, windows)),
                         key=lambda item: -(item.percent or 0))[:3]
         for index, item in enumerate(ranked, start=1):
             if item.id == e.id:
@@ -2718,8 +2722,8 @@ class MainWindow(Gtk.ApplicationWindow):
             rank_gold = GoldRank(f"#{place}", place)
             rank_gold.set_margin_start(10)
             rank_gold.set_tooltip_text(
-                "The furthest-along port with a repository" if place == 1
-                else f"Number {place} of the furthest-along ports with a repository")
+                "The furthest-along port that runs on this PC, with a repository" if place == 1
+                else f"Number {place} of the furthest-along ports that run on this PC, with a repository")
             row.append(rank_gold)
         rank = label(self.row.rank if self.row else f"{e.rank:02d}", "mono", "muted")
         rank.set_valign(Gtk.Align.END)
@@ -2796,15 +2800,6 @@ class MainWindow(Gtk.ApplicationWindow):
             return None
         link = ((notice.link or notice.url), notice.url) if (notice.url or "").strip() else None
         return self._warning_card("recipe", title, detail, link=link)
-
-    def _build_custom_notice(self) -> Optional[Gtk.Widget]:
-        title = "Custom runner — not verified"
-        detail = ("This port may contain malware — it has not been checked. Only run it if you "
-                  "trust where it came from.")
-        if self.effort is not None and port_store.notice_dismissed(
-                self.settings, self.effort.id, "custom", title, detail):
-            return None
-        return self._warning_card("custom", title, detail)
 
     def _build_private_notice(self, effort) -> Gtk.Widget:
         return margins(label(
@@ -4485,6 +4480,19 @@ class MainWindow(Gtk.ApplicationWindow):
         use_proton = proton.needs_proton(exe, mode)
         game_dir = paths.game_dir(self.settings, effort.id)
         game_exe = install_engine.find_game_exe(game_dir, exclude=exe)
+        if game_exe and install_engine.pe_is_64bit(game_exe) is False:
+            real = install_engine.find_real_game_exe(self.settings.game_folder)
+            if real:
+                self.append_log(f"Auto-fix: {os.path.basename(game_exe)} in the chosen folder is a 32-bit "
+                                f"installer or repack shortcut, so this run uses the 64-bit game at {real}.")
+                game_exe = real
+            else:
+                msg = (f"{os.path.basename(game_exe)} in the chosen game folder is a 32-bit program "
+                       "(an installer or repack shortcut), but the ports only load the 64-bit game. "
+                       "Choose the folder that holds the real game_scarlett_master.exe (about 115 MB).")
+                self.set_status(msg)
+                self.append_log("Cannot launch: " + msg)
+                return
         # If the user added a missing file (such as game_scarlett_master.exe) to their game folder
         # after installing this port, link any newly added files into the workspace before launching.
         if (game_exe is None and self.settings.game_folder
@@ -4542,9 +4550,12 @@ class MainWindow(Gtk.ApplicationWindow):
         def plan_for(target: str, args: List[str],
                      proton_override: Optional[proton.ProtonInstall] = None) -> proton.LaunchPlan:
             if use_proton:
+                mount_folder = settings.game_folder
+                if game_exe and not paths.is_inside(game_exe, game_dir):
+                    mount_folder = os.path.dirname(game_exe)
                 return proton.build_proton_command(
                     target, args, settings=settings, port_dir=port_dir, workdir=work,
-                    game_folder=settings.game_folder, workspace_root=paths.workspace(settings), flag_env=flag_env,
+                    game_folder=mount_folder, workspace_root=paths.workspace(settings), flag_env=flag_env,
                     protons=protons, nvidia=(self.rig.gpu_vendor == "NVIDIA") or None,
                     proton_override=proton_override)
             env = dict(os.environ)
@@ -4653,53 +4664,75 @@ class MainWindow(Gtk.ApplicationWindow):
             state.playtime_seconds += int(max(0.0, attempt.elapsed))
             board.report_playtime(self.settings, effort.id, effort.name, "/".join(effort.gpu or []),
                                   state.playtime_seconds, int(max(0.0, attempt.elapsed)))
-            if attempt.exit_code == 0:
-                self._set_launch_status("Closed")
-            else:
-                failure = failure_classifier.classify(attempt.exit_code, attempt.output)
-                reason = failure.reason[:1].upper() + failure.reason[1:]
-                self._set_launch_status(f"Exited after {attempt.elapsed:.0f}s (code {attempt.exit_code})"
-                                        if failure.offer_issue else reason)
-                self._explain_failure(attempt.output)
-                if failure.offer_issue:
-                    last = next((l.strip() for l in reversed(failure_classifier.strip(attempt.output).split("\n"))
-                                 if l.strip()), "no output")
-                    self._offer_issue("Launch failed", effort, f"Exit code {attempt.exit_code}: {last}")
+            try:
+                if attempt.exit_code == 0:
+                    self._set_launch_status("Closed")
                 else:
-                    self._show_port_failure(effort, attempt, failure)
-            if self.console is not None:
-                self.console.mark_finished(attempt.exit_code)
-            self._backup_after_play(effort, recipe)
-            self._launch_finished(effort, state, attempt)
-            self._finish_session(attempt.exit_code)
+                    failure = failure_classifier.classify(attempt.exit_code, attempt.output)
+                    reason = failure.reason[:1].upper() + failure.reason[1:]
+                    self._set_launch_status(f"Exited after {attempt.elapsed:.0f}s (code {attempt.exit_code})"
+                                            if failure.offer_issue else reason)
+                    self._explain_failure(attempt.output)
+                    if failure.offer_issue:
+                        last = next((l.strip() for l in reversed(failure_classifier.strip(attempt.output).split("\n"))
+                                     if l.strip()), "no output")
+                        self._offer_issue("Launch failed", effort, f"Exit code {attempt.exit_code}: {last}")
+                    else:
+                        self._show_port_failure(effort, attempt, failure)
+                if self.console is not None:
+                    self.console.mark_finished(attempt.exit_code)
+            except Exception as ex:  # noqa: BLE001 - a console error must never keep the launcher running
+                self.append_log("Could not close the console cleanly: " + str(ex))
+            finally:
+                try:
+                    self._backup_after_play(effort, recipe)
+                finally:
+                    self._launch_finished(effort, state, attempt)
+                    self._finish_session(attempt.exit_code)
+
+        def stopped() -> None:
+            self._flush_queue()
+            self.append_log("Stopped.")
+            state.phase = "Stopped"
+            ran = int(max(0.0, time.monotonic() - (session_started or launched_at)))
+            state.playtime_seconds += ran
+            board.report_playtime(self.settings, effort.id, effort.name, "/".join(effort.gpu or []),
+                                  state.playtime_seconds, ran)
+            try:
+                if self.console is not None:
+                    self.console.mark_stopped()
+                self._set_launch_status("Stopped")
+            except Exception as ex:  # noqa: BLE001 - cleanup still has to release the port
+                self.append_log("Could not finish the stopped status: " + str(ex))
+            finally:
+                try:
+                    self._backup_after_play(effort, recipe)
+                finally:
+                    self._launch_finished(effort, state, None)
+                    self._finish_session(-1)
 
         def failed(ex: BaseException):
             self._flush_queue()
             if isinstance(ex, OperationCancelled):
-                self.append_log("Stopped.")
-                state.phase = "Stopped"
-                ran = int(max(0.0, time.monotonic() - (session_started or launched_at)))
-                state.playtime_seconds += ran
-                board.report_playtime(self.settings, effort.id, effort.name, "/".join(effort.gpu or []),
-                                      state.playtime_seconds, ran)
-                if self.console is not None:
-                    self.console.mark_stopped()
-                self._set_launch_status("Stopped")
-                self._backup_after_play(effort, recipe)
-            else:
-                self.append_log("Could not start: " + str(ex))
-                self.log_visible = True
-                self._refresh_log_box()
-                self.set_status("Launch failed: " + str(ex))
-                self._explain_failure(str(ex))
+                stopped()
+                return
+            self.append_log("Could not start: " + str(ex))
+            self.log_visible = True
+            self._refresh_log_box()
+            self.set_status("Launch failed: " + str(ex))
+            self._explain_failure(str(ex))
+            try:
                 if self.console is not None:
                     self.console.mark_finished(-1)
                 if "no proton was found" in str(ex).lower():
                     inform(self, "Proton is needed", str(ex))
                 else:
                     self._offer_issue("Launch failed", effort, str(ex))
-            self._launch_finished(effort, state, None)
-            self._finish_session(-1)
+            except Exception as ui_ex:  # noqa: BLE001 - a dialog must never keep the launcher running
+                self.append_log("Could not finish the launch failure status: " + str(ui_ex))
+            finally:
+                self._launch_finished(effort, state, None)
+                self._finish_session(-1)
 
         launched_at = time.monotonic()
         # Always running while a port runs, so the console's frame-rate card has a source. The

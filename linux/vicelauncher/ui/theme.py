@@ -143,7 +143,7 @@ window.vl button.success {{ background: {p['success']}; border: 1px solid {p['su
 window.vl button.success:hover {{ color: {p['success_text']}; background: {p['success']}; }}
 window.vl button.star {{ background: transparent; color: {p['accent']}; border: none; padding: 5px 8px; font-weight: 600; }}
 window.vl button.star:hover {{ background: {p['panel']}; }}
-window.vl button.ghost.sortable {{ padding: 4px 2px; font-size: 11px; font-weight: 600; background: transparent; min-height: 32px; }}
+window.vl button.ghost.sortable {{ padding: 2px 2px; font-size: 11px; font-weight: 600; background: transparent; min-height: 22px; }}
 window.vl .primary-ring {{
   background-image: linear-gradient(90deg, {outline}); border-radius: {medium}; padding: 2px;
 }}
@@ -157,20 +157,21 @@ window.vl .primary-ring > button:active {{ background: {p['line']}; }}
 window.vl .primary-ring > button:disabled {{ color: {p['muted']}; opacity: 1; }}
 window.vl .primary-ring.big > button {{ padding: 10px 24px; font-size: 15px; min-width: 190px; }}
 
-/* segmented toggle: a solid pill track with a filled active pill */
-window.vl .segmented {{ background: {p['panel2']}; border: 1px solid {p['line']}; border-radius: {pill}; padding: 3px; }}
+/* segmented toggle: a subtle boxed control, like the WPF Segment style */
+window.vl .segmented {{ background: transparent; border: 1px solid {p['line']}; border-radius: 4px; padding: 2px; }}
 window.vl .segmented button {{
-  background: transparent; color: {p['muted']}; border: 1px solid transparent; border-radius: {pill};
-  padding: 6px 12px; font-size: 11.5px; box-shadow: none; min-height: 32px;
+  background: transparent; color: {p['muted']}; border: 1px solid transparent; border-radius: 3px;
+  padding: 2px 7px; font-size: 11.5px; box-shadow: none; min-height: 22px;
 }}
-window.vl .segmented button:hover {{ background: alpha({p['text']}, 0.06); }}
+window.vl .segmented button:hover {{ background: {p['panel2']}; }}
 window.vl .segmented button:checked {{
-  background: {p['accent']}; color: {p['accent_text']}; border-color: {p['accent']}; font-weight: 600;
+  background: {p['panel2']}; color: {p['text']}; border-color: {p['line']}; font-weight: 600;
 }}
 
 /* check boxes */
 window.vl checkbutton {{ color: {p['text']}; padding: 2px 0; min-height: 32px; }}
 window.vl checkbutton.small {{ font-size: 11.5px; }}
+window.vl checkbutton.railcheck {{ min-height: 22px; padding: 0; font-size: 11px; }}
 window.vl checkbutton check {{
   background: transparent; border: 1px solid {p['line']}; border-radius: {small}; min-width: 16px;
   min-height: 16px; margin: 0 9px 0 0; box-shadow: none; color: transparent;
@@ -196,6 +197,7 @@ window.vl entry {{
   caret-color: {p['text']}; outline: none;
 }}
 window.vl entry.mono, window.vl entry.mono text {{ font-family: {MONO}; font-size: 11.5px; }}
+window.vl entry.railsearch {{ min-height: 26px; padding: 2px 8px; border-radius: 4px; font-size: 12px; }}
 window.vl entry:focus-within {{ border-color: {p['accent']}; }}
 window.vl entry:disabled {{ background: {p['panel']}; color: {p['muted']}; opacity: 1; }}
 window.vl textview.log, window.vl textview.log text {{
@@ -278,6 +280,7 @@ window.vl .playstat {{
 window.vl .favcard {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: {large}; padding: 16px; }}
 window.vl .chartcard {{ background: {p['panel']}; border: 1px solid {p['line']}; border-radius: {large}; padding: 12px 14px; }}
 window.vl button.smallbtn {{ font-size: 11px; padding: 3px 8px; }}
+window.vl button.ghost.railtool {{ padding: 2px 4px; min-height: 22px; font-size: 11px; font-weight: 400; border-radius: 5px; }}
 
 
 /* detail pane */

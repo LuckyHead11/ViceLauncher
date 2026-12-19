@@ -25,7 +25,10 @@ def expand_save_pattern(s: Settings, pid: str, pattern: str) -> str:
     port's own prefix, so one pattern works on both platforms. A native Linux port can name ~.
     """
     raw = (pattern or "").strip().replace("\\", "/")
-    if raw.startswith("~"):
+    had_xdg = "$XDG_DATA_HOME" in raw or "${XDG_DATA_HOME}" in raw
+    if had_xdg:
+        raw = raw.replace("${XDG_DATA_HOME}", paths.data_home()).replace("$XDG_DATA_HOME", paths.data_home())
+    if raw.startswith("~") or had_xdg:
         return os.path.normpath(os.path.expanduser(raw))
 
     user = os.path.join(paths.port_dir(s, pid), "compatdata", "pfx", "drive_c", "users", "steamuser")
@@ -51,7 +54,7 @@ def local_saves_root(s: Settings, pid: str, recipe: Optional[Recipe]) -> str:
 
     rel = ((recipe.saves if recipe else "") or "").strip().replace("\\", "/")
     base = paths.port_dir(s, pid)
-    if "%" in rel or rel.startswith("~"):
+    if "%" in rel or "$" in rel or rel.startswith("~"):
         resolved = expand_save_pattern(s, pid, rel)
         return resolved or os.path.join(base, "saves")
     root = os.path.normpath(os.path.join(base, rel)) if rel else os.path.join(base, "saves")

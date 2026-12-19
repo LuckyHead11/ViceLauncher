@@ -194,6 +194,63 @@ def run() -> int:
 
     guard("hardlinks", links)
 
+    def issue_regressions():
+        from . import fs_util
+        td = tempfile.mkdtemp(prefix="vl-issue-regressions-")
+        try:
+            def fake_pe(x64: bool) -> bytes:
+                b = bytearray(0x200)
+                b[0:2] = b"MZ"
+                b[0x3C:0x40] = (0x80).to_bytes(4, "little")
+                b[0x80:0x84] = b"PE\0\0"
+                b[0x98:0x9A] = (0x20B if x64 else 0x10B).to_bytes(2, "little")
+                return bytes(b)
+
+            # A 32-bit repack installer/shortcut named game_scarlett_master.exe beside the real game.
+            with open(os.path.join(td, "game_scarlett_master.exe"), "wb") as f:
+                f.write(fake_pe(False))
+            os.makedirs(os.path.join(td, "Real game"))
+            real_exe = os.path.join(td, "Real game", "game_scarlett_master.exe")
+            with open(real_exe, "wb") as f:
+                f.write(fake_pe(True))
+            check("PE headers tell a 32-bit repack stub from the 64-bit game",
+                  install_engine.pe_is_64bit(os.path.join(td, "game_scarlett_master.exe")) is False
+                  and install_engine.pe_is_64bit(real_exe) is True)
+            chosen = install_engine.find_game_exe(td)
+            check("find_game_exe skips a 32-bit stub and picks the 64-bit game",
+                  chosen == real_exe, str(chosen))
+            stub_dir = os.path.join(td, "Repack shortcut")
+            os.makedirs(stub_dir)
+            with open(os.path.join(stub_dir, "game_scarlett_master.exe"), "wb") as f:
+                f.write(fake_pe(False))
+            found_real = install_engine.find_real_game_exe(stub_dir, min_bytes=0)
+            check("a chosen folder with only the 32-bit stub finds the real game nearby",
+                  found_real == real_exe, str(found_real))
+
+            # Windows-made zips use backslashes: extract them as folders, never as literal backslash names.
+            import zipfile as _zip
+            winzip = os.path.join(td, "windows-made.zip")
+            with _zip.ZipFile(winzip, "w") as z:
+                info = _zip.ZipInfo("placeholder")
+                info.filename = "assets\\shadder.ico"
+                z.writestr(info, b"ico")
+                info2 = _zip.ZipInfo("placeholder2")
+                info2.filename = "assets\\nested\\file.txt"
+                z.writestr(info2, b"nested")
+                z.writestr("../escaped.txt", b"no")
+            out_dir = os.path.join(td, "windows-extract")
+            skipped = fs_util.extract_zip(winzip, out_dir)
+            check("zip extraction turns Windows backslash paths into folders",
+                  os.path.isfile(os.path.join(out_dir, "assets", "shadder.ico"))
+                  and os.path.isfile(os.path.join(out_dir, "assets", "nested", "file.txt")),
+                  str(os.listdir(out_dir)))
+            check("zip extraction drops traversal entries", skipped == 1 and not os.path.exists(
+                os.path.join(td, "escaped.txt")), f"skipped={skipped}")
+        finally:
+            shutil.rmtree(td, ignore_errors=True)
+
+    guard("issue regressions", issue_regressions)
+
     def readme():
         text = ("Usage:\n"
                 "--rt                 enable ray tracing\n"
@@ -373,6 +430,158 @@ def run() -> int:
         check("MiniXS ships unrated until Build Watch ranks it",
               mini is not None and (mini.percent or 0) < 0 and (mini.fps or 0) > 0,
               f"{mini.percent if mini else 'none'} / {mini.fps if mini else 'none'}")
+        amer = _runners.find("amer")
+        check("AMER ships as a 6 GB-tuned runner with its release recipe",
+              amer is not None and amer.repo == "MorizBrasco/amer"
+              and amer.recipe.source.type == "release" and amer.recipe.source.asset == "AMER-*-Win64.zip"
+              and amer.recipe.vram == 6 and amer.recipe.run.exe.replace("\\", "/") == "app/run-vicelauncher.cmd"
+              and (amer.recipe.saves or "").replace("\\", "/").rstrip("/") == "app/data/7952987A/saves",
+              f"{amer.repo if amer else 'none'} {amer.recipe.saves if amer else ''}")
+        if amer is not None:
+            arun = next((f.get("text", "") for f in (amer.recipe.files or [])
+                         if f.get("path") == "run-vicelauncher.cmd"), "")
+            check("AMER's wrapper picks its standard/No-RT/Legacy cores and applies VRAM tiers",
+                  "bin\\larp.exe" in arun and "bin\\legacy\\larp-legacy.exe" in arun
+                  and "LARP_TIER_A_TUNE" in arun and "LARP_KEPT_MIPS_MB" in arun
+                  and "series-s" in arun and "series-x" in arun and "--execute" in arun,
+                  str(len(arun)))
+            check("AMER ships a shader compile action and runs through Proton on Linux",
+                  amer.recipe.shader_prep.is_configured
+                  and "{game}" in (amer.recipe.shader_prep.args or "")
+                  and proton.needs_proton(amer.recipe.run.exe, "auto"),
+                  amer.recipe.shader_prep.args or "none")
+            afit = _runners.to_effort(amer)
+            afit.vram = amer.recipe.vram
+            six = Rig(gpu_vendor="NVIDIA", vram_gb=6)
+            eight = Rig(gpu_vendor="NVIDIA", vram_gb=8)
+            big = Rig(gpu_vendor="NVIDIA", vram_gb=12)
+            check("AMER's 6 GB tuning raises fit on 6 GB and 8 GB cards",
+                  score.fit(afit, six) >= score.fit(afit, big) + 10
+                  and score.fit(afit, eight) >= score.fit(afit, big) + 10,
+                  f"{score.fit(afit, six)} {score.fit(afit, eight)} vs {score.fit(afit, big)}")
+
+        # PengVIn: native Linux, AMD RDNA only, hosted over Radicle. Windows must refuse it and
+        # Linux builds + installs it with PengVIn's own installer, then runs the installed binary.
+        pv = _runners.find("pengvin")
+        from ..model import Recipe as _Recipe
+        check("PengVIn ships as a native Linux, AMD-only runner",
+              pv is not None and pv.platform == "linux" and pv.linux_fit == 98
+              and pv.gpu == ["AMD"] and pv.fps > 30 and pv.percent == 98,
+              f"{pv.platform if pv else 'none'} {pv.gpu if pv else 'none'} {pv.linux_fit if pv else 0}")
+        if pv is not None:
+            r = pv.recipe
+            check("PengVIn clones over HTTPS from its Radicle seed and links to Radicle",
+                  r.repo == "rad:z2K8fticzSEZb5PF9YDFk2GHY3V3b@iris.radicle.network"
+                  and r.is_url
+                  and r.clone_url == "https://iris.radicle.network/rad:z2K8fticzSEZb5PF9YDFk2GHY3V3b.git"
+                  and r.web_url == "https://radicle.network/nodes/iris.radicle.network/rad%3Az2K8fticzSEZb5PF9YDFk2GHY3V3b"
+                  and r.readme_url == "",
+                  f"{r.clone_url} | {r.web_url}")
+            radicle = _Recipe(repo="rad:z2Test@seed.example.net")
+            check("a Radicle recipe maps its id and seed to a clone URL",
+                  radicle.is_url and radicle.clone_url == "https://seed.example.net/rad:z2Test.git"
+                  and radicle.web_url.startswith("https://radicle.network/nodes/seed.example.net/")
+                  and radicle.readme_url == "", radicle.clone_url)
+            pv_files = {f.get("path"): f.get("text", "") for f in r.files}
+            pv_setup = pv_files.get("setup.sh", "")
+            pv_run = pv_files.get("run.sh", "")
+            pv_shaders = pv_files.get("shaders.sh", "")
+            check("PengVIn builds with cargo and installs with its own installer",
+                  r.prep.type == "setup-cmd"
+                  and "cargo build --release --locked -p pengvin" in pv_setup
+                  and '"$exe" install --source "$app"' in pv_setup
+                  and "worktree add" in pv_setup and "XDG_DATA_HOME" in pv_setup
+                  and "glslangValidator" in r.setup_tools and "cc" in r.setup_tools
+                  and "rustup" in r.setup_tools, r.prep.type)
+            check("PengVIn runs its installed binary against the linked game folder",
+                  r.run.exe == "app/run.sh" and r.run.args == 'run --game "{game}"'
+                  and "current/pengvin" in pv_run and 'exec "$exe" "$@"' in pv_run,
+                  f"{r.run.exe} {r.run.args}")
+            check("PengVIn prepares shaders ahead of a run",
+                  r.shader_prep.is_configured and r.shader_prep.exe == "app/shaders.sh"
+                  and 'shaders --game "$port/game" compile' in pv_shaders
+                  and "current/pengvin" in pv_shaders, r.shader_prep.exe)
+            check("PengVIn keeps its saves and native mods in the XDG data folder",
+                  r.saves == "$XDG_DATA_HOME/PengVIn/saves",
+                  r.saves)
+            check("PengVIn options pass --precompile and --set to its run command",
+                  any(f.key == "--precompile {value}" and f.kind == "Value" for f in r.flags)
+                  and any(f.key == "--set display.upscaler={value}" and f.value == "fsr4" for f in r.flags)
+                  and any(f.key == "--set display.ray_tracing={value}" and f.value == "off" for f in r.flags),
+                  str(len(r.flags)))
+            pv_argv = launcher.build_argv(
+                r, [FlagOption(key="--precompile {value}", kind="Value", is_checked=True, value="smart"),
+                    FlagOption(key="--set display.upscaler={value}", kind="Value", is_checked=True, value="fsr4")],
+                "/games/GTA VI", "/games/GTA VI/game_scarlett_master.exe")
+            check("PengVIn's run arguments keep a game path with spaces together and append --set",
+                  pv_argv == ["run", "--game", "/games/GTA VI", "--precompile", "smart",
+                              "--set", "display.upscaler=fsr4"], str(pv_argv))
+            old_xdg = os.environ.get("XDG_DATA_HOME")
+            tmp_xdg = tempfile.mkdtemp(prefix="vl-pengvin-xdg-")
+            try:
+                os.environ["XDG_DATA_HOME"] = tmp_xdg
+                from . import mods as _mods
+                from . import saves as _saves
+                pv_settings = Settings(workspace_root=os.path.join(tmp_xdg, "ws"))
+                pv_layout = _mods.layout_for(pv_settings, "pengvin")
+                check("PengVIn's mods folder is its native XDG mods folder",
+                      pv_layout.family == "pengvin" and _mods.family_label(pv_layout.family) == "PengVIn"
+                      and pv_layout.mods_dir == os.path.join(tmp_xdg, "PengVIn", "mods"),
+                      pv_layout.mods_dir)
+                refusal = ""
+                try:
+                    _mods.install_custom(pv_settings, "pengvin", os.path.join(tmp_xdg, "some.zip"), "some.zip")
+                except RuntimeError as ex:
+                    refusal = str(ex)
+                check("PengVIn refuses Windows-style mod files and names its native .so mods",
+                      "native Linux .so mods" in refusal, refusal)
+                mods_root = os.path.join(tmp_xdg, "PengVIn", "mods")
+                os.makedirs(os.path.join(mods_root, "cheat-menu"), exist_ok=True)
+                with open(os.path.join(mods_root, "cheat-menu", "mod.toml"), "w", encoding="utf-8") as f:
+                    f.write("name = 'Cheat Menu'\n")
+                open(os.path.join(mods_root, "helper.so"), "wb").close()
+                check("PengVIn counts its native mods for the Launch button",
+                      _mods.count_for_port("pengvin") == 2, str(_mods.count_for_port("pengvin")))
+                pv_saves = os.path.join(tmp_xdg, "PengVIn", "saves")
+                check("PengVIn's XDG saves folder resolves outside the port folder",
+                      _saves.local_saves_root(pv_settings, "pengvin", r) == pv_saves
+                      and _saves.expand_save_pattern(pv_settings, "pengvin", "${XDG_DATA_HOME}/PengVIn/saves") == pv_saves,
+                      _saves.local_saves_root(pv_settings, "pengvin", r))
+            finally:
+                if old_xdg is None:
+                    os.environ.pop("XDG_DATA_HOME", None)
+                else:
+                    os.environ["XDG_DATA_HOME"] = old_xdg
+                shutil.rmtree(tmp_xdg, ignore_errors=True)
+
+            # setup.sh recipes name a C compiler; the launcher installs it when the host has none.
+            from . import toolchain as _tc
+            saved_tc = (_tc._find_tool, _tc._drop_broken_glslang, _tc._link_widl, _tc._link_glslang,
+                        _tc.ensure_host_compiler, _tc.immutable_image, _tc.install_command)
+            try:
+                installed_cc = []
+                _tc._drop_broken_glslang = lambda log: None
+                _tc._link_widl = lambda log: None
+                _tc._link_glslang = lambda log=None: None
+                _tc._find_tool = lambda tool: None if tool == "cc" else "/usr/bin/" + tool
+                _tc.ensure_host_compiler = lambda log, cancel=None: (installed_cc.append("cc"), "/usr/bin/gcc")[1]
+                _tc.ensure_setup_tools(["glslangValidator", "rustup", "cc"], lambda _m: None)
+                check("a setup script's C compiler is installed via the host compiler helper",
+                      installed_cc == ["cc"], str(installed_cc))
+                _tc._find_tool = lambda tool: None if tool == "cc" else "/usr/bin/" + tool
+                _tc.ensure_host_compiler = lambda log, cancel=None: None
+                _tc.immutable_image = lambda: False
+                _tc.install_command = lambda tool: "sudo dnf install gcc"
+                cc_error = ""
+                try:
+                    _tc.ensure_setup_tools(["cc"], lambda _m: None)
+                except RuntimeError as ex:
+                    cc_error = str(ex)
+                check("a missing setup C compiler error names the install command",
+                      "sudo dnf install gcc" in cc_error and "Retry install" in cc_error, cc_error)
+            finally:
+                (_tc._find_tool, _tc._drop_broken_glslang, _tc._link_widl, _tc._link_glslang,
+                 _tc.ensure_host_compiler, _tc.immutable_image, _tc.install_command) = saved_tc
 
         # The LARP ports were renamed for display only: the id and save folder are what existing
         # installs and save backups are keyed by, so neither may move with the name.
@@ -689,6 +898,32 @@ def run() -> int:
               and (empty_xm["victory-xmem"].percent or 0) > 0,
               str((empty_xm.get("victory-xmem").fps, empty_xm.get("victory-xmem").percent))
               if "victory-xmem" in empty_xm else "missing")
+        pv_gta = {"loads": 1, "boots": 1, "menu": 1, "world": 1, "playable": 1,
+                  "render": 0.99, "fps": 33.7, "vramGb": 10, "ramGb": 10}
+        pv_lab = {"score": 98, "playable": True, "tracks": {"memory": 0.88}}
+        pv_community = {"builds": {"pengvin": {
+            "name": "PengVIn", "repo": "rad:z2K8fticzSEZb5PF9YDFk2GHY3V3b@iris.radicle.network",
+            "devVerified": True, "status": "testing", "gta": pv_gta, "lab": pv_lab, "testers": 85,
+            "rt": "on", "byVendor": {"NVIDIA": {"reports": 7, "fps": 16.2}, "AMD": {"reports": 78, "fps": 32.8}},
+            "byOs": {"Windows": {"reports": 20}, "Linux": {"reports": 65}},
+            "modes": {"on": {"testers": 85, "gta": pv_gta, "lab": pv_lab}},
+        }}}
+        pv_parsed = {e.id: e for e in portwatch.parse("{}", json.dumps(pv_community), {})}
+        pv = pv_parsed.get("pengvin")
+        check("PortWatch lists PengVIn as a native Linux AMD-only port",
+              pv is not None and pv.platform == "linux" and pv.gpu == ["AMD"]
+              and pv.linux_fit == 98 and abs((pv.percent or 0) - 98) < 0.01,
+              f"{pv.platform if pv else 'none'} {pv.gpu if pv else 'none'}")
+        if pv is not None:
+            pv_radeon = Rig(gpu_vendor="AMD", gpu_name="RX 9070 XT", vram_gb=16)
+            pv_geforce = Rig(gpu_vendor="NVIDIA", gpu_name="RTX 4070", vram_gb=12)
+            check("PengVIn fits AMD Linux and is penalised on NVIDIA",
+                  score.fit(pv, pv_radeon) >= 95
+                  and score.native_linux_fit(pv, pv_radeon) == 98
+                  and score.wrong_vendor(pv, pv_geforce)
+                  and score.native_linux_fit(pv, pv_geforce) is None
+                  and score.fit(pv, pv_radeon) > score.fit(pv, pv_geforce) + 20,
+                  f"{score.fit(pv, pv_radeon)} vs {score.fit(pv, pv_geforce)}")
         custom = RunnerEntry(id="my-custom", name="My Custom", repo="me/mine", gpu=["Radeon RX 7900"],
                              fps=24, recipe=Recipe(id="my-custom", repo="me/mine"))
         custom_list = [e for e in ports if e.id == "cnf"]
@@ -1299,6 +1534,61 @@ def run() -> int:
                   == install_engine.asset_kind("larp-v1.3.1-windows-FULL.zip")
                   and install_engine.asset_kind("larp-v1.3.2-amd-windows-amd-FULL.zip")
                   != install_engine.asset_kind("larp-v1.3.1-windows-FULL.zip"))
+
+            # A TLS/proxy-middlebox failure on the Gitea mirror falls back to the GitHub release API,
+            # and a mirror download falls back to the original GitHub asset (#290/#291).
+            import urllib.error
+            def tls_fake(url, headers=None, timeout=0):
+                if "git.gtahub.st" in url:
+                    raise urllib.error.URLError("[SSL: WRONG_VERSION_NUMBER] wrong version number")
+                if "api.github.com/repos/skuza-oss/vodka" in url:
+                    body = json.dumps([{
+                        "tag_name": "v0.7.7", "prerelease": False, "draft": False,
+                        "html_url": "https://github.com/skuza-oss/vodka/releases/tag/v0.7.7",
+                        "assets": [{"name": "vodka-win64.zip", "size": 24205186,
+                                    "browser_download_url": "https://github.com/skuza-oss/vodka/releases/download/v0.7.7/vodka-win64.zip"}],
+                    }]).encode()
+                    return 200, {}, body
+                return 404, {}, b"{}"
+            install_engine.http.request = tls_fake
+            got = install_engine.resolve_release("https://git.gtahub.st/github/skuza-oss--vodka", "vodka-win64.zip")
+            check("a TLS-broken Gitea mirror falls back to the GitHub release API",
+                  got.tag == "v0.7.7" and got.url.startswith("https://github.com/skuza-oss/vodka/"),
+                  f"{got.tag} {got.url}")
+            check("mirror asset URLs map back to the original GitHub download",
+                  install_engine.http.mirror_fallbacks(
+                      "https://git.gtahub.st/github/skuza-oss--vodka/releases/download/v0.7.7/vodka-win64.zip")
+                  == ["https://github.com/skuza-oss/vodka/releases/download/v0.7.7/vodka-win64.zip"]
+                  and install_engine.http.mirror_fallbacks(
+                      "https://lucia.st/releases/skuza-oss--vodka/v0.7.7/vodka-win64.zip")
+                  == ["https://github.com/skuza-oss/vodka/releases/download/v0.7.7/vodka-win64.zip"])
+            import socket as _socket
+            infos = [(_socket.AF_INET6, 1, 6, "", ("::1", 443, 0, 0)),
+                     (_socket.AF_INET, 1, 6, "", ("127.0.0.1", 443)),
+                     (_socket.AF_INET6, 1, 6, "", ("::2", 443, 0, 0)),
+                     (_socket.AF_INET, 1, 6, "", ("127.0.0.2", 443))]
+            ordered = install_engine.http._prefer_ipv4(infos)
+            check("connections try IPv4 before a broken IPv6 route",
+                  [i[0] for i in ordered] == [_socket.AF_INET, _socket.AF_INET, _socket.AF_INET6, _socket.AF_INET6])
+            calls = []
+            def fake_once(opener, url, path, tmp, expected, progress, cancel, timeout):
+                calls.append(url)
+                if "lucia.st" in url:
+                    raise urllib.error.URLError("timed out")
+                with open(path, "wb") as out:
+                    out.write(b"from github")
+            saved_once = install_engine.http._download_once
+            install_engine.http._download_once = fake_once
+            target = os.path.join(tmp, "mirror-fallback.zip")
+            try:
+                install_engine.http.download(
+                    "https://lucia.st/releases/a--b/v1/a.zip", target)
+            finally:
+                install_engine.http._download_once = saved_once
+            check("a timed-out mirror download retries the original GitHub asset",
+                  calls == ["https://lucia.st/releases/a--b/v1/a.zip",
+                            "https://github.com/a/b/releases/download/v1/a.zip"]
+                  and open(target, "rb").read() == b"from github", str(calls))
         finally:
             install_engine.http.request = saved
 
@@ -1989,6 +2279,26 @@ def run() -> int:
             pushed = f.read()
         check("shared saves push back into the shared folder", pushed == "local", pushed)
 
+        # Save current and Export saves use the port's own folder even when shared saving is on;
+        # pointing them at output/shared-saves made both look blank (#296).
+        local_recipe = Recipe(id=port, saves="saves")
+        own = os.path.join(local, "own.sav")
+        with open(own, "w") as f:
+            f.write("own")
+        exported = saves.export_zip(shared_settings, port, "Port", local_recipe)
+        with zipfile.ZipFile(exported) as z:
+            exported_names = z.namelist()
+        check("export with shared saving on zips the port's own saves, not the blank shared folder",
+              "own.sav" in exported_names, str(exported_names))
+        from . import save_manager
+        slot = save_manager.capture(shared_settings, port, local_recipe, "Own saves")
+        library_slot = os.path.join(save_manager.root(shared_settings, port), slot.archive)
+        with zipfile.ZipFile(library_slot) as z:
+            kept_names = z.namelist()
+        check("Save current keeps the port's own folder with shared saving on",
+              "own.sav" in kept_names and slot.bytes > 0, f"{kept_names} {slot.bytes}")
+        shutil.rmtree(save_manager.root(shared_settings, port), ignore_errors=True)
+
         # A port that keeps saves in %LOCALAPPDATA% (Darner and the VIctory line) stores them in
         # the port's own Proton prefix on Linux.
         pattern = r"%LOCALAPPDATA%\darner\data\7952987A"
@@ -2332,6 +2642,18 @@ def run() -> int:
               lead is not None and lead.id == "linked", str(lead and lead.id))
         check("and nothing is marked when no port has a repository",
               score.furthest_along([Effort(id="hosted", percent=50)]) is None)
+        gold_rig = Rig(gpu_vendor="AMD", vram_gb=16)
+        linux_best = Effort(id="linux-best", percent=98, repo="rad:x", platform="linux", gpu=["AMD"])
+        amd_next = Effort(id="amd-next", percent=80, repo="owner/amd", gpu=["AMD"])
+        nv_best = Effort(id="nv-best", percent=95, repo="owner/nv", gpu=["NVIDIA"])
+        check("the gold outline skips Linux-only ports on Windows",
+              score.furthest_along([linux_best, amd_next], gold_rig, True).id == "amd-next")
+        check("and takes the Linux-only lead on Linux",
+              score.furthest_along([linux_best, amd_next], gold_rig, False).id == "linux-best")
+        check("the gold outline skips a wrong-vendor port",
+              score.furthest_along([nv_best, amd_next], gold_rig, True).id == "amd-next"
+              and score.furthest_along([nv_best, amd_next],
+                                       Rig(gpu_vendor="NVIDIA", vram_gb=12), True).id == "nv-best")
 
         # A switch that is on by default needs its off value, or unchecking it changes nothing.
         cnf = recipe_store.load("cnf")

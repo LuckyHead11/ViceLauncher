@@ -124,6 +124,16 @@ def all_entries() -> List[RunnerEntry]:
                     entry.recipe.writable = previous.recipe.writable
                 if previous.recipe.saves:
                     entry.recipe.saves = previous.recipe.saves
+                if previous.recipe.shader_prep.is_configured:
+                    entry.recipe.shader_prep = previous.recipe.shader_prep
+                if previous.recipe.flags:
+                    entry.recipe.flags = previous.recipe.flags
+                if previous.platform and not entry.platform:
+                    entry.platform = previous.platform
+                if previous.linux_fit and not entry.linux_fit:
+                    entry.linux_fit = previous.linux_fit
+                if previous.gpu and not entry.gpu:
+                    entry.gpu = previous.gpu
             merged[entry.id.lower()] = entry
     return list(merged.values())
 

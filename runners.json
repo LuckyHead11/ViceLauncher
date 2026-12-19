@@ -2121,5 +2121,318 @@
         "link": "larp-more-better README"
       }
     }
+  },
+  {
+    "id": "amer",
+    "name": "AMER",
+    "repo": "MorizBrasco/amer",
+    "branch": "main",
+    "approach": "D3D12 / low-VRAM",
+    "gpu": [
+      "NVIDIA",
+      "AMD"
+    ],
+    "fps": 32,
+    "render": 0.85,
+    "story": 0.0,
+    "stability": 0.85,
+    "percent": -1,
+    "verified": false,
+    "notes": "AMER by Moriz Brasco: a Windows x64 LarpCity fork tuned for 6 GB and 8 GB VRAM cards, with Standard (RTX 20-series+ / RX 6000+), No-RT (GTX 16xx) and experimental Legacy (GTX 10xx) runtimes, a 6 GB/8 GB VRAM optimizer and DLSS/FSR/XeSS frame generation. Its author reports 28-36 fps in the city on an RTX 4050 Laptop 6 GB at 1080p with DLSS Performance and ray tracing on, 34-43 fps with RT off and about 55-65 fps displayed with 2x DLSS frame generation. The numbers here are the author's, not this launcher's. It asks for Windows 10/11 x64 with AVX2, 16 GB RAM and an SSD pagefile; NVIDIA driver 616.92 is the author's stable pick. Official upscaler DLLs are not bundled: AmerLauncher.exe can download them. Saves and caches stay in the port folder. On Linux it runs through Proton with vkd3d-proton. Not yet independently tested by this launcher.",
+    "recipe": {
+      "id": "amer",
+      "repo": "MorizBrasco/amer",
+      "branch": "main",
+      "homepage": "https://github.com/MorizBrasco/amer",
+      "source": {
+        "type": "release",
+        "asset": "AMER-*-Win64.zip",
+        "dest": "app"
+      },
+      "prep": {
+        "type": "none"
+      },
+      "run": {
+        "exe": "app\\run-vicelauncher.cmd",
+        "args": "\"{gameExe}\"",
+        "workingDir": "app"
+      },
+      "shaderPrep": {
+        "exe": "app\\compile-shaders.cmd",
+        "args": "\"{game}\"",
+        "label": "Compile shaders"
+      },
+      "files": [
+        {
+          "path": "run-vicelauncher.cmd",
+          "text": "@echo off\r\nsetlocal EnableExtensions\r\nset \"AMER_ROOT=%~dp0\"\r\n\r\nif \"%~1\"==\"\" (\r\n  echo AMER: game executable missing.\r\n  exit /b 2\r\n)\r\nif not exist \"%~1\" (\r\n  echo AMER: game executable not found: %~1\r\n  exit /b 2\r\n)\r\n\r\nset \"AMER_PRELOAD=\"\r\nif /I \"%~2\"==\"--preload\" set \"AMER_PRELOAD=1\"\r\nset \"AMER_CARD_BUDGET=\"\r\n\r\nset \"AMER_EFF_GPU=standard\"\r\nif /I \"%AMER_GPU_MODE%\"==\"nort\" set \"AMER_EFF_GPU=nort\"\r\nif /I \"%AMER_GPU_MODE%\"==\"no-rt\" set \"AMER_EFF_GPU=nort\"\r\nif /I \"%AMER_GPU_MODE%\"==\"legacy\" set \"AMER_EFF_GPU=legacy\"\r\n\r\nset \"AMER_LEGACY=\"\r\nset \"AMER_CORE=%AMER_ROOT%bin\\larp.exe\"\r\nset \"AMER_CACHE_DEFAULT=%AMER_ROOT%cache\"\r\nif not \"%AMER_EFF_GPU%\"==\"standard\" (\r\n  set \"AMER_LEGACY=1\"\r\n  set \"AMER_CORE=%AMER_ROOT%bin\\legacy\\larp-legacy.exe\"\r\n  set \"AMER_CACHE_DEFAULT=%AMER_ROOT%cache\\legacy\"\r\n)\r\nif not \"%AMER_EFF_GPU%\"==\"legacy\" goto amer_legacy_done\r\nif not exist \"%AMER_ROOT%bin\\legacy\\meshemu\\d3d12.dll\" goto amer_missing_meshemu\r\ncopy /Y \"%AMER_ROOT%bin\\legacy\\meshemu\\d3d12.dll\" \"%AMER_ROOT%bin\\legacy\\d3d12.dll\" >nul\r\nif not errorlevel 1 goto amer_legacy_done\r\necho AMER: could not activate bin\\legacy\\d3d12.dll for Legacy mode.\r\nexit /b 2\r\n:amer_missing_meshemu\r\necho AMER: Legacy mode needs bin\\legacy\\meshemu\\d3d12.dll.\r\nexit /b 2\r\n:amer_legacy_done\r\nif \"%AMER_EFF_GPU%\"==\"nort\" if exist \"%AMER_ROOT%bin\\legacy\\d3d12.dll\" del /F /Q \"%AMER_ROOT%bin\\legacy\\d3d12.dll\" >nul 2>nul\r\nif not exist \"%AMER_CORE%\" (\r\n  echo AMER: missing %AMER_CORE%\r\n  exit /b 2\r\n)\r\nset \"AMER_SHADERS=%AMER_ROOT%bin\\shader-replace\"\r\nif defined AMER_LEGACY set \"AMER_SHADERS=%AMER_ROOT%bin\\legacy\\shader-replace\"\r\n\r\nif not defined LARP_CACHE_DIR set \"LARP_CACHE_DIR=%AMER_CACHE_DEFAULT%\"\r\nif not defined LARP_DATA_DIR set \"LARP_DATA_DIR=%AMER_ROOT%data\"\r\nif not defined LARP_DLSS_PATH set \"LARP_DLSS_PATH=%AMER_ROOT%bin\\dlss\"\r\nif not defined LARP_FSR_PATH set \"LARP_FSR_PATH=%AMER_ROOT%bin\\fsr\"\r\nif not defined LARP_XESS_PATH set \"LARP_XESS_PATH=%AMER_ROOT%bin\\xess\"\r\nif not defined LARP_DITTOSR_PATH set \"LARP_DITTOSR_PATH=%AMER_ROOT%bin\\dittosr\"\r\nif not defined LARP_STREAMLINE_DIR set \"LARP_STREAMLINE_DIR=%AMER_ROOT%bin\\streamline\"\r\nif not defined LARP_SDL_PATH set \"LARP_SDL_PATH=%AMER_ROOT%bin\"\r\nif not defined LARP_SHADER_REPLACE if exist \"%AMER_SHADERS%\" set \"LARP_SHADER_REPLACE=%AMER_SHADERS%\"\r\n\r\nif not defined AMER_VRAM_MODE set \"AMER_VRAM_MODE=6\"\r\nif \"%AMER_VRAM_MODE%\"==\"0\" set \"AMER_VRAM_MODE=off\"\r\nif /I \"%AMER_VRAM_MODE%\"==\"6gb\" set \"AMER_VRAM_MODE=6\"\r\nif /I \"%AMER_VRAM_MODE%\"==\"8gb\" set \"AMER_VRAM_MODE=8\"\r\nif /I \"%AMER_VRAM_MODE%\"==\"8\" (\r\n  set \"LARP_UI_HALF=0\"\r\n  set \"LARP_KEPT_MIPS_MB=0\"\r\n  set \"AMER_CARD_BUDGET=--card-budget 6400\"\r\n) else if /I \"%AMER_VRAM_MODE%\"==\"off\" (\r\n  set \"LARP_UI_HALF=0\"\r\n) else (\r\n  set \"LARP_TIER_A_TUNE=1\"\r\n  set \"LARP_UI_HALF=1\"\r\n)\r\n\r\nif not defined LARP_RESOLUTION set \"LARP_RESOLUTION=1920x1080\"\r\nif not defined LARP_FRAME_RATE set \"LARP_FRAME_RATE=30\"\r\nif not defined LARP_DISPLAY_MODE set \"LARP_DISPLAY_MODE=borderless\"\r\nif /I \"%LARP_DISPLAY_MODE%\"==\"borderless\" if not defined LARP_BORDERLESS_EXACT set \"LARP_BORDERLESS_EXACT=1\"\r\nset \"AMER_DEFAULT_SCALE=0.50\"\r\nif /I \"%AMER_VRAM_MODE%\"==\"8\" set \"AMER_DEFAULT_SCALE=0.58\"\r\nif /I \"%AMER_VRAM_MODE%\"==\"off\" set \"AMER_DEFAULT_SCALE=0.667\"\r\nif not defined LARP_UPSCALER_SCALE set \"LARP_UPSCALER_SCALE=%AMER_DEFAULT_SCALE%\"\r\n\r\nif not defined MIMALLOC_PURGE_DELAY set \"MIMALLOC_PURGE_DELAY=10\"\r\nif not defined LARP_DSTORAGE_STAGING_MB set \"LARP_DSTORAGE_STAGING_MB=32\"\r\nif not defined LARP_KEEP_WORLD_LOAD set \"LARP_KEEP_WORLD_LOAD=1\"\r\nif not defined LARP_XMA_PRIORITY set \"LARP_XMA_PRIORITY=1\"\r\nif not defined LARP_TITLE_WATCHDOG set \"LARP_TITLE_WATCHDOG=0\"\r\nif not defined LARP_SEND_AS_PREPARED set \"LARP_SEND_AS_PREPARED=0\"\r\nif not defined LARP_HOST_FLOAT set \"LARP_HOST_FLOAT=1\"\r\nif not defined LARP_DRIVER_CACHE_QUIET set \"LARP_DRIVER_CACHE_QUIET=1\"\r\nif not defined LARP_ASYNC_RESIDENT set \"LARP_ASYNC_RESIDENT=1\"\r\n\r\nif defined AMER_LEGACY (\r\n  if not defined LARP_RT_MISS set \"LARP_RT_MISS=1\"\r\n  if not defined LARP_AMBIENT set \"LARP_AMBIENT=0.65\"\r\n  if not defined LARP_AMBIENT_MOST set \"LARP_AMBIENT_MOST=2.0\"\r\n  if not defined LARP_AMBIENT_CALM set \"LARP_AMBIENT_CALM=0.70\"\r\n  if not defined LARP_AMBIENT_ONCE set \"LARP_AMBIENT_ONCE=0\"\r\n  if not defined LARP_AMBIENT_ASIDE set \"LARP_AMBIENT_ASIDE=1\"\r\n  if not defined LARP_RAYMISS_KEEP set \"LARP_RAYMISS_KEEP=0\"\r\n  if not defined LARP_SKIP_PIPELINES set \"LARP_SKIP_PIPELINES=f22a76fcb967ee59,b58eb3ca6ee46427,f607780aa8e502d0,3592426e3e9142d8,6d7fe7745ab9c6d8\"\r\n  if not defined LARP_AMBIENT_SPECULAR set \"LARP_AMBIENT_SPECULAR=0.25,0\"\r\n  if not defined LARP_AMBIENT_SPECULAR_BOUND set \"LARP_AMBIENT_SPECULAR_BOUND=1\"\r\n  if not defined LARP_AMBIENT_REFLECTION set \"LARP_AMBIENT_REFLECTION=0.35\"\r\n  if not defined LARP_AMBIENT_CHROMA_SCRUB set \"LARP_AMBIENT_CHROMA_SCRUB=1\"\r\n  if not defined LARP_AMBIENT_AIR set \"LARP_AMBIENT_AIR=0.8\"\r\n)\r\n\r\nif /I \"%LARP_FRAME_GENERATION%\"==\"3x\" if not defined LARP_MFG_UNLOCKER set \"LARP_MFG_UNLOCKER=1\"\r\nif /I \"%LARP_FRAME_GENERATION%\"==\"4x\" if not defined LARP_MFG_UNLOCKER set \"LARP_MFG_UNLOCKER=1\"\r\nif /I \"%LARP_FRAME_GENERATION%\"==\"5x\" if not defined LARP_MFG_UNLOCKER set \"LARP_MFG_UNLOCKER=1\"\r\nif /I \"%LARP_FRAME_GENERATION%\"==\"6x\" if not defined LARP_MFG_UNLOCKER set \"LARP_MFG_UNLOCKER=1\"\r\n\r\nset \"AMER_CONSOLE_SWITCH=series-s\"\r\nif defined AMER_CONSOLE if /I \"%AMER_CONSOLE%\"==\"series-x\" set \"AMER_CONSOLE_SWITCH=series-x\"\r\n\r\nif defined AMER_PRELOAD (\r\n  set \"LARP_PRELOAD=1\"\r\n  set \"LARP_CORES=free\"\r\n  set \"LARP_PIPELINE_HOLD_PRIORITY=normal\"\r\n)\r\n\r\nset \"AMER_ARGS=run \"%~1\" --console %AMER_CONSOLE_SWITCH% --execute\"\r\nif defined AMER_CARD_BUDGET set \"AMER_ARGS=%AMER_ARGS% %AMER_CARD_BUDGET%\"\r\nif defined AMER_STREAM_BUDGET set \"AMER_ARGS=%AMER_ARGS% --stream-budget %AMER_STREAM_BUDGET%\"\r\nset \"AMER_ARGS=%AMER_ARGS% -- -skipToIIS\"\r\n\"%AMER_CORE%\" %AMER_ARGS%\r\nexit /b %ERRORLEVEL%\r\n"
+        },
+        {
+          "path": "compile-shaders.cmd",
+          "text": "@echo off\r\nsetlocal EnableExtensions\r\nif \"%~1\"==\"\" (\r\n  echo AMER: game folder missing.\r\n  exit /b 2\r\n)\r\ncall \"%~dp0run-vicelauncher.cmd\" \"%~1\\game_scarlett_master.exe\" --preload\r\nexit /b %ERRORLEVEL%\r\n"
+        }
+      ],
+      "saves": "app/data/7952987A/saves",
+      "vram": 6,
+      "writable": [
+        "*.log",
+        "*.ini",
+        "*.txt",
+        "cache/**",
+        "data/**",
+        "logs/**",
+        "mods/**",
+        "mfg/**"
+      ],
+      "flags": [
+        {
+          "key": "AMER_GPU_MODE",
+          "label": "No-RT / Legacy GPU runtime (GTX 16xx / 10xx)",
+          "desc": "Leave off for the Standard runtime (RTX 20-series+, RX 6000+). Tick and enter nort for No-RT on GTX 16xx or an RTX with ray tracing off, or legacy for the experimental GTX 10xx mesh-shader compatibility runtime.",
+          "kind": "Env",
+          "default": "",
+          "value": "nort",
+          "section": "GPU & memory"
+        },
+        {
+          "key": "AMER_VRAM_MODE",
+          "label": "8 GB or off VRAM optimizer (leave off for 6 GB)",
+          "desc": "Leave off for AMER's 6 GB tuning (LARP_TIER_A_TUNE + half UI). Tick and enter 8 for the 8 GB optimizer (card budget 6400), or off for 12 GB+ cards.",
+          "kind": "Env",
+          "default": "",
+          "value": "8",
+          "section": "GPU & memory"
+        },
+        {
+          "key": "AMER_CONSOLE",
+          "label": "Series X profile (16 GB+)",
+          "desc": "Leave off for Series S, the safe 6-8 GB profile. Tick to start as Series X.",
+          "kind": "Env",
+          "default": "",
+          "value": "series-x",
+          "section": "Profile"
+        },
+        {
+          "key": "LARP_RESOLUTION",
+          "label": "Output resolution",
+          "desc": "Leave off for 1920x1080, the 6 GB reference size. Tick and enter another WxH such as 2560x1440.",
+          "kind": "Env",
+          "default": "",
+          "value": "2560x1440",
+          "section": "Graphics"
+        },
+        {
+          "key": "LARP_FRAME_RATE",
+          "label": "Frame rate cap",
+          "desc": "Leave off for the 30 fps console target. Tick and enter 40, 60 or another cap; 60 is AMER's 8 GB+ recommendation.",
+          "kind": "Env",
+          "default": "",
+          "value": "60",
+          "section": "Graphics"
+        },
+        {
+          "key": "LARP_UPSCALER",
+          "label": "Upscaler",
+          "desc": "Leave off for the title's own/automatic choice. Tick and enter dlss, fsr or xess after adding the official upscaler DLLs; AmerLauncher.exe can download them.",
+          "kind": "Env",
+          "default": "",
+          "value": "dlss",
+          "section": "Graphics"
+        },
+        {
+          "key": "LARP_UPSCALER_SCALE",
+          "label": "Upscaler scale",
+          "desc": "Leave off for 0.50 at 6 GB, 0.58 at 8 GB or 0.667 with the optimizer off. Tick to enter a scale such as 0.58 or 0.667.",
+          "kind": "Env",
+          "default": "",
+          "value": "0.58",
+          "section": "Graphics"
+        },
+        {
+          "key": "LARP_FRAME_GENERATION",
+          "label": "Frame generation",
+          "desc": "Leave off (the 6 GB guidance). Tick and enter 2x, or 3x-6x with MFG support; it needs an upscaler and its DLLs.",
+          "kind": "Env",
+          "default": "",
+          "value": "2x",
+          "section": "Frame generation"
+        },
+        {
+          "key": "AMER_STREAM_BUDGET",
+          "label": "Stream budget (MB)",
+          "desc": "Leave off for AMER's automatic budget. Tick and enter a value such as 2048 or 2560 to cap streaming memory below the console pool.",
+          "kind": "Env",
+          "default": "",
+          "value": "2048",
+          "section": "GPU & memory"
+        }
+      ],
+      "links": [
+        {
+          "label": "AMER releases",
+          "url": "https://github.com/MorizBrasco/amer/releases"
+        },
+        {
+          "label": "AMER setup guide and GPU modes",
+          "url": "https://github.com/MorizBrasco/amer#english"
+        }
+      ],
+      "notice": {
+        "title": "Tuned for 6-8 GB cards; upscaler DLLs are not bundled",
+        "text": "Minimum RTX 20-series / RX 6000+ (or No-RT/Legacy mode for GTX 16xx/10xx), AVX2, 16 GB RAM and an SSD pagefile. Keep the 6 GB optimizer and Series S profile for a 6 GB card. DLSS/FSR/XeSS DLLs are not in the ZIP; AmerLauncher.exe can download the official ones. NVIDIA driver 616.92 is the author's stable pick.",
+        "url": "https://github.com/MorizBrasco/amer#english",
+        "link": "AMER requirements and GPU modes"
+      }
+    }
+  },
+  {
+    "id": "pengvin",
+    "name": "PengVIn",
+    "repo": "rad:z2K8fticzSEZb5PF9YDFk2GHY3V3b@iris.radicle.network",
+    "branch": "main",
+    "approach": "Native Linux / AMD RDNA",
+    "gpu": [
+      "AMD"
+    ],
+    "fps": 33.7,
+    "render": 0.99,
+    "story": 0.0,
+    "stability": 0.0,
+    "percent": 98,
+    "platform": "linux",
+    "verified": false,
+    "notes": "PengVIn is a native Linux runtime for GTA VI, built for AMD Radeon RDNA 2/3/4 cards (mostly tuned for RDNA 4). Windows is not supported and NVIDIA support is not here yet, so it is listed as a native Linux AMD-only build. Installation clones the Radicle-served repository over HTTPS, builds the Rust workspace with cargo (Git, Rustup, a C compiler and glslangValidator are needed) and installs it with PengVIn's own installer into ~/.local/share/PengVIn, with a source checkout under PengVIn/build for building native mods on demand. Saves and native .so mods live in ~/.local/share/PengVIn (the mods are managed from PengVIn's own Mods page), settings in ~/.config/PengVIn/config.toml and logs in ~/.local/state/PengVIn/runs. The launcher updates it from the same repository and runs it directly without Proton. The first shader precompile can take a while; Prepare shaders or the Shader precompile option can do that ahead of time. Updating or installing it through PengVIn's own Update button still needs Radicle.",
+    "recipe": {
+      "id": "pengvin",
+      "repo": "rad:z2K8fticzSEZb5PF9YDFk2GHY3V3b@iris.radicle.network",
+      "branch": "main",
+      "homepage": "https://radicle.network/nodes/iris.radicle.network/rad%3Az2K8fticzSEZb5PF9YDFk2GHY3V3b",
+      "source": {
+        "type": "git",
+        "dest": "app"
+      },
+      "prep": {
+        "type": "setup-cmd",
+        "args": ""
+      },
+      "run": {
+        "exe": "app/run.sh",
+        "args": "run --game \"{game}\"",
+        "workingDir": "app"
+      },
+      "shaderPrep": {
+        "exe": "app/shaders.sh",
+        "args": "",
+        "label": "Prepare shaders"
+      },
+      "files": [
+        {
+          "path": "setup.sh",
+          "text": "#!/usr/bin/env bash\nset -euo pipefail\n\napp=$(cd -- \"$(dirname -- \"$0\")\" && pwd)\ncd \"$app\"\n\necho \"Building PengVIn from source (release, locked). The first build downloads crates and can take a while...\"\nexport CARGO_TARGET_DIR=\"$app/target\"\ncargo build --release --locked -p pengvin\nexe=\"$app/target/release/pengvin\"\nif [ ! -x \"$exe\" ]; then\n  echo \"PengVIn: cargo finished without producing target/release/pengvin.\" >&2\n  exit 40\nfi\n\"$exe\" --version\n\ndata=\"${XDG_DATA_HOME:-$HOME/.local/share}/PengVIn\"\nmkdir -p \"$data\"\ncommit=$(git -C \"$app\" rev-parse HEAD)\nbuild=\"$data/build\"\n# PengVIn builds on-demand native mods from ~/.local/share/PengVIn/build; keep it at the installed commit.\nif [ -e \"$build\" ]; then\n  if git -C \"$build\" rev-parse --git-dir >/dev/null 2>&1; then\n    git -C \"$build\" cat-file -e \"$commit^{commit}\" 2>/dev/null || git -C \"$build\" fetch -q \"$app\" \"$commit\" 2>/dev/null || true\n    git -C \"$build\" checkout -q -f --detach \"$commit\" 2>/dev/null || rm -rf -- \"$build\"\n  else\n    rm -rf -- \"$build\"\n  fi\nfi\nif [ ! -e \"$build\" ]; then\n  git -C \"$app\" worktree prune\n  git -C \"$app\" worktree add -q --detach \"$build\" \"$commit\"\nfi\ngit -C \"$build\" clean -qfd\n\necho \"Installing PengVIn into $data ...\"\n\"$exe\" install --source \"$app\"\nchmod +x \"$app/run.sh\" \"$app/shaders.sh\"\n"
+        },
+        {
+          "path": "run.sh",
+          "text": "#!/bin/sh\nset -eu\ndata=\"${XDG_DATA_HOME:-$HOME/.local/share}/PengVIn\"\nexe=\"$data/current/pengvin\"\nif [ ! -x \"$exe\" ]; then\n  echo \"PengVIn is not installed yet at $exe. Press Install in ViceLauncher first.\" >&2\n  exit 13\nfi\nexec \"$exe\" \"$@\"\n"
+        },
+        {
+          "path": "shaders.sh",
+          "text": "#!/bin/sh\nset -eu\napp=$(CDPATH= cd -- \"$(dirname -- \"$0\")\" && pwd)\nport=$(dirname -- \"$app\")\ndata=\"${XDG_DATA_HOME:-$HOME/.local/share}/PengVIn\"\nexe=\"$data/current/pengvin\"\nif [ ! -x \"$exe\" ]; then\n  echo \"PengVIn is not installed yet at $exe. Press Install in ViceLauncher first.\" >&2\n  exit 13\nfi\nexec \"$exe\" shaders --game \"$port/game\" compile\n"
+        }
+      ],
+      "setupTools": [
+        "glslangValidator",
+        "rustup",
+        "cc"
+      ],
+      "flags": [
+        {
+          "key": "--precompile {value}",
+          "label": "Shader precompile before play",
+          "desc": "smart compiles the essential shaders first, first the previously used ones, all everything, off none. Leave unticked for PengVIn's own default (all); smart starts much sooner on the first run.",
+          "kind": "Value",
+          "default": "smart",
+          "value": "smart",
+          "section": "Shaders"
+        },
+        {
+          "key": "--set display.output={value}",
+          "label": "Output resolution",
+          "desc": "monitor matches the screen, or a size such as 1920x1080, 2560x1440 or 3840x2160.",
+          "kind": "Value",
+          "default": "2560x1440",
+          "value": "2560x1440",
+          "section": "Display"
+        },
+        {
+          "key": "--set display.upscaler={value}",
+          "label": "Upscaler",
+          "desc": "title keeps the built-in TAAU, fsr4 uses AMD FSR 4 on RDNA 2+, fsr3 uses AMD FSR 3.1, then dlss, xess or off for native resolution.",
+          "kind": "Value",
+          "default": "fsr4",
+          "value": "fsr4",
+          "section": "Display"
+        },
+        {
+          "key": "--set display.upscaler_quality={value}",
+          "label": "Upscaler quality",
+          "desc": "native, ultra_quality, quality, balanced, performance or ultra_performance. Lower is faster but blurrier.",
+          "kind": "Value",
+          "default": "quality",
+          "value": "quality",
+          "section": "Display"
+        },
+        {
+          "key": "--set display.frame_generation={value}",
+          "label": "Frame generation",
+          "desc": "off, fsr (AMD FSR frame generation), lite or full (DLSS frame generation), xefg or apex_nr. Needs an upscaler; Lite/Full need NVIDIA's game files.",
+          "kind": "Value",
+          "default": "fsr",
+          "value": "fsr",
+          "section": "Frame generation"
+        },
+        {
+          "key": "--set display.ray_tracing={value}",
+          "label": "Ray tracing",
+          "desc": "on, off or custom. Turning it off saves GPU time and memory on Radeon cards.",
+          "kind": "Value",
+          "default": "off",
+          "value": "off",
+          "section": "Graphics"
+        },
+        {
+          "key": "--set display.vsync=true",
+          "label": "VSync",
+          "desc": "Stops tearing; adds some input lag.",
+          "kind": "Switch",
+          "default": "",
+          "section": "Display"
+        },
+        {
+          "key": "--set display.fullscreen=true",
+          "label": "Fullscreen",
+          "desc": "Start in fullscreen instead of a window.",
+          "kind": "Switch",
+          "default": "",
+          "section": "Display"
+        },
+        {
+          "key": "--set title.console={value}",
+          "label": "Xbox console profile",
+          "desc": "series-x is the full 10 GB Series X profile; series-s is the lighter Series S profile for cards short on VRAM.",
+          "kind": "Value",
+          "default": "series-s",
+          "value": "series-s",
+          "section": "Console"
+        }
+      ],
+      "writable": [
+        "*.log",
+        "logs/**",
+        "cache/**"
+      ],
+      "saves": "$XDG_DATA_HOME/PengVIn/saves",
+      "notes": "PengVIn is a native Linux runtime for GTA VI, built for AMD Radeon RDNA 2/3/4 cards (mostly tuned for RDNA 4). Windows is not supported and NVIDIA support is not here yet, so it is listed as a native Linux AMD-only build. Installation clones the Radicle-served repository over HTTPS, builds the Rust workspace with cargo (Git, Rustup, a C compiler and glslangValidator are needed) and installs it with PengVIn's own installer into ~/.local/share/PengVIn, with a source checkout under PengVIn/build for building native mods on demand. Saves and native .so mods live in ~/.local/share/PengVIn (the mods are managed from PengVIn's own Mods page), settings in ~/.config/PengVIn/config.toml and logs in ~/.local/state/PengVIn/runs. The launcher updates it from the same repository and runs it directly without Proton. The first shader precompile can take a while; Prepare shaders or the Shader precompile option can do that ahead of time. Updating or installing it through PengVIn's own Update button still needs Radicle."
+    },
+    "linuxFit": 98
   }
 ]

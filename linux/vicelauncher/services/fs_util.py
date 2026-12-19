@@ -13,6 +13,7 @@ import os
 import shutil
 import stat
 import time
+import zipfile
 
 
 def _onexc(func, path, exc):
@@ -199,3 +200,33 @@ def write_atomic(path: str, text: str) -> None:
         except OSError:
             pass
     os.replace(tmp, path)
+
+def extract_zip(zip_path: str, dest: str) -> int:
+    """Extract a zip with Windows backslash entry names made portable; unsafe paths are skipped.
+
+    Python's extractall only normalises os.sep, so on Linux a Windows zip's `assets\\file.ico`
+    becomes a literal backslash filename (or EINVAL on a filesystem that rejects it) instead of
+    `assets/file.ico`. Returns the number of skipped unsafe entries.
+    """
+    skipped = 0
+    root = os.path.abspath(dest)
+    os.makedirs(root, exist_ok=True)
+    with zipfile.ZipFile(zip_path) as z:
+        for info in z.infolist():
+            raw = info.filename.replace("\\", "/")
+            parts = [part for part in raw.split("/") if part not in ("", ".")]
+            if (raw.startswith("/") or not parts or any(part == ".." for part in parts)
+                    or (len(parts[0]) > 1 and ":" in parts[0])):
+                skipped += 1
+                continue
+            target = os.path.abspath(os.path.join(root, *parts))
+            if target != root and not target.startswith(root + os.sep):
+                skipped += 1
+                continue
+            if raw.endswith("/") or info.is_dir():
+                os.makedirs(target, exist_ok=True)
+                continue
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            with z.open(info) as src, open(target, "wb") as out:
+                shutil.copyfileobj(src, out)
+    return skipped

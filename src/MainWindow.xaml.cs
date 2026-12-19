@@ -445,9 +445,9 @@ public partial class MainWindow : Window
                 .OrderByDescending(e => e.Fit)
                 .ThenByDescending(e => e.Percent)
                 .ToList();
-            // The gold outline marks the port that is furthest along, but only one with a repository:
-            // a hosted build with no link cannot be installed or looked at, so it must not lead.
-            var best = Score.FurthestAlong(ordered);
+            // The gold outline marks the furthest-along port that runs on this PC, and only one
+            // with a repository: a hosted build with no link cannot be installed or looked at.
+            var best = Score.FurthestAlong(ordered, _rig, OperatingSystem.IsWindows());
             for (var i = 0; i < ordered.Count; i++) ordered[i].Rank = i + 1;
 
             var selectedId = (_effort?.Id) ?? _settings.SelectedPort;
@@ -3625,7 +3625,7 @@ public partial class MainWindow : Window
         var e = _effort;
 
         DetailPanel.Children.Add(BuildHeader(e));
-        if (e.FromBuildWatch && !e.FromPortwatch)
+        if (e.FromBuildWatch && !e.FromPortwatch && !RunnerCatalog.IsUserEntry(e.Id))
             DetailPanel.Children.Add(BuildBuildWatchNotice());
         if (e.Private) DetailPanel.Children.Add(BuildPrivateNotice(e));
         else if (e.RepoGone) DetailPanel.Children.Add(BuildNukedNotice(e));
@@ -3634,9 +3634,6 @@ public partial class MainWindow : Window
 
         if (!e.Private && !RecipeStore.HasRecipe(e.Id))
             DetailPanel.Children.Add(BuildUnsupportedNotice());
-
-        if (RunnerCatalog.IsUserEntry(e.Id))
-            DetailPanel.Children.Add(BuildCustomNotice());
 
         if (!string.IsNullOrWhiteSpace(_recipe.Notice.Title))
             DetailPanel.Children.Add(BuildRecipeNotice());
@@ -3743,12 +3740,16 @@ public partial class MainWindow : Window
         return grid;
     }
 
-    /// <summary>1..3 for the furthest-along ports that have a repository, else 0.</summary>
+    /// <summary>1..3 for the furthest-along supported ports on this PC that have a repository, else 0.</summary>
     private int ProgressPlace(Effort e)
     {
-        if (string.IsNullOrWhiteSpace(e.Repo) || e.Percent <= 0) return 0;
+        var windows = OperatingSystem.IsWindows();
+        if (string.IsNullOrWhiteSpace(e.Repo) || e.Percent <= 0
+            || (e.FromBuildWatch && !e.FromPortwatch) || !Score.SupportedHere(e, _rig, windows)) return 0;
         var ranked = _rows
-            .Where(r => !string.IsNullOrWhiteSpace(r.Effort.Repo) && r.Effort.Percent > 0)
+            .Where(r => !string.IsNullOrWhiteSpace(r.Effort.Repo) && r.Effort.Percent > 0
+                        && !(r.Effort.FromBuildWatch && !r.Effort.FromPortwatch)
+                        && Score.SupportedHere(r.Effort, _rig, windows))
             .OrderByDescending(r => r.Effort.Percent)
             .Take(3)
             .ToList();
@@ -3794,8 +3795,8 @@ public partial class MainWindow : Window
                 Margin = new Thickness(10, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 ToolTip = place == 1
-                    ? "The furthest-along port with a repository"
-                    : $"Number {place} of the furthest-along ports with a repository"
+                    ? "The furthest-along port that runs on this PC, with a repository"
+                    : $"Number {place} of the furthest-along ports that run on this PC, with a repository"
             });
         }
 
@@ -4646,14 +4647,6 @@ public partial class MainWindow : Window
     private UIElement BuildUnsupportedNotice() =>
         BuildNotice("This port has not been officially supported by this Launcher",
             "Expect issues and wait for an update.", kind: "unsupported");
-
-    private UIElement BuildCustomNotice() =>
-        BuildNotice("Custom runner - not verified",
-            OperatingSystem.IsWindows()
-                ? "This port was not checked by the Vice Board. Windows Defender scans the files it installs, "
-                  + "but that is not proof it is safe. Only run it if you trust where it came from."
-                : "This port may contain malware - it has not been checked. Only run it if you trust where it came from.",
-            kind: "custom");
 
     private UIElement BuildRecipeNotice()
     {
@@ -6332,11 +6325,31 @@ public partial class MainWindow : Window
                    ?? state.WorkDir
                    ?? PathService.PortDir(_settings, effort.Id);
 
+        var gameDir = PathService.GameDir(_settings, effort.Id);
+        var gameExe = InstallEngine.FindGameExe(gameDir);
+        if (gameExe is not null && InstallEngine.Is32BitProgram(gameExe))
+        {
+            var realGame = InstallEngine.FindRealGameExe(_settings.GameFolder);
+            if (realGame is not null)
+            {
+                AppendLog($"Auto-fix: {Path.GetFileName(gameExe)} in the chosen folder is a 32-bit installer or repack " +
+                          $"shortcut, so this run uses the 64-bit game at {realGame}.");
+                gameExe = realGame;
+            }
+            else
+            {
+                var msg = $"{Path.GetFileName(gameExe)} in the chosen game folder is a 32-bit program (an installer or " +
+                          "repack shortcut), but the ports only load the 64-bit game. Choose the folder that holds the " +
+                          "real game_scarlett_master.exe (about 115 MB).";
+                StatusText.Text = msg;
+                AppendLog("Cannot launch: " + msg);
+                return;
+            }
+        }
         string args;
         try
         {
-            args = Runner.BuildArgs(recipe, _flags, PathService.GameDir(_settings, effort.Id),
-                InstallEngine.FindGameExe(PathService.GameDir(_settings, effort.Id)));
+            args = Runner.BuildArgs(recipe, _flags, gameDir, gameExe);
         }
         catch (Exception ex)
         {
@@ -6435,11 +6448,11 @@ public partial class MainWindow : Window
             if (attempt.ExitCode != 0 && attempt.Elapsed < TimeSpan.FromSeconds(25) &&
                 attempt.Output.Contains("beside this program", StringComparison.OrdinalIgnoreCase))
             {
-                var gameExe = InstallEngine.FindGameExe(PathService.GameDir(_settings, effort.Id));
-                if (gameExe is not null)
+                var argGameExe = InstallEngine.FindGameExe(PathService.GameDir(_settings, effort.Id));
+                if (argGameExe is not null)
                 {
                     AppendLog("Auto-fix: this build needs the game executable as an argument. Retrying with it.");
-                    attempt = await RunOnceAsync(exe, work, $"play \"{gameExe}\"", env);
+                    attempt = await RunOnceAsync(exe, work, $"play \"{argGameExe}\"", env);
                 }
             }
 
@@ -7975,15 +7988,14 @@ public sealed class PortRow : INotifyPropertyChanged
     /// <summary>A port the tracker lists that this build has no recipe for.</summary>
     public bool Unsupported => !RecipeStore.HasRecipe(Effort.Id);
 
-    private bool IsBuildWatch => Effort.FromBuildWatch && !Effort.FromPortwatch;
+    private bool IsBuildWatch =>
+        Effort.FromBuildWatch && !Effort.FromPortwatch && !RunnerCatalog.IsUserEntry(Effort.Id);
 
-    public bool Warned => Effort.Retired || IsBuildWatch;
+    public bool Warned => IsBuildWatch;
 
-    public string WarnTip => Effort.Retired
-        ? "No longer supported. Nothing was removed from your PC — the install is untouched."
-        : IsBuildWatch
-            ? "From Build Watch - may be outdated. Build Watch has shut down, so this port's information may be outdated."
-            : "";
+    public string WarnTip => IsBuildWatch
+        ? "From Build Watch - may be outdated. Build Watch has shut down, so this port's information may be outdated."
+        : "";
 
     public string GpuText => Effort.Gpu.Length > 0 ? string.Join(" / ", Effort.Gpu) : "any";
 

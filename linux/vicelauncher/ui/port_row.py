@@ -17,7 +17,7 @@ except ImportError:  # the AppImage may not carry pycairo; the accents fall back
 from gi.repository import GLib, Graphene, Gtk, PangoCairo
 
 from ..model import READY_PHASES, Effort, PortState, fmt0, fmt1
-from ..services import hails, recipe_store
+from ..services import recipe_store, runners
 from .chart import _rgb
 from .widgets import box, chip, label
 
@@ -289,20 +289,12 @@ class PortRow:
         self.rank_label.set_text(self.rank)
         self.update_chip.set_visible(self.needs_update)
 
-        # The untested ladder, a retired port and old Build Watch-only ports carry a warning.
-        buildwatch = bool(e.from_buildwatch and not e.from_portwatch)
-        warned = bool(e.from_hails or e.retired or buildwatch)
-        self.warn.set_visible(warned)
-        if e.retired:
-            self.warn.set_tooltip_text("No longer supported. Nothing was removed from your PC - "
-                                       "the install is untouched.")
-        elif buildwatch:
-            self.warn.set_tooltip_text("From Build Watch - may be outdated. Build Watch has shut down, "
-                                       "so this port's information may be outdated.")
-        elif e.from_hails:
-            self.warn.set_tooltip_text(hails.WARNING)
-        else:
-            self.warn.set_tooltip_text(None)
+        # Only old Build Watch-only ports carry a warning; user-added runners and other ports do not.
+        buildwatch = bool(e.from_buildwatch and not e.from_portwatch and not runners.is_user_entry(e.id))
+        self.warn.set_visible(buildwatch)
+        self.warn.set_tooltip_text(
+            "From Build Watch - may be outdated. Build Watch has shut down, "
+            "so this port's information may be outdated." if buildwatch else None)
 
         self.nv_chip.set_visible(self.is_nvidia)
         self.amd_chip.set_visible(self.is_amd)

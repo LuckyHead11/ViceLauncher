@@ -197,6 +197,15 @@ public static class RunnerCatalog
                             entry.Recipe.SetupPkgConfig = previous.Recipe.SetupPkgConfig;
                         if (previous.Recipe.Writable.Count > 0)
                             entry.Recipe.Writable = previous.Recipe.Writable;
+                        if (previous.Recipe.ShaderPrep.IsConfigured)
+                            entry.Recipe.ShaderPrep = previous.Recipe.ShaderPrep;
+                        if (previous.Recipe.Flags.Count > 0)
+                            entry.Recipe.Flags = previous.Recipe.Flags;
+                        if (string.IsNullOrWhiteSpace(entry.Platform))
+                            entry.Platform = previous.Platform;
+                        if (entry.LinuxFit == 0) entry.LinuxFit = previous.LinuxFit;
+                        if (entry.Gpu.Length == 0 && previous.Gpu.Length > 0)
+                            entry.Gpu = previous.Gpu;
                     }
                     Entries[existing] = entry;
                 }

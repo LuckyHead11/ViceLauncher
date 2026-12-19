@@ -639,7 +639,10 @@ class ModsPage(Gtk.Stack):
             detail = ""
             if port is not None:
                 layout = mods.layout_for(self.settings, port.id)
-                if rule and not mods.family_allowed(rule, layout.family):
+                if layout.family == "pengvin":
+                    block = ("PengVIn uses its own native Linux .so mods; manage them in PengVIn's own "
+                             "Mods page. Windows .dll/.asi mods do not work.")
+                elif rule and not mods.family_allowed(rule, layout.family):
                     names = ", ".join(mods.family_label(f) for f in (rule.get("families") or []))
                     block = (f"Built for {names} only. {port.name or port.id} is "
                              f"{mods.family_label(layout.family)}.")
@@ -840,7 +843,7 @@ class ModsPage(Gtk.Stack):
         filters.set_name("Mods")
         for pattern in ("*.zip", "*.dll", "*.asi", "*.luau"):
             filters.add_pattern(pattern)
-        store = Gtk.FileFilterStore()
+        store = Gio.ListStore.new(Gtk.FileFilter)
         store.append(filters)
         dialog.set_filters(store)
         dialog.open(self.get_root(), None, self._file_chosen)

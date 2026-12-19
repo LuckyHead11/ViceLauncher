@@ -146,20 +146,23 @@ class PrimaryButton:
 
 
 class Bar:
-    """Gradient progress bar with an indeterminate (pulsing) mode."""
+    """Gradient progress bar with a smooth indeterminate (scanning) mode."""
 
     def __init__(self, *classes: str) -> None:
         self.widget = Gtk.ProgressBar()
         for c in classes:
             self.widget.add_css_class(c)
-        self.widget.set_pulse_step(0.08)
+        self.widget.set_pulse_step(0.025)
         self._pulse_id = 0
         self.widget.connect("unrealize", lambda *_: self._stop())
 
     def set_indeterminate(self, on: bool) -> None:
-        if on and not self._pulse_id:
-            self._pulse_id = GLib.timeout_add(90, self._pulse)
-        elif not on:
+        if on:
+            if not self._pulse_id:
+                # Reset only when entering the mode, never on repeated updates while scanning.
+                self.widget.set_fraction(0.0)
+                self._pulse_id = GLib.timeout_add(33, self._pulse)
+        else:
             self._stop()
 
     def _pulse(self):

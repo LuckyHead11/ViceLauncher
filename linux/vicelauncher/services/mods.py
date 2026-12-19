@@ -16,12 +16,11 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
-import zipfile
 from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
 from .. import resource
-from . import http, paths, transfer_eta
+from . import fs_util, http, paths, transfer_eta
 
 URL = "https://portwatch-vi.xyz/data/mods.json"
 CACHE_SECONDS = 1800
@@ -184,7 +183,30 @@ def rule_for(mod_id) -> Optional[dict]:
 
 
 _FAMILY_LABELS = {"larp": "larp / LarpCity", "dilih": "DILIH", "vodka": "Vodka", "whiskey": "Whiskey",
-                  "minixs": "MiniXS", "shadder": "SHADDER", "victory": "VIctory", "darner": "Darner"}
+                  "minixs": "MiniXS", "shadder": "SHADDER", "victory": "VIctory", "darner": "Darner",
+                  "pengvin": "PengVIn"}
+
+
+def native_mods_dir() -> str:
+    """PengVIn's native Linux mods folder, shared with its own launcher."""
+    return os.path.join(paths.data_home(), "PengVIn", "mods")
+
+
+def _native_mod_count(root: str) -> int:
+    try:
+        names = os.listdir(root)
+    except OSError:
+        return 0
+    count = 0
+    for name in names:
+        if name.startswith("."):
+            continue
+        full = os.path.join(root, name)
+        if name.lower().endswith(".so") and os.path.isfile(full):
+            count += 1
+        elif os.path.isdir(full) and os.path.isfile(os.path.join(full, "mod.toml")):
+            count += 1
+    return count
 
 
 def family_label(family: str) -> str:
@@ -291,7 +313,10 @@ def layout_for(settings, port_id: str) -> Layout:
     loader_dir: Optional[str] = None
     dilih = False
 
-    if _ci(app, "bin", "larp.exe"):
+    if pid == "pengvin":
+        # PengVIn has its own native .so mod loader and builds its mods from source.
+        exe_dir, family, mods_dir = app, "pengvin", native_mods_dir()
+    elif _ci(app, "bin", "larp.exe"):
         exe_dir = os.path.join(app, "bin")
         family = "dilih" if pid == "larp-dilih" or _ci(app, "dilih-stable.exe") else "larp"
         mods_dir = os.path.join(app, "mods")
@@ -411,6 +436,8 @@ def _save(items: List[dict]) -> None:
 
 
 def count_for_port(port_id: str) -> int:
+    if (port_id or "").lower() == "pengvin":
+        return _native_mod_count(native_mods_dir())
     return sum(1 for m in installed() if str(m.get("port", "")).lower() == port_id.lower())
 
 
@@ -565,8 +592,7 @@ def _extract(zip_path: str, temp: str) -> str:
     if os.path.isdir(x):
         shutil.rmtree(x, ignore_errors=True)
     os.makedirs(x, exist_ok=True)
-    with zipfile.ZipFile(zip_path) as z:
-        z.extractall(x)
+    fs_util.extract_zip(zip_path, x)
     entries = [os.path.join(x, n) for n in os.listdir(x)]
     if len(entries) == 1 and os.path.isdir(entries[0]):
         if os.path.basename(entries[0]).lower() not in ("mods", "bin", "plugins", "scripts"):
@@ -969,6 +995,9 @@ def install(settings, mod: Mod, port_id: str, progress=None) -> Tuple[int, int, 
     if rule and rule.get("kind") in ("manual", "external", "no-release"):
         raise RuntimeError(blocked_reason(rule))
     layout = layout_for(settings, port_id)
+    if layout.family == "pengvin":
+        raise RuntimeError("PengVIn loads its own native Linux .so mods from " + layout.mods_dir
+                           + " (the Mods page in PengVIn). Windows .dll/.asi mods do not work in PengVIn.")
     if rule and not family_allowed(rule, layout.family):
         names = ", ".join(family_label(f) for f in (rule.get("families") or []))
         raise RuntimeError(f"This mod is built for {names} only; {family_label(layout.family)} is not one of them.")
@@ -1120,6 +1149,9 @@ def install(settings, mod: Mod, port_id: str, progress=None) -> Tuple[int, int, 
 def install_custom(settings, port_id: str, source: str, name: str, progress=None) -> Tuple[int, int, str, str]:
     _report(progress, "Preparing the mod file…")
     layout = layout_for(settings, port_id)
+    if layout.family == "pengvin":
+        raise RuntimeError("PengVIn loads its own native Linux .so mods from " + layout.mods_dir
+                           + " (the Mods page in PengVIn). Windows .dll/.asi mods do not work in PengVIn.")
     folder = layout.mods_dir
     os.makedirs(folder, exist_ok=True)
     mod_id = "custom-" + os.path.splitext(os.path.basename(source))[0].lower()

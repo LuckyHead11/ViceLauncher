@@ -333,6 +333,7 @@ public static class ModRules
         "shadder" => "SHADDER",
         "victory" => "VIctory",
         "darner" => "Darner",
+        "pengvin" => "PengVIn",
         _ => "this port"
     };
 
@@ -406,7 +407,17 @@ public sealed class ModLayout
         string? loaderDir = null;
         var family = "unknown";
 
-        if (File.Exists(Path.Combine(app, "bin", "larp.exe")))
+        if (id == "pengvin")
+        {
+            // PengVIn has its own native .so mod loader and builds its mods from source.
+            var data = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
+            if (string.IsNullOrWhiteSpace(data))
+                data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share");
+            exeDir = app;
+            family = "pengvin";
+            modsDir = Path.Combine(data, "PengVIn", "mods");
+        }
+        else if (File.Exists(Path.Combine(app, "bin", "larp.exe")))
         {
             exeDir = Path.Combine(app, "bin");
             family = id == "larp-dilih" || File.Exists(Path.Combine(app, "dilih-stable.exe")) ? "dilih" : "larp";
@@ -553,8 +564,27 @@ public static class ModInstaller
         _installedAt = File.GetLastWriteTimeUtc(ManifestPath);
     }
 
-    public static int CountForPort(string portId) =>
-        Installed().Count(m => string.Equals(m.PortId, portId, StringComparison.OrdinalIgnoreCase));
+    public static int CountForPort(string portId)
+    {
+        if (string.Equals(portId, "pengvin", StringComparison.OrdinalIgnoreCase))
+        {
+            var dir = ModLayout.For(new Settings(), portId).ModsDir;
+            try
+            {
+                if (!Directory.Exists(dir)) return 0;
+                var count = 0;
+                foreach (var file in Directory.EnumerateFiles(dir, "*.so")) count++;
+                foreach (var folder in Directory.EnumerateDirectories(dir))
+                {
+                    if (Path.GetFileName(folder).StartsWith('.')) continue;
+                    if (File.Exists(Path.Combine(folder, "mod.toml"))) count++;
+                }
+                return count;
+            }
+            catch { return 0; }
+        }
+        return Installed().Count(m => string.Equals(m.PortId, portId, StringComparison.OrdinalIgnoreCase));
+    }
 
     public static bool IsInstalled(string portId, string modId) =>
         Installed().Any(m => m.PortId.Equals(portId, StringComparison.OrdinalIgnoreCase)
@@ -594,6 +624,10 @@ public static class ModInstaller
         var rule = ModRules.For(mod.Id);
         if (rule is not null && rule.Blocked) throw new InvalidOperationException(ModRules.BlockedReason(rule));
         var layout = ModLayout.For(settings, portId);
+        if (layout.Family == "pengvin")
+            throw new InvalidOperationException(
+                $"PengVIn loads its own native Linux .so mods from {layout.ModsDir} (the Mods page in PengVIn). " +
+                "Windows .dll/.asi mods do not work in PengVIn.");
         if (rule is not null && !ModRules.FamilyAllowed(rule, layout.Family))
         {
             var names = string.Join(", ", (rule.Families ?? new List<string>()).Select(ModRules.FamilyLabel));
@@ -928,6 +962,10 @@ public static class ModInstaller
             progress?.Report(new ModProgress(phase, percent, detail));
         Report("Preparing the mod file…");
         var layout = ModLayout.For(settings, portId);
+        if (layout.Family == "pengvin")
+            throw new InvalidOperationException(
+                $"PengVIn loads its own native Linux .so mods from {layout.ModsDir} (the Mods page in PengVIn). " +
+                "Windows .dll/.asi mods do not work in PengVIn.");
         var folder = layout.ModsDir;
         Directory.CreateDirectory(folder);
         var id = "custom-" + Path.GetFileNameWithoutExtension(sourcePath).ToLowerInvariant();

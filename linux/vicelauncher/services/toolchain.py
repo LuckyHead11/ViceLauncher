@@ -889,6 +889,20 @@ def ensure_setup_tools(tools, log: Callable[[str], None],
         _link_glslang(log)
         return
 
+    # A C compiler is a distribution tool, not a package a setup script can fetch for itself.
+    compilers = {"cc", "gcc", "clang"}
+    if any(tool in compilers for tool in missing):
+        found = ensure_host_compiler(log, cancel)
+        if found is None:
+            hint = (immutable_install_hint(["gcc"]) + " and reboot"
+                    if immutable_image() else install_command("cc"))
+            raise RuntimeError("A C compiler is needed for this build. Install one with: "
+                               + hint + ", then press Retry install.")
+        missing = [tool for tool in missing if tool not in compilers]
+        if not missing:
+            _link_glslang(log)
+            return
+
     # A project that pins a toolchain through rust-toolchain.toml needs rustup, even when the
     # distribution ships a newer Rust: only rustup installs the pinned compiler.
     if "rustup" in missing:

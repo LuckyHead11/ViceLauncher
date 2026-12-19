@@ -13,9 +13,20 @@ LADDER = (("loads", 10), ("boots", 20), ("menu", 30), ("world", 40), ("playable"
 WIDENED_VENDORS = {"vodka"}
 
 
-def furthest_along(rows) -> Optional[Effort]:
-    """The gold outline's port: the furthest along that has a repository to install from."""
-    return max((e for e in rows if (e.percent or 0) > 0 and (e.repo or "").strip()),
+def supported_here(e: Effort, rig: Rig, windows: bool = False) -> bool:
+    """Whether this build can run on this PC: its OS and GPU vendor are supported here."""
+    if windows and (e.platform or "").lower() == "linux":
+        return False
+    return not wrong_vendor(e, rig)
+
+
+def furthest_along(rows, rig: Optional[Rig] = None, windows: bool = False) -> Optional[Effort]:
+    """The gold outline's port: the furthest along that runs on this PC and has a repository.
+
+    Without a rig, only the repository requirement applies (used by callers and tests that do
+    not know the PC)."""
+    return max((e for e in rows if (e.percent or 0) > 0 and (e.repo or "").strip()
+                and (rig is None or supported_here(e, rig, windows))),
                key=lambda e: e.percent, default=None)
 
 

@@ -380,9 +380,13 @@ class Recipe(JsonModel):
         return "://" in (self.repo or "")
 
     @property
+    def _is_radicle(self) -> bool:
+        return (self.repo or "").strip().lower().startswith("rad:")
+
+    @property
     def _is_forge_path(self) -> bool:
         """A host path written without its scheme, such as git.gtahub.st/owner/name."""
-        if self._has_scheme:
+        if self._has_scheme or self._is_radicle:
             return False
         parts = [p for p in (self.repo or "").strip().rstrip("/").split("/") if p]
         return len(parts) >= 3 and "." in parts[0]
@@ -390,13 +394,32 @@ class Recipe(JsonModel):
     @property
     def is_url(self) -> bool:
         """A port normally lives on GitHub as "owner/name"; a full or host path is elsewhere."""
-        return self._has_scheme or self._is_forge_path
+        return self._has_scheme or self._is_forge_path or self._is_radicle
+
+    @staticmethod
+    def _radicle_parts(text: str) -> tuple:
+        """(repository id, seed host) from rad:<id>[@<host>]; the default host is the network seed."""
+        raw = (text or "").strip()
+        if raw.lower().startswith("rad:"):
+            raw = raw[4:]
+        rid, _, host = raw.partition("@")
+        return rid.strip(), (host.strip() or "iris.radicle.network")
+
+    @property
+    def _radicle_web_url(self) -> str:
+        rid, host = self._radicle_parts(self.repo or "")
+        if not rid:
+            return ""
+        from urllib.parse import quote
+        return f"https://radicle.network/nodes/{host}/{quote('rad:' + rid, safe='')}"
 
     @property
     def _repo_base_url(self) -> str:
         repo = (self.repo or "").strip().rstrip("/")
         if not repo:
             return ""
+        if self._is_radicle:
+            return self._radicle_web_url
         if not self._has_scheme:
             repo = ("https://" if self._is_forge_path else "https://github.com/") + repo
         return repo[:-4] if repo.lower().endswith(".git") else repo
@@ -406,6 +429,9 @@ class Recipe(JsonModel):
         source = (self.clone or "").strip() or (self.repo or "").strip()
         if not source:
             return ""
+        if source.lower().startswith("rad:"):
+            rid, host = self._radicle_parts(source)
+            return f"https://{host}/rad:{rid}.git" if rid else ""
         if "://" not in source:
             source = ("https://" if self._is_forge_path and not (self.clone or "").strip()
                       else "https://github.com/") + source
@@ -421,7 +447,7 @@ class Recipe(JsonModel):
     @property
     def readme_url(self) -> str:
         repo = (self.repo or "").strip().rstrip("/")
-        if not repo:
+        if not repo or self._is_radicle:
             return ""
         if self._has_scheme:
             lower = repo.lower()

@@ -447,6 +447,10 @@ def parse(tracker_text: str, community_text: str, claims: Optional[dict] = None)
             old.blockers = new.blockers
         _merge_gpu(old, new.gpu)
         old.verified = old.verified or new.verified
+        if not old.platform and new.platform:
+            old.platform = new.platform
+        if not old.linux_fit and new.linux_fit:
+            old.linux_fit = new.linux_fit
 
     # Lab race builds first: they carry current metrics including Memory use.
     for key, build in builds.items():
@@ -550,7 +554,13 @@ def parse(tracker_text: str, community_text: str, claims: Optional[dict] = None)
         runner = runners.find(effort.id)
         if runner is None:
             continue
-        _merge_gpu(effort, runner.gpu or [])
+        # A shipped runner that targets one vendor and only runs natively on Linux is authoritative for
+        # the GPU list: community reports from other vendors or Windows do not widen its targets.
+        native_target = ((runner.platform or "").lower() == "linux" and runner.gpu)
+        if native_target:
+            effort.gpu = _gpu_names(runner.gpu)
+        else:
+            _merge_gpu(effort, runner.gpu or [])
         if not effort.repo:
             effort.repo = (runner.recipe.repo if runner.recipe else "") or runner.repo or ""
         if not effort.platform:

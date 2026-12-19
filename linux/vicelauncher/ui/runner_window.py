@@ -12,7 +12,7 @@ import os
 import re
 from typing import Callable, List, Optional
 
-from gi.repository import GLib, Gtk
+from gi.repository import GLib, Gio, Gtk
 
 from ..model import Recipe, RunnerEntry, SourceSpec
 from ..services import runners
@@ -232,7 +232,7 @@ class RunnerWindow(Gtk.Window):
         f = Gtk.FileFilter()
         f.set_name("Runner JSON (*.json)")
         f.add_pattern("*.json")
-        store = Gtk.FileFilterStore()
+        store = Gio.ListStore.new(Gtk.FileFilter)
         store.append(f)
         dlg.set_filters(store)
 
@@ -256,7 +256,7 @@ class RunnerWindow(Gtk.Window):
         f = Gtk.FileFilter()
         f.set_name("Runner JSON (*.json)")
         f.add_pattern("*.json")
-        store = Gtk.FileFilterStore()
+        store = Gio.ListStore.new(Gtk.FileFilter)
         store.append(f)
         dlg.set_filters(store)
 
