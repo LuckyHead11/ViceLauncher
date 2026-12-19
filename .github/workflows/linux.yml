@@ -89,9 +89,10 @@ jobs:
           TMP_HOME="$(mktemp -d)"
           trap 'rm -rf "$TMP_HOME"' EXIT
           HOME="$TMP_HOME" XDG_DATA_HOME="$TMP_HOME/.local/share" ./install-linux.sh
-          desktop-file-validate "$TMP_HOME/.local/share/applications/vicelauncher.desktop"
+          DESKTOP="$TMP_HOME/.local/share/applications/io.github.luckyhead11.ViceLauncher.desktop"
+          desktop-file-validate "$DESKTOP"
           HOME="$TMP_HOME" XDG_DATA_HOME="$TMP_HOME/.local/share" ./install-linux.sh --uninstall
-          test ! -e "$TMP_HOME/.local/share/applications/vicelauncher.desktop"
+          test ! -e "$DESKTOP"
 
       - name: Resolve version
         id: ver
