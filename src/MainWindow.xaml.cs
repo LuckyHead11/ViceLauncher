@@ -7470,19 +7470,38 @@ public partial class MainWindow : Window
 
         if (active.Count > 0)
         {
-            ActivitySummary.Text = ActivityCenter.Summary(active.Count);
-            if (active.Any(t => t.Percent is null))
+            if (active.Count == 1)
             {
-                ActivityOverallBar.IsIndeterminate = true;
-                ActivityOverallBar.Value = 0;
-                ActivityPercent.Text = "Working…";
+                var only = active[0];
+                ActivitySummary.Text = ActivityCenter.Summary(1, only.Title);
+                ActivityPercent.Text = ActivityCenter.Progress(only);
+                if (only.Percent is null)
+                {
+                    ActivityOverallBar.IsIndeterminate = true;
+                    ActivityOverallBar.Value = 0;
+                }
+                else
+                {
+                    ActivityOverallBar.IsIndeterminate = false;
+                    ActivityOverallBar.Value = Math.Clamp(only.Percent.Value, 0, 100);
+                }
             }
             else
             {
-                var avg = active.Average(t => t.Percent ?? 0);
-                ActivityOverallBar.IsIndeterminate = false;
-                ActivityOverallBar.Value = Math.Clamp(avg, 0, 100);
-                ActivityPercent.Text = $"{avg:0}%";
+                ActivitySummary.Text = ActivityCenter.Summary(active.Count);
+                if (active.Any(t => t.Percent is null))
+                {
+                    ActivityOverallBar.IsIndeterminate = true;
+                    ActivityOverallBar.Value = 0;
+                    ActivityPercent.Text = "Working…";
+                }
+                else
+                {
+                    var avg = active.Average(t => t.Percent ?? 0);
+                    ActivityOverallBar.IsIndeterminate = false;
+                    ActivityOverallBar.Value = Math.Clamp(avg, 0, 100);
+                    ActivityPercent.Text = $"{avg:0}%";
+                }
             }
         }
         else

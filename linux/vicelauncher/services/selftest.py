@@ -3081,10 +3081,15 @@ def run() -> int:
         check("activity keeps done and failed tasks",
               any(t.id == a and t.state == activity.DONE and t.percent == 100.0 for t in snap)
               and any(t.id == b and t.state == activity.FAILED and t.detail == "B failed" for t in snap))
-        check("one task still shows the main bar; the collapsed header counts running tasks",
+        check("one task shows its title and current step; multiple tasks count running",
               activity.show_overall(1) and activity.show_overall(2)
+              and activity.summary(1, "Installing larp-more-better") == "INSTALLING LARP-MORE-BETTER"
               and activity.summary(1) == "1 TASK RUNNING"
-              and activity.summary(3) == "3 TASKS RUNNING")
+              and activity.summary(3) == "3 TASKS RUNNING"
+              and activity.progress(activity.Task(1, "t", "Unpacking files…", 42.0, activity.RUNNING, 0.0, None))
+                  == "Unpacking files… · 42%"
+              and activity.progress(activity.Task(2, "t", "Reading mod list…", None, activity.RUNNING, 0.0, None))
+                  == "Reading mod list… · Working…")
         tree = os.path.join(tmp, "delete-progress")
         os.makedirs(os.path.join(tree, "sub"))
         for i in range(5):

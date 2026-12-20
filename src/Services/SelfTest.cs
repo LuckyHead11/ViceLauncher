@@ -98,10 +98,15 @@ public static class SelfTest
         Check("activity center keeps done and failed tasks",
             active.Any(t => t.Id == actA.Id && t.State == ActivityState.Done && t.Percent == 100)
             && active.Any(t => t.Id == actB.Id && t.State == ActivityState.Failed && t.Detail == "B failed"));
-        Check("one task still shows the main bar; the collapsed header counts running tasks",
+        Check("one task shows its title and current step; multiple tasks count running",
             ActivityCenter.ShowOverall(1) && ActivityCenter.ShowOverall(2)
+            && ActivityCenter.Summary(1, "Installing larp-more-better") == "INSTALLING LARP-MORE-BETTER"
             && ActivityCenter.Summary(1) == "1 TASK RUNNING"
-            && ActivityCenter.Summary(3) == "3 TASKS RUNNING");
+            && ActivityCenter.Summary(3) == "3 TASKS RUNNING"
+            && ActivityCenter.Progress(new ActivityItem(1, "t", "Unpacking files…", 42, ActivityState.Running,
+                                                       DateTime.UtcNow, null)) == "Unpacking files… · 42%"
+            && ActivityCenter.Progress(new ActivityItem(2, "t", "Reading mod list…", null, ActivityState.Running,
+                                                        DateTime.UtcNow, null)) == "Reading mod list… · Working…");
 
         // Warning cards can be dismissed per port; an edited warning shows again.
         var noticeSettings = new Settings();

@@ -115,9 +115,18 @@ def show_overall(visible_tasks: int) -> bool:
     return visible_tasks > 0
 
 
-def summary(active_tasks: int) -> str:
-    """Collapsed header: how many tasks are running right now."""
+def summary(active_tasks: int, title: str = "") -> str:
+    """Header: the running task's title for one task, or how many tasks are running."""
+    if active_tasks == 1 and (title or "").strip():
+        return title.strip().upper()
     return "1 TASK RUNNING" if active_tasks == 1 else f"{max(0, active_tasks)} TASKS RUNNING"
+
+
+def progress(task) -> str:
+    """Current step and percentage for the single running task."""
+    position = "Working…" if task.percent is None else f"{task.percent:.0f}%"
+    detail = (task.detail or "").strip()
+    return f"{detail} · {position}" if detail else position
 
 
 def snapshot(keep_finished_seconds: float = 4.0) -> List[Task]:

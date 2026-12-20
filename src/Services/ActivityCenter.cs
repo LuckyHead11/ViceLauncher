@@ -35,9 +35,19 @@ public sealed class ActivityCenter
     /// <summary>The panel always keeps one main overall bar, including for a single task.</summary>
     public static bool ShowOverall(int visibleTasks) => visibleTasks > 0;
 
-    /// <summary>Collapsed header: how many tasks are running right now.</summary>
-    public static string Summary(int activeTasks) =>
-        activeTasks == 1 ? "1 TASK RUNNING" : $"{Math.Max(0, activeTasks)} TASKS RUNNING";
+    /// <summary>Header: the running task's title for one task, or how many tasks are running.</summary>
+    public static string Summary(int activeTasks, string? title = null) =>
+        activeTasks == 1 && !string.IsNullOrWhiteSpace(title)
+            ? title!.Trim().ToUpperInvariant()
+            : activeTasks == 1 ? "1 TASK RUNNING" : $"{Math.Max(0, activeTasks)} TASKS RUNNING";
+
+    /// <summary>Current step and percentage for the single running task.</summary>
+    public static string Progress(ActivityItem task)
+    {
+        var position = task.Percent is null ? "Working…" : $"{task.Percent:0}%";
+        var detail = (task.Detail ?? "").Trim();
+        return detail.Length > 0 ? detail + " · " + position : position;
+    }
 
     private sealed class Entry
     {

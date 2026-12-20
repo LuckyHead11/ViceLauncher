@@ -2666,16 +2666,26 @@ class MainWindow(Gtk.ApplicationWindow):
 
         active = [task for task in items if task.state == activity.RUNNING]
         if active:
-            self.activity_summary.set_text(activity.summary(len(active)))
             self.activity_overall.widget.set_visible(True)
-            if any(task.percent is None for task in active):
-                self.activity_percent.set_text("Working…")
-                self.activity_overall.set_indeterminate(True)
+            if len(active) == 1:
+                only = active[0]
+                self.activity_summary.set_text(activity.summary(1, only.title))
+                self.activity_percent.set_text(activity.progress(only))
+                if only.percent is None:
+                    self.activity_overall.set_indeterminate(True)
+                else:
+                    self.activity_overall.set_indeterminate(False)
+                    self.activity_overall.set_value(only.percent)
             else:
-                avg = sum(task.percent or 0 for task in active) / len(active)
-                self.activity_percent.set_text(f"{avg:.0f}%")
-                self.activity_overall.set_indeterminate(False)
-                self.activity_overall.set_value(avg)
+                self.activity_summary.set_text(activity.summary(len(active)))
+                if any(task.percent is None for task in active):
+                    self.activity_percent.set_text("Working…")
+                    self.activity_overall.set_indeterminate(True)
+                else:
+                    avg = sum(task.percent or 0 for task in active) / len(active)
+                    self.activity_percent.set_text(f"{avg:.0f}%")
+                    self.activity_overall.set_indeterminate(False)
+                    self.activity_overall.set_value(avg)
         else:
             last = items[-1]
             prefix = ("Done: " if last.state == activity.DONE else
