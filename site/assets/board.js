@@ -176,12 +176,13 @@ function drawStatus(data) {
   setStat("stat-playing-sub", onlineNow
     ? `players inside a port right now · ${onlineNow.toLocaleString()} launchers open`
     : "players inside a port right now");
-  setStat("stat-hours", playedYears >= 100 ? Math.round(playedYears).toLocaleString() : playedYears.toFixed(1));
+  setStat("stat-hours", playedYears >= 100 ? Math.round(playedYears).toLocaleString() : playedYears.toFixed(2));
   const rate = document.getElementById("stat-hours-rate");
   if (rate) {
     if (playingNow > 0) {
-      const yearsPerMinute = playingNow / 60 / HOURS_PER_YEAR;
-      rate.textContent = "+" + yearsPerMinute.toPrecision(2) + " years per minute";
+      rate.textContent = "+" + (playingNow >= 60
+        ? (playingNow / 60).toFixed(1) + " h per minute"
+        : playingNow + " min per minute");
       rate.title = "Each person inside a port adds one minute of playtime every minute.";
       rate.hidden = false;
     } else {
