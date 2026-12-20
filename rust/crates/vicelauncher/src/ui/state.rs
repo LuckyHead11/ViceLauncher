@@ -1,6 +1,74 @@
 //! Pure shell navigation/selection state. No IO, settings writes, or GPUI types.
 
+use vl_core::runner::Runner;
 use vl_core::settings::Settings;
+use vl_services::catalog::Catalog;
+
+pub fn find_runner<'a>(catalog: &'a Catalog, id: &str) -> Option<&'a Runner> {
+    let id = id.trim();
+    catalog
+        .runners
+        .iter()
+        .find(|runner| runner.id.eq_ignore_ascii_case(id))
+}
+
+/// Four quick-play runners: the selected one first, then catalogue order, unique.
+pub fn quick_runners<'a>(catalog: &'a Catalog, selected: Option<&str>) -> Vec<&'a Runner> {
+    let mut picked: Vec<&Runner> = Vec::with_capacity(4);
+    if let Some(runner) = selected.and_then(|id| find_runner(catalog, id)) {
+        picked.push(runner);
+    }
+    for runner in &catalog.runners {
+        if picked.len() == 4 {
+            break;
+        }
+        if !picked
+            .iter()
+            .any(|existing| existing.id.eq_ignore_ascii_case(&runner.id))
+        {
+            picked.push(runner);
+        }
+    }
+    picked
+}
+
+pub fn port_title(catalog: &Catalog, id: &str) -> String {
+    if let Some(runner) = find_runner(catalog, id)
+        && !runner.name.trim().is_empty()
+    {
+        return runner.name.trim().to_owned();
+    }
+    if let Some(recipe) = catalog
+        .recipes
+        .iter()
+        .find(|recipe| recipe.id.eq_ignore_ascii_case(id.trim()))
+        && !recipe.display.trim().is_empty()
+    {
+        return recipe.display.trim().to_owned();
+    }
+    id.trim().to_owned()
+}
+
+pub fn port_subtitle(catalog: &Catalog, id: &str) -> String {
+    let Some(runner) = find_runner(catalog, id) else {
+        return if catalog
+            .recipes
+            .iter()
+            .any(|recipe| recipe.id.eq_ignore_ascii_case(id.trim()))
+        {
+            "Recipe in the catalogue".to_owned()
+        } else {
+            "Not in the loaded catalogue".to_owned()
+        };
+    };
+    if !runner.repo.trim().is_empty() {
+        format!("Catalogue entry · {}", runner.repo.trim())
+    } else if !runner.approach.trim().is_empty() {
+        format!("Catalogue entry · {}", runner.approach.trim())
+    } else {
+        "Catalogue entry".to_owned()
+    }
+}
 
 /// The five main tabs, in the Windows client's order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -177,6 +245,86 @@ mod tests {
         assert_eq!(ShellState::initial(&Settings::empty()).theme_pref, "dark");
         let blank = Settings::parse(r#"{"theme":"   "}"#).unwrap();
         assert_eq!(ShellState::initial(&blank).theme_pref, "dark");
+    }
+
+    fn runner(id: &str, name: &str, repo: &str) -> Runner {
+        Runner {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            repo: repo.to_owned(),
+            ..Runner::default()
+        }
+    }
+
+    fn make_catalog(runners: Vec<Runner>) -> Catalog {
+        Catalog {
+            recipes: Vec::new(),
+            runners,
+        }
+    }
+
+    #[test]
+    fn quick_runners_are_unique_selected_first_and_capped_at_four() {
+        let catalog = make_catalog(vec![
+            runner("a", "Alpha", "x/a"),
+            runner("b", "Beta", "x/b"),
+            runner("c", "Gamma", "x/c"),
+            runner("d", "Delta", "x/d"),
+            runner("e", "Epsilon", "x/e"),
+        ]);
+        let first = quick_runners(&catalog, Some("c"));
+        let ids: Vec<&str> = first.iter().map(|runner| runner.id.as_str()).collect();
+        assert_eq!(ids, ["c", "a", "b", "d"]);
+
+        let unknown = quick_runners(&catalog, Some("missing"));
+        assert_eq!(
+            unknown
+                .iter()
+                .map(|runner| runner.id.as_str())
+                .collect::<Vec<_>>(),
+            ["a", "b", "c", "d"]
+        );
+        assert!(quick_runners(&make_catalog(Vec::new()), Some("a")).is_empty());
+        assert_eq!(
+            find_runner(&catalog, " B ").map(|runner| runner.id.as_str()),
+            Some("b")
+        );
+    }
+
+    #[test]
+    fn port_title_and_subtitle_use_catalogue_then_fall_back_to_id() {
+        let mut catalog = make_catalog(vec![runner(
+            "larp-more-better",
+            "Larp More Better",
+            "x/larp",
+        )]);
+        catalog.runners.push(runner("bare", "", ""));
+        catalog.recipes.push(vl_core::recipe::Recipe {
+            id: "recipe-only".to_owned(),
+            display: "Recipe Label".to_owned(),
+            ..Default::default()
+        });
+
+        assert_eq!(port_title(&catalog, "LARP-MORE-BETTER"), "Larp More Better");
+        assert_eq!(port_title(&catalog, "bare"), "bare");
+        assert_eq!(port_title(&catalog, "recipe-only"), "Recipe Label");
+        assert_eq!(port_title(&catalog, "missing"), "missing");
+        assert_eq!(
+            port_subtitle(&catalog, "larp-more-better"),
+            "Catalogue entry · x/larp"
+        );
+        assert_eq!(
+            port_subtitle(&catalog, "bare"),
+            "Catalogue entry · Custom runner"
+        );
+        assert_eq!(
+            port_subtitle(&catalog, "recipe-only"),
+            "Recipe in the catalogue"
+        );
+        assert_eq!(
+            port_subtitle(&catalog, "missing"),
+            "Not in the loaded catalogue"
+        );
     }
 
     #[test]

@@ -1,6 +1,7 @@
 use gpui::prelude::*;
 use gpui::{
-    Div, FontWeight, Role, SharedString, Stateful, div, linear_color_stop, linear_gradient, px, rgb,
+    Div, FontWeight, Role, SharedString, Stateful, div, linear_color_stop, linear_gradient, px,
+    rgb, svg,
 };
 
 use super::palette::Palette;
@@ -71,6 +72,44 @@ pub fn secondary_button(
         .font_weight(FontWeight::SEMIBOLD)
         .hover(|style| style.opacity(0.86))
         .active(|style| style.opacity(0.72))
+        .child(label)
+}
+
+/// Secondary action with a 14px theme-coloured SVG before the label.
+pub fn secondary_icon_button(
+    id: &'static str,
+    icon_path: &'static str,
+    label: impl Into<SharedString>,
+    palette: &Palette,
+) -> Stateful<Div> {
+    let label = label.into();
+    div()
+        .id(id)
+        .role(Role::Button)
+        .aria_label(label.clone())
+        .cursor_pointer()
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap_1()
+        .min_h(px(32.0))
+        .px(px(12.0))
+        .py(px(8.0))
+        .rounded(px(8.0))
+        .bg(rgb(palette.panel2))
+        .border_1()
+        .border_color(rgb(palette.line))
+        .text_color(rgb(palette.text))
+        .text_size(px(12.0))
+        .font_weight(FontWeight::SEMIBOLD)
+        .hover(|style| style.opacity(0.86))
+        .active(|style| style.opacity(0.72))
+        .child(
+            svg()
+                .path(icon_path)
+                .size(px(14.0))
+                .text_color(rgb(palette.accent)),
+        )
         .child(label)
 }
 
