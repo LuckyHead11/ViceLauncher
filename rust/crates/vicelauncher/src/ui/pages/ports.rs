@@ -40,6 +40,26 @@ fn count_percent(value: f64) -> String {
     }
 }
 
+/// A soft white glint that crosses the filled part of the progress bar.
+fn sheen_strip() -> Div {
+    let clear = rgba(0xFFFFFF00);
+    let tint = rgba(0xFFFFFF2E);
+    div()
+        .flex()
+        .w_full()
+        .h_full()
+        .child(div().w(px(18.0)).h_full().bg(linear_gradient(
+            90.0,
+            linear_color_stop(clear, 0.0),
+            linear_color_stop(tint, 1.0),
+        )))
+        .child(div().flex_1().h_full().bg(linear_gradient(
+            90.0,
+            linear_color_stop(tint, 0.0),
+            linear_color_stop(clear, 1.0),
+        )))
+}
+
 /// A soft accent highlight that sweeps across the selected port row once.
 fn shimmer_sweep(p: &Palette) -> Div {
     let clear = rgba(p.accent << 8);
@@ -770,6 +790,7 @@ fn render_detail(
                     .bg(rgb(p.panel2))
                     .child(
                         div()
+                            .relative()
                             .h_full()
                             .w(px(0.0))
                             .overflow_hidden()
@@ -781,6 +802,25 @@ fn render_detail(
                                 false,
                                 p,
                             ))
+                            .child(
+                                div()
+                                    .absolute()
+                                    .top(px(0.0))
+                                    .bottom(px(0.0))
+                                    .left(px(-36.0))
+                                    .w(px(36.0))
+                                    .child(sheen_strip())
+                                    .with_animation(
+                                        SharedString::from(format!(
+                                            "port-progress-glint-{}-{}",
+                                            row.id, anim_seq
+                                        )),
+                                        Animation::new(Duration::from_millis(620))
+                                            .with_easing(progress_ease)
+                                            .with_max_fps(60.0),
+                                        |el, t| el.left(px(-36.0 + 150.0 * t)),
+                                    ),
+                            )
                             .with_animation(
                                 SharedString::from(format!(
                                     "port-progress-{}-{}",
@@ -1449,4 +1489,28 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
         .child(rail)
         .child(detail)
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn progress_ease_holds_then_fills_monotonically() {
+        assert_eq!(progress_ease(0.0), 0.0);
+        assert_eq!(progress_ease(0.28), 0.0);
+        let mid = progress_ease(0.5);
+        let end = progress_ease(1.0);
+        assert!(mid > 0.0 && mid < end);
+        assert_eq!(end, 1.0);
+    }
+
+    #[test]
+    fn count_up_formats_zero_and_final_percent() {
+        assert_eq!(count_percent(0.0), "0%");
+        assert_eq!(count_percent(-1.0), "0%");
+        assert_eq!(count_percent(46.2), "46.2%");
+        assert_eq!(count_percent(92.4), "92.4%");
+        assert_eq!(count_percent(92.0), "92%");
+    }
 }

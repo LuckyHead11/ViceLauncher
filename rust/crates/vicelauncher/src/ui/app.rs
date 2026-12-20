@@ -185,12 +185,7 @@ impl LauncherApp {
         };
 
         let outline = extra(p.id).outline;
-        let mut root = div()
-            .id(id)
-            .role(Role::Button)
-            .aria_label(label)
-            .cursor_pointer()
-            .group(id)
+        let mut visual = div()
             .relative()
             .rounded(px(8.0))
             .p(px(2.0))
@@ -211,9 +206,38 @@ impl LauncherApp {
             )
             .child(inner);
         if let Some(width) = min_width {
-            root = root.min_w(px(width));
+            visual = visual.min_w(px(width));
         }
-        root = root
+        let visual: AnyElement = if animate {
+            visual
+                .with_animation(
+                    SharedString::from(format!("primary-outer-{id}-{seq}")),
+                    Animation::new(Duration::from_millis(duration_ms))
+                        .with_easing(ease)
+                        .with_max_fps(60.0),
+                    move |el, u| {
+                        let v = from + (target - from) * u;
+                        el.ml(px(-extra_x * v))
+                            .mr(px(-extra_x * v))
+                            .mt(px(-extra_y * v))
+                            .mb(px(-extra_y * v))
+                    },
+                )
+                .into_any_element()
+        } else {
+            visual.into_any_element()
+        };
+
+        // The listener shell keeps one stable element id across hover and press;
+        // only the inner visual layers animate, so clicks are never lost mid-press.
+        let mut root = div()
+            .id(id)
+            .role(Role::Button)
+            .aria_label(label)
+            .cursor_pointer()
+            .group(id)
+            .flex()
+            .child(visual)
             .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                 if *hovered {
                     this.primary_hover = Some(id);
@@ -258,24 +282,7 @@ impl LauncherApp {
                 cx.notify();
             }));
         }
-        if animate {
-            root.with_animation(
-                SharedString::from(format!("primary-outer-{id}-{seq}")),
-                Animation::new(Duration::from_millis(duration_ms))
-                    .with_easing(ease)
-                    .with_max_fps(60.0),
-                move |el, u| {
-                    let v = from + (target - from) * u;
-                    el.ml(px(-extra_x * v))
-                        .mr(px(-extra_x * v))
-                        .mt(px(-extra_y * v))
-                        .mb(px(-extra_y * v))
-                },
-            )
-            .into_any_element()
-        } else {
-            root.into_any_element()
-        }
+        root.into_any_element()
     }
 
     fn system_dark(window: &Window) -> bool {

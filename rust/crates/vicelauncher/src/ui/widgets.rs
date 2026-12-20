@@ -537,3 +537,20 @@ pub fn stagger_animation(index: usize) -> Animation {
         })
         .with_max_fps(60.0)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stagger_holds_early_items_then_reveals_and_finishes() {
+        let first = stagger_animation(0);
+        assert_eq!((first.easing)(0.0), 0.0);
+        assert_eq!((first.easing)(1.0), 1.0);
+        let last = stagger_animation(8);
+        let delay = 128.0 / 268.0;
+        assert_eq!((last.easing)(delay * 0.5), 0.0);
+        assert!((last.easing)(delay + (1.0 - delay) * 0.5) > 0.5);
+        assert_eq!((last.easing)(1.0), 1.0);
+    }
+}
