@@ -11,6 +11,6 @@ workspace = true
 [dependencies]
 vl-core.workspace = true
 vl-platform.workspace = true
-
-[dev-dependencies]
+sha2.workspace = true
+serde.workspace = true
 serde_json.workspace = true

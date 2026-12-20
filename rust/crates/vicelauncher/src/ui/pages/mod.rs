@@ -4,8 +4,10 @@ use gpui::{AnyElement, div, px, rgb};
 use super::palette::Palette;
 use super::widgets;
 
+pub mod mods;
 pub mod play;
 pub mod ports;
+pub mod sessions;
 pub mod settings;
 
 /// Centre card used for tabs whose services have not landed in the shell phase.

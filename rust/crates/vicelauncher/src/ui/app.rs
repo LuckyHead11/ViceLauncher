@@ -5,23 +5,46 @@ use gpui::prelude::*;
 use gpui::{
     AnyElement, App, AppContext, Bounds, Context, Div, FontWeight, IntoElement, QuitMode, Render,
     Role, SharedString, TaskExt, TitlebarOptions, Window, WindowAppearance, WindowBounds,
-    WindowOptions, div, img, linear_color_stop, linear_gradient, px, rgb, size,
+    WindowOptions, div, img, px, rgb, size,
 };
 
 use super::palette::{Palette, palette};
+use super::palette_extra::extra;
 use super::state::{ShellState, Tab};
-use super::{assets::AppAssets, pages};
+use super::{assets::AppAssets, pages, widgets};
 use vl_services::startup::{StartupSnapshot, load_startup};
 
 pub struct LauncherApp {
     pub(super) snapshot: StartupSnapshot,
     pub(super) shell: ShellState,
+    pub(super) ports: vl_services::ports::PortsSnapshot,
+    pub(super) mods: vl_services::mods::ModsSnapshot,
+    pub(super) sessions: vl_services::sessions::SessionsSnapshot,
+    pub(super) mods_detail: Option<String>,
+    pub(super) sessions_detail: Option<String>,
 }
 
 impl LauncherApp {
     pub fn new(snapshot: StartupSnapshot) -> Self {
         let shell = ShellState::initial(&snapshot.settings);
-        Self { snapshot, shell }
+        let ports = vl_services::ports::PortsSnapshot::load(
+            &snapshot.local_root,
+            &snapshot.settings,
+            &snapshot.catalog,
+            snapshot.assets.as_ref(),
+        );
+        let mods =
+            vl_services::mods::ModsSnapshot::load(&snapshot.local_root, snapshot.assets.as_ref());
+        let sessions = vl_services::sessions::SessionsSnapshot::load(&snapshot.local_root);
+        Self {
+            snapshot,
+            shell,
+            ports,
+            mods,
+            sessions,
+            mods_detail: None,
+            sessions_detail: None,
+        }
     }
 
     fn system_dark(window: &Window) -> bool {
@@ -68,14 +91,17 @@ impl LauncherApp {
             let active = self.shell.active_tab == tab;
             let line = if active {
                 div()
+                    .relative()
                     .w(px(52.0))
                     .h(px(4.0))
                     .mt(px(5.0))
                     .rounded(px(2.0))
-                    .bg(linear_gradient(
+                    .overflow_hidden()
+                    .child(widgets::gradient_strip(
+                        extra(p.id).tab_line,
                         90.0,
-                        linear_color_stop(rgb(p.tab_line[0]), 0.0),
-                        linear_color_stop(rgb(p.tab_line[3]), 1.0),
+                        false,
+                        p,
                     ))
             } else {
                 div()
@@ -118,7 +144,7 @@ impl LauncherApp {
         } else if self.snapshot.catalog_error.is_some() {
             "catalogue issue".to_owned()
         } else {
-            format!("{} ports loaded", self.snapshot.catalog.runners.len())
+            "checked just now".to_owned()
         };
         let right = div()
             .flex_1()
@@ -156,9 +182,8 @@ impl LauncherApp {
         } else {
             (
                 format!(
-                    "Rust shell preview · {} ports in catalogue · {}",
-                    self.snapshot.catalog.runners.len(),
-                    p.name
+                    "{} ports in the catalogue · checked just now",
+                    self.snapshot.catalog.runners.len()
                 ),
                 false,
             )
@@ -177,7 +202,7 @@ impl LauncherApp {
             .text_size(px(11.0))
             .text_color(rgb(color))
             .child(left)
-            .child("Read-only · no data written")
+            .child("Suggest   ★ Star on GitHub   checked just now")
     }
 }
 
@@ -188,14 +213,16 @@ impl Render for LauncherApp {
         let body: AnyElement = match self.shell.active_tab {
             Tab::Play => pages::play::render(self, p, cx),
             Tab::Ports => pages::ports::render(self, p, cx),
-            Tab::Mods => pages::placeholder("MODS", "Community mods", p),
-            Tab::Statistics => pages::placeholder("STATISTICS", "Session history", p),
+            Tab::Mods => pages::mods::render(self, p, cx),
+            Tab::Statistics => pages::sessions::render(self, p, cx),
             Tab::Settings => pages::settings::render(self, p, cx, system_dark),
         };
         div()
             .size_full()
             .flex()
             .flex_col()
+            .font_family("Segoe UI")
+            .text_size(px(13.0))
             .bg(rgb(p.window))
             .text_color(rgb(p.text))
             .child(self.header(p, cx))

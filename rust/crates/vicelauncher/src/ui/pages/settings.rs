@@ -158,7 +158,7 @@ pub fn render(
         .map(|(_, name)| *name)
         .unwrap_or("Dark");
 
-    let theme_card = widgets::card(p)
+    let theme_card = widgets::panel_card(p, 10.0)
         .p(px(18.0))
         .flex()
         .flex_col()
@@ -173,7 +173,7 @@ pub fn render(
             )),
         );
 
-    let motion_card = widgets::card(p)
+    let motion_card = widgets::panel_card(p, 10.0)
         .p(px(18.0))
         .flex()
         .flex_col()
@@ -188,7 +188,7 @@ pub fn render(
             p,
         )));
 
-    let winter_card = widgets::card(p)
+    let winter_card = widgets::panel_card(p, 10.0)
         .p(px(18.0))
         .flex()
         .flex_col()

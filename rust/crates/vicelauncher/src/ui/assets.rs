@@ -28,6 +28,9 @@ impl AppAssets {
 
 impl AssetSource for AppAssets {
     fn load(&self, path: &str) -> anyhow::Result<Option<Cow<'static, [u8]>>> {
+        if let Some(bytes) = super::glow_assets::glow_bytes(path) {
+            return Ok(Some(Cow::Borrowed(bytes)));
+        }
         let Some(file) = resolve_asset_file(&self.base, path) else {
             return Ok(None);
         };

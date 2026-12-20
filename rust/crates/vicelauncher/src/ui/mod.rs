@@ -1,7 +1,9 @@
 pub mod app;
 pub mod assets;
+pub mod glow_assets;
 pub mod pages;
 pub mod palette;
+pub mod palette_extra;
 pub mod state;
 pub mod widgets;
 

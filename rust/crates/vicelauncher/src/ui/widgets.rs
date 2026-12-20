@@ -1,40 +1,136 @@
 use gpui::prelude::*;
 use gpui::{
-    Div, FontWeight, Role, SharedString, Stateful, div, linear_color_stop, linear_gradient, px,
-    rgb, svg,
+    Div, FontWeight, ObjectFit, Role, SharedString, Stateful, div, img, linear_color_stop,
+    linear_gradient, px, rgb, svg,
 };
 
 use super::palette::Palette;
+use super::palette_extra::extra;
 
-/// Primary action: the Windows theme's gradient-outlined panel button.
+/// Maps a multi-stop theme gradient onto GPUI's two-stop primitive as contiguous flex segments.
+pub fn gradient_strip(stops: &[(u32, f32)], angle: f32, vertical: bool, p: &Palette) -> Div {
+    let mut root = div().flex().w_full().h_full().overflow_hidden();
+    if stops.is_empty() {
+        return root.bg(rgb(p.window));
+    }
+    if stops[0].1 > 0.0 {
+        root = root.child(div().h_full().flex_grow(stops[0].1).bg(rgb(stops[0].0)));
+    }
+    for pair in stops.windows(2) {
+        let (c1, p1) = pair[0];
+        let (c2, p2) = pair[1];
+        let width = (p2 - p1).max(0.0);
+        if width > 0.0 {
+            root = root.child(div().h_full().flex_grow(width).bg(linear_gradient(
+                angle,
+                linear_color_stop(rgb(c1), 0.0),
+                linear_color_stop(rgb(c2), 1.0),
+            )));
+        }
+    }
+    if let Some((c, pos)) = stops.last().copied()
+        && pos < 1.0
+    {
+        root = root.child(div().h_full().flex_grow(1.0 - pos).bg(rgb(c)));
+    }
+    let _ = vertical;
+    root
+}
+
+/// A left→right gradient bar with rounded corners.
+pub fn gradient_bar(stops: &[(u32, f32)], p: &Palette) -> Div {
+    div()
+        .relative()
+        .w_full()
+        .rounded(px(2.0))
+        .overflow_hidden()
+        .child(
+            div()
+                .h(px(3.0))
+                .child(gradient_strip(stops, 90.0, false, p)),
+        )
+}
+
+/// An absolutely positioned gradient fill for a `relative()` parent.
+pub fn gradient_fill(stops: &[(u32, f32)], angle: f32, p: &Palette) -> Div {
+    div()
+        .absolute()
+        .top(px(0.0))
+        .left(px(0.0))
+        .w_full()
+        .h_full()
+        .child(gradient_strip(stops, angle, false, p))
+}
+
+/// Panel-coloured card with a gradient border (summary strips and primary rings).
+pub fn gradient_frame(stops: &[(u32, f32)], radius: f32, thickness: f32, p: &Palette) -> Div {
+    div()
+        .relative()
+        .rounded(px(radius))
+        .p(px(thickness))
+        .overflow_hidden()
+        .child(gradient_fill(stops, 90.0, p))
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum Glow {
+    SessionsViolet,
+    SessionsPink,
+    PlayViolet,
+    PlayPink,
+    PlayAmber,
+}
+
+impl Glow {
+    fn file(self) -> &'static str {
+        match self {
+            Self::SessionsViolet => "sessions_glow",
+            Self::SessionsPink => "sessions_glow_pink",
+            Self::PlayViolet => "play_violet",
+            Self::PlayPink => "play_pink",
+            Self::PlayAmber => "play_amber",
+        }
+    }
+}
+
+/// Full-bleed radial wash derived from the active theme's RadialGradientBrush.
+pub fn glow(p: &Palette, kind: Glow) -> gpui::Img {
+    let path = SharedString::from(format!("glow/{}/{}.png", p.id, kind.file()));
+    img(path)
+        .absolute()
+        .top(px(0.0))
+        .left(px(0.0))
+        .size_full()
+        .object_fit(ObjectFit::Fill)
+}
+
 pub fn primary_button(
     id: &'static str,
     label: impl Into<SharedString>,
     palette: &Palette,
 ) -> Stateful<Div> {
     let label = label.into();
-    let outline = linear_gradient(
-        90.0,
-        linear_color_stop(rgb(palette.tab_line[0]), 0.0),
-        linear_color_stop(rgb(palette.tab_line[3]), 1.0),
-    );
+    let outline = extra(palette.id).outline;
     div()
         .id(id)
         .role(Role::Button)
         .aria_label(label.clone())
         .cursor_pointer()
+        .relative()
         .rounded(px(10.0))
         .p(px(2.0))
-        .bg(outline)
+        .overflow_hidden()
         .hover(|style| style.opacity(0.92))
         .active(|style| style.opacity(0.8))
+        .child(gradient_fill(outline, 90.0, palette))
         .child(
             div()
+                .relative()
                 .flex()
                 .items_center()
                 .justify_center()
                 .min_h(px(36.0))
-                .px(px(20.0))
+                .px(px(22.0))
                 .py(px(8.0))
                 .rounded(px(8.0))
                 .bg(rgb(palette.panel))
@@ -45,7 +141,6 @@ pub fn primary_button(
         )
 }
 
-/// Secondary action: filled panel2 with a thin line border.
 pub fn secondary_button(
     id: &'static str,
     label: impl Into<SharedString>,
@@ -92,9 +187,9 @@ pub fn secondary_icon_button(
         .items_center()
         .justify_center()
         .gap_1()
-        .min_h(px(32.0))
+        .min_h(px(30.0))
         .px(px(12.0))
-        .py(px(8.0))
+        .py(px(6.0))
         .rounded(px(8.0))
         .bg(rgb(palette.panel2))
         .border_1()
@@ -113,12 +208,75 @@ pub fn secondary_icon_button(
         .child(label)
 }
 
+pub fn ghost_button(
+    id: &'static str,
+    label: impl Into<SharedString>,
+    palette: &Palette,
+) -> Stateful<Div> {
+    let label = label.into();
+    div()
+        .id(id)
+        .role(Role::Button)
+        .aria_label(label.clone())
+        .cursor_pointer()
+        .flex()
+        .items_center()
+        .justify_center()
+        .min_h(px(32.0))
+        .px(px(10.0))
+        .py(px(6.0))
+        .rounded(px(8.0))
+        .text_color(rgb(palette.muted))
+        .text_size(px(13.0))
+        .font_weight(FontWeight::SEMIBOLD)
+        .hover(|style| style.bg(rgb(palette.panel2)).text_color(rgb(palette.text)))
+        .active(|style| style.opacity(0.72))
+        .child(label)
+}
+
+pub fn danger_button(
+    id: &'static str,
+    label: impl Into<SharedString>,
+    palette: &Palette,
+) -> Stateful<Div> {
+    let label = label.into();
+    div()
+        .id(id)
+        .role(Role::Button)
+        .aria_label(label.clone())
+        .cursor_pointer()
+        .flex()
+        .items_center()
+        .justify_center()
+        .min_h(px(30.0))
+        .px(px(12.0))
+        .py(px(5.0))
+        .rounded(px(8.0))
+        .border_1()
+        .border_color(rgb(palette.danger))
+        .text_color(rgb(palette.danger))
+        .text_size(px(12.5))
+        .font_weight(FontWeight::SEMIBOLD)
+        .hover(|style| style.opacity(0.82))
+        .active(|style| style.opacity(0.7))
+        .child(label)
+}
+
 pub fn card(palette: &Palette) -> Div {
     div()
         .bg(rgb(palette.play_card))
         .border_1()
         .border_color(rgb(palette.line))
         .rounded(px(16.0))
+}
+
+/// Ordinary panel card: PanelBrush, 1px LineBrush.
+pub fn panel_card(palette: &Palette, radius: f32) -> Div {
+    div()
+        .bg(rgb(palette.panel))
+        .border_1()
+        .border_color(rgb(palette.line))
+        .rounded(px(radius))
 }
 
 pub fn eyebrow(text: impl Into<SharedString>, palette: &Palette) -> Div {
@@ -134,6 +292,66 @@ pub fn meta_text(text: impl Into<SharedString>, palette: &Palette) -> Div {
         .text_size(px(11.5))
         .text_color(rgb(palette.muted))
         .child(text.into())
+}
+
+pub fn divider(palette: &Palette) -> Div {
+    div()
+        .w_full()
+        .h(px(1.0))
+        .bg(rgb(palette.line))
+        .opacity(0.65)
+}
+
+pub fn chip(text: impl Into<SharedString>, color: u32, p: &Palette) -> Div {
+    div()
+        .px(px(5.0))
+        .py(px(1.0))
+        .rounded(px(3.0))
+        .bg(rgb(p.panel2))
+        .border_1()
+        .border_color(rgb(p.line))
+        .text_size(px(11.0))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(rgb(color))
+        .child(text.into())
+}
+
+pub fn pill(text: impl Into<SharedString>) -> Div {
+    div()
+        .px(px(8.0))
+        .py(px(2.0))
+        .rounded(px(99.0))
+        .bg(gpui::rgba(0x000000B3))
+        .text_size(px(11.0))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(gpui::white())
+        .child(text.into())
+}
+
+/// Read-only dropdown/input look used by the shell's visual parity pass.
+pub fn field_box(text: impl Into<SharedString>, width: f32, arrow: bool, p: &Palette) -> Div {
+    div()
+        .h(px(30.0))
+        .w(px(width))
+        .px(px(8.0))
+        .flex()
+        .items_center()
+        .justify_between()
+        .rounded(px(4.0))
+        .bg(rgb(p.panel2))
+        .border_1()
+        .border_color(rgb(p.line))
+        .text_size(px(12.0))
+        .text_color(rgb(p.text))
+        .child(text.into())
+        .when(arrow, |this| {
+            this.child(
+                div()
+                    .text_size(px(10.0))
+                    .text_color(rgb(p.muted))
+                    .child("▾"),
+            )
+        })
 }
 
 /// One of the four quick-play tiles under the last-played card.

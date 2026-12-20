@@ -344,4 +344,60 @@ mod tests {
             assert_eq!(p.tab_line.to_vec(), tab_stops(&xml), "{id} tab line");
         }
     }
+
+    fn linear_stops(xml: &str, key: &str) -> Vec<(u32, f32)> {
+        let needle = format!("<LinearGradientBrush x:Key=\"{key}\"");
+        let start = xml.find(&needle).unwrap_or_else(|| panic!("missing {key}"));
+        let end = xml[start..]
+            .find("</LinearGradientBrush>")
+            .expect("gradient close")
+            + start;
+        xml[start..end]
+            .split("<GradientStop ")
+            .skip(1)
+            .map(|part| {
+                let c = part.find("Color=\"#").expect("stop color") + "Color=\"#".len();
+                let color = u32::from_str_radix(&part[c..c + 6], 16).unwrap();
+                let o = part.find("Offset=\"").expect("stop offset") + "Offset=\"".len();
+                let tail = &part[o..];
+                let quote = tail.find('"').expect("offset close");
+                (color, tail[..quote].parse::<f32>().unwrap())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn extra_tokens_and_gradients_match_the_canonical_theme_xaml() {
+        let files = [
+            ("dark", "Dark.xaml"),
+            ("light", "Light.xaml"),
+            ("nord", "Nord.xaml"),
+            ("tokyo", "TokyoNight.xaml"),
+            ("catppuccin", "Catppuccin.xaml"),
+            ("gruvbox", "Gruvbox.xaml"),
+            ("rosepine", "RosePine.xaml"),
+        ];
+        for (id, file) in files {
+            let xml = theme_file(file);
+            let extra = crate::ui::palette_extra::extra(id);
+            assert_eq!(extra.nvidia, solid(&xml, "NvidiaBrush"), "{id} nvidia");
+            assert_eq!(extra.amd, solid(&xml, "AmdBrush"), "{id} amd");
+            assert_eq!(extra.intel, solid(&xml, "IntelBrush"), "{id} intel");
+            assert_eq!(extra.chart1, solid(&xml, "Chart1"), "{id} chart1");
+            assert_eq!(extra.chart2, solid(&xml, "Chart2"), "{id} chart2");
+            assert_eq!(extra.chart3, solid(&xml, "Chart3"), "{id} chart3");
+            assert_eq!(extra.chart4, solid(&xml, "Chart4"), "{id} chart4");
+            for (name, key, stored) in [
+                ("outline", "OutlineBrush", extra.outline),
+                ("progress", "ProgressBrush", extra.progress),
+                ("tab_line", "TabLineBrush", extra.tab_line),
+                ("session_accent", "SessionAccentBrush", extra.session_accent),
+                ("launch_glow", "LaunchGlowBrush", extra.launch_glow),
+                ("festive", "FestiveBrush", extra.festive),
+                ("rail", "RailBrush", extra.rail),
+            ] {
+                assert_eq!(stored, linear_stops(&xml, key).as_slice(), "{id} {name}");
+            }
+        }
+    }
 }

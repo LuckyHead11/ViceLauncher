@@ -5,8 +5,32 @@ use super::super::app::LauncherApp;
 use super::super::palette::Palette;
 use super::super::state::{play_button_label, port_subtitle, port_title, quick_runners};
 use super::super::widgets;
+use super::super::widgets::Glow;
 
 fn stat(value: &'static str, label: &'static str, p: &Palette) -> Div {
+    div()
+        .w(px(165.0))
+        .pb(px(16.0))
+        .flex()
+        .flex_col()
+        .child(
+            div()
+                .text_size(px(22.0))
+                .font_family("Cascadia Mono")
+                .text_color(rgb(p.text))
+                .child(value),
+        )
+        .child(
+            div()
+                .mt(px(3.0))
+                .text_size(px(11.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(p.muted))
+                .child(label),
+        )
+}
+
+fn stat_owned(value: String, label: &'static str, p: &Palette) -> Div {
     div()
         .w(px(165.0))
         .pb(px(16.0))
@@ -36,8 +60,26 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
         .clone()
         .unwrap_or_else(|| "No port selected".to_owned());
     let subtitle = selected
-        .map(|id| port_subtitle(&app.snapshot.catalog, id))
+        .map(|id| {
+            let base = port_subtitle(&app.snapshot.catalog, id);
+            match app.ports.find(id) {
+                Some(row) if row.installed => {
+                    format!("Installed ? fit {} ? {base}", row.score.unwrap_or(0))
+                }
+                Some(row) => format!("Not installed ? fit {} ? {base}", row.score.unwrap_or(0)),
+                None => base,
+            }
+        })
         .unwrap_or_else(|| "Open Ports to choose a build from the catalogue.".to_owned());
+    let selected_row = selected.and_then(|id| app.ports.find(id));
+    let fit_text = selected_row
+        .and_then(|row| row.score)
+        .map(|score| format!("{score} / 100"))
+        .unwrap_or_else(|| "?".to_owned());
+    let playtime_text = selected_row
+        .filter(|row| row.playtime_seconds >= 60.0)
+        .map(|row| format!("{} min", (row.playtime_seconds / 60.0).round() as i64))
+        .unwrap_or_else(|| "?".to_owned());
 
     let mut play_button =
         widgets::primary_button("play-now", play_button_label(selected_title.as_deref()), p);
@@ -78,7 +120,7 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                 )),
         )
         .child(div().mt(px(12.0)).child(widgets::meta_text(
-            "Reads this PC's settings and catalogue; launch and install services arrive next.",
+            "Starts with the flags the port's own documentation gives. Settings and saves stay put.",
             p,
         )));
 
@@ -86,13 +128,14 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
         .w(px(330.0))
         .flex()
         .flex_wrap()
-        .child(stat("—", "FIT FOR THIS PC", p))
+        .child(stat_owned(fit_text, "FIT FOR THIS PC", p))
         .child(stat("—", "BOARD RATING", p))
         .child(stat("—", "LAST PLAYED", p))
-        .child(stat("—", "PLAYTIME", p));
+        .child(stat_owned(playtime_text, "PLAYTIME", p));
 
     let last_card = widgets::card(p)
-        .p(px(24.0))
+        .px(px(24.0))
+        .py(px(20.0))
         .flex()
         .items_center()
         .child(left)
@@ -104,10 +147,10 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
         row = row.child(widgets::meta_text("No runners in the loaded catalogue.", p));
     } else {
         for (index, runner) in quick.into_iter().enumerate() {
-            let heading = if index == 0 {
-                "FROM THE CATALOGUE"
-            } else {
-                "MORE TO PLAY"
+            let heading = match index {
+                0 => "BEST FOR YOUR PC",
+                1 => "TRENDING NOW",
+                _ => "MORE TO PLAY",
             };
             let id = runner.id.clone();
             let title = if runner.name.trim().is_empty() {
@@ -145,27 +188,37 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                 .justify_between()
                 .child(widgets::eyebrow("QUICK PLAY", p))
                 .child(widgets::meta_text(
-                    "Choose a port to open its card in Ports.",
+                    "Choose a port to open its card in Ports, with every action.",
                     p,
                 )),
         )
         .child(row.pt(px(8.0)));
 
     div()
-        .id("play-scroll")
+        .relative()
         .size_full()
-        .overflow_y_scroll()
+        .overflow_hidden()
+        .child(widgets::glow(p, Glow::PlayViolet))
+        .child(widgets::glow(p, Glow::PlayPink))
+        .child(widgets::glow(p, Glow::PlayAmber))
         .child(
-            div().w_full().flex().justify_center().child(
-                div()
-                    .w_full()
-                    .max_w(px(1180.0))
-                    .px(px(44.0))
-                    .pt(px(22.0))
-                    .pb(px(28.0))
-                    .child(last_card)
-                    .child(quick_section),
-            ),
+            div()
+                .id("play-scroll")
+                .relative()
+                .size_full()
+                .overflow_y_scroll()
+                .child(
+                    div().w_full().flex().justify_center().child(
+                        div()
+                            .w_full()
+                            .max_w(px(1180.0))
+                            .px(px(44.0))
+                            .pt(px(22.0))
+                            .pb(px(28.0))
+                            .child(last_card)
+                            .child(quick_section),
+                    ),
+                ),
         )
         .into_any_element()
 }
