@@ -3,7 +3,9 @@ use gpui::{
     TitlebarOptions, Window, WindowBounds, WindowOptions, div, px, size,
 };
 
+pub mod assets;
 pub mod palette;
+pub mod widgets;
 
 struct LauncherShell;
 
