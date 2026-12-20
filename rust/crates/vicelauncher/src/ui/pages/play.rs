@@ -3,7 +3,7 @@ use gpui::{AnyElement, Context, Div, FontWeight, IntoElement, div, px, rgb};
 
 use super::super::app::LauncherApp;
 use super::super::palette::Palette;
-use super::super::state::{port_subtitle, port_title, quick_runners};
+use super::super::state::{play_button_label, port_subtitle, port_title, quick_runners};
 use super::super::widgets;
 
 fn stat(value: &'static str, label: &'static str, p: &Palette) -> Div {
@@ -31,14 +31,16 @@ fn stat(value: &'static str, label: &'static str, p: &Palette) -> Div {
 
 pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> AnyElement {
     let selected = app.shell.selected_port.as_deref();
-    let title = selected
-        .map(|id| port_title(&app.snapshot.catalog, id))
+    let selected_title = selected.map(|id| port_title(&app.snapshot.catalog, id));
+    let title = selected_title
+        .clone()
         .unwrap_or_else(|| "No port selected".to_owned());
     let subtitle = selected
         .map(|id| port_subtitle(&app.snapshot.catalog, id))
         .unwrap_or_else(|| "Open Ports to choose a build from the catalogue.".to_owned());
 
-    let mut play_button = widgets::primary_button("play-now", format!("Play {title}"), p);
+    let mut play_button =
+        widgets::primary_button("play-now", play_button_label(selected_title.as_deref()), p);
     if let Some(id) = selected.map(str::to_owned) {
         play_button = play_button.on_click(cx.listener(move |this, _, _, cx| {
             this.shell.open_port(&id);

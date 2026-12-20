@@ -32,6 +32,17 @@ pub fn quick_runners<'a>(catalog: &'a Catalog, selected: Option<&str>) -> Vec<&'
     picked
 }
 
+/// Label for the primary Play action; never append an empty-state placeholder as a port name.
+pub fn play_button_label(selected_title: Option<&str>) -> String {
+    match selected_title
+        .map(str::trim)
+        .filter(|title| !title.is_empty())
+    {
+        Some(title) => format!("Play {title}"),
+        None => "Play".to_owned(),
+    }
+}
+
 pub fn port_title(catalog: &Catalog, id: &str) -> String {
     if let Some(runner) = find_runner(catalog, id)
         && !runner.name.trim().is_empty()
@@ -131,10 +142,11 @@ pub struct ShellState {
 
 impl ShellState {
     pub fn initial(settings: &Settings) -> Self {
+        // Windows opens on the explicit Start on choice; LastTab is only a fallback.
         let active_tab = settings
-            .last_tab()
+            .string("startTab")
             .and_then(Tab::from_setting)
-            .or_else(|| settings.string("startTab").and_then(Tab::from_setting))
+            .or_else(|| settings.last_tab().and_then(Tab::from_setting))
             .unwrap_or(Tab::Play);
 
         let selected_port = settings
@@ -196,18 +208,34 @@ mod tests {
     }
 
     #[test]
-    fn initial_tab_prefers_last_then_start_then_play() {
-        let last = Settings::parse(r#"{"lastTab":"ports","startTab":"mods"}"#).unwrap();
-        assert_eq!(ShellState::initial(&last).active_tab, Tab::Ports);
+    fn initial_tab_prefers_start_then_last_then_play() {
+        let both = Settings::parse(r#"{"lastTab":"ports","startTab":"mods"}"#).unwrap();
+        assert_eq!(ShellState::initial(&both).active_tab, Tab::Mods);
 
-        let start = Settings::parse(r#"{"startTab":"mods"}"#).unwrap();
-        assert_eq!(ShellState::initial(&start).active_tab, Tab::Mods);
+        let last_only = Settings::parse(r#"{"lastTab":"ports"}"#).unwrap();
+        assert_eq!(ShellState::initial(&last_only).active_tab, Tab::Ports);
+
+        let start = Settings::parse(r#"{"startTab":"ports"}"#).unwrap();
+        assert_eq!(ShellState::initial(&start).active_tab, Tab::Ports);
+
+        let bad = Settings::parse(r#"{"lastTab":"ports","startTab":"bogus"}"#).unwrap();
+        assert_eq!(ShellState::initial(&bad).active_tab, Tab::Ports);
 
         let bad = Settings::parse(r#"{"lastTab":"bogus","startTab":12}"#).unwrap();
         assert_eq!(ShellState::initial(&bad).active_tab, Tab::Play);
         assert_eq!(
             ShellState::initial(&Settings::empty()).active_tab,
             Tab::Play
+        );
+    }
+
+    #[test]
+    fn play_button_label_has_no_empty_state_title() {
+        assert_eq!(play_button_label(None), "Play");
+        assert_eq!(play_button_label(Some("  ")), "Play");
+        assert_eq!(
+            play_button_label(Some(" larp-more-better ")),
+            "Play larp-more-better"
         );
     }
 
