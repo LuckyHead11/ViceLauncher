@@ -1,5 +1,6 @@
 pub mod app;
 pub mod assets;
+pub mod festive;
 pub mod fonts;
 pub mod glow_assets;
 pub mod pages;

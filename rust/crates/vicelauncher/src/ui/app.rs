@@ -301,13 +301,20 @@ impl LauncherApp {
         self.save_manager = Some(view);
     }
 
-    fn header(&self, p: &Palette, cx: &mut Context<Self>) -> Div {
+    fn header(&self, p: &Palette, festive: bool, cx: &mut Context<Self>) -> Div {
         let left = div()
             .flex_1()
             .flex()
             .items_center()
             .pl(px(18.0))
-            .child(img("logo.png").size(px(24.0)))
+            .child(
+                img(if festive {
+                    "logo-christmas.png"
+                } else {
+                    "logo.png"
+                })
+                .size(px(24.0)),
+            )
             .child(
                 div()
                     .flex()
@@ -368,7 +375,11 @@ impl LauncherApp {
                 div()
                     .size_full()
                     .child(widgets::gradient_strip_rounded(
-                        extra(p.id).tab_line,
+                        if festive {
+                            extra(p.id).festive
+                        } else {
+                            extra(p.id).tab_line
+                        },
                         90.0,
                         2.0,
                         false,
@@ -600,7 +611,10 @@ impl Render for LauncherApp {
                 .with_max_fps(60.0),
             |el, t| el.opacity(t),
         );
-        div()
+        let festive = vl_services::festive::active(&self.snapshot.settings);
+        let reduce_motion = self.snapshot.settings.reduce_motion();
+        let mut root = div()
+            .relative()
             .size_full()
             .flex()
             .flex_col()
@@ -609,9 +623,13 @@ impl Render for LauncherApp {
             .text_size(px(13.0))
             .bg(rgb(p.window))
             .text_color(rgb(p.text))
-            .child(self.header(p, cx))
+            .child(self.header(p, festive, cx))
             .child(div().flex_1().min_h(px(0.0)).child(page))
-            .child(self.status_bar(p))
+            .child(self.status_bar(p));
+        if festive {
+            root = root.child(super::festive::overlay(p, reduce_motion));
+        }
+        root
     }
 }
 

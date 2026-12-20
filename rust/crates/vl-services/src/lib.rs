@@ -3,6 +3,7 @@
 pub mod assets;
 pub mod catalog;
 mod error;
+pub mod festive;
 pub mod mods;
 pub mod play;
 pub mod ports;
