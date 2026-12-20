@@ -1,7 +1,7 @@
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, Context, Div, FontWeight, PathBuilder, Role, SharedString, canvas, div, point, px,
-    rgb,
+    AnimationExt as _, AnyElement, Context, Div, FontWeight, PathBuilder, Role, SharedString,
+    canvas, div, point, px, rgb,
 };
 
 use super::super::app::LauncherApp;
@@ -361,6 +361,7 @@ fn session_card(
         .role(Role::Button)
         .aria_label(aria)
         .cursor_pointer()
+        .relative()
         .flex()
         .flex_col()
         .flex_1()
@@ -556,11 +557,19 @@ fn render_home(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) ->
         );
     } else {
         let mut grid = div().flex().flex_col().w_full();
+        let page_seq = app.page_anim_seq.get();
+        let mut card_index = 0usize;
         for chunk in reports.chunks(3) {
             let mut row = div().flex().w_full().items_start();
             for slot in 0..3 {
                 if let Some(report) = chunk.get(slot) {
-                    row = row.child(session_card(report, p, cx));
+                    let card = session_card(report, p, cx).with_animation(
+                        SharedString::from(format!("session-card-in-{}-{}", report.key, page_seq)),
+                        widgets::stagger_animation(card_index),
+                        |el, v| el.opacity(v).top(px(6.0 * (1.0 - v))),
+                    );
+                    row = row.child(card);
+                    card_index += 1;
                 } else {
                     row = row.child(div().flex_1().min_w(px(0.0)).mr(px(12.0)).mb(px(12.0)));
                 }

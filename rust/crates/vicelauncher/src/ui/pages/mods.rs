@@ -1,7 +1,7 @@
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, Context, Div, FontWeight, IntoElement, ObjectFit, Role, SharedString, div, img, px,
-    relative, rgb,
+    AnimationExt as _, AnyElement, Context, Div, FontWeight, IntoElement, ObjectFit, Role,
+    SharedString, div, img, px, relative, rgb,
 };
 
 use super::super::app::LauncherApp;
@@ -268,12 +268,21 @@ fn toolbar(p: &Palette) -> Div {
 }
 
 fn banner(entry: &ModEntry, height: f32, p: &Palette) -> Div {
-    let mut banner = div()
-        .relative()
-        .w_full()
-        .h(px(height))
-        .overflow_hidden()
-        .child(widgets::gradient_fill(&BANNER_GRADIENT, 135.0, p));
+    let mut banner = div().relative().w_full().h(px(height)).child(
+        div()
+            .absolute()
+            .top(px(0.0))
+            .left(px(0.0))
+            .w_full()
+            .h_full()
+            .child(widgets::gradient_strip_corners(
+                &BANNER_GRADIENT,
+                135.0,
+                false,
+                (13.0, 13.0, 0.0, 0.0),
+                p,
+            )),
+    );
     if let Some(path) = &entry.image_path {
         banner = banner.child(
             img(path.clone())
@@ -281,7 +290,9 @@ fn banner(entry: &ModEntry, height: f32, p: &Palette) -> Div {
                 .top(px(0.0))
                 .left(px(0.0))
                 .size_full()
-                .object_fit(ObjectFit::Cover),
+                .object_fit(ObjectFit::Cover)
+                .rounded_tl(px(13.0))
+                .rounded_tr(px(13.0)),
         );
     }
     banner
@@ -290,6 +301,8 @@ fn banner(entry: &ModEntry, height: f32, p: &Palette) -> Div {
 fn mod_card(
     app: &LauncherApp,
     entry: &ModEntry,
+    index: usize,
+    page_seq: u64,
     ports: &[(String, String)],
     p: &Palette,
     cx: &mut Context<LauncherApp>,
@@ -409,6 +422,7 @@ fn mod_card(
         .role(Role::Button)
         .aria_label(SharedString::from(format!("Open {}", entry.name)))
         .cursor_pointer()
+        .relative()
         .flex()
         .flex_col()
         .flex_basis(relative(0.32))
@@ -434,6 +448,11 @@ fn mod_card(
         this.mods_detail = Some(id.clone());
         cx.notify();
     }))
+    .with_animation(
+        SharedString::from(format!("mod-card-in-{}-{}", entry.id, page_seq)),
+        widgets::stagger_animation(index),
+        |el, v| el.opacity(v).top(px(6.0 * (1.0 - v))),
+    )
     .into_any_element()
 }
 
@@ -454,8 +473,9 @@ fn render_catalogue(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp
     };
 
     let mut cards = div().flex().flex_wrap().items_stretch().gap(px(12.0));
-    for entry in &shown {
-        cards = cards.child(mod_card(app, entry, &ports, p, cx));
+    let page_seq = app.page_anim_seq.get();
+    for (index, entry) in shown.iter().enumerate() {
+        cards = cards.child(mod_card(app, entry, index, page_seq, &ports, p, cx));
     }
     if shown.is_empty() {
         cards = cards.child(

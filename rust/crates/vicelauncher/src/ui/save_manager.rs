@@ -316,7 +316,7 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                 .flex()
                 .items_center()
                 .gap(px(8.0))
-                .child(widgets::primary_button_sized(
+                .child(app.primary_button(
                     "save-current",
                     "Save current",
                     p,
@@ -324,6 +324,8 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                     16.0,
                     7.0,
                     None,
+                    None,
+                    cx,
                 ))
                 .child(widgets::secondary_button_sized(
                     "save-import-zip",

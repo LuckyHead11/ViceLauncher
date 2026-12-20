@@ -1,7 +1,7 @@
 use gpui::prelude::*;
 use gpui::{
     Animation, AnimationExt as _, AnyElement, Context, Div, FontWeight, Role, SharedString,
-    Stateful, div, px, rgb, rgba,
+    Stateful, div, linear_color_stop, linear_gradient, px, rgb, rgba,
 };
 use std::time::Duration;
 
@@ -25,6 +25,39 @@ fn mono(text: impl Into<SharedString>, size: f32, color: u32) -> Div {
         .text_size(px(size))
         .text_color(rgb(color))
         .child(text.into())
+}
+
+fn progress_ease(t: f32) -> f32 {
+    let t = ((t - 0.28) / 0.72).clamp(0.0, 1.0);
+    1.0 - (1.0 - t).powi(3)
+}
+
+fn count_percent(value: f64) -> String {
+    if !value.is_finite() || value <= 0.0 {
+        "0%".to_owned()
+    } else {
+        vl_services::score::percent_text(value)
+    }
+}
+
+/// A soft accent highlight that sweeps across the selected port row once.
+fn shimmer_sweep(p: &Palette) -> Div {
+    let clear = rgba(p.accent << 8);
+    let tint = rgba((p.accent << 8) | 0x26);
+    div()
+        .flex()
+        .w_full()
+        .h_full()
+        .child(div().w(px(72.0)).h_full().bg(linear_gradient(
+            90.0,
+            linear_color_stop(clear, 0.0),
+            linear_color_stop(tint, 1.0),
+        )))
+        .child(div().flex_1().h_full().bg(linear_gradient(
+            90.0,
+            linear_color_stop(tint, 0.0),
+            linear_color_stop(clear, 1.0),
+        )))
 }
 
 fn mini_ghost(label: &'static str, p: &Palette) -> Div {
@@ -87,6 +120,7 @@ fn row_chip(label: &str, color: u32, p: &Palette) -> Div {
 fn port_row(
     row: &PortRow,
     index: usize,
+    anim_seq: u64,
     selected: bool,
     best: bool,
     p: &Palette,
@@ -106,9 +140,21 @@ fn port_row(
         .hover(|style| style.bg(rgb(p.panel)));
 
     if best {
-        outer = outer
-            .p(px(1.5))
-            .child(widgets::gradient_fill(GOLD_RING, 45.0, p));
+        outer = outer.p(px(1.5)).child(
+            div()
+                .absolute()
+                .top(px(0.0))
+                .left(px(0.0))
+                .w_full()
+                .h_full()
+                .child(widgets::gradient_strip_corners(
+                    GOLD_RING,
+                    45.0,
+                    false,
+                    (4.0, 4.0, 4.0, 4.0),
+                    p,
+                )),
+        );
     }
 
     let name_color = if row.installed { p.text } else { p.muted };
@@ -203,6 +249,7 @@ fn port_row(
         .flex()
         .items_center()
         .rounded(px(4.0))
+        .overflow_hidden()
         .border_1()
         .border_color(if selected {
             rgb(p.line)
@@ -213,18 +260,44 @@ fn port_row(
             rgb(p.panel2)
         } else {
             rgba(0x00000000)
-        })
-        .child(rank)
-        .child(
+        });
+    if selected {
+        inner = inner.child(
             div()
-                .flex_1()
-                .min_w(px(0.0))
-                .flex()
-                .flex_col()
-                .py(px(4.0))
-                .child(name_line)
-                .child(chips),
+                .absolute()
+                .top(px(0.0))
+                .left(px(0.0))
+                .w_full()
+                .h_full()
+                .overflow_hidden()
+                .child(
+                    div()
+                        .absolute()
+                        .top(px(0.0))
+                        .bottom(px(0.0))
+                        .left(px(-150.0))
+                        .w(px(150.0))
+                        .child(shimmer_sweep(p))
+                        .with_animation(
+                            SharedString::from(format!("port-shimmer-{}-{}", row.id, anim_seq)),
+                            Animation::new(Duration::from_millis(720))
+                                .with_easing(|t| 1.0 - (1.0 - t).powi(3))
+                                .with_max_fps(60.0),
+                            |el, t| el.left(px(-150.0 + 480.0 * t)),
+                        ),
+                ),
         );
+    }
+    inner = inner.child(rank).child(
+        div()
+            .flex_1()
+            .min_w(px(0.0))
+            .flex()
+            .flex_col()
+            .py(px(4.0))
+            .child(name_line)
+            .child(chips),
+    );
     if selected {
         inner = inner.child(
             div()
@@ -233,7 +306,11 @@ fn port_row(
                 .top(px(7.0))
                 .bottom(px(7.0))
                 .w(px(3.0))
-                .child(widgets::gradient_strip(theme.rail, 180.0, true, p)),
+                .rounded(px(1.5))
+                .overflow_hidden()
+                .child(widgets::gradient_strip_rounded(
+                    theme.rail, 180.0, 1.5, true, p,
+                )),
         );
     }
     outer = outer.child(inner);
@@ -533,7 +610,7 @@ fn render_detail(
         .flex()
         .flex_wrap()
         .items_center()
-        .child(widgets::primary_button_sized(
+        .child(app.primary_button(
             "port-launch",
             primary_label,
             p,
@@ -541,6 +618,8 @@ fn render_detail(
             24.0,
             10.0,
             Some(138.0),
+            None,
+            cx,
         ))
         .child(widgets::secondary_button("port-mods", "Mods", p).ml(px(8.0)));
     if row.installed {
@@ -658,17 +737,28 @@ fn render_detail(
             .flex()
             .flex_col()
             .child(field_label("PROGRESS", p))
-            .child(
+            .child(if row.percent > 0.0 {
+                let percent = row.percent;
                 div()
                     .text_size(px(26.0))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(if row.percent > 0.0 { p.text } else { p.muted }))
-                    .child(if row.percent > 0.0 {
-                        vl_services::score::percent_text(row.percent)
-                    } else {
-                        "-".to_owned()
-                    }),
-            )
+                    .text_color(rgb(p.text))
+                    .with_animation(
+                        SharedString::from(format!("port-progress-text-{}-{}", row.id, anim_seq)),
+                        Animation::new(Duration::from_millis(620))
+                            .with_easing(progress_ease)
+                            .with_max_fps(60.0),
+                        move |el, t| el.child(count_percent(percent * t as f64)),
+                    )
+                    .into_any_element()
+            } else {
+                div()
+                    .text_size(px(26.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(p.muted))
+                    .child("-")
+                    .into_any_element()
+            })
             .child(
                 div()
                     .w(px(120.0))
@@ -684,17 +774,20 @@ fn render_detail(
                             .w(px(0.0))
                             .overflow_hidden()
                             .rounded(px(2.0))
-                            .child(widgets::gradient_strip(theme.progress, 90.0, false, p))
+                            .child(widgets::gradient_strip_rounded(
+                                theme.progress,
+                                90.0,
+                                2.0,
+                                false,
+                                p,
+                            ))
                             .with_animation(
                                 SharedString::from(format!(
                                     "port-progress-{}-{}",
                                     row.id, anim_seq
                                 )),
                                 Animation::new(Duration::from_millis(620))
-                                    .with_easing(|t| {
-                                        let t = ((t - 0.28) / 0.72).clamp(0.0, 1.0);
-                                        1.0 - (1.0 - t).powi(3)
-                                    })
+                                    .with_easing(progress_ease)
                                     .with_max_fps(60.0),
                                 move |el, delta| el.w(px(target * delta)),
                             ),
@@ -1251,11 +1344,17 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
         .track_scroll(&app.ports_scroll)
         .px(px(10.0))
         .py(px(2.0));
+    let page_seq = app.page_anim_seq.get();
     for (index, row) in rows.iter().enumerate() {
         let selected = selected_id_ref.is_some_and(|id| id.eq_ignore_ascii_case(&row.id));
         let best = best_id.is_some_and(|id| id.eq_ignore_ascii_case(&row.id))
             && cfg!(target_os = "windows");
-        list = list.child(port_row(row, index, selected, best, p, cx));
+        let row_el = port_row(row, index, ports_anim_seq, selected, best, p, cx).with_animation(
+            SharedString::from(format!("port-row-in-{}-{}", row.id, page_seq)),
+            widgets::stagger_animation(index),
+            |el, v| el.opacity(v).top(px(6.0 * (1.0 - v))),
+        );
+        list = list.child(row_el);
     }
 
     let rail = div()

@@ -1,75 +1,134 @@
 use gpui::prelude::*;
 use gpui::{
-    Div, FontWeight, ObjectFit, Role, SharedString, Stateful, div, img, linear_color_stop,
-    linear_gradient, px, rgb, svg,
+    Animation, Div, FontWeight, ObjectFit, Role, SharedString, Stateful, div, img,
+    linear_color_stop, linear_gradient, px, rgb, svg,
 };
+use std::time::Duration;
 
 use super::palette::Palette;
-use super::palette_extra::extra;
 
-/// Maps a multi-stop theme gradient onto GPUI's two-stop primitive as contiguous flex segments.
-pub fn gradient_strip(stops: &[(u32, f32)], angle: f32, vertical: bool, p: &Palette) -> Div {
-    let mut root = div().flex().w_full().h_full().overflow_hidden();
+type StripSpec = (f32, Option<u32>, Option<(u32, u32)>);
+
+/// Maps a multi-stop theme gradient onto GPUI's two-stop primitive as contiguous
+/// flex segments. `corners` is `(top_left, top_right, bottom_left, bottom_right)`
+/// in pixels; each segment rounds only the corners it actually touches, because
+/// GPUI's `overflow_hidden` clips to a rectangle rather than the rounded shape.
+pub fn gradient_strip_corners(
+    stops: &[(u32, f32)],
+    angle: f32,
+    vertical: bool,
+    corners: (f32, f32, f32, f32),
+    p: &Palette,
+) -> Div {
+    let mut root = if vertical {
+        div().flex().flex_col().w_full().h_full()
+    } else {
+        div().flex().w_full().h_full()
+    };
     if stops.is_empty() {
-        return root.bg(rgb(p.window));
+        return round_corners(root.bg(rgb(p.window)), corners);
     }
+    let mut specs: Vec<StripSpec> = Vec::new();
     if stops[0].1 > 0.0 {
-        root = root.child(div().h_full().flex_grow(stops[0].1).bg(rgb(stops[0].0)));
+        specs.push((stops[0].1, Some(stops[0].0), None));
     }
     for pair in stops.windows(2) {
         let (c1, p1) = pair[0];
         let (c2, p2) = pair[1];
         let width = (p2 - p1).max(0.0);
         if width > 0.0 {
-            root = root.child(div().h_full().flex_grow(width).bg(linear_gradient(
-                angle,
-                linear_color_stop(rgb(c1), 0.0),
-                linear_color_stop(rgb(c2), 1.0),
-            )));
+            specs.push((width, None, Some((c1, c2))));
         }
     }
     if let Some((c, pos)) = stops.last().copied()
         && pos < 1.0
     {
-        root = root.child(div().h_full().flex_grow(1.0 - pos).bg(rgb(c)));
+        specs.push((1.0 - pos, Some(c), None));
     }
-    let _ = vertical;
+    let count = specs.len();
+    for (index, (grow, solid, grad)) in specs.into_iter().enumerate() {
+        let mut segment = if vertical {
+            div().w_full().flex_grow(grow)
+        } else {
+            div().h_full().flex_grow(grow)
+        };
+        segment = match (solid, grad) {
+            (Some(color), _) => segment.bg(rgb(color)),
+            (_, Some((c1, c2))) => segment.bg(linear_gradient(
+                angle,
+                linear_color_stop(rgb(c1), 0.0),
+                linear_color_stop(rgb(c2), 1.0),
+            )),
+            _ => segment,
+        };
+        let first = index == 0;
+        let last = index + 1 == count;
+        let (tl, tr, bl, br) = corners;
+        let local = if vertical {
+            (
+                if first { tl } else { 0.0 },
+                if first { tr } else { 0.0 },
+                if last { bl } else { 0.0 },
+                if last { br } else { 0.0 },
+            )
+        } else {
+            (
+                if first { tl } else { 0.0 },
+                if last { tr } else { 0.0 },
+                if first { bl } else { 0.0 },
+                if last { br } else { 0.0 },
+            )
+        };
+        root = root.child(round_corners(segment, local));
+    }
     root
 }
 
-/// A left→right gradient bar with rounded corners.
-pub fn gradient_bar(stops: &[(u32, f32)], p: &Palette) -> Div {
-    div()
-        .relative()
-        .w_full()
-        .rounded(px(2.0))
-        .overflow_hidden()
-        .child(
-            div()
-                .h(px(3.0))
-                .child(gradient_strip(stops, 90.0, false, p)),
-        )
+fn round_corners(el: Div, corners: (f32, f32, f32, f32)) -> Div {
+    let (tl, tr, bl, br) = corners;
+    el.rounded_tl(px(tl))
+        .rounded_tr(px(tr))
+        .rounded_bl(px(bl))
+        .rounded_br(px(br))
 }
 
-/// An absolutely positioned gradient fill for a `relative()` parent.
-pub fn gradient_fill(stops: &[(u32, f32)], angle: f32, p: &Palette) -> Div {
-    div()
-        .absolute()
-        .top(px(0.0))
-        .left(px(0.0))
-        .w_full()
-        .h_full()
-        .child(gradient_strip(stops, angle, false, p))
+/// A gradient strip whose four outer corners are rounded.
+pub fn gradient_strip_rounded(
+    stops: &[(u32, f32)],
+    angle: f32,
+    radius: f32,
+    vertical: bool,
+    p: &Palette,
+) -> Div {
+    gradient_strip_corners(stops, angle, vertical, (radius, radius, radius, radius), p)
+}
+
+/// A left->right gradient bar with rounded corners.
+pub fn gradient_bar(stops: &[(u32, f32)], p: &Palette) -> Div {
+    div().w_full().child(
+        div()
+            .h(px(3.0))
+            .child(gradient_strip_rounded(stops, 90.0, 2.0, false, p)),
+    )
 }
 
 /// Panel-coloured card with a gradient border (summary strips and primary rings).
 pub fn gradient_frame(stops: &[(u32, f32)], radius: f32, thickness: f32, p: &Palette) -> Div {
-    div()
-        .relative()
-        .rounded(px(radius))
-        .p(px(thickness))
-        .overflow_hidden()
-        .child(gradient_fill(stops, 90.0, p))
+    div().relative().rounded(px(radius)).p(px(thickness)).child(
+        div()
+            .absolute()
+            .top(px(0.0))
+            .left(px(0.0))
+            .w_full()
+            .h_full()
+            .child(gradient_strip_corners(
+                stops,
+                90.0,
+                false,
+                (radius, radius, radius, radius),
+                p,
+            )),
+    )
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -102,58 +161,6 @@ pub fn glow(p: &Palette, kind: Glow) -> gpui::Img {
         .left(px(0.0))
         .size_full()
         .object_fit(ObjectFit::Fill)
-}
-
-pub fn primary_button(
-    id: &'static str,
-    label: impl Into<SharedString>,
-    palette: &Palette,
-) -> Stateful<Div> {
-    primary_button_sized(id, label, palette, 13.0, 22.0, 9.0, None)
-}
-
-/// Primary action: theme outline gradient (2px), panel fill, hover Panel2.
-pub fn primary_button_sized(
-    id: &'static str,
-    label: impl Into<SharedString>,
-    palette: &Palette,
-    font_size: f32,
-    pad_x: f32,
-    pad_y: f32,
-    min_width: Option<f32>,
-) -> Stateful<Div> {
-    let label = label.into();
-    let outline = extra(palette.id).outline;
-    let mut root = div()
-        .id(id)
-        .role(Role::Button)
-        .aria_label(label.clone())
-        .cursor_pointer()
-        .group(id)
-        .relative()
-        .rounded(px(8.0))
-        .p(px(2.0))
-        .overflow_hidden()
-        .active(|style| style.opacity(0.72));
-    if let Some(width) = min_width {
-        root = root.min_w(px(width));
-    }
-    root.child(gradient_fill(outline, 90.0, palette)).child(
-        div()
-            .group_hover(id, |style| style.bg(rgb(palette.panel2)))
-            .relative()
-            .flex()
-            .items_center()
-            .justify_center()
-            .px(px((pad_x - 2.0).max(0.0)))
-            .py(px((pad_y - 2.0).max(0.0)))
-            .rounded(px(6.0))
-            .bg(rgb(palette.panel))
-            .text_color(rgb(palette.text))
-            .text_size(px(font_size))
-            .font_weight(FontWeight::SEMIBOLD)
-            .child(label),
-    )
 }
 
 pub fn secondary_button(
@@ -515,4 +522,18 @@ pub fn recent_tile(
                 .text_color(rgb(palette.accent))
                 .child("Open in Ports"),
         )
+}
+
+/// Shared entrance animation for staggered lists: 140 ms rise per item with a
+/// 16 ms stagger (capped at 8 items, so the whole reveal stays under ~270 ms).
+pub fn stagger_animation(index: usize) -> Animation {
+    let delay_ms = (index.min(8) as u64) * 16;
+    let total_ms = 140 + delay_ms;
+    let delay = delay_ms as f32 / total_ms as f32;
+    Animation::new(Duration::from_millis(total_ms))
+        .with_easing(move |t| {
+            let local = ((t - delay) / (1.0 - delay)).clamp(0.0, 1.0);
+            1.0 - (1.0 - local).powi(3)
+        })
+        .with_max_fps(60.0)
 }

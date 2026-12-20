@@ -4,8 +4,9 @@ use std::path::PathBuf;
 use gpui::prelude::*;
 use gpui::{
     Animation, AnimationExt as _, AnyElement, App, AppContext, Bounds, Context, Div, FontWeight,
-    IntoElement, QuitMode, Render, Role, ScrollHandle, SharedString, TaskExt, TitlebarOptions,
-    Window, WindowAppearance, WindowBounds, WindowOptions, div, img, px, rgb, size,
+    IntoElement, MouseButton, MouseDownEvent, MouseUpEvent, QuitMode, Render, Role, ScrollHandle,
+    SharedString, TaskExt, TitlebarOptions, Window, WindowAppearance, WindowBounds, WindowOptions,
+    div, img, px, rgb, size,
 };
 
 use super::palette::{Palette, palette};
@@ -35,6 +36,19 @@ pub struct LauncherApp {
     pub(super) ports_anim_key: std::cell::RefCell<Option<String>>,
     pub(super) ports_anim_seq: std::cell::Cell<u64>,
     pub(super) save_manager_seq: std::cell::Cell<u64>,
+    pub(super) primary_hover: Option<&'static str>,
+    pub(super) primary_pressed: Option<&'static str>,
+    pub(super) primary_motion:
+        std::cell::RefCell<std::collections::HashMap<&'static str, PrimaryAnim>>,
+    last_tab: std::cell::Cell<Option<Tab>>,
+    was_save_manager: std::cell::Cell<bool>,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct PrimaryAnim {
+    target: f32,
+    from: f32,
+    seq: u64,
 }
 
 impl LauncherApp {
@@ -69,6 +83,198 @@ impl LauncherApp {
             ports_anim_key: std::cell::RefCell::new(None),
             ports_anim_seq: std::cell::Cell::new(0),
             save_manager_seq: std::cell::Cell::new(0),
+            primary_hover: None,
+            primary_pressed: None,
+            primary_motion: std::cell::RefCell::new(std::collections::HashMap::new()),
+            last_tab: std::cell::Cell::new(None),
+            was_save_manager: std::cell::Cell::new(false),
+        }
+    }
+
+    /// Primary action: rounded gradient outline (2px) + panel fill, with a
+    /// spring-like hover lift (scale 1.03, 160 ms out / 220 ms in) and press
+    /// squash (0.98, 80 ms). GPUI 0.3 has no div transform, so the scale is
+    /// emulated by growing padding while negative margins keep layout stable.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn primary_button(
+        &self,
+        id: &'static str,
+        label: impl Into<SharedString>,
+        p: &Palette,
+        font_size: f32,
+        pad_x: f32,
+        pad_y: f32,
+        min_width: Option<f32>,
+        click_port: Option<String>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let label: SharedString = label.into();
+        let target = if self.primary_pressed == Some(id) {
+            -0.65
+        } else if self.primary_hover == Some(id) {
+            1.0
+        } else {
+            0.0
+        };
+        let (from, target, seq, animate) = {
+            let mut map = self.primary_motion.borrow_mut();
+            let entry = map.entry(id).or_insert(PrimaryAnim {
+                target,
+                from: target,
+                seq: 0,
+            });
+            if (entry.target - target).abs() > 0.001 {
+                entry.from = entry.target;
+                entry.target = target;
+                entry.seq += 1;
+            }
+            (
+                entry.from,
+                entry.target,
+                entry.seq,
+                (entry.from - entry.target).abs() > 0.001,
+            )
+        };
+        let (duration_ms, ease_out) = if target < 0.0 {
+            (80u64, true)
+        } else if target > from {
+            (160u64, true)
+        } else {
+            (220u64, false)
+        };
+        let extra_x = (min_width.unwrap_or(150.0) * 0.015).clamp(1.6, 3.0);
+        let extra_y = 0.6_f32;
+        let base_x = (pad_x - 2.0).max(0.0);
+        let base_y = (pad_y - 2.0).max(0.0);
+
+        let inner = div()
+            .group_hover(id, |style| style.bg(rgb(p.panel2)))
+            .relative()
+            .flex()
+            .items_center()
+            .justify_center()
+            .px(px(base_x))
+            .py(px(base_y))
+            .rounded(px(6.0))
+            .bg(rgb(p.panel))
+            .text_color(rgb(p.text))
+            .text_size(px(font_size))
+            .font_weight(FontWeight::SEMIBOLD)
+            .child(label.clone());
+        let ease: fn(f32) -> f32 = if ease_out {
+            ease_out_cubic
+        } else {
+            ease_in_cubic
+        };
+        let inner: AnyElement = if animate {
+            inner
+                .with_animation(
+                    SharedString::from(format!("primary-inner-{id}-{seq}")),
+                    Animation::new(Duration::from_millis(duration_ms))
+                        .with_easing(ease)
+                        .with_max_fps(60.0),
+                    move |el, u| {
+                        let v = from + (target - from) * u;
+                        el.px(px((base_x + extra_x * v).max(0.0)))
+                            .py(px((base_y + extra_y * v).max(0.0)))
+                    },
+                )
+                .into_any_element()
+        } else {
+            inner.into_any_element()
+        };
+
+        let outline = extra(p.id).outline;
+        let mut root = div()
+            .id(id)
+            .role(Role::Button)
+            .aria_label(label)
+            .cursor_pointer()
+            .group(id)
+            .relative()
+            .rounded(px(8.0))
+            .p(px(2.0))
+            .child(
+                div()
+                    .absolute()
+                    .top(px(0.0))
+                    .left(px(0.0))
+                    .w_full()
+                    .h_full()
+                    .child(widgets::gradient_strip_corners(
+                        outline,
+                        90.0,
+                        false,
+                        (8.0, 8.0, 8.0, 8.0),
+                        p,
+                    )),
+            )
+            .child(inner);
+        if let Some(width) = min_width {
+            root = root.min_w(px(width));
+        }
+        root = root
+            .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                if *hovered {
+                    this.primary_hover = Some(id);
+                } else {
+                    if this.primary_hover == Some(id) {
+                        this.primary_hover = None;
+                    }
+                    if this.primary_pressed == Some(id) {
+                        this.primary_pressed = None;
+                    }
+                }
+                cx.notify();
+            }))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, _: &MouseDownEvent, _, cx| {
+                    this.primary_pressed = Some(id);
+                    cx.notify();
+                }),
+            )
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(move |this, _: &MouseUpEvent, _, cx| {
+                    if this.primary_pressed == Some(id) {
+                        this.primary_pressed = None;
+                        cx.notify();
+                    }
+                }),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(move |this, _: &MouseUpEvent, _, cx| {
+                    if this.primary_pressed == Some(id) {
+                        this.primary_pressed = None;
+                        cx.notify();
+                    }
+                }),
+            );
+        if let Some(port) = click_port {
+            root = root.on_click(cx.listener(move |this, _, _, cx| {
+                this.shell.open_port(&port);
+                cx.notify();
+            }));
+        }
+        if animate {
+            root.with_animation(
+                SharedString::from(format!("primary-outer-{id}-{seq}")),
+                Animation::new(Duration::from_millis(duration_ms))
+                    .with_easing(ease)
+                    .with_max_fps(60.0),
+                move |el, u| {
+                    let v = from + (target - from) * u;
+                    el.ml(px(-extra_x * v))
+                        .mr(px(-extra_x * v))
+                        .mt(px(-extra_y * v))
+                        .mb(px(-extra_y * v))
+                },
+            )
+            .into_any_element()
+        } else {
+            root.into_any_element()
         }
     }
 
@@ -161,9 +367,10 @@ impl LauncherApp {
             let fill: AnyElement = if active {
                 div()
                     .size_full()
-                    .child(widgets::gradient_strip(
+                    .child(widgets::gradient_strip_rounded(
                         extra(p.id).tab_line,
                         90.0,
+                        2.0,
                         false,
                         p,
                     ))
@@ -317,6 +524,11 @@ fn ease_out_cubic(t: f32) -> f32 {
     1.0 - (1.0 - t).powi(3)
 }
 
+fn ease_in_cubic(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * t
+}
+
 /// WPF's BackEase(Amplitude=0.45, EaseOut) for the selected tab underline.
 fn ease_out_back(t: f32) -> f32 {
     let c1 = 1.70158_f32;
@@ -327,6 +539,15 @@ fn ease_out_back(t: f32) -> f32 {
 impl Render for LauncherApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = self.palette_for(window);
+        let sm_open = self.save_manager.is_some();
+        let tab_changed = self.last_tab.get() != Some(self.shell.active_tab);
+        if sm_open != self.was_save_manager.get() || tab_changed {
+            self.primary_hover = None;
+            self.primary_pressed = None;
+            self.primary_motion.borrow_mut().clear();
+            self.last_tab.set(Some(self.shell.active_tab));
+            self.was_save_manager.set(sm_open);
+        }
         if self.save_manager.is_some() {
             window.set_window_title("Save manager");
             let body = super::save_manager::render(self, p, cx);
@@ -350,14 +571,6 @@ impl Render for LauncherApp {
         if self.shell.active_tab != Tab::Ports {
             *self.ports_anim_key.borrow_mut() = None;
         }
-        let system_dark = Self::system_dark(window);
-        let body: AnyElement = match self.shell.active_tab {
-            Tab::Play => pages::play::render(self, p, cx),
-            Tab::Ports => pages::ports::render(self, p, cx),
-            Tab::Mods => pages::mods::render(self, p, cx),
-            Tab::Statistics => pages::sessions::render(self, p, cx),
-            Tab::Settings => pages::settings::render(self, p, cx, system_dark),
-        };
         let detail_key = format!(
             "{}:{}",
             self.mods_detail.as_deref().unwrap_or(""),
@@ -371,6 +584,14 @@ impl Render for LauncherApp {
                 self.page_anim_seq.set(self.page_anim_seq.get() + 1);
             }
             self.page_anim_seq.get()
+        };
+        let system_dark = Self::system_dark(window);
+        let body: AnyElement = match self.shell.active_tab {
+            Tab::Play => pages::play::render(self, p, cx),
+            Tab::Ports => pages::ports::render(self, p, cx),
+            Tab::Mods => pages::mods::render(self, p, cx),
+            Tab::Statistics => pages::sessions::render(self, p, cx),
+            Tab::Settings => pages::settings::render(self, p, cx, system_dark),
         };
         let page = div().size_full().child(body).with_animation(
             SharedString::from(format!("page-{}-{page_seq}", page_key)),

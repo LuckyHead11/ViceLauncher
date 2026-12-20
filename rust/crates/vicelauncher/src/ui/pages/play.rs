@@ -401,14 +401,18 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
             )
         };
 
-    let mut play_button =
-        widgets::primary_button_sized("play-now", button_label, p, 15.0, 28.0, 11.0, Some(190.0));
-    if let Some(id) = play_row.map(|row| row.id.clone()) {
-        play_button = play_button.on_click(cx.listener(move |this, _, _, cx| {
-            this.shell.open_port(&id);
-            cx.notify();
-        }));
-    }
+    let click_port = play_row.map(|row| row.id.clone());
+    let play_button = app.primary_button(
+        "play-now",
+        button_label,
+        p,
+        15.0,
+        28.0,
+        11.0,
+        Some(190.0),
+        click_port,
+        cx,
+    );
 
     let mut button_row = div().mt(px(20.0)).flex().items_center().child(play_button);
     if repo_visible {
