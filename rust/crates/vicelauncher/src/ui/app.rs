@@ -30,6 +30,11 @@ pub struct LauncherApp {
     pub(super) expanded_release: Option<usize>,
     pub(super) ports_scroll: ScrollHandle,
     pub(super) ports_scrolled_for: std::cell::RefCell<Option<String>>,
+    pub(super) page_anim_key: std::cell::RefCell<String>,
+    pub(super) page_anim_seq: std::cell::Cell<u64>,
+    pub(super) ports_anim_key: std::cell::RefCell<Option<String>>,
+    pub(super) ports_anim_seq: std::cell::Cell<u64>,
+    pub(super) save_manager_seq: std::cell::Cell<u64>,
 }
 
 impl LauncherApp {
@@ -59,6 +64,11 @@ impl LauncherApp {
             expanded_release: Some(0),
             ports_scroll: ScrollHandle::new(),
             ports_scrolled_for: std::cell::RefCell::new(None),
+            page_anim_key: std::cell::RefCell::new(String::new()),
+            page_anim_seq: std::cell::Cell::new(0),
+            ports_anim_key: std::cell::RefCell::new(None),
+            ports_anim_seq: std::cell::Cell::new(0),
+            save_manager_seq: std::cell::Cell::new(0),
         }
     }
 
@@ -81,6 +91,7 @@ impl LauncherApp {
             &self.snapshot.catalog,
             self.snapshot.assets.as_ref(),
         );
+        self.save_manager_seq.set(self.save_manager_seq.get() + 1);
         self.save_manager = Some(view);
     }
 
@@ -130,7 +141,9 @@ impl LauncherApp {
                 hover_bg
                     .with_animation(
                         id,
-                        Animation::new(Duration::from_millis(140)).with_easing(ease_out_cubic),
+                        Animation::new(Duration::from_millis(140))
+                            .with_easing(ease_out_cubic)
+                            .with_max_fps(60.0),
                         move |el, t| el.opacity(hover_target * t),
                     )
                     .into_any_element()
@@ -181,7 +194,9 @@ impl LauncherApp {
                     .child(fill)
                     .with_animation(
                         id,
-                        Animation::new(Duration::from_millis(duration)).with_easing(ease),
+                        Animation::new(Duration::from_millis(duration))
+                            .with_easing(ease)
+                            .with_max_fps(60.0),
                         move |el, t| el.w(px((from + (target - from) * t).max(0.0))),
                     )
                     .into_any_element()
@@ -315,6 +330,13 @@ impl Render for LauncherApp {
         if self.save_manager.is_some() {
             window.set_window_title("Save manager");
             let body = super::save_manager::render(self, p, cx);
+            let body = div().size_full().child(body).with_animation(
+                SharedString::from(format!("save-manager-fade-{}", self.save_manager_seq.get())),
+                Animation::new(Duration::from_millis(160))
+                    .with_easing(ease_out_cubic)
+                    .with_max_fps(60.0),
+                |el, t| el.opacity(t),
+            );
             return div()
                 .size_full()
                 .font_family(super::fonts::ui())
@@ -325,6 +347,9 @@ impl Render for LauncherApp {
                 .child(body);
         }
         window.set_window_title("ViceLauncher");
+        if self.shell.active_tab != Tab::Ports {
+            *self.ports_anim_key.borrow_mut() = None;
+        }
         let system_dark = Self::system_dark(window);
         let body: AnyElement = match self.shell.active_tab {
             Tab::Play => pages::play::render(self, p, cx),
@@ -338,9 +363,20 @@ impl Render for LauncherApp {
             self.mods_detail.as_deref().unwrap_or(""),
             self.sessions_detail.as_deref().unwrap_or("")
         );
+        let page_key = format!("{}-{detail_key}", self.shell.active_tab.id());
+        let page_seq = {
+            let mut current = self.page_anim_key.borrow_mut();
+            if *current != page_key {
+                *current = page_key.clone();
+                self.page_anim_seq.set(self.page_anim_seq.get() + 1);
+            }
+            self.page_anim_seq.get()
+        };
         let page = div().size_full().child(body).with_animation(
-            SharedString::from(format!("page-{}-{detail_key}", self.shell.active_tab.id())),
-            Animation::new(Duration::from_millis(140)).with_easing(ease_out_cubic),
+            SharedString::from(format!("page-{}-{page_seq}", page_key)),
+            Animation::new(Duration::from_millis(140))
+                .with_easing(ease_out_cubic)
+                .with_max_fps(60.0),
             |el, t| el.opacity(t),
         );
         div()

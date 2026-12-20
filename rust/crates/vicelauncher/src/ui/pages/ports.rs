@@ -360,6 +360,7 @@ fn render_detail(
     app: &LauncherApp,
     row: &PortRow,
     index: usize,
+    anim_seq: u64,
     p: &Palette,
     cx: &mut Context<LauncherApp>,
 ) -> AnyElement {
@@ -685,9 +686,16 @@ fn render_detail(
                             .rounded(px(2.0))
                             .child(widgets::gradient_strip(theme.progress, 90.0, false, p))
                             .with_animation(
-                                SharedString::from(format!("port-progress-{}", row.id)),
-                                Animation::new(Duration::from_millis(320))
-                                    .with_easing(|t| 1.0 - (1.0 - t).powi(3)),
+                                SharedString::from(format!(
+                                    "port-progress-{}-{}",
+                                    row.id, anim_seq
+                                )),
+                                Animation::new(Duration::from_millis(620))
+                                    .with_easing(|t| {
+                                        let t = ((t - 0.28) / 0.72).clamp(0.0, 1.0);
+                                        1.0 - (1.0 - t).powi(3)
+                                    })
+                                    .with_max_fps(60.0),
                                 move |el, delta| el.w(px(target * delta)),
                             ),
                     ),
@@ -1080,6 +1088,14 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
     let rows = &app.ports.rows;
     let selected_id = app.shell.selected_port.clone();
     let selected_id_ref = selected_id.as_deref();
+    let ports_anim_seq = {
+        let mut current = app.ports_anim_key.borrow_mut();
+        if *current != selected_id {
+            *current = selected_id.clone();
+            app.ports_anim_seq.set(app.ports_anim_seq.get() + 1);
+        }
+        app.ports_anim_seq.get()
+    };
     let best_id = rows
         .iter()
         .filter(|row| {
@@ -1275,7 +1291,20 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                     .pr(px(46.0))
                     .pt(px(16.0))
                     .pb(px(24.0))
-                    .child(render_detail(app, row, index, p, cx)),
+                    .child(
+                        div()
+                            .child(render_detail(app, row, index, ports_anim_seq, p, cx))
+                            .with_animation(
+                                SharedString::from(format!(
+                                    "port-detail-{}-{}",
+                                    row.id, ports_anim_seq
+                                )),
+                                Animation::new(Duration::from_millis(130))
+                                    .with_easing(|t| 1.0 - (1.0 - t).powi(3))
+                                    .with_max_fps(60.0),
+                                |el, t| el.opacity(t),
+                            ),
+                    ),
             )
     } else {
         div()
