@@ -114,6 +114,9 @@ version = "0.1.0-dev"
 [[package]]
 name = "vl-services"
 version = "0.1.0-dev"
+dependencies = [
+ "vl-core",
+]
 
 [[package]]
 name = "zmij"
