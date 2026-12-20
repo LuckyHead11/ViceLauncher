@@ -3,6 +3,8 @@ use gpui::{
     TitlebarOptions, Window, WindowBounds, WindowOptions, div, px, size,
 };
 
+pub mod palette;
+
 struct LauncherShell;
 
 impl Render for LauncherShell {

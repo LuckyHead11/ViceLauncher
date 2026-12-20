@@ -20,6 +20,7 @@ path = "src/main.rs"
 anyhow.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
+vl-core.workspace = true
 vl-platform.workspace = true
 vl-services.workspace = true
 
