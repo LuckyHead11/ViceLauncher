@@ -318,9 +318,11 @@ impl LauncherApp {
         self.save_manager = Some(view);
     }
 
-    fn header(&self, p: &Palette, festive: bool, cx: &mut Context<Self>) -> Div {
+    fn header(&self, p: &Palette, festive: bool, cx: &mut Context<Self>, _maximized: bool) -> Div {
         let left = div()
+            .id("titlebar-drag-left")
             .flex_1()
+            .h_full()
             .flex()
             .items_center()
             .pl(px(18.0))
@@ -352,6 +354,8 @@ impl LauncherApp {
                             .child("LAUNCHER"),
                     ),
             );
+        #[cfg(target_os = "windows")]
+        let left = left.window_control_area(gpui::WindowControlArea::Drag);
 
         let mut tabs = div().flex().items_center().h_full();
         for tab in Tab::ALL {
@@ -487,20 +491,42 @@ impl LauncherApp {
         } else {
             "checked just now".to_owned()
         };
+        let status_text = div()
+            .w(px(150.0))
+            .text_size(px(11.0))
+            .text_color(rgb(p.muted))
+            .text_align(gpui::TextAlign::Right)
+            .child(status);
+        #[cfg(target_os = "windows")]
+        let right = div()
+            .flex_1()
+            .min_w(px(0.0))
+            .h_full()
+            .flex()
+            .justify_end()
+            .items_center()
+            .child(
+                div()
+                    .id("titlebar-drag-right")
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .h_full()
+                    .flex()
+                    .justify_end()
+                    .items_center()
+                    .pr(px(10.0))
+                    .window_control_area(gpui::WindowControlArea::Drag)
+                    .child(status_text),
+            )
+            .child(window_controls(p, _maximized));
+        #[cfg(not(target_os = "windows"))]
         let right = div()
             .flex_1()
             .flex()
             .justify_end()
             .items_center()
             .pr(px(18.0))
-            .child(
-                div()
-                    .w(px(170.0))
-                    .text_size(px(11.0))
-                    .text_color(rgb(p.muted))
-                    .text_align(gpui::TextAlign::Right)
-                    .child(status),
-            );
+            .child(status_text);
 
         div()
             .h(px(52.0))
@@ -547,6 +573,109 @@ impl LauncherApp {
     }
 }
 
+#[cfg(target_os = "windows")]
+fn window_control_button(
+    id: &'static str,
+    area: gpui::WindowControlArea,
+    label: &'static str,
+    icon: &'static str,
+    p: &Palette,
+) -> gpui::Stateful<Div> {
+    div()
+        .id(id)
+        .role(Role::Button)
+        .aria_label(label)
+        .window_control_area(area)
+        .flex_none()
+        .w(px(40.0))
+        .h(px(32.0))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(6.0))
+        .cursor_pointer()
+        .hover(|style| style.bg(rgb(p.panel2)))
+        .active(|style| style.bg(rgb(p.panel2)).opacity(0.8))
+        .child(svg().path(icon).size(px(12.0)).text_color(rgb(p.text)))
+}
+
+#[cfg(target_os = "windows")]
+fn window_controls(p: &Palette, maximized: bool) -> Div {
+    let max_icon = if maximized {
+        "icons/win-restore.svg"
+    } else {
+        "icons/win-maximize.svg"
+    };
+    let max_label = if maximized { "Restore" } else { "Maximize" };
+    div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(px(2.0))
+        .pr(px(6.0))
+        .child(window_control_button(
+            "win-min",
+            gpui::WindowControlArea::Min,
+            "Minimize",
+            "icons/win-minimize.svg",
+            p,
+        ))
+        .child(window_control_button(
+            "win-max",
+            gpui::WindowControlArea::Max,
+            max_label,
+            max_icon,
+            p,
+        ))
+        .child(
+            div()
+                .id("win-close")
+                .role(Role::Button)
+                .aria_label("Close")
+                .window_control_area(gpui::WindowControlArea::Close)
+                .group("win-close")
+                .flex_none()
+                .w(px(40.0))
+                .h(px(32.0))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(6.0))
+                .cursor_pointer()
+                .hover(|style| style.bg(gpui::rgb(0xE81123)))
+                .active(|style| style.bg(gpui::rgb(0xC50F1F)))
+                .child(
+                    svg()
+                        .path("icons/win-close.svg")
+                        .size(px(12.0))
+                        .text_color(rgb(p.text))
+                        .group_hover("win-close", |style| style.text_color(gpui::white())),
+                ),
+        )
+}
+
+#[cfg(target_os = "windows")]
+fn window_overlay(p: &Palette, maximized: bool) -> Div {
+    div()
+        .absolute()
+        .top(px(0.0))
+        .left(px(0.0))
+        .w_full()
+        .h(px(36.0))
+        .flex()
+        .items_center()
+        .justify_end()
+        .child(
+            div()
+                .id("titlebar-drag-overlay")
+                .flex_1()
+                .min_w(px(0.0))
+                .h_full()
+                .window_control_area(gpui::WindowControlArea::Drag),
+        )
+        .child(window_controls(p, maximized))
+}
+
 fn ease_out_cubic(t: f32) -> f32 {
     let t = t.clamp(0.0, 1.0);
     1.0 - (1.0 - t).powi(3)
@@ -586,14 +715,17 @@ impl Render for LauncherApp {
                     .with_max_fps(60.0),
                 |el, t| el.opacity(t),
             );
-            return div()
-                .size_full()
+            let mut root = div().relative().size_full().child(body);
+            #[cfg(target_os = "windows")]
+            {
+                root = root.child(window_overlay(p, window.is_maximized()));
+            }
+            return root
                 .font_family(super::fonts::ui())
                 .line_height(gpui::relative(1.333))
                 .text_size(px(13.0))
                 .bg(rgb(p.window))
-                .text_color(rgb(p.text))
-                .child(body);
+                .text_color(rgb(p.text));
         }
         window.set_window_title("ViceLauncher");
         if self.shell.active_tab != Tab::Ports {
@@ -640,7 +772,7 @@ impl Render for LauncherApp {
             .text_size(px(13.0))
             .bg(rgb(p.window))
             .text_color(rgb(p.text))
-            .child(self.header(p, festive, cx))
+            .child(self.header(p, festive, cx, window.is_maximized()))
             .child(div().flex_1().min_h(px(0.0)).child(page))
             .child(self.status_bar(p));
         if festive {
@@ -678,6 +810,7 @@ pub fn run() {
                     app_id: Some("io.github.luckyhead11.ViceLauncher".to_owned()),
                     titlebar: Some(TitlebarOptions {
                         title: Some("ViceLauncher".into()),
+                        appears_transparent: cfg!(target_os = "windows"),
                         ..Default::default()
                     }),
                     ..Default::default()

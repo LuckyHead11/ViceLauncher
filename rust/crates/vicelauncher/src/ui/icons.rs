@@ -22,6 +22,10 @@ pub fn icon_bytes(path: &str) -> Option<&'static [u8]> {
         "icons/github.svg" => Some(include_bytes!("../../assets/icons/github.svg")),
         "icons/ports.svg" => Some(include_bytes!("../../assets/icons/ports.svg")),
         "icons/package.svg" => Some(include_bytes!("../../assets/icons/package.svg")),
+        "icons/win-minimize.svg" => Some(include_bytes!("../../assets/icons/win-minimize.svg")),
+        "icons/win-maximize.svg" => Some(include_bytes!("../../assets/icons/win-maximize.svg")),
+        "icons/win-restore.svg" => Some(include_bytes!("../../assets/icons/win-restore.svg")),
+        "icons/win-close.svg" => Some(include_bytes!("../../assets/icons/win-close.svg")),
         _ => None,
     }
 }
@@ -53,6 +57,10 @@ mod tests {
             "github",
             "ports",
             "package",
+            "win-minimize",
+            "win-maximize",
+            "win-restore",
+            "win-close",
         ] {
             let key = format!("icons/{path}.svg");
             let bytes = icon_bytes(&key).unwrap_or_else(|| panic!("missing {key}"));
