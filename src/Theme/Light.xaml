@@ -68,6 +68,19 @@
     <GradientStop Color="#D08A35" Offset="1"/>
   </LinearGradientBrush>
 
+  <LinearGradientBrush x:Key="TabLineBrush" StartPoint="0,0" EndPoint="1,0">
+    <GradientStop Color="#5B3FE0" Offset="0"/>
+    <GradientStop Color="#B03BD6" Offset="0.38"/>
+    <GradientStop Color="#E82E70" Offset="0.7"/>
+    <GradientStop Color="#D08A35" Offset="1"/>
+  </LinearGradientBrush>
+
+  <LinearGradientBrush x:Key="FestiveBrush" StartPoint="0,0" EndPoint="1,0">
+    <GradientStop Color="#C73649" Offset="0"/>
+    <GradientStop Color="#2E8550" Offset="0.46"/>
+    <GradientStop Color="#C48925" Offset="1"/>
+  </LinearGradientBrush>
+
   <LinearGradientBrush x:Key="LaunchGlowBrush" StartPoint="0,0" EndPoint="1,0">
     <GradientStop Color="#6350D2" Offset="0"/>
     <GradientStop Color="#8560BC" Offset="0.42"/>

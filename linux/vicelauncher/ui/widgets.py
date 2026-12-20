@@ -235,16 +235,38 @@ def field_label(text: str) -> Gtk.Label:
     return lbl
 
 
-def logo(size: int = 26) -> Gtk.Widget:
-    path = resource("logo.png")
-    if os.path.isfile(path):
-        try:
-            img = Gtk.Image.new_from_paintable(Gdk.Texture.new_from_filename(path))
-            img.set_pixel_size(size)
-            return img
-        except GLib.Error:
-            pass
+def logo(size: int = 26, christmas: bool = False) -> Gtk.Widget:
+    names = ("logo-christmas.png", "logo.png") if christmas else ("logo.png",)
+    candidates = [resource(n) for n in names] + [resource("src", n) for n in names]
+    for path in candidates:
+        if os.path.isfile(path):
+            try:
+                img = Gtk.Image.new_from_paintable(Gdk.Texture.new_from_filename(path))
+                img.set_pixel_size(size)
+                return img
+            except GLib.Error:
+                pass
     return label("VI", "brand")
+
+
+class FestiveLogo(Gtk.Overlay):
+    """The header logo, switching between the official mark and its hatted Christmas edition."""
+
+    def __init__(self, size: int = 24, festive: bool = False) -> None:
+        super().__init__()
+        self.set_size_request(size, size)
+        self._normal = logo(size, False)
+        self._festive = logo(size, True)
+        for image in (self._normal, self._festive):
+            image.set_halign(Gtk.Align.CENTER)
+            image.set_valign(Gtk.Align.CENTER)
+        self.set_child(self._normal)
+        self.add_overlay(self._festive)
+        self.set_festive(festive)
+
+    def set_festive(self, on: bool) -> None:
+        self._normal.set_visible(not on)
+        self._festive.set_visible(bool(on))
 
 
 def scrolled(child: Gtk.Widget, h: bool = False, v: bool = True) -> Gtk.ScrolledWindow:

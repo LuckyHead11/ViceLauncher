@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -19,12 +20,43 @@ public partial class App : Application
     // Held for the life of the process; the installer's AppMutex uses the same name.
     private static Mutex? _instance;
 
-    public void ApplyTheme(bool dark)
+    /// <summary>Dark, Light, System and the five extra palettes shipped in Theme/*.xaml.</summary>
+    public static readonly (string Pref, string Name)[] ThemeOptions =
     {
-        DarkTheme = dark;
-        var source = new Uri(dark ? "Theme/Dark.xaml" : "Theme/Light.xaml", UriKind.Relative);
-        var dict = (ResourceDictionary)LoadComponent(source);
-        Resources.MergedDictionaries[0] = dict;
+        ("dark", "Dark"), ("light", "Light"), ("system", "System"), ("nord", "Nord"),
+        ("tokyo", "Tokyo Night"), ("catppuccin", "Catppuccin Mocha"),
+        ("gruvbox", "Gruvbox Dark"), ("rosepine", "Rosé Pine Dawn")
+    };
+
+    private static readonly Dictionary<string, (string File, bool Dark)> ThemeFiles = new()
+    {
+        ["dark"] = ("Dark.xaml", true), ["light"] = ("Light.xaml", false),
+        ["nord"] = ("Nord.xaml", true), ["tokyo"] = ("TokyoNight.xaml", true),
+        ["catppuccin"] = ("Catppuccin.xaml", true), ["gruvbox"] = ("Gruvbox.xaml", true),
+        ["rosepine"] = ("RosePine.xaml", false)
+    };
+
+    /// <summary>Unknown saved values (e.g. an old custom theme id) fall back to Dark.</summary>
+    public static string NormalizeTheme(string? preference)
+    {
+        var name = (preference ?? "dark").Trim().ToLowerInvariant();
+        foreach (var option in ThemeOptions)
+            if (option.Pref == name) return name;
+        return "dark";
+    }
+
+    public void ApplyTheme(bool dark) => ApplyTheme(dark ? "dark" : "light");
+
+    public void ApplyTheme(string preference)
+    {
+        var name = NormalizeTheme(preference);
+        if (name == "system") name = SystemDark() ? "dark" : "light";
+        if (!ThemeFiles.TryGetValue(name, out var theme)) theme = ("Dark.xaml", true);
+        DarkTheme = theme.Dark;
+        var source = new Uri("Theme/" + theme.File, UriKind.Relative);
+        Resources.MergedDictionaries[0] = (ResourceDictionary)LoadComponent(source);
+        while (Resources.MergedDictionaries.Count > 2)
+            Resources.MergedDictionaries.RemoveAt(Resources.MergedDictionaries.Count - 1);
     }
 
     /// <summary>How far the cursor must travel before a mouse move counts as the player using it.</summary>

@@ -4,6 +4,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Threading;
+using System.Windows;
 using System.Windows.Documents;
 using ViceLauncher.Controls;
 using ViceLauncher.Model;
@@ -22,6 +23,38 @@ public static class SelfTest
             lines.Add((ok ? "PASS  " : "FAIL  ") + name + (detail.Length > 0 ? "  :: " + detail : ""));
             if (!ok) failures++;
         }
+
+        var extraThemes = new[]
+        {
+            ("nord", "Nord.xaml"), ("tokyo", "TokyoNight.xaml"), ("catppuccin", "Catppuccin.xaml"),
+            ("gruvbox", "Gruvbox.xaml"), ("rosepine", "RosePine.xaml")
+        };
+        var extrasOk = App.ThemeOptions.Length == 8 && App.NormalizeTheme("custom:old") == "dark";
+        foreach (var (pref, file) in extraThemes)
+        {
+            if (!App.ThemeOptions.Any(o => o.Pref == pref)) extrasOk = false;
+            try
+            {
+                var dict = new ResourceDictionary
+                {
+                    Source = new Uri("pack://application:,,,/ViceLauncher;component/Theme/" + file, UriKind.Absolute)
+                };
+                foreach (var key in new[] { "WindowBrush", "PanelBrush", "AccentBrush", "ProgressBrush",
+                                            "OutlineBrush", "FestiveBrush", "RailBrush" })
+                    if (!dict.Contains(key)) extrasOk = false;
+            }
+            catch { extrasOk = false; }
+        }
+        Check("five extra built-in themes are selectable and load complete WPF palettes", extrasOk);
+
+        Check("Christmas decorations follow the toggle and end on January 2",
+            !FestiveOverlay.SeasonActive(new DateTime(2026, 11, 14)) &&
+            FestiveOverlay.SeasonActive(new DateTime(2026, 11, 15)) &&
+            FestiveOverlay.SeasonActive(new DateTime(2026, 12, 25)) &&
+            FestiveOverlay.SeasonActive(new DateTime(2027, 1, 1)) &&
+            !FestiveOverlay.SeasonActive(new DateTime(2027, 1, 2)) &&
+            !FestiveOverlay.SeasonActive(new DateTime(2027, 7, 1)) &&
+            !FestiveOverlay.IsActive(new Settings { ChristmasDecorations = false }));
 
         // tracker: repo-less, missing and watchlist efforts are dropped
         const string fixture =
@@ -65,8 +98,10 @@ public static class SelfTest
         Check("activity center keeps done and failed tasks",
             active.Any(t => t.Id == actA.Id && t.State == ActivityState.Done && t.Percent == 100)
             && active.Any(t => t.Id == actB.Id && t.State == ActivityState.Failed && t.Detail == "B failed"));
-        Check("one task shows only its own bar, two show the overall header and bar",
-            !ActivityCenter.ShowOverall(1) && ActivityCenter.ShowOverall(2));
+        Check("one task still shows the main bar; the collapsed header counts running tasks",
+            ActivityCenter.ShowOverall(1) && ActivityCenter.ShowOverall(2)
+            && ActivityCenter.Summary(1) == "1 TASK RUNNING"
+            && ActivityCenter.Summary(3) == "3 TASKS RUNNING");
 
         // Warning cards can be dismissed per port; an edited warning shows again.
         var noticeSettings = new Settings();
@@ -1123,6 +1158,21 @@ public static class SelfTest
                 && Math.Abs(titleSample.At - 42) < 0.01,
                 titled?.ToString() ?? "none");
 
+            var overLarp = SessionParser.Parse(" 650 fps, 1.5 ms/frame", 131);
+            var overTitle = SessionParser.ParseTitle("Americas | larp 501 fps 2.0 ms/frame", 43);
+            var overVictory = SessionParser.Parse(
+                "frame times: 687 frames, median 1.0 ms, p95 1.2 ms, p99 1.5 ms", 126);
+            var atCap = SessionParser.Parse(" 500 fps, 2.0 ms/frame", 131);
+            var capStats = SessionStats.Compute(new[]
+            {
+                new FrameSample(1, 800, null, null, 0), new FrameSample(2, 60, null, null, 0)
+            }, 10, 0);
+            Check("FPS above 500 are not tracked",
+                overLarp is null && overTitle is null && overVictory is null
+                && atCap is { } cap && Math.Abs(cap.Fps - 500) < 0.01
+                && Math.Abs(capStats.AvgFps - 60) < 0.01,
+                $"cap={atCap?.Fps}, stats={capStats.AvgFps:0.0}");
+
             // Screenshots: the interval the player sets is clamped to something usable, and the
             // board takes at most five from one share.
             Check("the screenshot interval stays between 15 seconds and two hours",
@@ -1462,9 +1512,21 @@ public static class SelfTest
               crashUrl.Contains("template=port-crash.yml") && crashUrl.Contains("&code=29%20%280x0000001D%29"),
               crashUrl);
         Check("and carries the log and the PC", crashUrl.Contains("&log=") && crashUrl.Contains("&system="));
+        var longCrashLog = string.Join("\n", Enumerable.Range(0, 80).Select(i => $"line {i:000} " + new string('x', 60))) +
+                           "\nLAST CRASH LINE";
+        var longCrashUrl = ErrorReporter.PortCrashUrl(new Effort { Name = "X" }, 5, longCrashLog, new Settings(), rig);
+        Check("a long port-crash log keeps the newest lines",
+            longCrashUrl.Contains(Uri.EscapeDataString("LAST CRASH LINE"))
+            && !longCrashUrl.Contains(Uri.EscapeDataString("line 000")),
+            "last line kept=" + longCrashUrl.Contains(Uri.EscapeDataString("LAST CRASH LINE")));
 
         var selfExit = FailureClassifier.Classify(3, "could not open shaders.rpf");
         Check("a small exit code is the port stopping itself", selfExit.Kind == FailureKind.Port, selfExit.Reason);
+        var dmcaInstall = FailureClassifier.ClassifyInstall(
+            "fatal: unable to access 'https://github.com/lobomfz/VIctory-xmem.git/': The requested URL returned error: 403\n" +
+            "remote: Repository unavailable due to DMCA takedown.");
+        Check("a DMCA install failure is named instead of a rate limit",
+            dmcaInstall.Kind == FailureKind.Environment && dmcaInstall.Reason.Contains("DMCA"), dmcaInstall.Reason);
 
         // The running row's turning outline: a template trigger and a storyboard aimed by name at a
         // brush's transform. Animations only tick in a rendered window, so the probe needs one; it is

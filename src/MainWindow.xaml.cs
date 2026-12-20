@@ -78,6 +78,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _activityTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private readonly Dictionary<int, ActivityRowUi> _activityUi = new();
     private bool _activityRenderQueued;
+    private bool _activityExpanded;
     private Effort? _launchOwner;
     private System.Diagnostics.Process? _currentProcess;
     private bool _portsChecking;
@@ -102,6 +103,9 @@ public partial class MainWindow : Window
     private IReadOnlyList<BoardTrend> _trends = Array.Empty<BoardTrend>();
     private DateTime _historyAt;
     private bool _historyFetching;
+    private bool _festive;
+    private bool _festiveSeason;
+    private ImageSource? _normalWindowIcon;
 
     private ProgressBar? _bar;
     private TextBlock? _phaseText;
@@ -135,6 +139,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        _normalWindowIcon = Icon;
         DetailScroll.SizeChanged += (_, e) =>
         {
             var narrow = e.NewSize.Width > 0 && e.NewSize.Width < 820;
@@ -154,6 +159,7 @@ public partial class MainWindow : Window
         ApplyCachedPlay();
 
         ApplyTheme(_settings.Theme);
+        ApplyMotion();
 
         SourceInitialized += (_, _) => ApplyWindowTheme();
         Activated += (_, _) => FollowSystemTheme();
@@ -161,7 +167,7 @@ public partial class MainWindow : Window
         _activityTimer.Tick += (_, _) => RenderActivity();
         ActivityCenter.Shared.Changed += OnActivityChanged;
         _checkTimer.Tick += async (_, _) => await LoadPortsAsync(true, notify: true);
-        _clockTimer.Tick += (_, _) => UpdateCheckText();
+        _clockTimer.Tick += (_, _) => { UpdateCheckText(); RefreshFestiveDay(); };
 
         GamePad.ConnectionChanged += OnPadStateChanged;
         GamePad.InUseChanged += OnPadStateChanged;
@@ -969,6 +975,12 @@ public partial class MainWindow : Window
     {
         if (tab.Template?.FindName("hoverBg", tab) is not Border bg) return;
         var target = hovered ? (tab.IsChecked == true ? 0.35 : 0.55) : 0.0;
+        if (_settings.ReduceMotion)
+        {
+            bg.BeginAnimation(OpacityProperty, null);
+            bg.Opacity = target;
+            return;
+        }
         var anim = new DoubleAnimation(bg.Opacity, target, TimeSpan.FromMilliseconds(140))
         {
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
@@ -1007,6 +1019,12 @@ public partial class MainWindow : Window
             : tab.IsChecked == true ? 44 : 26;
         if (overshoot) from = Math.Min(from, 26);
         _tabBarWidths[tab] = target;
+        if (_settings.ReduceMotion)
+        {
+            clip.BeginAnimation(RectangleGeometry.RectProperty, null);
+            clip.Rect = TabBarClipRect(target);
+            return;
+        }
         if (Math.Abs(from - target) < 0.01 && !overshoot) return;
         var anim = new RectAnimation(TabBarClipRect(from), TabBarClipRect(target),
             TimeSpan.FromMilliseconds(overshoot ? 320 : 170))
@@ -3444,6 +3462,8 @@ public partial class MainWindow : Window
                 ApplyWindowTheme();
                 if (_effort is not null) BuildDetail();
             };
+            page.DecorationsChanged = ApplyFestive;
+            page.MotionChanged = ApplyMotion;
             page.CheckNow = async () => await LoadPortsAsync(true, notify: true);
                 page.McpChanged = () => ApplyMcp();
             page.GpuChanged = () =>
@@ -7377,7 +7397,12 @@ public partial class MainWindow : Window
         public TextBlock Title = null!;
         public TextBlock Detail = null!;
         public TextBlock Percent = null!;
-        public ProgressBar Bar = null!;
+    }
+
+    private void ActivityToggle_Click(object sender, RoutedEventArgs e)
+    {
+        _activityExpanded = !_activityExpanded;
+        RenderActivity();
     }
 
     private void OnActivityChanged()
@@ -7413,6 +7438,8 @@ public partial class MainWindow : Window
         if (visible.Count == 0)
         {
             ActivityPanel.Visibility = Visibility.Collapsed;
+            ActivityScroll.Visibility = Visibility.Collapsed;
+            _activityExpanded = false;
             ActivityRows.Children.Clear();
             _activityUi.Clear();
             _activityTimer.Stop();
@@ -7420,8 +7447,9 @@ public partial class MainWindow : Window
         }
 
         ActivityPanel.Visibility = Visibility.Visible;
-        var showOverall = ActivityCenter.ShowOverall(visible.Count);
-        ActivityHeader.Visibility = showOverall ? Visibility.Visible : Visibility.Collapsed;
+        ActivityHeader.Visibility = Visibility.Visible;
+        ActivityToggleButton.Content = _activityExpanded ? "Collapse" : "Expand";
+        ActivityScroll.Visibility = _activityExpanded ? Visibility.Visible : Visibility.Collapsed;
         var keep = new HashSet<int>(visible.Select(i => i.Id));
         foreach (var id in _activityUi.Keys.Where(k => !keep.Contains(k)).ToList())
         {
@@ -7442,7 +7470,7 @@ public partial class MainWindow : Window
 
         if (active.Count > 0)
         {
-            ActivitySummary.Text = (active.Count == 1 ? active[0].Title : $"{active.Count} tasks running").ToUpperInvariant();
+            ActivitySummary.Text = ActivityCenter.Summary(active.Count);
             if (active.Any(t => t.Percent is null))
             {
                 ActivityOverallBar.IsIndeterminate = true;
@@ -7469,7 +7497,7 @@ public partial class MainWindow : Window
             ActivitySummary.Text = (prefix + last.Title).ToUpperInvariant();
             ActivityPercent.Text = "";
         }
-        ActivityOverallBar.Visibility = showOverall && active.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ActivityOverallBar.Visibility = active.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         if (items.Any(i => i.State != ActivityState.Running) && !_activityTimer.IsEnabled)
             _activityTimer.Start();
@@ -7513,19 +7541,11 @@ public partial class MainWindow : Window
             Style = (Style)Application.Current.FindResource("Meta"),
             FontSize = 11,
             TextTrimming = TextTrimming.CharacterEllipsis,
-            Margin = new Thickness(0, 0, 0, 4)
+            Margin = new Thickness(0, 0, 0, 3)
         };
         stack.Children.Add(detail);
-        var bar = new ProgressBar
-        {
-            Style = (Style)Application.Current.FindResource("Bar"),
-            Height = 4,
-            Minimum = 0,
-            Maximum = 100
-        };
-        stack.Children.Add(bar);
         root.Child = stack;
-        return new ActivityRowUi { Root = root, Title = title, Detail = detail, Percent = percent, Bar = bar };
+        return new ActivityRowUi { Root = root, Title = title, Detail = detail, Percent = percent };
     }
 
     private static void UpdateActivityRow(ActivityRowUi row, ActivityItem item)
@@ -7541,22 +7561,6 @@ public partial class MainWindow : Window
             ActivityState.Cancelled => "Cancelled",
             _ => item.Percent is null ? "Working…" : $"{item.Percent:0}%"
         };
-        if (item.State == ActivityState.Failed)
-        {
-            row.Bar.Visibility = Visibility.Collapsed;
-            return;
-        }
-        row.Bar.Visibility = Visibility.Visible;
-        if (item.State == ActivityState.Running && item.Percent is null)
-        {
-            row.Bar.IsIndeterminate = true;
-            row.Bar.Value = 0;
-        }
-        else
-        {
-            row.Bar.IsIndeterminate = false;
-            row.Bar.Value = item.State == ActivityState.Cancelled ? 0 : (item.Percent ?? 100);
-        }
     }
 
     // ---------------------------------------------------------------- settings
@@ -7675,15 +7679,72 @@ public partial class MainWindow : Window
 
     private void ApplyTheme(string preference)
     {
-        var dark = string.Equals(preference, "system", StringComparison.OrdinalIgnoreCase)
-            ? App.SystemDark()
-            : !string.Equals(preference, "light", StringComparison.OrdinalIgnoreCase);
-        if (App.Current is App app) app.ApplyTheme(dark);
-        if (!string.Equals(_settings.Theme, preference, StringComparison.OrdinalIgnoreCase))
+        var name = App.NormalizeTheme(preference);
+        if (App.Current is App app) app.ApplyTheme(name);
+        if (!string.Equals(_settings.Theme, name, StringComparison.Ordinal))
         {
-            _settings.Theme = preference;
+            _settings.Theme = name;
             PortStore.SaveSettings(_settings);
         }
+        ApplyFestive();
+    }
+
+    /// <summary>Show or hide every subtle seasonal ornament, and tint the selected-tab line.</summary>
+    private void ApplyFestive()
+    {
+        _festiveSeason = FestiveOverlay.SeasonActive(DateTime.Now);
+        _festive = _settings.ChristmasDecorations && _festiveSeason;
+        if (FestiveLayer is not null)
+        {
+            FestiveLayer.Dark = App.DarkTheme;
+            FestiveLayer.Active = _festive;
+            FestiveLayer.Visibility = _festive ? Visibility.Visible : Visibility.Collapsed;
+            FestiveLayer.InvalidateVisual();
+        }
+        if (TryFindResource(_festive ? "FestiveBrush" : "OutlineBrush") is Brush line)
+            Resources["TabLineBrush"] = line;
+        try
+        {
+            var mark = new BitmapImage(new Uri(_festive
+                ? "pack://application:,,,/ViceLauncher;component/logo-christmas.png"
+                : "pack://application:,,,/ViceLauncher;component/logo.png", UriKind.Absolute));
+            if (HeaderLogo is not null) HeaderLogo.Source = mark;
+            Icon = _festive
+                ? new BitmapImage(new Uri("pack://application:,,,/ViceLauncher;component/logo-christmas.png", UriKind.Absolute))
+                : _normalWindowIcon;
+        }
+        catch { /* an icon image must never stop the window opening */ }
+        _settingsPage?.RefreshFestiveSeason();
+    }
+
+    /// <summary>Switch decorative motion off and snap any tab underlines; progress bars stop animating.</summary>
+    private void ApplyMotion()
+    {
+        BarFill.ReducedMotion = _settings.ReduceMotion;
+        if (FestiveLayer is not null) FestiveLayer.ReduceMotion = _settings.ReduceMotion;
+        if (!_settings.ReduceMotion) return;
+        foreach (var tab in TabButtons())
+        {
+            var target = tab.IsChecked == true ? 44.0 : 26.0;
+            _tabBarWidths[tab] = target;
+            if (tab.Template?.FindName("line", tab) is Border line)
+            {
+                var clip = EditableClip(line);
+                clip.BeginAnimation(RectangleGeometry.RectProperty, null);
+                clip.Rect = TabBarClipRect(target);
+            }
+            if (tab.Template?.FindName("hoverBg", tab) is Border bg)
+            {
+                bg.BeginAnimation(OpacityProperty, null);
+                bg.Opacity = 0;
+            }
+        }
+    }
+
+    /// <summary>If January 2 (or November 15) passes while open, hide/show ornaments and their toggle.</summary>
+    private void RefreshFestiveDay()
+    {
+        if (FestiveOverlay.SeasonActive(DateTime.Now) != _festiveSeason) ApplyFestive();
     }
 
     /// <summary>While "System" is chosen, the window follows the OS setting when it changes.</summary>
@@ -7695,8 +7756,6 @@ public partial class MainWindow : Window
         ApplyWindowTheme();
         if (_effort is not null) BuildDetail();
     }
-
-    private void Theme_Checked(object sender, RoutedEventArgs e) { }
 
     private void ApplyWindowTheme() => WindowChrome.Apply(this);
 

@@ -6,15 +6,18 @@ returns the number of failures as the exit code.
 
 from __future__ import annotations
 
+import datetime as _dt
 import json
 import os
 import shutil
 import sys
 import tempfile
 import time
+import urllib.parse
 from typing import List
 
-from ..model import Effort, FlagOption, PortState, Recipe, Rig, RunSpec, Settings, looks_private
+from ..model import Effort, FlagOption, PortState, Recipe, Rig, RunSpec, Settings, christmas_active, christmas_season_active, looks_private
+from ..ui import theme as ui_theme
 from . import (error_reporter, failure_classifier, flag_scanner, hardlinker, install_engine, launcher, paths,
                port_store, proton, recipe_store, score, shaders, system_info, system_monitor, tracker_client)
 
@@ -71,6 +74,28 @@ def run() -> int:
             lines.append(traceback.format_exc())
 
     # ============================================================================ original checks
+
+    theme_keys = ("window", "panel", "panel2", "line", "text", "muted", "tab", "accent", "accent_text",
+                  "success", "success_text", "danger", "warn", "nvidia", "amd", "intel", "pink", "amber",
+                  "orange", "xmas_red", "xmas_green", "xmas_gold", "xmas_snow", "outline_xmas",
+                  "chart1", "chart2", "chart3", "chart4", "progress", "outline", "rail")
+    extra_themes = ("nord", "tokyo", "catppuccin", "gruvbox", "rosepine")
+    check("five extra built-in themes have complete palettes and light/dark bases",
+          [pref for pref, _name in ui_theme.THEME_OPTIONS][:3] == ["dark", "light", "system"]
+          and all(pref in ui_theme.THEMES and all(k in ui_theme.THEMES[pref] for k in theme_keys)
+                  for pref in extra_themes)
+          and all(ui_theme.resolve(pref) == (pref != "rosepine") for pref in extra_themes))
+
+    check("Christmas decorations follow the toggle and end on January 2",
+          christmas_active(Settings(), _dt.date(2026, 11, 15))
+          and christmas_active(Settings(), _dt.date(2026, 12, 25))
+          and christmas_active(Settings(), _dt.date(2027, 1, 1))
+          and not christmas_active(Settings(), _dt.date(2027, 1, 2))
+          and not christmas_active(Settings(), _dt.date(2027, 7, 1))
+          and not christmas_active(Settings(christmas_decorations=False), _dt.date(2026, 12, 25))
+          and christmas_season_active(_dt.date(2026, 12, 25))
+          and not christmas_season_active(_dt.date(2027, 1, 2))
+          and not christmas_season_active(_dt.date(2027, 7, 1)))
 
     def tracker():
         fixture = ('{"efforts":['
@@ -1324,11 +1349,16 @@ def run() -> int:
     guard("live proton", live_proton)
 
     def classifier():
-        def c(code, out=""):
-            return failure_classifier.classify(code, out)
+        def c(code, out="", wine=False):
+            return failure_classifier.classify(code, out, wine=wine)
         av = c(-1073741819)  # 0xC0000005 as a signed int, as .NET reports it
         check("classify NTSTATUS access violation is the port", av.kind == "Port" and "access violation" in av.reason)
         check("classify NTSTATUS unsigned form", c(0xC0000005).kind == "Port")
+        wine5 = c(5, "", wine=True)
+        check("classify Proton's truncated access violation (5) as the port",
+              wine5.kind == "Port" and "access violation" in wine5.reason, wine5.reason)
+        check("a native exit code 5 is not called an access violation",
+              "access violation" not in c(5).reason, c(5).reason)
         check("classify missing DLL is environment", c(0xC0000135).kind == "Environment")
         panic = c(-1073740791, "thread 'main' panicked at src/x.rs:1:1\nnote: run with `RUST_BACKTRACE=1`")
         check("classify Rust panic", panic.kind == "Port" and "panicked" in panic.reason)
@@ -1463,6 +1493,10 @@ def run() -> int:
             result = f.install(text)
             check(f"an install failure is named: {expect}", expect in result.reason.lower(), result.reason)
             check("and it offers no launcher issue", not result.offer_issue, result.reason)
+        dmca = f.install("fatal: unable to access 'https://github.com/lobomfz/VIctory-xmem.git/': "
+                         "The requested URL returned error: 403\nremote: Repository unavailable due to DMCA takedown.")
+        check("a DMCA install failure is named instead of a rate limit",
+              dmca.kind == "Environment" and "DMCA" in dmca.reason, dmca.reason)
         unknown = f.install("qwerty")
         check("an unknown install failure still offers a report", unknown.offer_issue, unknown.reason)
 
@@ -1477,6 +1511,17 @@ def run() -> int:
         check("a frame-time line becomes a reading",
               victory is not None and abs(victory.fps - 30.03) < 0.05
               and abs(victory.low1 - 20.0) < 0.05, str(victory))
+        high = sr.parse_line(" 600 fps, 1.7 ms/frame", 10)
+        high_victory = sr.parse_line("frame times: 687 frames, median 1.0 ms, p95 1.2 ms, p99 1.5 ms", 10)
+        cap = sr.parse_line(" 500 fps, 2.0 ms/frame", 10)
+        cap_victory = sr.parse_line("frame times: 687 frames, median 2.0 ms, p95 2.5 ms, p99 3.0 ms", 10)
+        high_stats = sr.compute([sr.Reading(0, 800), sr.Reading(1, 60)], 10, skip=0)
+        check("FPS readings above 500 are ignored",
+              high is None and high_victory is None
+              and cap is not None and abs(cap.fps - 500) < 0.01
+              and cap_victory is not None and abs(cap_victory.fps - 500) < 0.01
+              and abs(high_stats.avg - 60) < 0.1,
+              f"high={high}, cap={cap}, avg={high_stats.avg:.1f}")
         stats = sr.compute([sr.Reading(0, 5), sr.Reading(60, 5), sr.Reading(121, 20),
                             sr.Reading(131, 40), sr.Reading(141, 60)], 151)
         check("the first two minutes are left out on Linux too",
@@ -2085,6 +2130,11 @@ def run() -> int:
         check("sanitize removes the user name", (user not in out) if len(user) >= 3 else True, out.replace("\n", " | "))
         url = error_reporter.issue_url("t", "b" * 3000)
         check("issue url is truncated and encoded", "truncated" in url and " " not in url)
+        long_log = "\n".join(f"line {i:03d} " + "x" * 60 for i in range(80)) + "\nLAST CRASH LINE"
+        crash = error_reporter.port_crash_url(e, 5, long_log, s, Rig())
+        check("the port-crash form keeps the end of a long log",
+              urllib.parse.quote_plus("LAST CRASH LINE") in crash
+              and urllib.parse.quote_plus("line 000") not in crash)
 
     guard("reporter", reporter)
 
@@ -3031,8 +3081,10 @@ def run() -> int:
         check("activity keeps done and failed tasks",
               any(t.id == a and t.state == activity.DONE and t.percent == 100.0 for t in snap)
               and any(t.id == b and t.state == activity.FAILED and t.detail == "B failed" for t in snap))
-        check("one task shows only its own bar, two show the overall header and bar",
-              not activity.show_overall(1) and activity.show_overall(2))
+        check("one task still shows the main bar; the collapsed header counts running tasks",
+              activity.show_overall(1) and activity.show_overall(2)
+              and activity.summary(1) == "1 TASK RUNNING"
+              and activity.summary(3) == "3 TASKS RUNNING")
         tree = os.path.join(tmp, "delete-progress")
         os.makedirs(os.path.join(tree, "sub"))
         for i in range(5):

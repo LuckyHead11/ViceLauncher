@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -28,6 +29,10 @@ public partial class SettingsWindow : Window
     private bool _ready;
 
     public Action<string>? ThemeChanged { get; set; }
+    public Action? DecorationsChanged { get; set; }
+    public Action? MotionChanged { get; set; }
+    private (string Pref, string Name)[] _themeOptions = App.ThemeOptions;
+    private bool _themeSyncing;
     public Func<Task>? CheckNow { get; set; }
 
     /// <summary>Raised when the card chosen for the fit score changes, so the board can re-score.</summary>
@@ -51,13 +56,10 @@ public partial class SettingsWindow : Window
         _setGameFolder = setGameFolder;
         _setPortsFolder = setPortsFolder;
 
-        switch ((settings.Theme ?? "dark").ToLowerInvariant())
-        {
-            case "light": LightRadio.IsChecked = true; break;
-            case "system": SystemRadio.IsChecked = true; break;
-            default: DarkRadio.IsChecked = true; break;
-        }
-
+        RefreshThemePick(settings.Theme);
+        FestiveCheck.IsChecked = settings.ChristmasDecorations;
+        ReduceMotionCheck.IsChecked = settings.ReduceMotion;
+        RefreshFestiveSeason();
         BuildIntervals();
         StartCheck.IsChecked = settings.CheckOnStart;
         ShareCheck.IsChecked = settings.ShareData == true;
@@ -115,6 +117,7 @@ public partial class SettingsWindow : Window
     private void ApplySection(string key)
     {
         SecGeneral.Visibility = key == "general" ? Visibility.Visible : Visibility.Collapsed;
+        SecAppearance.Visibility = key == "appearance" ? Visibility.Visible : Visibility.Collapsed;
         SecUpdates.Visibility = key == "updates" ? Visibility.Visible : Visibility.Collapsed;
         SecRuntime.Visibility = key == "runtime" ? Visibility.Visible : Visibility.Collapsed;
         SecSaves.Visibility = key == "saves" ? Visibility.Visible : Visibility.Collapsed;
@@ -375,15 +378,57 @@ public partial class SettingsWindow : Window
         SourcesChanged?.Invoke();
     }
 
-    private void Theme_Checked(object sender, RoutedEventArgs e)    {
-        if (!_ready) return;
-        var name = SystemRadio.IsChecked == true ? "system"
-            : LightRadio.IsChecked == true ? "light"
-            : "dark";
-        _settings.Theme = name;
-        PortStore.SaveSettings(_settings);
-        ThemeChanged?.Invoke(name);
+    /// <summary>The Christmas toggle exists only during the season; it disappears on January 2.</summary>
+    public void RefreshFestiveSeason()
+    {
+        WinterCard.Visibility = FestiveOverlay.SeasonActive(DateTime.Now)
+            ? Visibility.Visible : Visibility.Collapsed;
     }
+
+    private void Motion_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_ready) return;
+        _settings.ReduceMotion = ReduceMotionCheck.IsChecked == true;
+        PortStore.SaveSettings(_settings);
+        MotionChanged?.Invoke();
+    }
+
+    private void Festive_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_ready) return;
+        _settings.ChristmasDecorations = FestiveCheck.IsChecked == true;
+        PortStore.SaveSettings(_settings);
+        DecorationsChanged?.Invoke();
+    }
+
+    private void RefreshThemePick(string? selected = null)
+    {
+        _themeOptions = App.ThemeOptions;
+        _themeSyncing = true;
+        try
+        {
+            ThemePick.Items.Clear();
+            foreach (var option in _themeOptions)
+                ThemePick.Items.Add(new ComboBoxItem { Content = option.Name, Tag = option.Pref });
+            var pref = App.NormalizeTheme(selected ?? _settings.Theme);
+            var index = Array.FindIndex(_themeOptions, o => o.Pref == pref);
+            ThemePick.SelectedIndex = index >= 0 ? index : 0;
+        }
+        finally { _themeSyncing = false; }
+    }
+
+    private void ThemePick_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_ready || _themeSyncing) return;
+        if (ThemePick.SelectedItem is ComboBoxItem { Tag: string pref } && pref.Length > 0)
+        {
+            if (_settings.Theme == pref) return;
+            _settings.Theme = pref;
+            PortStore.SaveSettings(_settings);
+            ThemeChanged?.Invoke(pref);
+        }
+    }
+
 
     private async void ChangeFolder_Click(object sender, RoutedEventArgs e)
     {
@@ -628,12 +673,7 @@ public partial class SettingsWindow : Window
             ProxyBox.IsEnabled = _settings.ProxyEnabled;
             ShowProxyHint();
             McpCheck.IsChecked = _settings.McpEnabled;
-            switch ((_settings.Theme ?? "dark").ToLowerInvariant())
-            {
-                case "light": LightRadio.IsChecked = true; break;
-                case "system": SystemRadio.IsChecked = true; break;
-                default: DarkRadio.IsChecked = true; break;
-            }
+            RefreshThemePick(_settings.Theme);
             RefreshFolders();
             RefreshMcpStatus(true);
         }

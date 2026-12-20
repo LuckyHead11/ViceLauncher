@@ -272,14 +272,20 @@ def _set_setting(window, key: str, raw: Any) -> Dict[str, Any]:
                 raise ValueError("log_level must be normal, debug or trace.")
             s.log_level = value.lower()
         elif key == "theme":
-            if value.lower() not in ("dark", "light", "system"):
-                raise ValueError("theme must be dark, light or system.")
-            s.theme = value.lower()
             try:
                 from ..ui import theme
-                theme.install(theme.resolve(s.theme))
+                prefs = [pref for pref, _name in theme.THEME_OPTIONS]
             except Exception:  # noqa: BLE001
-                pass
+                theme = None
+                prefs = ["dark", "light", "system"]
+            if value.lower() not in prefs:
+                raise ValueError("theme must be one of: " + ", ".join(prefs) + ".")
+            s.theme = value.lower()
+            if theme is not None:
+                try:
+                    theme.install_name(s.theme)
+                except Exception:  # noqa: BLE001
+                    pass
         elif key == "proxy_url":
             s.proxy_url = value
         elif key == "cache_folder":

@@ -512,7 +512,7 @@ public partial class ConsoleWindow : Window
             Dispatcher.BeginInvoke(new Action<double>(OnFps), fps);
             return;
         }
-        if (!double.IsFinite(fps) || fps <= 0) return;
+        if (!double.IsFinite(fps) || fps <= 0 || fps > SessionParser.MaxTrackedFps) return;
         _lastFps = fps;
         _fallbackSamples.Add(new FrameSample(Math.Max(0, (DateTime.UtcNow - _started).TotalSeconds), fps, null, null, 0));
         // Let the scale grow with the build: 30, 60, 120 and above all use their own ceiling.

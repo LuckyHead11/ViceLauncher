@@ -176,7 +176,8 @@ _VULKAN = re.compile(r"vkCreateInstance|VK_ERROR_[A-Z_]+|vkEnumeratePhysicalDevi
 _CONTAINER = re.compile(r"pressure-vessel.*(error|failed)|bwrap: |_v2-entry-point.*(error|not found)", re.I)
 
 
-def classify(exit_code: int, output: str) -> FailureInfo:
+def classify(exit_code: int, output: str, wine: bool = False) -> FailureInfo:
+    """`wine=True` when the port ran through Proton, where Wine truncates NTSTATUS to its low byte."""
     text = strip(output)
 
     # Whiplash's own check: the Direct3D 12 device cannot run translated shaders (Shader Model 6.6
@@ -335,6 +336,18 @@ def classify(exit_code: int, output: str) -> FailureInfo:
             "Scroll up in the log to the first error or the last line before the Xalia warning; that is "
             "the cause. If nothing else looks wrong, run the port again with the log open.")
 
+    # Wine/Proton truncates the port's NTSTATUS to its low byte, so an access violation arrives as 5.
+    if exit_code == 5 and wine:
+        return _port(
+            "the game crashed with an access violation",
+            "Wine/Proton cut the port's 0xC0000005 access-violation status down to exit code 5. The port "
+            "read or wrote memory it does not own: a missing shader, a renderer path, or running out of "
+            "video memory. The launcher only starts the process and reads its output, so it cannot "
+            "prevent or catch this crash.",
+            "Try a newer build of the port, lower the output resolution or upscaling settings, and read "
+            "the last error line in the port's log. Another port is a realistic option on a card with "
+            "little VRAM.")
+
     return _unknown(exit_code, text)
 
 
@@ -385,6 +398,16 @@ def install(message: str) -> InstallFailure:
     """Reads an install error and says which side it is on, in words a user can act on."""
     text = strip(message or "")
     low = text.lower()
+
+    # DMCA'd repositories are gone for everyone: say so before the generic 403 rate-limit match.
+    if "repository unavailable due to dmca" in low or ("dmca" in low and "takedown" in low):
+        return InstallFailure(ENVIRONMENT, "GitHub took this port's repository down (DMCA)",
+                              "GitHub answered the clone with a 403 and a takedown notice: the repository "
+                              "no longer exists for anyone. Nothing on this PC is at fault, and retrying "
+                              "the same address cannot work.",
+                              "Update ViceLauncher first: newer builds carry mirrors for removed "
+                              "repositories. Otherwise open Tools and use Change repository link to point "
+                              "it at a copy, or wait for the port to be updated.")
 
     if "rate limit" in low or "403" in text:
         return InstallFailure(ENVIRONMENT, "GitHub's hourly limit was reached",

@@ -8,6 +8,11 @@ public sealed class Settings
     public string? GameFolder { get; set; }
     public string? WorkspaceRoot { get; set; }
     public string Theme { get; set; } = "dark";
+    /// <summary>Subtle Christmas ornaments; the user can switch them off and they auto-hide from Jan 2.</summary>
+    public bool ChristmasDecorations { get; set; } = true;
+    /// <summary>Turn off tab, hover and page transition animations.</summary>
+    public bool ReduceMotion { get; set; }
+
     public string? SelectedPort { get; set; }
 
     /// <summary>The one port pinned to the Play screen; null when the user has not starred one.</summary>

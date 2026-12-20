@@ -111,8 +111,13 @@ def cancel(task_id: Optional[int], detail: Optional[str] = None) -> None:
 
 
 def show_overall(visible_tasks: int) -> bool:
-    """A single task already shows its own bar, so the overall header and bar stay hidden."""
-    return visible_tasks > 1
+    """The panel always keeps one main overall bar, including for a single task."""
+    return visible_tasks > 0
+
+
+def summary(active_tasks: int) -> str:
+    """Collapsed header: how many tasks are running right now."""
+    return "1 TASK RUNNING" if active_tasks == 1 else f"{max(0, active_tasks)} TASKS RUNNING"
 
 
 def snapshot(keep_finished_seconds: float = 4.0) -> List[Task]:

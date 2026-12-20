@@ -1,4 +1,4 @@
-"""Dark and Light palettes from Theme/Dark.xaml and Theme/Light.xaml, applied as one GTK CSS provider."""
+"""Built-in Dark, Light, System and extra palettes, applied as one GTK CSS provider."""
 
 from __future__ import annotations
 
@@ -10,6 +10,8 @@ DARK = {
     "success": "#4F9E6A", "success_text": "#111316", "danger": "#D2554A", "warn": "#C9A227",
     "nvidia": "#76B900", "amd": "#F05252", "intel": "#4FC3F7",
     "pink": "#F2508C", "amber": "#F6C67C", "orange": "#F29A6B",
+    "xmas_red": "#E15A64", "xmas_green": "#62B580", "xmas_gold": "#F2C46A", "xmas_snow": "#E8F1FF",
+    "outline_xmas": ("#E15A64 0%", "#62B580 46%", "#F2C46A 100%"),
     "chart1": "#9C86FF", "chart2": "#5B8DEF", "chart3": "#9C6BFF", "chart4": "#4FC3F7",
     "progress": ("#7B5CFF 0%", "#B44BE4 38%", "#F2508C 70%", "#F6C67C 100%"),
     "outline": ("#8468FF 0%", "#C64BEC 38%", "#FF4F8B 70%", "#FFBE66 100%"),
@@ -22,11 +24,92 @@ LIGHT = {
     "success": "#276B43", "success_text": "#FFFFFF", "danger": "#B23B30", "warn": "#8A6A12",
     "nvidia": "#4C7A00", "amd": "#B42318", "intel": "#0E7C86",
     "pink": "#C92A63", "amber": "#D08A35", "orange": "#C27345",
+    "xmas_red": "#C73649", "xmas_green": "#2E8550", "xmas_gold": "#C48925", "xmas_snow": "#5E7896",
+    "outline_xmas": ("#C73649 0%", "#2E8550 46%", "#C48925 100%"),
     "chart1": "#5B3FE0", "chart2": "#1F6FB8", "chart3": "#7A3FD1", "chart4": "#0E7C86",
     "progress": ("#6A4BF0 0%", "#A13BD0 38%", "#DD3C78 70%", "#D89A45 100%"),
     "outline": ("#5B3FE0 0%", "#B03BD6 38%", "#E82E70 70%", "#D08A35 100%"),
     "rail": ("#6A4BF0 0%", "#D89A45 100%"),
 }
+
+NORD = {
+    "window": "#2E3440", "panel": "#3B4252", "panel2": "#434C5E", "line": "#4C566A",
+    "text": "#ECEFF4", "muted": "#A9B6C8", "tab": "#D8DEE9", "accent": "#88C0D0", "_glow": 0.85,
+    "accent_text": "#1B2028", "success": "#A3BE8C", "success_text": "#1B2028", "danger": "#E79AA1",
+    "warn": "#EBCB8B", "nvidia": "#A3BE8C", "amd": "#E8A48E", "intel": "#8FBCBB",
+    "pink": "#C9A5C3", "amber": "#EBCB8B", "orange": "#E8A48E",
+    "xmas_red": "#D7727C", "xmas_green": "#A3BE8C", "xmas_gold": "#EBCB8B", "xmas_snow": "#E8F1FF",
+    "outline_xmas": ("#D7727C 0%", "#A3BE8C 46%", "#EBCB8B 100%"),
+    "chart1": "#88C0D0", "chart2": "#81A1C1", "chart3": "#C9A5C3", "chart4": "#8FBCBB",
+    "progress": ("#81A1C1 0%", "#88C0D0 38%", "#C9A5C3 70%", "#EBCB8B 100%"),
+    "outline": ("#81A1C1 0%", "#88C0D0 38%", "#C9A5C3 70%", "#EBCB8B 100%"),
+    "rail": ("#88C0D0 0%", "#EBCB8B 100%"),
+}
+
+TOKYO_NIGHT = {
+    "window": "#1A1B26", "panel": "#1F2335", "panel2": "#24283B", "line": "#3B4261",
+    "text": "#C0CAF5", "muted": "#8F99C4", "tab": "#A9B1D6", "accent": "#7AA2F7", "_glow": 1.0,
+    "accent_text": "#16161E", "success": "#9ECE6A", "success_text": "#15161E", "danger": "#F7768E",
+    "warn": "#E0AF68", "nvidia": "#9ECE6A", "amd": "#F7768E", "intel": "#7DCFFF",
+    "pink": "#BB9AF7", "amber": "#E0AF68", "orange": "#FF9E64",
+    "xmas_red": "#F7768E", "xmas_green": "#9ECE6A", "xmas_gold": "#E0AF68", "xmas_snow": "#EDF2FF",
+    "outline_xmas": ("#F7768E 0%", "#9ECE6A 46%", "#E0AF68 100%"),
+    "chart1": "#7AA2F7", "chart2": "#7DCFFF", "chart3": "#BB9AF7", "chart4": "#9ECE6A",
+    "progress": ("#7AA2F7 0%", "#BB9AF7 38%", "#F7768E 70%", "#E0AF68 100%"),
+    "outline": ("#7AA2F7 0%", "#BB9AF7 38%", "#F7768E 70%", "#E0AF68 100%"),
+    "rail": ("#7AA2F7 0%", "#E0AF68 100%"),
+}
+
+CATPPUCCIN = {
+    "window": "#181825", "panel": "#1E1E2E", "panel2": "#313244", "line": "#45475A",
+    "text": "#CDD6F4", "muted": "#A6ADC8", "tab": "#BAC2DE", "accent": "#CBA6F7", "_glow": 1.0,
+    "accent_text": "#11111B", "success": "#A6E3A1", "success_text": "#11111B", "danger": "#F38BA8",
+    "warn": "#F9E2AF", "nvidia": "#A6E3A1", "amd": "#F38BA8", "intel": "#89DCEB",
+    "pink": "#F5C2E7", "amber": "#F9E2AF", "orange": "#FAB387",
+    "xmas_red": "#F38BA8", "xmas_green": "#A6E3A1", "xmas_gold": "#F9E2AF", "xmas_snow": "#EFF3FF",
+    "outline_xmas": ("#F38BA8 0%", "#A6E3A1 46%", "#F9E2AF 100%"),
+    "chart1": "#89B4FA", "chart2": "#94E2D5", "chart3": "#CBA6F7", "chart4": "#F5C2E7",
+    "progress": ("#89B4FA 0%", "#CBA6F7 38%", "#F38BA8 70%", "#F9E2AF 100%"),
+    "outline": ("#89B4FA 0%", "#CBA6F7 38%", "#F38BA8 70%", "#FAB387 100%"),
+    "rail": ("#CBA6F7 0%", "#FAB387 100%"),
+}
+
+GRUVBOX = {
+    "window": "#282828", "panel": "#3C3836", "panel2": "#504945", "line": "#665C54",
+    "text": "#EBDBB2", "muted": "#BDAE93", "tab": "#D5C4A1", "accent": "#FABD2F", "_glow": 0.9,
+    "accent_text": "#282828", "success": "#B8BB26", "success_text": "#282828", "danger": "#FF7965",
+    "warn": "#FABD2F", "nvidia": "#B8BB26", "amd": "#FF7965", "intel": "#93BBA8",
+    "pink": "#E3A2B4", "amber": "#FABD2F", "orange": "#FE8019",
+    "xmas_red": "#FB4934", "xmas_green": "#B8BB26", "xmas_gold": "#FABD2F", "xmas_snow": "#FBF1C7",
+    "outline_xmas": ("#FB4934 0%", "#B8BB26 46%", "#FABD2F 100%"),
+    "chart1": "#FABD2F", "chart2": "#93BBA8", "chart3": "#E3A2B4", "chart4": "#FE8019",
+    "progress": ("#93BBA8 0%", "#FABD2F 38%", "#FE8019 70%", "#E3A2B4 100%"),
+    "outline": ("#93BBA8 0%", "#FABD2F 38%", "#FE8019 70%", "#E3A2B4 100%"),
+    "rail": ("#FABD2F 0%", "#FE8019 100%"),
+}
+
+ROSE_PINE = {
+    "window": "#FAF4ED", "panel": "#FFFAF3", "panel2": "#F2E9E1", "line": "#D9CFC7",
+    "text": "#3F3A57", "muted": "#6F6988", "tab": "#575279", "accent": "#7A6297", "_glow": 0.85,
+    "accent_text": "#FFFFFF", "success": "#34765E", "success_text": "#FFFFFF", "danger": "#A94F68",
+    "warn": "#966617", "nvidia": "#4F7A16", "amd": "#B5433F", "intel": "#1F7F8F",
+    "pink": "#A55369", "amber": "#99691A", "orange": "#B35A3D",
+    "xmas_red": "#C14E63", "xmas_green": "#2E8065", "xmas_gold": "#99691A", "xmas_snow": "#6E86A0",
+    "outline_xmas": ("#C14E63 0%", "#2E8065 46%", "#99691A 100%"),
+    "chart1": "#7A6297", "chart2": "#286983", "chart3": "#A55369", "chart4": "#357480",
+    "progress": ("#7A6297 0%", "#B4637A 38%", "#D7827E 70%", "#BD8228 100%"),
+    "outline": ("#6F5A8E 0%", "#B4637A 38%", "#D7827E 70%", "#BD8228 100%"),
+    "rail": ("#7A6297 0%", "#BD8228 100%"),
+}
+
+THEMES = {
+    "dark": DARK, "light": LIGHT, "nord": NORD, "tokyo": TOKYO_NIGHT,
+    "catppuccin": CATPPUCCIN, "gruvbox": GRUVBOX, "rosepine": ROSE_PINE,
+}
+LIGHT_THEMES = {"light", "rosepine"}
+THEME_OPTIONS = (("dark", "Dark"), ("light", "Light"), ("system", "System"), ("nord", "Nord"),
+                 ("tokyo", "Tokyo Night"), ("catppuccin", "Catppuccin Mocha"),
+                 ("gruvbox", "Gruvbox Dark"), ("rosepine", "Rosé Pine Dawn"))
 
 SANS = '"Inter", "Cantarell", "Noto Sans", "Segoe UI", sans-serif'
 MONO = '"JetBrains Mono", "Cascadia Mono", "Fira Mono", "DejaVu Sans Mono", "Noto Sans Mono", monospace'
@@ -34,6 +117,7 @@ MONO = '"JetBrains Mono", "Cascadia Mono", "Fira Mono", "DejaVu Sans Mono", "Not
 _provider: Gtk.CssProvider | None = None
 _dark = True
 _deck = False
+_custom_palette: dict | None = None
 _listeners = []
 errors: list = []
 
@@ -49,6 +133,8 @@ def deck_on() -> bool:
 
 
 def palette() -> dict:
+    if _custom_palette is not None:
+        return _custom_palette
     return DARK if _dark else LIGHT
 
 
@@ -66,6 +152,7 @@ def css(p: dict) -> str:
     prog = ", ".join(p["progress"])
     outline = ", ".join(p["outline"])
     rail = ", ".join(p["rail"])
+    glow = float(p.get("_glow", 1.0))
     small, medium, large, pill = "6px", "8px", "12px", "99px"
     return f"""
 window.vl, window.vl.background, window.vl > .background {{
@@ -264,14 +351,18 @@ window.vl headerbar button.tab .tablabel {{
 window.vl headerbar button.tab:hover .tablabel, window.vl headerbar button.tab:checked .tablabel {{
   color: {p['text']};
 }}
+/* Appearance → Reduce motion: no decorative control transitions. */
+window.vl.reduce-motion button, window.vl.reduce-motion checkbutton,
+window.vl.reduce-motion radiobutton, window.vl.reduce-motion dropdown > button,
+window.vl.reduce-motion headerbar button.tab .tablabel {{ transition: none; }}
 
 
 /* play screen */
 window.vl .playpage {{
   background-color: {p['window']};
-  background-image: linear-gradient(135deg, alpha({p['accent']}, 0.24), alpha({p['window']}, 0.0) 54%),
-                    linear-gradient(310deg, alpha({p['danger']}, 0.12), alpha({p['window']}, 0.0) 46%),
-                    linear-gradient(0deg, alpha({p['warn']}, 0.06), alpha({p['window']}, 0.0) 30%);
+  background-image: linear-gradient(135deg, alpha({p['accent']}, {0.24 * glow:.3f}), alpha({p['window']}, 0.0) 54%),
+                    linear-gradient(310deg, alpha({p['danger']}, {0.12 * glow:.3f}), alpha({p['window']}, 0.0) 46%),
+                    linear-gradient(0deg, alpha({p['warn']}, {0.06 * glow:.3f}), alpha({p['window']}, 0.0) 30%);
 }}
 window.vl .playtitle {{ font-size: 40px; font-weight: 600; letter-spacing: -1.2px; }}
 window.vl .playeyebrow {{ font-size: 11px; font-weight: 700; color: {p['muted']}; }}
@@ -298,7 +389,7 @@ window.vl button.sessioncard {{
 }}
 window.vl button.sessioncard:hover, window.vl button.sessioncard:focus {{ border-color: {p['accent']}; background: {p['panel2']}; }}
 window.vl .sessionspage, window.vl .modspage {{
-  background-image: linear-gradient(180deg, alpha({p['accent']}, 0.13), alpha({p['accent']}, 0.0) 280px);
+  background-image: linear-gradient(180deg, alpha({p['accent']}, {0.13 * glow:.3f}), alpha({p['accent']}, 0.0) 280px);
 }}
 window.vl .sessionstrip {{
   min-height: 3px; border-radius: {pill}; margin-bottom: 8px;
@@ -521,21 +612,32 @@ def system_dark() -> bool:
 
 def resolve(preference: str) -> bool:
     name = (preference or "dark").lower()
-    if name == "light":
-        return False
     if name == "system":
         return system_dark()
-    return True
+    if name not in THEMES:
+        return True
+    return name not in LIGHT_THEMES
 
 
 def current_dark() -> bool:
     return bool(globals().get("_dark", True))
 
 
-def install(dark: bool) -> None:
+def install_name(preference: str) -> None:
+    """Apply a built-in theme (dark/light/system or one of the extra palettes) by its preference string."""
+    name = (preference or "dark").lower()
+    if name == "system":
+        name = "dark" if system_dark() else "light"
+    if name not in THEMES:
+        name = "dark"
+    install(name not in LIGHT_THEMES, THEMES[name])
+
+
+def install(dark: bool, custom: dict | None = None) -> None:
     """Loads the palette once per display; call again to switch themes live."""
-    global _provider, _dark
+    global _provider, _dark, _custom_palette
     _dark = dark
+    _custom_palette = custom
     display = Gdk.Display.get_default()
     if display is None:
         return

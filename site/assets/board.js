@@ -160,12 +160,14 @@ function drawStatus(data) {
   document.getElementById("st-online").textContent = String(data.online ?? 0);
   document.getElementById("st-playing").textContent = String(data.playing ?? 0);
 
-  // The three totals on the front: inside a port right now, hours everyone has played, and every
+  // The three totals on the front: inside a port right now, years everyone has played, and every
   // launcher that has ever pinged the board.
+  const HOURS_PER_YEAR = 8760;
   const playingNow = Number(data.playing ?? 0);
   const onlineNow = Number(data.online ?? 0);
   const hours = (data.ports || []).reduce((sum, port) => sum + (Number(port.hours) || 0), 0);
   const playedHours = Number(data.played ?? 0) / 3600 || hours;
+  const playedYears = playedHours / HOURS_PER_YEAR;
   const setStat = (id, value) => {
     const host = document.getElementById(id);
     if (host) host.textContent = value;
@@ -174,13 +176,12 @@ function drawStatus(data) {
   setStat("stat-playing-sub", onlineNow
     ? `players inside a port right now · ${onlineNow.toLocaleString()} launchers open`
     : "players inside a port right now");
-  setStat("stat-hours", playedHours >= 100 ? Math.round(playedHours).toLocaleString() : playedHours.toFixed(1));
+  setStat("stat-hours", playedYears >= 100 ? Math.round(playedYears).toLocaleString() : playedYears.toFixed(1));
   const rate = document.getElementById("stat-hours-rate");
   if (rate) {
     if (playingNow > 0) {
-      rate.textContent = "+" + (playingNow >= 60
-        ? (playingNow / 60).toFixed(1) + " h per minute"
-        : playingNow + " min per minute");
+      const yearsPerMinute = playingNow / 60 / HOURS_PER_YEAR;
+      rate.textContent = "+" + yearsPerMinute.toPrecision(2) + " years per minute";
       rate.title = "Each person inside a port adds one minute of playtime every minute.";
       rate.hidden = false;
     } else {

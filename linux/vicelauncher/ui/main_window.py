@@ -6,6 +6,7 @@ import collections
 import datetime as _dt
 import math
 import os
+import random
 import re
 import subprocess
 import sys
@@ -22,10 +23,11 @@ except ImportError:  # the AppImage may not carry pycairo; selected bars fall ba
 from gi.repository import Gdk, GLib, Gtk
 
 from .. import VERSION, resource
-from ..model import (Effort, FlagOption, GameFolderScan, PortState, Recipe, Rig, ago, fmt0, fmt1,
+from ..model import (Effort, FlagOption, GameFolderScan, PortState, Recipe, Rig, ago, christmas_active,
+                     christmas_season_active, fmt0, fmt1,
                     fmt_playtime, looks_private, parse_utc, utc_iso,
                      utc_now)
-from ..services import (activity, app_updater, board, daily_trend, debug_log, diagnostics, error_reporter,
+from ..services import (activity, app_icon, app_updater, board, daily_trend, debug_log, diagnostics, error_reporter,
                         gamepad, repo_check, failure_classifier, flag_scanner, stars, fs_util, gamecheck,
                         portwatch, legacy_ports,
                         hardlinker, history,
@@ -77,7 +79,7 @@ def _session_weighted(rows, pick) -> float:
 from .settings_window import SettingsWindow
 from .tools_window import ToolsWindow
 from .whats_new_window import WhatsNewWindow
-from .widgets import (Bar, PrimaryButton, WrapRow, background, box, button, check, confirm, copy_text, count_text,
+from .widgets import (Bar, FestiveLogo, PrimaryButton, WrapRow, background, box, button, check, confirm, copy_text, count_text,
                       divider, field_label,
                       fit_to_screen, inform, label, logo, margins, open_uri, scrolled, segmented, style_window,
                       text_view, ui)
@@ -144,6 +146,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._activity_ui: Dict[int, dict] = {}
         self._activity_timer = 0
         self._activity_pending = False
+        self._activity_expanded = False
         self.install_progress: Optional[InstallProgress] = None
         self.launch_owner: Optional[Effort] = None
         self.current_runner: Optional[launcher.Runner] = None
@@ -164,6 +167,12 @@ class MainWindow(Gtk.ApplicationWindow):
         self.auto_updating = False
         self.console: Optional[ConsoleWindow] = None
         self._mcp_server = None
+        self._festive = christmas_active(self.settings)
+        self._festive_season = christmas_season_active()
+        self._snow_rng = random.Random(20261220)
+        self._snowflakes: List[dict] = []
+        self._snow_timer = 0
+        self._snow_last = 0.0
         self.port_sizes: Dict[str, int] = {}
         self.sort_key = "fit"
         self.sort_desc = True
@@ -206,11 +215,14 @@ class MainWindow(Gtk.ApplicationWindow):
 
         self._build_chrome()
         self._apply_deck_layout()
+        self._apply_motion()
+        self._apply_decorations()
         self._update_sort_heads()
         activity.subscribe(self._activity_changed)
 
         GLib.timeout_add(120, self._flush_queue)
         GLib.timeout_add_seconds(30, lambda: (self._update_check_text(), True)[1])
+        GLib.timeout_add_seconds(60, self._watch_festive_day)
         GLib.timeout_add(700, self._maybe_check_setup)
         self.connect("close-request", self._on_close)
         GLib.idle_add(self._loaded)
@@ -394,7 +406,8 @@ class MainWindow(Gtk.ApplicationWindow):
         header.set_title_widget(self.tab_host)
         brand = box(False, 0)
         brand.set_valign(Gtk.Align.CENTER)
-        brand.append(logo(24))
+        self._brand_logo = FestiveLogo(24, self._festive)
+        brand.append(self._brand_logo)
         names = box(False, 5)
         names.set_margin_start(10)
         names.set_valign(Gtk.Align.CENTER)
@@ -430,10 +443,33 @@ class MainWindow(Gtk.ApplicationWindow):
         check_host.append(self.check_bar.widget)
         header.pack_end(self.app_update_button)
         header.pack_end(check_host)
-        self.set_titlebar(header)
+        # The string lights are a non-interactive overlay across the top bar, clear of the tabs.
+        title_layer = Gtk.Overlay()
+        title_layer.set_child(header)
+        self._header_festive = Gtk.DrawingArea()
+        self._header_festive.set_hexpand(True)
+        self._header_festive.set_vexpand(True)
+        self._header_festive.set_halign(Gtk.Align.FILL)
+        self._header_festive.set_valign(Gtk.Align.FILL)
+        self._header_festive.set_can_target(False)
+        self._header_festive.set_visible(self._festive)
+        self._header_festive.set_draw_func(self._draw_festive_lights)
+        title_layer.add_overlay(self._header_festive)
+        self.set_titlebar(title_layer)
 
         root = box(True)
-        self.set_child(root)
+        content_overlay = Gtk.Overlay()
+        content_overlay.set_child(root)
+        self._snow_layer = Gtk.DrawingArea()
+        self._snow_layer.set_hexpand(True)
+        self._snow_layer.set_vexpand(True)
+        self._snow_layer.set_halign(Gtk.Align.FILL)
+        self._snow_layer.set_valign(Gtk.Align.FILL)
+        self._snow_layer.set_can_target(False)
+        self._snow_layer.set_visible(self._festive)
+        self._snow_layer.set_draw_func(self._draw_festive_snow)
+        content_overlay.add_overlay(self._snow_layer)
+        self.set_child(content_overlay)
 
         table = box(True, 0, "tablehead")
         table.set_size_request(344, -1)
@@ -585,19 +621,24 @@ class MainWindow(Gtk.ApplicationWindow):
         self.activity_summary = label("", "colhead")
         self.activity_summary.set_hexpand(True)
         self.activity_percent = label("", "mono", "muted", "small", xalign=1)
+        self.activity_percent.set_margin_end(8)
+        self.activity_toggle = button("Expand", "ghost", self._toggle_activity,
+                                      "Show or hide the individual tasks")
         activity_head.append(self.activity_summary)
         activity_head.append(self.activity_percent)
+        activity_head.append(self.activity_toggle)
         self.activity_panel.append(activity_head)
         self.activity_overall = Bar("bar4")
         self.activity_overall.widget.set_visible(False)
         self.activity_panel.append(margins(self.activity_overall.widget, top=3, bottom=2))
         self.activity_rows_host = box(True, 0)
-        activity_rows_scroll = Gtk.ScrolledWindow()
-        activity_rows_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        activity_rows_scroll.set_propagate_natural_height(True)
-        activity_rows_scroll.set_max_content_height(150)
-        activity_rows_scroll.set_child(self.activity_rows_host)
-        self.activity_panel.append(activity_rows_scroll)
+        self.activity_scroll = Gtk.ScrolledWindow()
+        self.activity_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.activity_scroll.set_propagate_natural_height(True)
+        self.activity_scroll.set_max_content_height(150)
+        self.activity_scroll.set_visible(False)
+        self.activity_scroll.set_child(self.activity_rows_host)
+        self.activity_panel.append(self.activity_scroll)
         root.append(self.activity_panel)
 
         # Controller hints: shown only when a joystick answers, so the letters mean something.
@@ -631,6 +672,179 @@ class MainWindow(Gtk.ApplicationWindow):
         status.append(self.tracker_text)
         root.append(status)
 
+
+    # ---------------------------------------------------------------------------------- festive
+
+    @staticmethod
+    def _rgb(hex_color: str):
+        rgba = Gdk.RGBA()
+        rgba.parse(hex_color)
+        return rgba.red, rgba.green, rgba.blue
+
+    def _draw_festive_lights(self, _area, cr, w: int, h: int) -> None:
+        if not self._festive or w < 140 or h < 12:
+            return
+        pal = theme.palette()
+        r, g, b = self._rgb(pal["muted"])
+        cr.set_line_cap(1)
+        cr.set_line_join(1)
+        cr.set_line_width(1.0)
+        cr.set_source_rgba(r, g, b, 0.42)
+
+        def cord_y(x: float) -> float:
+            return 4.4 + 1.25 * math.sin(x / 46.0 + 0.35)
+
+        cr.move_to(0.0, cord_y(0.0))
+        for x in range(4, w + 4, 4):
+            cr.line_to(float(x), cord_y(float(x)))
+        cr.stroke()
+        colors = (pal["xmas_red"], pal["xmas_gold"], pal["xmas_green"])
+        for i, x in enumerate(range(22, max(23, w - 10), 42)):
+            y = cord_y(float(x)) + 4.1
+            rr, gg, bb = self._rgb(colors[i % len(colors)])
+            cr.arc(float(x), y, 2.25, 0.0, 2.0 * math.pi)
+            cr.set_source_rgba(rr, gg, bb, 0.92)
+            cr.fill()
+            cr.arc(float(x) - 0.65, y - 0.75, 0.65, 0.0, 2.0 * math.pi)
+            cr.set_source_rgba(1.0, 1.0, 1.0, 0.35)
+            cr.fill()
+
+    def _ensure_snowflakes(self, h: int) -> None:
+        if self._snowflakes or h < 20:
+            return
+        rng = self._snow_rng
+        for _ in range(22):
+            self._snowflakes.append({
+                "x": rng.random(), "y": rng.uniform(-h * 0.25, h * 0.9),
+                "r": rng.uniform(3.0, 7.0), "vy": rng.uniform(24.0, 55.0),
+                "sway": rng.uniform(8.0, 26.0), "phase": rng.uniform(0.0, 2.0 * math.pi),
+                "sway_speed": rng.uniform(0.8, 1.8), "angle": rng.uniform(0.0, 2.0 * math.pi),
+                "spin": rng.uniform(-1.2, 1.2), "alpha": rng.uniform(0.75, 1.15),
+            })
+
+    def _draw_festive_snow(self, _area, cr, w: int, h: int) -> None:
+        if not self._festive or w < 160 or h < 120:
+            return
+        self._ensure_snowflakes(h)
+        pal = theme.palette()
+        r, g, b = self._rgb(pal["xmas_snow"])
+        base_alpha = 0.22 if theme.is_dark() else 0.17
+        scale = max(0.82, min(1.22, w / 1320.0))
+        cr.set_line_width(1.05)
+        cr.set_line_cap(1)
+        for flake in self._snowflakes:
+            cx = w * flake["x"] + math.sin(flake["phase"]) * flake["sway"] * scale
+            cy = flake["y"]
+            if cy < -12.0 or cy > h + 12.0:
+                continue
+            rad = flake["r"] * scale
+            cr.save()
+            cr.translate(cx, cy)
+            cr.rotate(flake["angle"])
+            cr.set_source_rgba(r, g, b, base_alpha * flake["alpha"])
+            for arm in range(3):
+                ang = math.pi * arm / 3.0
+                dx, dy = math.cos(ang) * rad, math.sin(ang) * rad
+                cr.move_to(-dx, -dy)
+                cr.line_to(dx, dy)
+                for sign in (-1.0, 1.0):
+                    bx, by = sign * dx * 0.56, sign * dy * 0.56
+                    for branch in (-1.0, 1.0):
+                        ba = ang + branch * 0.72
+                        cr.move_to(bx, by)
+                        cr.line_to(bx + sign * math.cos(ba) * rad * 0.28,
+                                   by + sign * math.sin(ba) * rad * 0.28)
+            cr.stroke()
+            cr.restore()
+
+    def _tick_snow(self) -> bool:
+        if not self._festive or getattr(self.settings, "reduced_motion", False):
+            self._snow_timer = 0
+            return False
+        layer = getattr(self, "_snow_layer", None)
+        if layer is None:
+            self._snow_timer = 0
+            return False
+        now = time.monotonic()
+        dt = min(0.08, max(0.0, now - self._snow_last))
+        self._snow_last = now
+        h = layer.get_height()
+        if h < 20:
+            return True
+        self._ensure_snowflakes(h)
+        rng = self._snow_rng
+        for flake in self._snowflakes:
+            flake["y"] += flake["vy"] * dt
+            flake["phase"] += flake["sway_speed"] * dt
+            flake["angle"] += flake["spin"] * dt
+            if flake["y"] > h + flake["r"] + 8.0:
+                flake["y"] = -flake["r"] - rng.uniform(0.0, 28.0)
+                flake["x"] = rng.random()
+                flake["phase"] = rng.uniform(0.0, 2.0 * math.pi)
+                flake["sway"] = rng.uniform(8.0, 26.0)
+                flake["sway_speed"] = rng.uniform(0.8, 1.8)
+                flake["spin"] = rng.uniform(-1.2, 1.2)
+        layer.queue_draw()
+        return True
+
+    def _sync_snow_motion(self) -> None:
+        active = bool(self._festive and not getattr(self.settings, "reduced_motion", False))
+        if active:
+            if not self._snow_timer:
+                self._snow_last = time.monotonic()
+                self._snow_timer = GLib.timeout_add(33, self._tick_snow)
+        elif self._snow_timer:
+            GLib.source_remove(self._snow_timer)
+            self._snow_timer = 0
+
+    def _apply_decorations(self) -> None:
+        self._festive_season = christmas_season_active()
+        self._festive = christmas_active(self.settings)
+        logo_widget = getattr(self, "_brand_logo", None)
+        if logo_widget is not None:
+            logo_widget.set_festive(self._festive)
+        for attr in ("_header_festive", "_snow_layer"):
+            layer = getattr(self, attr, None)
+            if layer is not None:
+                layer.set_visible(self._festive)
+                layer.queue_draw()
+        for line in getattr(self, "_tab_lines", {}).values():
+            line.queue_draw()
+        settings_win = getattr(self, "settings_window", None)
+        if settings_win is not None:
+            settings_win.refresh_festive_season()
+        app_icon.sync_app_icon(self._festive)
+        self._sync_snow_motion()
+
+    def _apply_motion(self) -> None:
+        reduced = bool(getattr(self.settings, "reduced_motion", False))
+        transition = Gtk.StackTransitionType.NONE if reduced else Gtk.StackTransitionType.CROSSFADE
+        duration = 0 if reduced else 140
+        stack = getattr(self, "stack", None)
+        if stack is not None:
+            stack.set_transition_type(transition)
+            stack.set_transition_duration(duration)
+        session_stack = getattr(self, "session_stack", None)
+        if session_stack is not None:
+            session_stack.set_transition_type(transition)
+            session_stack.set_transition_duration(duration)
+        if reduced:
+            self.add_css_class("reduce-motion")
+            for key, line in getattr(self, "_tab_lines", {}).items():
+                active = key == getattr(self, "_active_tab_name", None)
+                target = 44.0 if active else (32.0 if key in self._tab_hovered else 26.0)
+                self._tab_gen[key] = self._tab_gen.get(key, 0) + 1
+                self._tab_widths[key] = target
+                line.set_size_request(int(round(target)), 4)
+                line.queue_draw()
+        else:
+            self.remove_css_class("reduce-motion")
+        self._sync_snow_motion()
+
+    def _watch_festive_day(self) -> bool:
+        if christmas_season_active() != self._festive_season:
+            self._apply_decorations()
+        return True
 
     # ---------------------------------------------------------------------------------- play & tabs
 
@@ -678,7 +892,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 fixed = 52.0
                 x0 = (w - fixed) / 2.0
                 grad = cairo.LinearGradient(x0, 0, x0 + fixed, 0)
-                for stop in palette["outline"]:
+                for stop in palette["outline_xmas" if self._festive else "outline"]:
                     hex_color, pct = stop.rsplit(" ", 1)
                     rgba = Gdk.RGBA()
                     rgba.parse(hex_color)
@@ -709,6 +923,12 @@ class MainWindow(Gtk.ApplicationWindow):
         line = self._tab_lines.get(name)
         btn = self._tab_buttons.get(name)
         if line is None or btn is None:
+            return
+        if getattr(self.settings, "reduced_motion", False):
+            self._tab_gen[name] = self._tab_gen.get(name, 0) + 1
+            self._tab_widths[name] = target
+            line.set_size_request(int(round(target)), 4)
+            line.queue_draw()
             return
         current = float(self._tab_widths.get(name, 44.0 if btn.get_active() else 26.0))
         start = min(current, 26.0) if overshoot else current
@@ -1775,7 +1995,8 @@ class MainWindow(Gtk.ApplicationWindow):
                                  self._apply_game_folder, self._apply_ports_folder, self.protons,
                                  embedded=True)
             win.set_modal(False)
-            win.theme_changed = lambda name: (theme.install(theme.resolve(name)),
+            win.theme_changed = lambda name: (theme.install_name(name),
+                                              self._apply_decorations(),
                                               self.build_detail() if self.effort is not None else None)
 
             def protons_changed(found):
@@ -1806,6 +2027,8 @@ class MainWindow(Gtk.ApplicationWindow):
         return host
 
     def _settings_changed(self) -> None:
+        self._apply_motion()
+        self._apply_decorations()
         if getattr(self.settings, "gpu_adapter", None):
             try:
                 self.rig = system_info.detect(self.settings.gpu_adapter)
@@ -2386,6 +2609,10 @@ class MainWindow(Gtk.ApplicationWindow):
             return False
         return True
 
+    def _toggle_activity(self) -> None:
+        self._activity_expanded = not self._activity_expanded
+        self._render_activity()
+
     def _render_activity(self) -> bool:
         self._activity_pending = False
         if not hasattr(self, "activity_panel"):
@@ -2393,8 +2620,9 @@ class MainWindow(Gtk.ApplicationWindow):
         items = activity.snapshot()
         if not items:
             self.activity_panel.set_visible(False)
+            self.activity_scroll.set_visible(False)
+            self._activity_expanded = False
             for row in self._activity_ui.values():
-                row["bar"].set_indeterminate(False)
                 self.activity_rows_host.remove(row["root"])
             self._activity_ui.clear()
             self.activity_overall.set_indeterminate(False)
@@ -2403,13 +2631,13 @@ class MainWindow(Gtk.ApplicationWindow):
             return False
 
         self.activity_panel.set_visible(True)
-        show_overall = activity.show_overall(len(items))
-        self.activity_head.set_visible(show_overall)
+        self.activity_head.set_visible(True)
+        self.activity_toggle.set_label("Collapse" if self._activity_expanded else "Expand")
+        self.activity_scroll.set_visible(self._activity_expanded)
         keep_ids = {task.id for task in items}
         for tid in list(self._activity_ui):
             if tid not in keep_ids:
                 row = self._activity_ui.pop(tid)
-                row["bar"].set_indeterminate(False)
                 self.activity_rows_host.remove(row["root"])
         for task in items:
             row = self._activity_ui.get(task.id)
@@ -2424,36 +2652,22 @@ class MainWindow(Gtk.ApplicationWindow):
                 row_box.append(head)
                 detail = label("", "meta", "small", ellipsize=True)
                 row_box.append(margins(detail, top=1, bottom=3))
-                bar = Bar("bar4")
-                row_box.append(bar.widget)
                 self.activity_rows_host.append(row_box)
-                row = {"root": row_box, "title": title, "detail": detail, "percent": pct, "bar": bar}
+                row = {"root": row_box, "title": title, "detail": detail, "percent": pct}
                 self._activity_ui[task.id] = row
             row["title"].set_text(task.title)
             row["detail"].set_text(task.detail)
             if task.state == activity.RUNNING:
                 row["percent"].set_text("Working…" if task.percent is None else f"{task.percent:.0f}%")
-                row["bar"].widget.set_visible(True)
-                if task.percent is None:
-                    row["bar"].set_indeterminate(True)
-                else:
-                    row["bar"].set_indeterminate(False)
-                    row["bar"].set_value(task.percent)
             elif task.state == activity.DONE:
                 row["percent"].set_text("Done")
-                row["bar"].set_indeterminate(False)
-                row["bar"].set_value(100.0)
-                row["bar"].widget.set_visible(True)
             else:
                 row["percent"].set_text("Cancelled" if task.state == activity.CANCELLED else "Failed")
-                row["bar"].set_indeterminate(False)
-                row["bar"].widget.set_visible(False)
 
         active = [task for task in items if task.state == activity.RUNNING]
         if active:
-            self.activity_summary.set_text(
-                (active[0].title if len(active) == 1 else f"{len(active)} tasks running").upper())
-            self.activity_overall.widget.set_visible(show_overall)
+            self.activity_summary.set_text(activity.summary(len(active)))
+            self.activity_overall.widget.set_visible(True)
             if any(task.percent is None for task in active):
                 self.activity_percent.set_text("Working…")
                 self.activity_overall.set_indeterminate(True)
@@ -4678,7 +4892,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 if attempt.exit_code == 0:
                     self._set_launch_status("Closed")
                 else:
-                    failure = failure_classifier.classify(attempt.exit_code, attempt.output)
+                    failure = failure_classifier.classify(attempt.exit_code, attempt.output, wine=use_proton)
                     reason = failure.reason[:1].upper() + failure.reason[1:]
                     self._set_launch_status(f"Exited after {attempt.elapsed:.0f}s (code {attempt.exit_code})"
                                             if failure.offer_issue else reason)
@@ -5215,7 +5429,8 @@ class MainWindow(Gtk.ApplicationWindow):
                                  self._apply_ports_folder, self.protons)
 
             def theme_changed(name: str):
-                theme.install(theme.resolve(name))
+                theme.install_name(name)
+                self._apply_decorations()
                 if self.effort is not None:
                     self.build_detail()
 

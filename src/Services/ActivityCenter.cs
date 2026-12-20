@@ -32,8 +32,12 @@ public sealed class ActivityCenter
 {
     public static ActivityCenter Shared { get; } = new();
 
-    /// <summary>A single task already shows its own bar, so the overall header and bar stay hidden.</summary>
-    public static bool ShowOverall(int visibleTasks) => visibleTasks > 1;
+    /// <summary>The panel always keeps one main overall bar, including for a single task.</summary>
+    public static bool ShowOverall(int visibleTasks) => visibleTasks > 0;
+
+    /// <summary>Collapsed header: how many tasks are running right now.</summary>
+    public static string Summary(int activeTasks) =>
+        activeTasks == 1 ? "1 TASK RUNNING" : $"{Math.Max(0, activeTasks)} TASKS RUNNING";
 
     private sealed class Entry
     {

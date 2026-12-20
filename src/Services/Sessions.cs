@@ -141,14 +141,16 @@ public static class SessionStats
         double skipSeconds = 120)
     {
         var measured = Math.Max(0, seconds - skipSeconds);
-        var kept = samples.Where(s => s.At >= skipSeconds && s.Fps >= 0 && !double.IsNaN(s.Fps))
+        var kept = samples.Where(s => s.At >= skipSeconds && s.Fps >= 0 && s.Fps <= SessionParser.MaxTrackedFps
+                                      && double.IsFinite(s.Fps))
                           .OrderBy(s => s.At).ToList();
         var result = new SessionStatsResult { MeasuredSeconds = measured };
         if (kept.Count == 0 && samples.Count > 0)
         {
             // A session shorter than the warm-up still has readings worth reporting: keep every
             // one and say the whole session was measured (VILauncher's reports do the same).
-            kept = samples.Where(s => s.Fps >= 0 && !double.IsNaN(s.Fps)).OrderBy(s => s.At).ToList();
+            kept = samples.Where(s => s.Fps >= 0 && s.Fps <= SessionParser.MaxTrackedFps && double.IsFinite(s.Fps))
+                          .OrderBy(s => s.At).ToList();
             if (kept.Count > 0)
             {
                 result.WholeSession = true;
@@ -239,6 +241,9 @@ public sealed class SessionStatsResult
 /// <summary>Reads the frame-time lines the two engine families print.</summary>
 public static class SessionParser
 {
+    /// <summary>Frame rates above this are bogus (loading screens, unfocused counters) and are not tracked.</summary>
+    public const double MaxTrackedFps = 500;
+
     private static readonly Regex Victory = new(
         @"frame times:\s*(?<frames>\d+)\s*frames,\s*median\s*(?<median>[\d.]+)\s*ms(?:,\s*p95\s*(?<p95>[\d.]+))?(?:,\s*p99\s*(?<p99>[\d.]+))?",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -254,17 +259,18 @@ public static class SessionParser
         var victory = Victory.Match(line);
         if (victory.Success && Number(victory, "median") is { } median && median > 0)
         {
+            var fps = 1000 / median;
+            if (!double.IsFinite(fps) || fps <= 0 || fps > MaxTrackedFps) return null;
             var frames = int.TryParse(victory.Groups["frames"].Value, out var f) ? f : 0;
             var p95 = Number(victory, "p95");
             var p99 = Number(victory, "p99");
-            return new FrameSample(at, 1000 / median,
-                p95 is > 0 ? 1000 / p95.Value : null,
-                p99 is > 0 ? 1000 / p99.Value : null,
-                frames);
+            var low5 = p95 is > 0 && 1000 / p95.Value <= MaxTrackedFps ? 1000 / p95.Value : (double?)null;
+            var low1 = p99 is > 0 && 1000 / p99.Value <= MaxTrackedFps ? 1000 / p99.Value : (double?)null;
+            return new FrameSample(at, fps, low5, low1, frames);
         }
         var larp = Larp.Match(line);
-        if (larp.Success && Number(larp, "fps") is { } fps && fps > 0)
-            return new FrameSample(at, fps, null, null, 0);
+        if (larp.Success && Number(larp, "fps") is { } fpsLarp && fpsLarp > 0 && fpsLarp <= MaxTrackedFps)
+            return new FrameSample(at, fpsLarp, null, null, 0);
         return null;
     }
 
@@ -280,7 +286,7 @@ public static class SessionParser
         if (!match.Success) return null;
         var text = match.Groups["fps"].Value.Replace(',', '.');
         if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var fps)
-            || fps <= 0)
+            || !double.IsFinite(fps) || fps <= 0 || fps > MaxTrackedFps)
             return null;
         return new FrameSample(at, fps, null, null, 0);
     }

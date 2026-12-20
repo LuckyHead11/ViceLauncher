@@ -303,6 +303,19 @@ public static class FailureClassifier
     {
         var text = Strip(message ?? "");
 
+        // GitHub took the repository down (DMCA): the clone cannot work, whoever runs it. Check this
+        // before the generic 403 rate-limit text: the takedown response itself says 403.
+        if (text.Contains("Repository unavailable due to DMCA", StringComparison.OrdinalIgnoreCase) ||
+            (text.Contains("DMCA", StringComparison.OrdinalIgnoreCase) &&
+             text.Contains("takedown", StringComparison.OrdinalIgnoreCase)))
+            return Environment("GitHub took this port's repository down (DMCA)",
+                "GitHub answered the clone with a 403 and a takedown notice: the repository no longer " +
+                "exists for anyone. Nothing on this PC is at fault, and retrying the same address " +
+                "cannot work.",
+                "Update ViceLauncher first: newer builds carry mirrors for removed repositories. " +
+                "Otherwise open Tools and use Change repository link to point it at a copy, or wait " +
+                "for the port to be updated.");
+
         if (text.Contains("rate limit", StringComparison.OrdinalIgnoreCase) ||
             text.Contains("403", StringComparison.Ordinal))
             return Environment("GitHub's hourly limit was reached",

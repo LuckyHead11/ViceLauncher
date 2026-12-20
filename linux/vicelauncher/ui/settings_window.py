@@ -8,8 +8,10 @@ from typing import Callable, List, Optional
 from gi.repository import GLib, Gtk
 
 from .. import REPO_ROOT, VERSION
-from ..model import GameFolderScan, Rig, Settings, ago, parse_utc
-from ..services import app_updater, debug_log, paths, port_store, proton, proxy, saves as saves_service, steam_deck, system_info
+from ..model import GameFolderScan, Rig, Settings, ago, christmas_season_active, parse_utc
+from ..services import (app_updater, debug_log, paths, port_store, proton, proxy, saves as saves_service,
+                        steam_deck, system_info)
+from . import theme as _theme
 from .widgets import (PrimaryButton, background, box, button, check, copy_text, fit_to_screen, label, margins, open_uri, pick_folder, scrolled, segmented, style_window)
 
 INTERVALS = (("Never", 0), ("15 min", 15), ("30 min", 30), ("1 h", 60), ("3 h", 180), ("6 h", 360))
@@ -35,6 +37,8 @@ class SettingsWindow(Gtk.Window):
         self._set_game = set_game_folder
         self._set_ports = set_ports_folder
         self.theme_changed: Optional[Callable[[str], None]] = None
+        self._theme_sync = False
+        self._theme_options: list = []
         self.check_now: Optional[Callable[[Callable[[], None]], None]] = None
         self.protons_changed: Optional[Callable[[list], None]] = None
         self.changed: Optional[Callable[[], None]] = None
@@ -65,7 +69,7 @@ class SettingsWindow(Gtk.Window):
         body.append(self.stack)
 
         nav_group = None
-        for key, title in (("general", "General"), ("updates", "Updates"),
+        for key, title in (("general", "General"), ("appearance", "Appearance"), ("updates", "Updates"),
                            ("runtime", "Runtime"), ("saves", "Saves"),
                            ("sessions", "Statistics"), ("advanced", "Advanced")):
             nav = Gtk.ToggleButton(label=title)
@@ -126,7 +130,7 @@ class SettingsWindow(Gtk.Window):
             return cb
 
         # ------------------------------------------------------------------------------ general
-        general = page("general", "General", "The folders, the look, and what happens when you press Play.")
+        general = page("general", "General", "The folders, and what happens when you press Play.")
 
         folders = card("Folders")
         folders.append(label("GAME FOLDER", "field"))
@@ -172,13 +176,6 @@ class SettingsWindow(Gtk.Window):
                                      "keeps the default, ~/.cache/larp.", "meta", "small", wrap=True), top=4))
         general.append(margins(folders, bottom=14))
 
-        look = card("Look")
-        current = {"light": 1, "system": 2}.get(settings.theme.lower(), 0)
-        look.append(segmented(("Dark", "Light", "System"), current, self._theme))
-        look.append(margins(label("Dark is the default. System follows the desktop's light or dark setting.",
-                                  "meta", "small", wrap=True), top=10))
-        general.append(margins(look, bottom=14))
-
         opening = card("Opens on")
         opening.append(segmented(("Play", "Ports"), 0 if (settings.start_tab or "play") != "ports" else 1,
                                self._start_tab))
@@ -205,6 +202,38 @@ class SettingsWindow(Gtk.Window):
         privacy.append(note("CPU, RAM and GPU, the port, and how it ran. No name, no account, no address — the "
                             "board's privacy page lists every field."))
         general.append(privacy)
+
+        # ------------------------------------------------------------------------------ appearance
+        appearance = page("appearance", "Appearance", "Themes, motion and seasonal decorations.")
+
+        theme_card = card("Theme")
+        self.theme_dropdown = Gtk.DropDown.new_from_strings([])
+        self.theme_dropdown.set_size_request(260, -1)
+        self.theme_dropdown.connect("notify::selected", self._theme_selected)
+        theme_card.append(self.theme_dropdown)
+        theme_card.append(margins(label("Dark, Light and System follow the desktop; five extra palettes are "
+                                        "built in: Nord, Tokyo Night, Catppuccin Mocha, Gruvbox Dark and "
+                                        "Rosé Pine Dawn.", "meta", "small", wrap=True), top=10))
+        self._refresh_theme_dropdown(self.settings.theme)
+        appearance.append(margins(theme_card, bottom=14))
+
+        motion_card = card("Motion")
+        motion_card.append(check("Reduce motion", getattr(settings, "reduced_motion", False),
+                                 flag("reduced_motion")))
+        motion_card.append(note("Turns off tab and page transition animations."))
+        appearance.append(margins(motion_card, bottom=14))
+
+        self.festive_card = card("Winter")
+        self.festive_box = box(True, 0)
+        self.festive_box.append(check("Christmas decorations",
+                                      getattr(settings, "christmas_decorations", True),
+                                      flag("christmas_decorations")))
+        self.festive_box.append(margins(label("Santa hat, lights and snowflakes. Automatically off from January 2; "
+                                             "this setting returns on November 15.",
+                                             "meta", "small", wrap=True), left=24, top=2))
+        self.festive_card.append(self.festive_box)
+        self.festive_card.set_visible(christmas_season_active())
+        appearance.append(self.festive_card)
 
         # ------------------------------------------------------------------------------ updates
         updates = page("updates", "Updates", "When the launcher looks for newer builds, and whether it installs them.")
@@ -513,7 +542,6 @@ class SettingsWindow(Gtk.Window):
         self.proxy_entry.connect("changed", proxy_changed)
         show_proxy_hint()
         advanced.append(margins(proxy_card, bottom=14))
-
 
         mcp = card("MCP control (Claude, OpenCode)")
         mcp_status = label("", "meta", "small", wrap=True)
@@ -842,14 +870,41 @@ class SettingsWindow(Gtk.Window):
         if self._ready:
             port_store.save_settings(self.settings)
 
-    def _theme(self, index: int) -> None:
-        if not self._ready:
+    def _refresh_theme_dropdown(self, selected: Optional[str] = None) -> None:
+        if not hasattr(self, "theme_dropdown"):
             return
-        name = ("dark", "light", "system")[index] if 0 <= index < 3 else "dark"
-        self.settings.theme = name
+        options = list(_theme.THEME_OPTIONS)
+        self._theme_options = options
+        pref = selected or self.settings.theme
+        ids = [p for p, _name in options]
+        if pref not in ids:
+            pref = "dark"
+            self.settings.theme = pref
+            if self._ready:
+                port_store.save_settings(self.settings)
+        idx = ids.index(pref)
+        self._theme_sync = True
+        try:
+            self.theme_dropdown.set_model(Gtk.StringList.new([name for _p, name in options]))
+            self.theme_dropdown.set_selected(idx)
+        finally:
+            self._theme_sync = False
+
+    def _theme_selected(self, dropdown: Gtk.DropDown, _pspec) -> None:
+        if self._theme_sync or not self._ready:
+            return
+        idx = dropdown.get_selected()
+        if idx < 0 or idx >= len(self._theme_options):
+            return
+        pref = self._theme_options[idx][0]
+        self.settings.theme = pref
         port_store.save_settings(self.settings)
         if self.theme_changed is not None:
-            self.theme_changed(name)
+            self.theme_changed(pref)
+
+    def refresh_festive_season(self) -> None:
+        """The Winter card and its toggle only exist during the season and disappear on January 2."""
+        self.festive_card.set_visible(christmas_season_active())
 
     def _legacy_ports_changed(self, active: bool) -> None:
         self.settings.legacy_ports_enabled = bool(active)

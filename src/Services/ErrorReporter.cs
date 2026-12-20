@@ -81,7 +81,13 @@ public static class ErrorReporter
     public static string PortCrashUrl(Effort effort, int exitCode, string log, Settings settings, Rig rig)
     {
         var tail = Sanitize(FailureClassifier.Tail(log, 60), effort, settings);
-        if (tail.Length > 3000) tail = tail[..3000];
+        if (tail.Length > 3000)
+        {
+            // Keep the end: the crash or error line is the newest one, not the oldest.
+            tail = tail[^3000..];
+            var newline = tail.IndexOf('\n');
+            if (newline >= 0 && newline < 200) tail = tail[(newline + 1)..];
+        }
 
         var system = Sanitize($"{rig.Os} · {rig.GpuName} ({rig.VramGb} GB) · {rig.Cpu} · {rig.RamGb} GB RAM",
             effort, settings);

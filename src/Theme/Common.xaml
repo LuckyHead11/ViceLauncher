@@ -306,7 +306,7 @@
             </Trigger>
             <Trigger Property="IsChecked" Value="True">
               <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-              <Setter TargetName="line" Property="Background" Value="{DynamicResource OutlineBrush}"/>
+              <Setter TargetName="line" Property="Background" Value="{DynamicResource TabLineBrush}"/>
               <Setter TargetName="line" Property="Opacity" Value="1"/>
             </Trigger>
             <Trigger Property="IsKeyboardFocused" Value="True">

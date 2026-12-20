@@ -10,7 +10,8 @@ import traceback
 from gi.repository import Gio, GLib, Gtk
 
 from .. import APP_ID, VERSION
-from ..services import board, debug_log, gamepad, paths, port_store, proxy
+from ..model import christmas_active
+from ..services import app_icon, board, debug_log, gamepad, paths, port_store, proxy
 from . import padnav, theme
 
 
@@ -63,7 +64,8 @@ class ViceLauncherApp(Gtk.Application):
         Gtk.Application.do_startup(self)
         settings = port_store.load_settings()
         proxy.apply(settings)
-        theme.install(theme.resolve(settings.theme))
+        theme.install_name(settings.theme)
+        app_icon.sync_app_icon(christmas_active(settings))
 
     def do_activate(self) -> None:
         # A second launch lands here in the first instance: raise the window instead of opening another.

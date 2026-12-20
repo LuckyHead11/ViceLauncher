@@ -397,7 +397,7 @@ class ConsoleWindow(Gtk.Window):
             value = float(fps)
         except (TypeError, ValueError):
             return False
-        if not math.isfinite(value) or value <= 0:
+        if not math.isfinite(value) or value <= 0 or value > session_reports.MAX_TRACKED_FPS:
             return False
         self._last_fps = value
         self._fallback.append(Reading(max(0.0, time.monotonic() - self._started), value))

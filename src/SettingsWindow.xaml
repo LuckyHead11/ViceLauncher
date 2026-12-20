@@ -26,6 +26,8 @@
         <TextBlock Text="SETTINGS" Style="{StaticResource ColHead}" Margin="10,0,0,10"/>
         <RadioButton x:Name="NavGeneral" Style="{StaticResource Nav}" Content="General" Tag="general"
                      GroupName="settingsNav" IsChecked="True" Checked="Nav_Checked"/>
+        <RadioButton x:Name="NavAppearance" Style="{StaticResource Nav}" Content="Appearance" Tag="appearance"
+                     GroupName="settingsNav" Checked="Nav_Checked"/>
         <RadioButton x:Name="NavUpdates" Style="{StaticResource Nav}" Content="Updates" Tag="updates"
                      GroupName="settingsNav" Checked="Nav_Checked"/>
         <RadioButton x:Name="NavRuntime" Style="{StaticResource Nav}" Content="Runtime" Tag="runtime"
@@ -45,7 +47,7 @@
         <!-- ============================== GENERAL -->
         <StackPanel x:Name="SecGeneral">
           <TextBlock Text="General" FontSize="20" FontWeight="SemiBold"/>
-          <TextBlock Text="The folders, the look, and what happens when you press Play."
+          <TextBlock Text="The folders and what happens when you press Play."
                      Style="{StaticResource Meta}" Margin="0,4,0,16"/>
 
           <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
@@ -135,26 +137,6 @@
           <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
                   BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,0,0,14">
             <StackPanel>
-              <TextBlock Text="Look" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,10"/>
-              <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4"
-                      Padding="2" HorizontalAlignment="Left">
-                <StackPanel Orientation="Horizontal">
-                  <RadioButton x:Name="DarkRadio" Style="{StaticResource Segment}" Content="Dark"
-                               GroupName="theme" Checked="Theme_Checked" Padding="14,5"/>
-                  <RadioButton x:Name="LightRadio" Style="{StaticResource Segment}" Content="Light"
-                               GroupName="theme" Checked="Theme_Checked" Padding="14,5"/>
-                  <RadioButton x:Name="SystemRadio" Style="{StaticResource Segment}" Content="System"
-                               GroupName="theme" Checked="Theme_Checked" Padding="14,5"/>
-                </StackPanel>
-              </Border>
-              <TextBlock Text="Dark is the default. System follows Windows' light or dark setting."
-                         Style="{StaticResource Meta}" FontSize="11" Margin="0,10,0,0"/>
-            </StackPanel>
-          </Border>
-
-          <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
-                  BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,0,0,14">
-            <StackPanel>
               <TextBlock Text="Opens on" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,10"/>
               <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4"
                       Padding="2" HorizontalAlignment="Left">
@@ -202,6 +184,48 @@
                         Checked="ShareCheck_Changed" Unchecked="ShareCheck_Changed"/>
               <TextBlock Style="{StaticResource Meta}" Margin="24,0,0,0"
                          Text="CPU, RAM and GPU, the port, and how it ran. No name, no account, no address. Details on the board's privacy page."/>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+
+        <!-- ============================== APPEARANCE -->
+        <StackPanel x:Name="SecAppearance" Visibility="Collapsed">
+          <TextBlock Text="Appearance" FontSize="20" FontWeight="SemiBold"/>
+          <TextBlock Text="Themes, motion and seasonal decorations."
+                     Style="{StaticResource Meta}" Margin="0,4,0,16"/>
+
+          <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
+                  BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,0,0,14">
+            <StackPanel>
+              <TextBlock Text="Theme" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,10"/>
+              <ComboBox x:Name="ThemePick" Width="280" HorizontalAlignment="Left"
+                        SelectionChanged="ThemePick_Changed"/>
+              <TextBlock Text="Dark, Light and System follow the desktop; five extra palettes are built in: Nord, Tokyo Night, Catppuccin Mocha, Gruvbox Dark and Rosé Pine Dawn."
+                         Style="{StaticResource Meta}" FontSize="11" Margin="0,10,0,0" TextWrapping="Wrap" MaxWidth="560" HorizontalAlignment="Left"/>
+            </StackPanel>
+          </Border>
+
+          <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
+                  BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,0,0,14">
+            <StackPanel>
+              <TextBlock Text="Motion" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,10"/>
+              <CheckBox x:Name="ReduceMotionCheck" Style="{StaticResource Check}"
+                        Content="Reduce motion" Checked="Motion_Changed" Unchecked="Motion_Changed"/>
+              <TextBlock Text="Turns off tab and page transition animations."
+                         Style="{StaticResource Meta}" FontSize="11" Margin="24,4,0,0" TextWrapping="Wrap"/>
+            </StackPanel>
+          </Border>
+
+          <Border x:Name="WinterCard" Background="{DynamicResource PanelBrush}"
+                  BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="16">
+            <StackPanel x:Name="FestiveOptions">
+              <TextBlock Text="Winter" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,10"/>
+              <CheckBox x:Name="FestiveCheck" Style="{StaticResource Check}"
+                        Content="Christmas decorations"
+                        ToolTip="Santa hat, string lights and snowflakes in the main window"
+                        Checked="Festive_Changed" Unchecked="Festive_Changed"/>
+              <TextBlock Text="Santa hat, lights and snowflakes. Automatically off from January 2; this setting returns on November 15."
+                         Style="{StaticResource Meta}" FontSize="11" Margin="24,4,0,0" TextWrapping="Wrap"/>
             </StackPanel>
           </Border>
         </StackPanel>

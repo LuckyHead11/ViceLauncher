@@ -93,6 +93,8 @@ class Settings(JsonModel):
     game_folder: Optional[str] = None
     workspace_root: Optional[str] = None
     theme: str = "dark"
+    christmas_decorations: bool = True   # off automatically from Jan 2; toggle also turns them off
+    reduced_motion: bool = False         # turn off decorative tab, hover and page transitions
     selected_port: Optional[str] = None
     favorite_port: Optional[str] = None   # the one port pinned to the Play screen
     recent_ports: list = field(default_factory=list)  # newest first, the Play screen reads the first four
@@ -632,6 +634,19 @@ class GameFolderScan:
 
 def utc_now() -> _dt.datetime:
     return _dt.datetime.now(_dt.timezone.utc)
+
+
+def christmas_season_active(today: Optional[_dt.date] = None) -> bool:
+    """Nov 15 through Jan 1: when the decorations and their settings toggle are shown."""
+    day = today or _dt.date.today()
+    return (day.month == 11 and day.day >= 15) or day.month == 12 or (day.month == 1 and day.day == 1)
+
+
+def christmas_active(settings: Settings, today: Optional[_dt.date] = None) -> bool:
+    """The subtle Christmas ornaments: user toggle on and in the seasonal window."""
+    if not getattr(settings, "christmas_decorations", True):
+        return False
+    return christmas_season_active(today)
 
 
 def utc_iso(when: Optional[_dt.datetime] = None) -> str:

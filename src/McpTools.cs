@@ -334,8 +334,9 @@ public partial class MainWindow
                 s.LogLevel = level; value = level; break;
             case "theme":
                 var theme = text.ToLowerInvariant();
-                if (theme is not ("dark" or "light" or "system"))
-                    throw new ArgumentException("theme must be dark, light or system.");
+                if (!App.ThemeOptions.Any(o => o.Pref == theme))
+                    throw new ArgumentException("theme must be one of: " +
+                        string.Join(", ", App.ThemeOptions.Select(o => o.Pref)) + ".");
                 s.Theme = theme; value = theme;
                 ApplyTheme(theme);
                 ApplyWindowTheme();

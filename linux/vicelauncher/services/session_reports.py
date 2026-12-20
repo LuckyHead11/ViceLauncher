@@ -23,6 +23,7 @@ from typing import Callable, List, Optional
 from . import paths, system_monitor
 
 SKIP_SECONDS = 120.0
+MAX_TRACKED_FPS = 500.0
 KEEP_PER_PORT = 20
 BANDS = [
     ("<15", 0.0, 15.0), ("15-20", 15.0, 20.0), ("20-25", 20.0, 25.0), ("25-30", 25.0, 30.0),
@@ -118,19 +119,26 @@ def parse_line(raw: str, at: float) -> Optional[Reading]:
         median = float(victory.group("median") or 0)
         if median <= 0:
             return None
+        fps = 1000.0 / median
+        if not math.isfinite(fps) or fps <= 0 or fps > MAX_TRACKED_FPS:
+            return None
         p95 = float(victory.group("p95") or 0) or None
         p99 = float(victory.group("p99") or 0) or None
+        low5 = 1000.0 / p95 if p95 else None
+        low1 = 1000.0 / p99 if p99 else None
+        if low5 is not None and low5 > MAX_TRACKED_FPS:
+            low5 = None
+        if low1 is not None and low1 > MAX_TRACKED_FPS:
+            low1 = None
         frames = int(victory.group("frames") or 0)
-        return Reading(at, 1000.0 / median,
-                       1000.0 / p95 if p95 else None,
-                       1000.0 / p99 if p99 else None, frames)
+        return Reading(at, fps, low5, low1, frames)
     larp = _LARP.search(line)
     if larp:
         lower = line.lower()
         if any(word in lower for word in _NOT_FPS):
             return None
         fps = float(larp.group("fps"))
-        if fps <= 0 or not math.isfinite(fps):
+        if fps <= 0 or not math.isfinite(fps) or fps > MAX_TRACKED_FPS:
             return None
         return Reading(at, fps)
     return None
@@ -155,7 +163,8 @@ def band_of(fps: float) -> str:
 
 def compute(samples: List[Reading], seconds: float, skip: float = SKIP_SECONDS) -> Stats:
     """The report's figures: time-weighted (a reading stands for the time until the next)."""
-    valid = [s for s in samples if math.isfinite(s.fps) and s.fps >= 0]
+    valid = [s for s in samples
+             if math.isfinite(s.fps) and 0 <= s.fps <= MAX_TRACKED_FPS]
     kept = [s for s in valid if s.at >= skip]
     whole = False
     if not kept and valid:

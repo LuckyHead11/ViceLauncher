@@ -92,7 +92,11 @@ def port_crash_url(effort: Effort, exit_code: int, log: str, settings: Settings,
 
     tail = sanitize(failure_classifier.tail(log, 60), effort, settings)
     if len(tail) > 3000:
-        tail = tail[:3000]
+        # Keep the end: the crash or error line is the newest one, not the oldest.
+        tail = tail[-3000:]
+        first_nl = tail.find("\n")
+        if 0 <= first_nl < 200:
+            tail = tail[first_nl + 1:]
 
     system = sanitize(f"{rig.os} · {rig.gpu_name} ({rig.vram_gb} GB) · {rig.cpu} · {rig.ram_gb} GB RAM",
                       effort, settings)
