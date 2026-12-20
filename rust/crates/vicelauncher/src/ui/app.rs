@@ -184,12 +184,13 @@ impl LauncherApp {
 impl Render for LauncherApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = self.palette_for(window);
+        let system_dark = Self::system_dark(window);
         let body: AnyElement = match self.shell.active_tab {
             Tab::Play => pages::play::render(self, p, cx),
             Tab::Ports => pages::ports::render(self, p, cx),
             Tab::Mods => pages::placeholder("MODS", "Community mods", p),
             Tab::Statistics => pages::placeholder("STATISTICS", "Session history", p),
-            Tab::Settings => pages::settings::render(self, p, cx),
+            Tab::Settings => pages::settings::render(self, p, cx, system_dark),
         };
         div()
             .size_full()

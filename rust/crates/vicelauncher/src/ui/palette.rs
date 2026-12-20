@@ -269,6 +269,21 @@ mod tests {
     }
 
     #[test]
+    fn every_theme_option_previews_a_concrete_palette() {
+        for (id, name) in THEME_OPTIONS {
+            if id == "system" {
+                assert_eq!(palette(id, true).id, "dark");
+                assert_eq!(palette(id, false).id, "light");
+            } else {
+                assert_eq!(palette(id, true).id, id);
+                assert_eq!(palette(id, false).id, id);
+                assert_eq!(palette(id, true).name, name);
+                assert_eq!(palette(id, false).name, name);
+            }
+        }
+    }
+
+    #[test]
     fn palette_resolution_handles_system_unknown_and_whitespace() {
         assert_eq!(palette("system", true).id, "dark");
         assert_eq!(palette("system", false).id, "light");
