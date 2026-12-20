@@ -10,7 +10,7 @@ from urllib.parse import quote
 from gi.repository import Gdk, GdkPixbuf, Gio, Gtk
 
 from ..services import activity, http, mods, paths, port_store, runners
-from .widgets import (Bar, background, box, button, chip, count_text, divider, label, margins, open_uri, style_window, ui)
+from .widgets import (Bar, background, box, button, chip, confirm, count_text, divider, label, margins, open_uri, style_window, ui)
 
 SORTS = ("Most used", "Most stars", "Newest", "A to Z")
 

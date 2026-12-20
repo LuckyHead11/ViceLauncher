@@ -3097,6 +3097,13 @@ def run() -> int:
 
     guard("build path", build_path)
 
+    def mods_view_dialogs():
+        from ..ui import mods_view, widgets
+        check("Mods view uses the shared confirm dialog for its prompts",
+              getattr(mods_view, "confirm", None) is widgets.confirm)
+
+    guard("mods view dialogs", mods_view_dialogs)
+
     # A failed update must leave a working install playable: its downloads and checksums fail
     # before anything on disk changes, so Play cannot disappear with the old build still there.
     check("a tracker's private build is named as one",
