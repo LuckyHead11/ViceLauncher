@@ -1,0 +1,31 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/vl-core",
+    "crates/vl-platform",
+    "crates/vl-services",
+    "crates/vicelauncher",
+]
+
+[workspace.package]
+version = "0.1.0-dev"
+edition = "2024"
+license = "Apache-2.0"
+rust-version = "1.98"
+
+[workspace.dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+vl-core = { path = "crates/vl-core" }
+vl-platform = { path = "crates/vl-platform" }
+vl-services = { path = "crates/vl-services" }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

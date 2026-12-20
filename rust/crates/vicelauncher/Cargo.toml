@@ -1,0 +1,18 @@
+[package]
+name = "vicelauncher"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "vicelauncher"
+path = "src/main.rs"
+
+[dependencies]
+vl-services.workspace = true
+
+[dev-dependencies]
