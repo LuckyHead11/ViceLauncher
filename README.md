@@ -70,7 +70,7 @@ installed port, add your own mod file, and launch a port with or without its mod
 | ![The Mods tab](screenshots/mods.png) | ![A mod's page](screenshots/mod.png) |
 | *The Mods tab, filtered to one port: PortWatch's catalogue, with what works here and what is installed.* | *A mod's page: banner, what it does, each port's tester answer, and the install card with the menu key note and install state.* |
 
-The screenshots are the launcher's own windows from the current **2.6.2** build (Windows client,
+The screenshots are the launcher's own windows from the current **2.6.3** build (Windows client,
 Dark theme, seasonal ornaments off for a clean capture), plus the live Vice Board. The Statistics
 tab uses real reports so every graph has data; the rest show this machine's real library, mods and
 board. The reference manifest is in [`screenshots/README.md`](screenshots/README.md).
