@@ -13,8 +13,8 @@ More commands arrive with the desktop port. Exit codes: 0 ok, 1 failed, 2 usage.
 fn main() -> ExitCode {
     let first = env::args().nth(1);
     let Some(flag) = first else {
-        eprintln!("Unknown command. Try --help.");
-        return ExitCode::from(2);
+        vicelauncher_app::ui::run();
+        return ExitCode::SUCCESS;
     };
 
     match flag.to_ascii_lowercase().as_str() {

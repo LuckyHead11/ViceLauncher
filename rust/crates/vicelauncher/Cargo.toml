@@ -8,11 +8,18 @@ rust-version.workspace = true
 [lints]
 workspace = true
 
+[lib]
+name = "vicelauncher_app"
+path = "src/lib.rs"
+
 [[bin]]
 name = "vicelauncher"
 path = "src/main.rs"
 
 [dependencies]
+anyhow.workspace = true
+gpui.workspace = true
+gpui_platform.workspace = true
 vl-platform.workspace = true
 vl-services.workspace = true
 
