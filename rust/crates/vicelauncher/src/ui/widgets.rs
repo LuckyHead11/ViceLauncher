@@ -109,42 +109,69 @@ pub fn primary_button(
     label: impl Into<SharedString>,
     palette: &Palette,
 ) -> Stateful<Div> {
+    primary_button_sized(id, label, palette, 13.0, 22.0, 9.0, None)
+}
+
+/// Primary action: theme outline gradient (2px), panel fill, hover Panel2.
+pub fn primary_button_sized(
+    id: &'static str,
+    label: impl Into<SharedString>,
+    palette: &Palette,
+    font_size: f32,
+    pad_x: f32,
+    pad_y: f32,
+    min_width: Option<f32>,
+) -> Stateful<Div> {
     let label = label.into();
     let outline = extra(palette.id).outline;
-    div()
+    let mut root = div()
         .id(id)
         .role(Role::Button)
         .aria_label(label.clone())
         .cursor_pointer()
+        .group(id)
         .relative()
-        .rounded(px(10.0))
+        .rounded(px(8.0))
         .p(px(2.0))
         .overflow_hidden()
-        .hover(|style| style.opacity(0.92))
-        .active(|style| style.opacity(0.8))
-        .child(gradient_fill(outline, 90.0, palette))
-        .child(
-            div()
-                .relative()
-                .flex()
-                .items_center()
-                .justify_center()
-                .min_h(px(36.0))
-                .px(px(22.0))
-                .py(px(8.0))
-                .rounded(px(8.0))
-                .bg(rgb(palette.panel))
-                .text_color(rgb(palette.text))
-                .text_size(px(13.0))
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(label),
-        )
+        .active(|style| style.opacity(0.72));
+    if let Some(width) = min_width {
+        root = root.min_w(px(width));
+    }
+    root.child(gradient_fill(outline, 90.0, palette)).child(
+        div()
+            .group_hover(id, |style| style.bg(rgb(palette.panel2)))
+            .relative()
+            .flex()
+            .items_center()
+            .justify_center()
+            .px(px((pad_x - 2.0).max(0.0)))
+            .py(px((pad_y - 2.0).max(0.0)))
+            .rounded(px(6.0))
+            .bg(rgb(palette.panel))
+            .text_color(rgb(palette.text))
+            .text_size(px(font_size))
+            .font_weight(FontWeight::SEMIBOLD)
+            .child(label),
+    )
 }
 
 pub fn secondary_button(
     id: &'static str,
     label: impl Into<SharedString>,
     palette: &Palette,
+) -> Stateful<Div> {
+    secondary_button_sized(id, label, palette, 13.0, 16.0, 8.0)
+}
+
+/// Secondary action: Panel2 fill, 1px line border.
+pub fn secondary_button_sized(
+    id: &'static str,
+    label: impl Into<SharedString>,
+    palette: &Palette,
+    font_size: f32,
+    pad_x: f32,
+    pad_y: f32,
 ) -> Stateful<Div> {
     let label = label.into();
     div()
@@ -156,16 +183,16 @@ pub fn secondary_button(
         .items_center()
         .justify_center()
         .min_h(px(32.0))
-        .px(px(16.0))
-        .py(px(8.0))
+        .px(px(pad_x))
+        .py(px(pad_y))
         .rounded(px(8.0))
         .bg(rgb(palette.panel2))
         .border_1()
         .border_color(rgb(palette.line))
         .text_color(rgb(palette.text))
-        .text_size(px(13.0))
+        .text_size(px(font_size))
         .font_weight(FontWeight::SEMIBOLD)
-        .hover(|style| style.opacity(0.86))
+        .hover(|style| style.border_color(rgb(palette.accent)).opacity(0.86))
         .active(|style| style.opacity(0.72))
         .child(label)
 }
@@ -186,10 +213,9 @@ pub fn secondary_icon_button(
         .flex()
         .items_center()
         .justify_center()
-        .gap_1()
-        .min_h(px(30.0))
+        .min_h(px(34.0))
         .px(px(12.0))
-        .py(px(6.0))
+        .py(px(8.0))
         .rounded(px(8.0))
         .bg(rgb(palette.panel2))
         .border_1()
@@ -197,7 +223,7 @@ pub fn secondary_icon_button(
         .text_color(rgb(palette.text))
         .text_size(px(12.0))
         .font_weight(FontWeight::SEMIBOLD)
-        .hover(|style| style.opacity(0.86))
+        .hover(|style| style.border_color(rgb(palette.accent)).opacity(0.86))
         .active(|style| style.opacity(0.72))
         .child(
             svg()
@@ -205,13 +231,25 @@ pub fn secondary_icon_button(
                 .size(px(14.0))
                 .text_color(rgb(palette.accent)),
         )
-        .child(label)
+        .child(div().ml(px(7.0)).child(label))
 }
 
 pub fn ghost_button(
     id: &'static str,
     label: impl Into<SharedString>,
     palette: &Palette,
+) -> Stateful<Div> {
+    ghost_button_sized(id, label, palette, 13.0, 10.0, 6.0)
+}
+
+/// Quiet action: muted text, transparent, outline ring appears on hover.
+pub fn ghost_button_sized(
+    id: &'static str,
+    label: impl Into<SharedString>,
+    palette: &Palette,
+    font_size: f32,
+    pad_x: f32,
+    pad_y: f32,
 ) -> Stateful<Div> {
     let label = label.into();
     div()
@@ -223,13 +261,15 @@ pub fn ghost_button(
         .items_center()
         .justify_center()
         .min_h(px(32.0))
-        .px(px(10.0))
-        .py(px(6.0))
+        .px(px(pad_x))
+        .py(px(pad_y))
         .rounded(px(8.0))
+        .border_1()
+        .border_color(gpui::rgba(0x00000000))
         .text_color(rgb(palette.muted))
-        .text_size(px(13.0))
+        .text_size(px(font_size))
         .font_weight(FontWeight::SEMIBOLD)
-        .hover(|style| style.bg(rgb(palette.panel2)).text_color(rgb(palette.text)))
+        .hover(|style| style.border_color(rgb(palette.accent)).opacity(0.86))
         .active(|style| style.opacity(0.72))
         .child(label)
 }
@@ -248,17 +288,17 @@ pub fn danger_button(
         .flex()
         .items_center()
         .justify_center()
-        .min_h(px(30.0))
+        .min_h(px(32.0))
         .px(px(12.0))
-        .py(px(5.0))
+        .py(px(6.0))
         .rounded(px(8.0))
         .border_1()
         .border_color(rgb(palette.danger))
         .text_color(rgb(palette.danger))
         .text_size(px(12.5))
         .font_weight(FontWeight::SEMIBOLD)
-        .hover(|style| style.opacity(0.82))
-        .active(|style| style.opacity(0.7))
+        .hover(|style| style.opacity(0.86).bg(rgb(palette.danger).opacity(0.12)))
+        .active(|style| style.opacity(0.72).bg(rgb(palette.danger).opacity(0.2)))
         .child(label)
 }
 
@@ -372,24 +412,107 @@ pub fn quick_tile(
         .cursor_pointer()
         .flex_1()
         .min_w(px(0.0))
+        .min_h(px(44.0))
         .flex()
         .flex_col()
-        .gap_1()
-        .p(px(14.0))
-        .min_h(px(92.0))
+        .px(px(14.0))
+        .py(px(12.0))
         .rounded(px(12.0))
         .bg(rgb(palette.play_card))
         .border_1()
         .border_color(rgb(palette.line))
         .hover(|style| style.border_color(rgb(palette.accent)))
-        .active(|style| style.opacity(0.82))
-        .child(eyebrow(heading, palette))
+        .active(|style| style.bg(rgb(palette.panel2)))
+        .child(
+            div()
+                .text_size(px(11.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(palette.muted))
+                .child(heading),
+        )
+        .child(
+            div()
+                .mt(px(5.0))
+                .text_size(px(14.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(palette.text))
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis()
+                .child(title),
+        )
+        .child(
+            div()
+                .mt(px(3.0))
+                .text_size(px(11.0))
+                .text_color(rgb(palette.muted))
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis()
+                .child(detail),
+        )
+        .child(
+            div()
+                .mt(px(9.0))
+                .text_size(px(11.5))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(palette.accent))
+                .child("Open in Ports"),
+        )
+}
+
+/// A 220px "recently played" tile on Play: same PlayTile chrome, shorter copy.
+pub fn recent_tile(
+    id: &'static str,
+    title: impl Into<SharedString>,
+    detail: impl Into<SharedString>,
+    palette: &Palette,
+) -> Stateful<Div> {
+    let title = title.into();
+    let detail = detail.into();
+    div()
+        .id(id)
+        .role(Role::Button)
+        .aria_label(title.clone())
+        .cursor_pointer()
+        .flex()
+        .flex_col()
+        .w(px(220.0))
+        .min_h(px(44.0))
+        .px(px(14.0))
+        .py(px(12.0))
+        .rounded(px(12.0))
+        .bg(rgb(palette.play_card))
+        .border_1()
+        .border_color(rgb(palette.line))
+        .hover(|style| style.border_color(rgb(palette.accent)))
+        .active(|style| style.bg(rgb(palette.panel2)))
         .child(
             div()
                 .text_size(px(13.0))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(palette.text))
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis()
                 .child(title),
         )
-        .child(meta_text(detail, palette))
+        .child(
+            div()
+                .mt(px(3.0))
+                .text_size(px(11.0))
+                .text_color(rgb(palette.muted))
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis()
+                .child(detail),
+        )
+        .child(
+            div()
+                .mt(px(8.0))
+                .text_size(px(11.5))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(palette.accent))
+                .child("Open in Ports"),
+        )
 }

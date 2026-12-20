@@ -140,7 +140,7 @@ fn summary_cell(value: String, label: &'static str, color: u32, muted: u32) -> D
         .flex_col()
         .child(
             div()
-                .font_family("Cascadia Mono")
+                .font_family(super::super::fonts::mono())
                 .text_size(px(23.0))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(color))
@@ -424,6 +424,11 @@ fn mod_card(
     if installed {
         card = card.border_2().border_color(rgb(p.success));
     }
+    card = card.hover(move |style| {
+        style
+            .border_color(rgb(if installed { p.success } else { p.accent }))
+            .bg(rgb(p.panel2))
+    });
     let id = entry.id.clone();
     card.on_click(cx.listener(move |this, _, _, cx| {
         this.mods_detail = Some(id.clone());
@@ -740,7 +745,7 @@ fn render_detail(
                             div()
                                 .flex_1()
                                 .min_w(px(0.0))
-                                .font_family("Cascadia Mono")
+                                .font_family(super::super::fonts::mono())
                                 .text_size(px(12.0))
                                 .text_color(rgb(p.text))
                                 .overflow_hidden()

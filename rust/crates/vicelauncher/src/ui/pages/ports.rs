@@ -1,7 +1,9 @@
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, Context, Div, FontWeight, Role, SharedString, Stateful, div, px, rgb, rgba,
+    Animation, AnimationExt as _, AnyElement, Context, Div, FontWeight, Role, SharedString,
+    Stateful, div, px, rgb, rgba,
 };
+use std::time::Duration;
 
 use super::super::app::LauncherApp;
 use super::super::palette::Palette;
@@ -19,7 +21,7 @@ const GOLD_RING: &[(u32, f32)] = &[
 
 fn mono(text: impl Into<SharedString>, size: f32, color: u32) -> Div {
     div()
-        .font_family("Cascadia Mono")
+        .font_family(super::super::fonts::mono())
         .text_size(px(size))
         .text_color(rgb(color))
         .child(text.into())
@@ -33,6 +35,11 @@ fn mini_ghost(label: &'static str, p: &Palette) -> Div {
         .text_size(px(11.0))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(rgb(p.muted))
+        .cursor_pointer()
+        .rounded(px(6.0))
+        .px(px(8.0))
+        .py(px(3.0))
+        .hover(|style| style.bg(rgb(p.panel2)).opacity(0.9))
         .child(label)
 }
 
@@ -114,30 +121,21 @@ fn port_row(
             .text_color(rgb(name_color))
             .child(row.name.clone()),
     );
-    if row.verified {
+    if row.trend > 0 {
         name_line = name_line.child(
             div()
                 .ml(px(5.0))
-                .text_size(px(10.0))
+                .text_size(px(11.0))
                 .text_color(rgb(p.success))
                 .child("▲"),
         );
-    }
-    if row.notice.is_some() {
+    } else if row.trend < 0 {
         name_line = name_line.child(
             div()
-                .ml(px(6.0))
-                .w(px(14.0))
-                .h(px(14.0))
-                .rounded(px(2.0))
-                .bg(rgb(p.warn))
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_size(px(10.0))
-                .font_weight(FontWeight::BOLD)
-                .text_color(rgb(p.window))
-                .child("!"),
+                .ml(px(5.0))
+                .text_size(px(11.0))
+                .text_color(rgb(p.danger))
+                .child("▼"),
         );
     }
     name_line = name_line
@@ -145,18 +143,22 @@ fn port_row(
             div()
                 .ml(px(8.0))
                 .mr(px(4.0))
-                .font_family("Cascadia Mono")
+                .font_family(super::super::fonts::mono())
                 .text_size(px(11.0))
                 .text_color(rgb(p.muted))
                 .child("FIT"),
         )
-        .child(mono(
-            row.score
-                .map(|score| score.to_string())
-                .unwrap_or_else(|| "—".to_owned()),
-            11.0,
-            p.text,
-        ));
+        .child(
+            div()
+                .font_family(super::super::fonts::mono())
+                .text_size(px(11.0))
+                .text_color(rgb(p.text))
+                .child(if row.has_build() {
+                    row.score.unwrap_or(0).to_string()
+                } else {
+                    "-".to_owned()
+                }),
+        );
 
     let mut chips = div().mt(px(5.0)).flex().items_center();
     let mut first_chip = true;
@@ -165,7 +167,9 @@ fn port_row(
         labels.push("NATIVE LINUX".to_owned());
     }
     for label in &labels {
-        let mut chip = row_chip(label, gpu_color(label, theme, p), p);
+        let mut chip = row_chip(label, gpu_color(label, theme, p), p)
+            .px(px(4.0))
+            .py(px(0.0));
         if !first_chip {
             chip = chip.ml(px(4.0));
         }
@@ -175,17 +179,17 @@ fn port_row(
     chips = chips.child(
         div()
             .ml(px(5.0))
-            .font_family("Cascadia Mono")
+            .font_family(super::super::fonts::mono())
             .text_size(px(11.0))
             .text_color(rgb(p.muted))
-            .child(format!("{:.1}%", row.progress)),
+            .child(vl_services::score::percent_text(row.percent)),
     );
 
     let rank = div()
         .w(px(26.0))
         .pt(px(7.0))
         .self_start()
-        .font_family("Cascadia Mono")
+        .font_family(super::super::fonts::mono())
         .text_size(px(11.0))
         .text_color(rgb(p.muted))
         .child(format!("{:02}", index + 1));
@@ -194,6 +198,8 @@ fn port_row(
         .relative()
         .w_full()
         .min_h(px(54.0))
+        .pl(px(16.0))
+        .pr(px(10.0))
         .flex()
         .items_center()
         .rounded(px(4.0))
@@ -237,71 +243,117 @@ fn port_row(
     }))
 }
 
+fn field_label(text: &'static str, p: &Palette) -> Div {
+    div()
+        .mb(px(4.0))
+        .text_size(px(11.0))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(rgb(p.muted))
+        .child(text)
+}
+
+fn side_divider(p: &Palette) -> Div {
+    div()
+        .mt(px(12.0))
+        .mb(px(10.0))
+        .w_full()
+        .h(px(1.0))
+        .bg(rgb(p.line))
+}
+
 fn metric_cell(
     label: &'static str,
     value: impl Into<SharedString>,
-    sub: &'static str,
+    sub: impl Into<SharedString>,
     strong: bool,
     first: bool,
     p: &Palette,
 ) -> Div {
-    let mut cell = div().flex_1().min_w(px(0.0)).px(px(18.0)).flex().flex_col();
-    if !first {
-        cell = cell.border_l_1().border_color(rgb(p.line)).pl(px(24.0));
+    let mut cell = div().flex_1().min_w(px(0.0)).flex().flex_col();
+    if first {
+        cell = cell.pr(px(18.0));
+    } else {
+        cell = cell.border_l_1().border_color(rgb(p.line)).px(px(18.0));
     }
-    cell.child(
-        div()
-            .text_size(px(11.0))
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(rgb(p.muted))
-            .child(label),
-    )
-    .child(
-        div()
-            .text_size(px(26.0))
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(rgb(if strong { p.text } else { p.muted }))
-            .child(value.into()),
-    )
-    .child(
-        div()
-            .text_size(px(11.0))
-            .text_color(rgb(p.muted))
-            .child(sub),
-    )
+    cell.child(field_label(label, p))
+        .child(
+            div()
+                .text_size(px(26.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(if strong { p.text } else { p.muted }))
+                .child(value.into()),
+        )
+        .child(
+            div()
+                .mt(px(2.0))
+                .text_size(px(11.0))
+                .text_color(rgb(p.muted))
+                .child(sub.into()),
+        )
 }
 
-fn kv_line(label: &'static str, value: impl Into<SharedString>, p: &Palette) -> Div {
+fn version_line(label: &'static str, value: impl Into<SharedString>, p: &Palette) -> Div {
     div()
         .flex()
         .items_center()
-        .gap_2()
-        .py(px(2.0))
+        .mb(px(3.0))
         .child(
             div()
-                .w(px(60.0))
+                .mr(px(8.0))
                 .text_size(px(11.0))
                 .text_color(rgb(p.muted))
                 .child(label),
         )
         .child(
             div()
-                .font_family("Cascadia Mono")
+                .font_family(super::super::fonts::mono())
                 .text_size(px(11.0))
                 .text_color(rgb(p.text))
                 .child(value.into()),
         )
 }
 
-fn duration_words(seconds: f64) -> String {
-    let seconds = seconds.max(0.0) as u64;
-    if seconds >= 3600 {
-        format!("{} h {:02} min", seconds / 3600, (seconds % 3600) / 60)
-    } else if seconds >= 60 {
-        format!("{} min {:02} s", seconds / 60, seconds % 60)
-    } else {
-        format!("{seconds} s")
+fn state_line(row: &PortRow) -> String {
+    let mut line = match row.phase.as_str() {
+        "NotInstalled" | "" => "Not installed".to_owned(),
+        "Ready" => "Ready to launch".to_owned(),
+        "Running" => "Running".to_owned(),
+        "Stopped" => "Stopped".to_owned(),
+        "Failed" => "Last install failed".to_owned(),
+        "Cancelled" => "Install cancelled".to_owned(),
+        other => other.to_owned(),
+    };
+    if let Some(at) = row.installed_at.as_deref() {
+        let ago = vl_services::ports::ago_text(at);
+        if !ago.is_empty() {
+            line.push_str(&format!(" · installed {ago}"));
+        }
     }
+    if !row.installed_ref.trim().is_empty() {
+        line.push('\n');
+        line.push_str(row.installed_ref.trim());
+    }
+    line
+}
+
+fn playtime_text(seconds: f64) -> String {
+    let seconds = seconds.max(0.0) as u64;
+    if seconds < 60 {
+        "—".to_owned()
+    } else if seconds < 3600 {
+        format!("{} min", seconds / 60)
+    } else {
+        let hours = seconds as f64 / 3600.0;
+        if hours < 10.0 {
+            format!("{hours:.1} h")
+        } else {
+            format!("{hours:.0} h")
+        }
+    }
+}
+
+fn counts(n: usize, word: &str) -> String {
+    format!("{n} {word}{}", if n == 1 { "" } else { "s" })
 }
 
 fn render_detail(
@@ -309,63 +361,69 @@ fn render_detail(
     row: &PortRow,
     index: usize,
     p: &Palette,
-    _cx: &mut Context<LauncherApp>,
+    cx: &mut Context<LauncherApp>,
 ) -> AnyElement {
     let theme = extra(p.id);
     let mut content = div().flex().flex_col();
 
-    let title_row = div()
-        .flex()
-        .items_start()
-        .justify_between()
-        .child(
-            div()
-                .text_size(px(24.0))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(rgb(p.text))
-                .child(row.name.clone()),
-        )
-        .child(mono(format!("{:02}", index + 1), 11.0, p.muted));
-    content = content.child(title_row);
-
-    let mut meta_bits = Vec::new();
-    if !row.gpu_labels.is_empty() {
-        meta_bits.push(row.gpu_labels.join("/"));
+    // ---- header (BuildHeader) ----
+    let mut meta_bits = vec![if row.gpu_labels.is_empty() {
+        "any GPU".to_owned()
+    } else {
+        row.gpu_labels.join("/")
+    }];
+    if !row.approach.trim().is_empty() {
+        meta_bits.push(row.approach.trim().to_owned());
     }
-    if !row.repo.is_empty() {
-        meta_bits.push(row.repo.clone());
-    }
-    if !row.approach.is_empty() {
-        meta_bits.push(row.approach.clone());
-    }
-    if !meta_bits.is_empty() {
-        content = content.child(
-            div()
-                .mt(px(7.0))
-                .text_size(px(11.5))
-                .text_color(rgb(p.muted))
-                .child(meta_bits.join(" · ")),
-        );
+    if !row.repo.trim().is_empty() {
+        meta_bits.push(row.repo.trim().to_owned());
     }
     content = content.child(
         div()
-            .mt(px(4.0))
-            .text_size(px(11.5))
-            .text_color(rgb(p.muted))
-            .child(if row.installed {
-                "installed on this PC · catalogue loaded"
-            } else {
-                "not installed · catalogue entry"
-            }),
+            .mb(px(10.0))
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .flex()
+                    .items_end()
+                    .justify_between()
+                    .child(
+                        div()
+                            .text_size(px(24.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(p.text))
+                            .child(row.name.clone()),
+                    )
+                    .child(
+                        div()
+                            .pb(px(4.0))
+                            .font_family(super::super::fonts::mono())
+                            .text_size(px(11.0))
+                            .text_color(rgb(p.muted))
+                            .child(format!("{:02}", index + 1)),
+                    ),
+            )
+            .child(
+                div()
+                    .mt(px(7.0))
+                    .max_w(px(900.0))
+                    .text_size(px(11.5))
+                    .text_color(rgb(p.muted))
+                    .child(meta_bits.join("   ·   ")),
+            )
+            .child(
+                div()
+                    .mt(px(4.0))
+                    .text_size(px(11.5))
+                    .text_color(rgb(p.muted))
+                    .child("reading the board."),
+            ),
     );
 
+    // ---- notices (BuildNotice) ----
     if let Some(notice) = &row.notice {
-        let mut note_text = notice.text.clone();
-        if !notice.link.is_empty() {
-            note_text.push(' ');
-        }
         let warning = div()
-            .mt(px(12.0))
             .mb(px(14.0))
             .max_w(px(720.0))
             .rounded(px(4.0))
@@ -376,20 +434,35 @@ fn render_detail(
             .py(px(11.0))
             .flex()
             .items_start()
-            .gap_2()
             .child(
                 div()
+                    .relative()
+                    .flex_none()
                     .w(px(18.0))
                     .h(px(17.0))
-                    .rounded(px(2.0))
-                    .bg(rgb(p.warn))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .text_size(px(11.0))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(rgb(p.window))
-                    .child("!"),
+                    .mt(px(1.0))
+                    .mr(px(12.0))
+                    .child(
+                        div()
+                            .absolute()
+                            .top(px(0.0))
+                            .left(px(0.0))
+                            .text_size(px(15.0))
+                            .text_color(rgb(p.warn))
+                            .child("▲"),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .bottom(px(0.0))
+                            .left(px(0.0))
+                            .right(px(0.0))
+                            .text_align(gpui::TextAlign::Center)
+                            .text_size(px(9.5))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgb(p.window))
+                            .child("!"),
+                    ),
             )
             .child(
                 div()
@@ -397,7 +470,6 @@ fn render_detail(
                     .min_w(px(0.0))
                     .flex()
                     .flex_col()
-                    .gap_1()
                     .child(
                         div()
                             .text_size(px(12.5))
@@ -407,9 +479,10 @@ fn render_detail(
                     )
                     .child(
                         div()
+                            .mt(px(2.0))
                             .text_size(px(11.5))
                             .text_color(rgb(p.muted))
-                            .child(note_text),
+                            .child(notice.text.clone()),
                     )
                     .when(!notice.link.is_empty(), |this| {
                         this.child(
@@ -420,67 +493,139 @@ fn render_detail(
                         )
                     }),
             )
-            .child(mini_ghost("Dismiss", p));
+            .child(
+                div()
+                    .flex_none()
+                    .ml(px(10.0))
+                    .child(mini_ghost("Dismiss", p)),
+            );
         content = content.child(warning);
     }
 
-    let primary_label = if row.installed { "Launch" } else { "Install" };
-    let mut actions = div()
-        .mt(px(14.0))
+    // ---- actions (BuildActions) ----
+    let mut installed_mods = 0usize;
+    for installed in &app.mods.installed {
+        if installed.port_id.eq_ignore_ascii_case(&row.id) {
+            installed_mods += 1;
+        }
+    }
+    let primary_label = if row.installed {
+        if installed_mods > 0 {
+            format!(
+                "Launch ({} {})",
+                installed_mods,
+                if installed_mods == 1 { "mod" } else { "mods" }
+            )
+        } else {
+            "Launch".to_owned()
+        }
+    } else {
+        "Install".to_owned()
+    };
+    let pinned = app
+        .snapshot
+        .settings
+        .favorite_port()
+        .is_some_and(|id| id.eq_ignore_ascii_case(&row.id));
+    let mut primary_row = div()
+        .mb(px(8.0))
         .flex()
         .flex_wrap()
         .items_center()
-        .gap_2()
-        .child(widgets::primary_button("port-launch", primary_label, p))
-        .child(widgets::secondary_button("port-mods", "Mods", p));
+        .child(widgets::primary_button_sized(
+            "port-launch",
+            primary_label,
+            p,
+            13.5,
+            24.0,
+            10.0,
+            Some(138.0),
+        ))
+        .child(widgets::secondary_button("port-mods", "Mods", p).ml(px(8.0)));
     if row.installed {
-        actions = actions
-            .child(widgets::secondary_button(
-                "port-launch-bare",
-                "Launch without mods",
+        primary_row = primary_row
+            .child(
+                widgets::secondary_button("port-launch-bare", "Launch without mods", p).ml(px(8.0)),
+            )
+            .child(
+                widgets::secondary_button("port-saves", "Save manager", p)
+                    .ml(px(8.0))
+                    .on_click({
+                        let id = row.id.clone();
+                        cx.listener(move |this, _, _, cx| {
+                            this.open_save_manager(&id);
+                            cx.notify();
+                        })
+                    }),
+            );
+    }
+    primary_row = primary_row
+        .child(
+            widgets::ghost_button(
+                "port-pin",
+                if pinned {
+                    "★ Pinned"
+                } else {
+                    "☆ Pin to Play"
+                },
                 p,
-            ))
-            .child(widgets::secondary_button("port-saves", "Save manager", p));
-    }
-    actions = actions
-        .child(widgets::ghost_button("port-pin", "★ Pin to Play", p))
-        .child(widgets::ghost_button("port-tools", "Tools", p));
-    content = content.child(actions);
-    content = content.child(div().mb(px(10.0)).child(widgets::divider(p)));
+            )
+            .ml(px(8.0)),
+        )
+        .child(widgets::ghost_button("port-tools", "Tools", p).ml(px(16.0)));
+    content = content.child(primary_row);
+    content = content.child(
+        div()
+            .mb(px(10.0))
+            .w_full()
+            .h(px(1.0))
+            .bg(rgb(p.line))
+            .opacity(0.6),
+    );
 
-    let mut links = div()
+    let mut secondary_row = div()
         .flex()
         .flex_wrap()
         .items_center()
-        .gap_2()
         .child(widgets::ghost_button("port-open-folder", "Open folder", p))
-        .child(widgets::ghost_button(
-            "port-shortcut",
-            "Desktop shortcut",
-            p,
-        ))
-        .child(widgets::secondary_icon_button(
-            "port-github",
-            "github.svg",
-            "GitHub",
-            p,
-        ))
-        .child(widgets::ghost_button("port-review", "Review", p));
-    if row.installed {
-        links = links.child(widgets::danger_button("port-uninstall", "Uninstall", p));
+        .child(widgets::ghost_button("port-shortcut", "Desktop shortcut", p).ml(px(8.0)));
+    if !row.repo.trim().is_empty()
+        || row
+            .recipe
+            .as_ref()
+            .is_some_and(|r| !r.homepage.trim().is_empty())
+    {
+        secondary_row = secondary_row.child(
+            widgets::secondary_icon_button("port-github", "github.svg", "GitHub", p).ml(px(8.0)),
+        );
     }
-    content = content.child(links);
+    let share = app
+        .snapshot
+        .settings
+        .raw("shareData")
+        .and_then(|value| value.as_bool())
+        .unwrap_or(false);
+    if share && row.installed {
+        secondary_row =
+            secondary_row.child(widgets::ghost_button("port-review", "Review", p).ml(px(8.0)));
+    }
+    if row.installed {
+        secondary_row = secondary_row
+            .child(widgets::danger_button("port-uninstall", "Uninstall", p).ml(px(8.0)));
+    }
+    content = content.child(secondary_row);
 
     if row.playtime_seconds >= 60.0 {
         content = content.child(
             div()
                 .mt(px(10.0))
+                .mb(px(12.0))
                 .text_size(px(11.5))
                 .text_color(rgb(p.muted))
                 .child(format!(
-                    "{} played · {} runs",
-                    duration_words(row.playtime_seconds),
-                    row.runs
+                    "{} played  ·  {}",
+                    playtime_text(row.playtime_seconds),
+                    counts(row.runs.max(0) as usize, "run")
                 )),
         );
     }
@@ -493,179 +638,210 @@ fn render_detail(
     content = content.child(
         div()
             .mt(px(8.0))
-            .mb(px(12.0))
             .text_size(px(11.5))
-            .text_color(rgb(if row.shaders_prepared {
-                p.success
-            } else {
-                p.muted
-            }))
+            .text_color(rgb(p.muted))
             .child(shader),
     );
 
-    let fit_sub = match row.score.unwrap_or(0) {
-        s if s >= 85 => "Strong match",
-        s if s >= 70 => "Good match",
-        s if s >= 50 => "Playable",
-        _ => "Not rated",
+    // ---- metrics band (BuildStatusBand) ----
+    let has_build = row.has_build();
+    let fit = row.score.unwrap_or(0);
+    let progress_cell = {
+        let target = (120.0 * row.percent.clamp(0.0, 100.0) / 100.0) as f32;
+        div()
+            .flex_1()
+            .min_w(px(0.0))
+            .px(px(18.0))
+            .border_l_1()
+            .border_color(rgb(p.line))
+            .flex()
+            .flex_col()
+            .child(field_label("PROGRESS", p))
+            .child(
+                div()
+                    .text_size(px(26.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(if row.percent > 0.0 { p.text } else { p.muted }))
+                    .child(if row.percent > 0.0 {
+                        vl_services::score::percent_text(row.percent)
+                    } else {
+                        "-".to_owned()
+                    }),
+            )
+            .child(
+                div()
+                    .w(px(120.0))
+                    .h(px(4.0))
+                    .mt(px(6.0))
+                    .mb(px(4.0))
+                    .rounded(px(2.0))
+                    .overflow_hidden()
+                    .bg(rgb(p.panel2))
+                    .child(
+                        div()
+                            .h_full()
+                            .w(px(0.0))
+                            .overflow_hidden()
+                            .rounded(px(2.0))
+                            .child(widgets::gradient_strip(theme.progress, 90.0, false, p))
+                            .with_animation(
+                                SharedString::from(format!("port-progress-{}", row.id)),
+                                Animation::new(Duration::from_millis(320))
+                                    .with_easing(|t| 1.0 - (1.0 - t).powi(3)),
+                                move |el, delta| el.w(px(target * delta)),
+                            ),
+                    ),
+            )
+            .child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(rgb(p.muted))
+                    .child("to a finished port"),
+            )
     };
-    let speed_value = if row.fps > 0.0 {
-        format!("{:.0} fps", row.fps)
+    let (memory_value, memory_sub, memory_strong) = if row.vram_gb > 0.0 {
+        (
+            format!("{} GB", vl_services::score::gb_text(row.vram_gb)),
+            if row.ram_gb > 0.0 {
+                format!("VRAM · {} GB RAM", vl_services::score::gb_text(row.ram_gb))
+            } else {
+                "VRAM used on the test rig".to_owned()
+            },
+            true,
+        )
+    } else if row.ram_gb > 0.0 {
+        (
+            format!("{} GB", vl_services::score::gb_text(row.ram_gb)),
+            "RAM used on the test rig".to_owned(),
+            true,
+        )
     } else {
-        "—".to_owned()
+        ("-".to_owned(), "not measured".to_owned(), false)
     };
-    let graphics_value = if row.graphics > 0 {
-        format!("{}%", row.graphics)
-    } else {
-        "—".to_owned()
-    };
-    let progress = div()
-        .flex_1()
-        .min_w(px(0.0))
-        .px(px(24.0))
-        .border_l_1()
-        .border_color(rgb(p.line))
-        .flex()
-        .flex_col()
-        .child(
-            div()
-                .text_size(px(11.0))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(rgb(p.muted))
-                .child("PROGRESS"),
-        )
-        .child(
-            div()
-                .text_size(px(26.0))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(rgb(p.text))
-                .child(format!("{:.1}%", row.progress)),
-        )
-        .child(
-            div()
-                .w(px(120.0))
-                .h(px(4.0))
-                .mt(px(5.0))
-                .mb(px(2.0))
-                .rounded(px(2.0))
-                .overflow_hidden()
-                .child(widgets::gradient_strip(theme.progress, 90.0, false, p)),
-        )
-        .child(
-            div()
-                .text_size(px(11.0))
-                .text_color(rgb(p.muted))
-                .child("to a finished port"),
-        );
-
     let metrics = div()
-        .border_t_1()
-        .border_b_1()
-        .border_color(rgb(p.line))
-        .py(px(14.0))
-        .mb(px(16.0))
-        .flex()
         .w_full()
+        .max_w(px(1200.0))
+        .flex()
         .child(metric_cell(
             "FIT FOR THIS PC",
-            row.score
-                .map(|score| score.to_string())
-                .unwrap_or_else(|| "—".to_owned()),
-            fit_sub,
-            true,
+            if has_build {
+                fit.to_string()
+            } else {
+                "-".to_owned()
+            },
+            if has_build {
+                vl_services::score::fit_label(fit)
+            } else {
+                "no playable build"
+            },
+            has_build,
             true,
             p,
         ))
-        .child(progress)
+        .child(progress_cell)
         .child(metric_cell(
             "SPEED",
-            speed_value,
-            "on the test rig",
+            if has_build {
+                format!("{:.0} fps", row.fps)
+            } else {
+                "-".to_owned()
+            },
+            if has_build {
+                "on the test rig"
+            } else {
+                "no playable build"
+            },
             false,
             false,
             p,
         ))
         .child(metric_cell(
             "GRAPHICS",
-            graphics_value,
-            "Close to the console",
+            if has_build && row.render > 0.0 {
+                format!("{:.0}%", row.render * 100.0)
+            } else {
+                "-".to_owned()
+            },
+            if has_build {
+                vl_services::score::render_label(row.render)
+            } else {
+                "no playable build"
+            },
             false,
             false,
             p,
         ))
         .child(metric_cell(
             "MEMORY USE",
-            "—",
-            "VRAM · RAM",
-            false,
+            memory_value,
+            memory_sub,
+            memory_strong,
             false,
             p,
         ));
-    content = content.child(metrics);
-
-    let gpu_text = if row.gpu_labels.is_empty() {
-        "this PC".to_owned()
-    } else {
-        row.gpu_labels.join("/")
-    };
-    let fps_part = if row.fps > 0.0 {
-        format!("{:.0} fps, ", row.fps)
-    } else {
-        String::new()
-    };
-    let reason = format!(
-        "built for {gpu_text} · {fps_part}{:.0}% of the way",
-        row.progress
-    );
     content = content.child(
         div()
-            .mt(px(-6.0))
+            .w_full()
+            .border_t_1()
+            .border_b_1()
+            .border_color(rgb(p.line))
+            .py(px(14.0))
             .mb(px(16.0))
-            .max_w(px(720.0))
-            .text_size(px(11.5))
-            .text_color(rgb(p.muted))
-            .child(reason),
-    );
-
-    // ABOUT THIS BUILD + side card.
-    let side = {
-        let mut side = widgets::panel_card(p, 10.0)
-            .w(px(300.0))
-            .p(px(16.0))
-            .pt(px(14.0))
             .flex()
             .flex_col()
+            .child(metrics)
             .child(
                 div()
-                    .text_size(px(11.0))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .mt(px(10.0))
+                    .max_w(px(720.0))
+                    .text_size(px(11.5))
                     .text_color(rgb(p.muted))
-                    .child("VERSION"),
-            )
-            .child(kv_line(
+                    .child(vl_services::score::fit_reason(row, &app.ports.rig, fit)),
+            ),
+    );
+
+    // ---- about this build (BuildBody / BuildAbout / BuildSideCard) ----
+    let side = {
+        let mut side = widgets::panel_card(p, 10.0)
+            .flex_none()
+            .w(px(300.0))
+            .px(px(16.0))
+            .py(px(14.0))
+            .flex()
+            .flex_col()
+            .child(field_label("VERSION", p))
+            .child(version_line(
                 "Installed",
                 if row.installed {
-                    if row.installed_ref.is_empty() {
+                    if row.installed_ref.trim().is_empty() {
                         "installed".to_owned()
                     } else {
-                        row.installed_ref.clone()
+                        row.installed_ref.trim().to_owned()
                     }
                 } else {
                     "not installed".to_owned()
                 },
                 p,
             ))
-            .child(kv_line("Latest", "not checked yet", p));
-        if let Some(recipe) = &row.recipe
-            && recipe.source.kind.eq_ignore_ascii_case("release")
+            .child(version_line("Latest", "not checked yet", p));
+        let pinned = app
+            .snapshot
+            .settings
+            .raw("portVersions")
+            .and_then(|map| map.get(row.id.as_str()))
+            .and_then(|value| value.as_str())
+            .map(str::trim)
+            .filter(|value| !value.is_empty());
+        if let Some(pinned) = pinned {
+            side = side.child(version_line("Pinned", pinned.to_owned(), p));
+        }
+        if row
+            .recipe
+            .as_ref()
+            .is_some_and(|recipe| recipe.source.kind.eq_ignore_ascii_case("release"))
         {
             side = side
-                .child(div().mt(px(8.0)).child(widgets::field_box(
-                    "Latest",
-                    268.0,
-                    true,
-                    p,
-                )))
+                .child(div().mt(px(8.0)).child(widgets::field_box("Latest", 268.0, true, p)))
                 .child(
                     div()
                         .mt(px(6.0))
@@ -673,8 +849,20 @@ fn render_detail(
                         .text_color(rgb(p.muted))
                         .child("The next install takes the newest stable release and its default build. Changing versions can break saves or settings."),
                 );
+        } else {
+            side = side.child(
+                div()
+                    .mt(px(6.0))
+                    .text_size(px(11.0))
+                    .text_color(rgb(p.muted))
+                    .child(if row.recipe.is_none() {
+                        "No install recipe, so there is no release list."
+                    } else {
+                        "This port installs a fixed package; there is no release list to choose from."
+                    }),
+            );
         }
-        side = side.child(div().my(px(10.0)).child(widgets::divider(p)));
+        side = side.child(side_divider(p));
         let game = app
             .snapshot
             .settings
@@ -682,17 +870,11 @@ fn render_detail(
             .map(str::to_owned)
             .unwrap_or_else(|| "not set — open Settings and pick it".to_owned());
         side = side
+            .child(field_label("GAME FOLDER", p))
             .child(
                 div()
-                    .text_size(px(11.0))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(p.muted))
-                    .child("GAME FOLDER"),
-            )
-            .child(
-                div()
-                    .mt(px(4.0))
-                    .font_family("Cascadia Mono")
+                    .mb(px(2.0))
+                    .font_family(super::super::fonts::mono())
                     .text_size(px(11.0))
                     .text_color(rgb(if app.snapshot.settings.game_folder().is_some() {
                         p.muted
@@ -701,24 +883,35 @@ fn render_detail(
                     }))
                     .child(game),
             )
-            .child(div().my(px(10.0)).child(widgets::divider(p)))
+            .child(side_divider(p))
+            .child(field_label("UPDATES", p))
+            .child(div().text_size(px(11.5)).text_color(rgb(p.muted)).child(
+                if let Some(pinned) = pinned {
+                    format!("Pinned to {pinned} · Latest follows releases")
+                } else {
+                    "Not checked yet.".to_owned()
+                },
+            ))
+            .child(side_divider(p))
+            .child(field_label("STATE", p))
             .child(
                 div()
-                    .text_size(px(11.0))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(p.muted))
-                    .child("STATE"),
-            )
-            .child(
-                div()
-                    .mt(px(4.0))
                     .text_size(px(11.5))
                     .text_color(rgb(p.muted))
-                    .child(if row.installed {
-                        format!("{} · {} runs", row.installed_ref, row.runs)
-                    } else {
-                        "Not installed on this PC.".to_owned()
-                    }),
+                    .child(state_line(row)),
+            )
+            .child(side_divider(p))
+            .child(field_label("MALWARE CHECK", p))
+            .child(
+                div()
+                    .text_size(px(11.5))
+                    .text_color(rgb(p.muted))
+                    .child("Not checked yet. Windows Defender scans the port's own programs."),
+            )
+            .child(
+                widgets::secondary_button_sized("port-scan", "Scan now", p, 13.0, 12.0, 5.0)
+                    .mt(px(10.0))
+                    .self_start(),
             );
         side
     };
@@ -729,33 +922,36 @@ fn render_detail(
     {
         recipe.notes.trim().to_owned()
     } else {
-        "No summary in the catalogue for this build.".to_owned()
+        String::new()
     };
+    let left = div()
+        .flex_1()
+        .min_w(px(0.0))
+        .flex()
+        .flex_col()
+        .child(
+            div()
+                .mb(px(8.0))
+                .child(widgets::eyebrow("ABOUT THIS BUILD", p)),
+        )
+        .when(!summary.is_empty(), |this| {
+            this.child(
+                div()
+                    .text_size(px(12.5))
+                    .text_color(rgb(p.text))
+                    .child(summary),
+            )
+        });
     content = content.child(
         div()
             .flex()
             .items_start()
-            .gap_8()
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .flex()
-                    .flex_col()
-                    .child(widgets::eyebrow("ABOUT THIS BUILD", p))
-                    .child(
-                        div()
-                            .mt(px(8.0))
-                            .max_w(px(640.0))
-                            .text_size(px(12.5))
-                            .text_color(rgb(p.text))
-                            .child(summary),
-                    ),
-            )
+            .gap(px(32.0))
+            .child(left)
             .child(side),
     );
 
-    // Options.
+    // ---- options (BuildOptionsBlock) ----
     content = content.child(div().my(px(20.0)).child(widgets::divider(p)));
     content = content.child(
         div()
@@ -829,12 +1025,13 @@ fn render_detail(
                     .flex()
                     .flex_col()
                     .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .child(box_el)
-                            .child(mono(label, 12.0, p.text)),
+                        div().flex().items_center().gap_2().child(box_el).child(
+                            div()
+                                .font_family(super::super::fonts::mono())
+                                .text_size(px(12.0))
+                                .text_color(rgb(p.text))
+                                .child(label),
+                        ),
                     )
                     .child(
                         div()
@@ -883,7 +1080,23 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
     let rows = &app.ports.rows;
     let selected_id = app.shell.selected_port.clone();
     let selected_id_ref = selected_id.as_deref();
-    let best_id = rows.first().map(|row| row.id.as_str());
+    let best_id = rows
+        .iter()
+        .filter(|row| {
+            row.percent > 0.0
+                && !row.repo.is_empty()
+                && vl_services::score::supported_here(
+                    row,
+                    &app.ports.rig,
+                    cfg!(target_os = "windows"),
+                )
+        })
+        .max_by(|a, b| {
+            a.percent
+                .partial_cmp(&b.percent)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
+        .map(|row| row.id.as_str());
 
     let header = div()
         .h(px(50.0))
@@ -1004,11 +1217,22 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                 .child("Show incompatible"),
         );
 
+    let selected_index =
+        selected_id_ref.and_then(|id| rows.iter().position(|row| row.id.eq_ignore_ascii_case(id)));
+    if let Some(index) = selected_index {
+        let mut scrolled = app.ports_scrolled_for.borrow_mut();
+        let id = selected_id_ref.unwrap_or_default();
+        if scrolled.as_deref() != Some(id) {
+            app.ports_scroll.scroll_to_item(index);
+            *scrolled = Some(id.to_owned());
+        }
+    }
     let mut list = div()
         .id("ports-list")
         .flex_1()
         .min_h(px(0.0))
         .overflow_y_scroll()
+        .track_scroll(&app.ports_scroll)
         .px(px(10.0))
         .py(px(2.0));
     for (index, row) in rows.iter().enumerate() {
@@ -1047,7 +1271,8 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
             .overflow_y_scroll()
             .child(
                 div()
-                    .px(px(28.0))
+                    .pl(px(28.0))
+                    .pr(px(46.0))
                     .pt(px(16.0))
                     .pb(px(24.0))
                     .child(render_detail(app, row, index, p, cx)),

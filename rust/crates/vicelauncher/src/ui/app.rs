@@ -3,15 +3,17 @@ use std::path::PathBuf;
 
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, App, AppContext, Bounds, Context, Div, FontWeight, IntoElement, QuitMode, Render,
-    Role, SharedString, TaskExt, TitlebarOptions, Window, WindowAppearance, WindowBounds,
-    WindowOptions, div, img, px, rgb, size,
+    Animation, AnimationExt as _, AnyElement, App, AppContext, Bounds, Context, Div, FontWeight,
+    IntoElement, QuitMode, Render, Role, ScrollHandle, SharedString, TaskExt, TitlebarOptions,
+    Window, WindowAppearance, WindowBounds, WindowOptions, div, img, px, rgb, size,
 };
 
 use super::palette::{Palette, palette};
 use super::palette_extra::extra;
+use super::save_manager::SaveManagerView;
 use super::state::{ShellState, Tab};
 use super::{assets::AppAssets, pages, widgets};
+use std::time::Duration;
 use vl_services::startup::{StartupSnapshot, load_startup};
 
 pub struct LauncherApp {
@@ -20,8 +22,14 @@ pub struct LauncherApp {
     pub(super) ports: vl_services::ports::PortsSnapshot,
     pub(super) mods: vl_services::mods::ModsSnapshot,
     pub(super) sessions: vl_services::sessions::SessionsSnapshot,
+    pub(super) hovered_tab: Option<Tab>,
     pub(super) mods_detail: Option<String>,
     pub(super) sessions_detail: Option<String>,
+    pub(super) save_manager: Option<SaveManagerView>,
+    pub(super) play: vl_services::play::PlaySnapshot,
+    pub(super) expanded_release: Option<usize>,
+    pub(super) ports_scroll: ScrollHandle,
+    pub(super) ports_scrolled_for: std::cell::RefCell<Option<String>>,
 }
 
 impl LauncherApp {
@@ -36,14 +44,21 @@ impl LauncherApp {
         let mods =
             vl_services::mods::ModsSnapshot::load(&snapshot.local_root, snapshot.assets.as_ref());
         let sessions = vl_services::sessions::SessionsSnapshot::load(&snapshot.local_root);
+        let play = vl_services::play::load(&snapshot.local_root);
         Self {
             snapshot,
             shell,
             ports,
             mods,
             sessions,
+            hovered_tab: None,
             mods_detail: None,
             sessions_detail: None,
+            save_manager: None,
+            play,
+            expanded_release: Some(0),
+            ports_scroll: ScrollHandle::new(),
+            ports_scrolled_for: std::cell::RefCell::new(None),
         }
     }
 
@@ -56,6 +71,17 @@ impl LauncherApp {
 
     pub(super) fn palette_for(&self, window: &Window) -> &'static Palette {
         palette(&self.shell.theme_pref, Self::system_dark(window))
+    }
+
+    pub(super) fn open_save_manager(&mut self, port_id: &str) {
+        let view = SaveManagerView::load(
+            &self.snapshot.local_root,
+            &self.snapshot.settings,
+            port_id,
+            &self.snapshot.catalog,
+            self.snapshot.assets.as_ref(),
+        );
+        self.save_manager = Some(view);
     }
 
     fn header(&self, p: &Palette, cx: &mut Context<Self>) -> Div {
@@ -89,32 +115,90 @@ impl LauncherApp {
         let mut tabs = div().flex().items_center().h_full();
         for tab in Tab::ALL {
             let active = self.shell.active_tab == tab;
-            let line = if active {
+            let hovered = self.hovered_tab == Some(tab);
+            let hover_target = if active { 0.35_f32 } else { 0.55_f32 };
+            let hover_bg = div()
+                .absolute()
+                .top(px(6.0))
+                .bottom(px(6.0))
+                .left(px(3.0))
+                .right(px(3.0))
+                .rounded(px(8.0))
+                .bg(rgb(p.panel2));
+            let hover_layer: AnyElement = if hovered {
+                let id = SharedString::from(format!("tab-hover-{}-{active}", tab.id()));
+                hover_bg
+                    .with_animation(
+                        id,
+                        Animation::new(Duration::from_millis(140)).with_easing(ease_out_cubic),
+                        move |el, t| el.opacity(hover_target * t),
+                    )
+                    .into_any_element()
+            } else {
+                hover_bg.opacity(0.0).into_any_element()
+            };
+
+            let target = if active {
+                44.0
+            } else if hovered {
+                32.0
+            } else {
+                26.0
+            };
+            let fill: AnyElement = if active {
                 div()
-                    .relative()
-                    .w(px(52.0))
-                    .h(px(4.0))
-                    .mt(px(5.0))
-                    .rounded(px(2.0))
-                    .overflow_hidden()
+                    .size_full()
                     .child(widgets::gradient_strip(
                         extra(p.id).tab_line,
                         90.0,
                         false,
                         p,
                     ))
+                    .into_any_element()
             } else {
                 div()
-                    .w(px(52.0))
+                    .size_full()
+                    .rounded(px(2.0))
+                    .bg(rgb(p.tab))
+                    .opacity(if hovered { 0.85 } else { 0.55 })
+                    .into_any_element()
+            };
+            let line: AnyElement = if target > 26.0 {
+                let from = 26.0_f32;
+                let duration = if active { 320 } else { 170 };
+                let ease: fn(f32) -> f32 = if active {
+                    ease_out_back
+                } else {
+                    ease_out_cubic
+                };
+                let id = SharedString::from(format!("tab-line-{}-{}", tab.id(), target as u32));
+                div()
+                    .w(px(from))
                     .h(px(4.0))
                     .mt(px(5.0))
                     .rounded(px(2.0))
-                    .bg(rgb(p.muted))
-                    .opacity(0.55)
+                    .overflow_hidden()
+                    .child(fill)
+                    .with_animation(
+                        id,
+                        Animation::new(Duration::from_millis(duration)).with_easing(ease),
+                        move |el, t| el.w(px((from + (target - from) * t).max(0.0))),
+                    )
+                    .into_any_element()
+            } else {
+                div()
+                    .w(px(26.0))
+                    .h(px(4.0))
+                    .mt(px(5.0))
+                    .rounded(px(2.0))
+                    .overflow_hidden()
+                    .child(fill)
+                    .into_any_element()
             };
-            let color = if active { p.text } else { p.tab };
+            let color = if active || hovered { p.text } else { p.tab };
             let item = div()
                 .id(SharedString::from(format!("tab-{}", tab.id())))
+                .relative()
                 .role(Role::Tab)
                 .aria_label(tab.label())
                 .cursor_pointer()
@@ -124,14 +208,21 @@ impl LauncherApp {
                 .flex_col()
                 .items_center()
                 .justify_center()
-                .rounded(px(8.0))
-                .hover(|style| style.bg(rgb(p.panel2)))
                 .active(|style| style.opacity(0.8))
                 .text_size(px(11.5))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(color))
-                .child(tab.label())
+                .child(hover_layer)
+                .child(div().relative().child(tab.label()))
                 .child(line)
+                .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                    if *hovered {
+                        this.hovered_tab = Some(tab);
+                    } else if this.hovered_tab == Some(tab) {
+                        this.hovered_tab = None;
+                    }
+                    cx.notify();
+                }))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.shell.select_tab(tab);
                     cx.notify();
@@ -206,9 +297,34 @@ impl LauncherApp {
     }
 }
 
+fn ease_out_cubic(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    1.0 - (1.0 - t).powi(3)
+}
+
+/// WPF's BackEase(Amplitude=0.45, EaseOut) for the selected tab underline.
+fn ease_out_back(t: f32) -> f32 {
+    let c1 = 1.70158_f32;
+    let c3 = c1 + 1.0;
+    1.0 + c3 * (t - 1.0).powi(3) + c1 * (t - 1.0).powi(2)
+}
+
 impl Render for LauncherApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = self.palette_for(window);
+        if self.save_manager.is_some() {
+            window.set_window_title("Save manager");
+            let body = super::save_manager::render(self, p, cx);
+            return div()
+                .size_full()
+                .font_family(super::fonts::ui())
+                .line_height(gpui::relative(1.333))
+                .text_size(px(13.0))
+                .bg(rgb(p.window))
+                .text_color(rgb(p.text))
+                .child(body);
+        }
+        window.set_window_title("ViceLauncher");
         let system_dark = Self::system_dark(window);
         let body: AnyElement = match self.shell.active_tab {
             Tab::Play => pages::play::render(self, p, cx),
@@ -217,16 +333,27 @@ impl Render for LauncherApp {
             Tab::Statistics => pages::sessions::render(self, p, cx),
             Tab::Settings => pages::settings::render(self, p, cx, system_dark),
         };
+        let detail_key = format!(
+            "{}:{}",
+            self.mods_detail.as_deref().unwrap_or(""),
+            self.sessions_detail.as_deref().unwrap_or("")
+        );
+        let page = div().size_full().child(body).with_animation(
+            SharedString::from(format!("page-{}-{detail_key}", self.shell.active_tab.id())),
+            Animation::new(Duration::from_millis(140)).with_easing(ease_out_cubic),
+            |el, t| el.opacity(t),
+        );
         div()
             .size_full()
             .flex()
             .flex_col()
-            .font_family("Segoe UI")
+            .font_family(super::fonts::ui())
+            .line_height(gpui::relative(1.333))
             .text_size(px(13.0))
             .bg(rgb(p.window))
             .text_color(rgb(p.text))
             .child(self.header(p, cx))
-            .child(div().flex_1().min_h(px(0.0)).child(body))
+            .child(div().flex_1().min_h(px(0.0)).child(page))
             .child(self.status_bar(p))
     }
 }
@@ -238,6 +365,7 @@ pub fn run() {
         .and_then(|exe| exe.parent().map(PathBuf::from))
         .unwrap_or_else(|| local_root.clone());
     let snapshot = load_startup(&local_root, &exe_dir);
+    let reduce_motion = snapshot.settings.reduce_motion();
     let assets_base = snapshot
         .assets
         .as_ref()
@@ -248,6 +376,8 @@ pub fn run() {
         .with_assets(AppAssets::new(assets_base))
         .with_quit_mode(QuitMode::LastWindowClosed)
         .run(move |cx: &mut App| {
+            super::fonts::init(&cx.text_system().all_font_names());
+            cx.set_reduce_motion(reduce_motion);
             let bounds = Bounds::centered(None, size(px(1240.0), px(800.0)), cx);
             cx.open_window(
                 WindowOptions {
