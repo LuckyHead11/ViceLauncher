@@ -10,3 +10,4 @@ workspace = true
 
 [dependencies]
 vl-core.workspace = true
+vl-platform.workspace = true

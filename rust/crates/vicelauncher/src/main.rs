@@ -27,7 +27,8 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         "--selftest" => {
-            let failures = vl_services::selftest::run().clamp(0, 255);
+            let log_path = vl_platform::app_local_root().join("selftest.log");
+            let failures = vl_services::selftest::run(&log_path).clamp(0, 255);
             ExitCode::from(failures as u8)
         }
         _ => {

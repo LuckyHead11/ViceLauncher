@@ -13,6 +13,7 @@ name = "vicelauncher"
 path = "src/main.rs"
 
 [dependencies]
+vl-platform.workspace = true
 vl-services.workspace = true
 
 [dev-dependencies]
