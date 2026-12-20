@@ -1,0 +1,63 @@
+//! Embedded stroke icon set, tinted by GPUI's SVG alpha mask at paint time.
+
+pub fn icon_bytes(path: &str) -> Option<&'static [u8]> {
+    match path {
+        "icons/play.svg" => Some(include_bytes!("../../assets/icons/play.svg")),
+        "icons/download.svg" => Some(include_bytes!("../../assets/icons/download.svg")),
+        "icons/mods.svg" => Some(include_bytes!("../../assets/icons/mods.svg")),
+        "icons/save.svg" => Some(include_bytes!("../../assets/icons/save.svg")),
+        "icons/folder.svg" => Some(include_bytes!("../../assets/icons/folder.svg")),
+        "icons/pin.svg" => Some(include_bytes!("../../assets/icons/pin.svg")),
+        "icons/wrench.svg" => Some(include_bytes!("../../assets/icons/wrench.svg")),
+        "icons/star.svg" => Some(include_bytes!("../../assets/icons/star.svg")),
+        "icons/trash.svg" => Some(include_bytes!("../../assets/icons/trash.svg")),
+        "icons/plus.svg" => Some(include_bytes!("../../assets/icons/plus.svg")),
+        "icons/lightbulb.svg" => Some(include_bytes!("../../assets/icons/lightbulb.svg")),
+        "icons/refresh.svg" => Some(include_bytes!("../../assets/icons/refresh.svg")),
+        "icons/arrow-left.svg" => Some(include_bytes!("../../assets/icons/arrow-left.svg")),
+        "icons/arrow-up-right.svg" => Some(include_bytes!("../../assets/icons/arrow-up-right.svg")),
+        "icons/monitor.svg" => Some(include_bytes!("../../assets/icons/monitor.svg")),
+        "icons/alert.svg" => Some(include_bytes!("../../assets/icons/alert.svg")),
+        "icons/check.svg" => Some(include_bytes!("../../assets/icons/check.svg")),
+        "icons/github.svg" => Some(include_bytes!("../../assets/icons/github.svg")),
+        "icons/ports.svg" => Some(include_bytes!("../../assets/icons/ports.svg")),
+        "icons/package.svg" => Some(include_bytes!("../../assets/icons/package.svg")),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_shipped_icon_is_embedded_and_unknown_paths_miss() {
+        for path in [
+            "play",
+            "download",
+            "mods",
+            "save",
+            "folder",
+            "pin",
+            "wrench",
+            "star",
+            "trash",
+            "plus",
+            "lightbulb",
+            "refresh",
+            "arrow-left",
+            "arrow-up-right",
+            "monitor",
+            "alert",
+            "check",
+            "github",
+            "ports",
+            "package",
+        ] {
+            let key = format!("icons/{path}.svg");
+            let bytes = icon_bytes(&key).unwrap_or_else(|| panic!("missing {key}"));
+            assert!(bytes.starts_with(b"<svg"), "{key} is not an SVG");
+        }
+        assert!(icon_bytes("icons/missing.svg").is_none());
+    }
+}

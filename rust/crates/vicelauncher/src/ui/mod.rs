@@ -3,6 +3,7 @@ pub mod assets;
 pub mod festive;
 pub mod fonts;
 pub mod glow_assets;
+pub mod icons;
 pub mod pages;
 pub mod palette;
 pub mod palette_extra;

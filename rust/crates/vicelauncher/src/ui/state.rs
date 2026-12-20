@@ -132,12 +132,61 @@ impl Tab {
     }
 }
 
+/// The seven Settings sections, in the Windows client's nav order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SettingsPage {
+    General,
+    Appearance,
+    Updates,
+    Runtime,
+    Saves,
+    Statistics,
+    Advanced,
+}
+
+impl SettingsPage {
+    pub const ALL: [SettingsPage; 7] = [
+        SettingsPage::General,
+        SettingsPage::Appearance,
+        SettingsPage::Updates,
+        SettingsPage::Runtime,
+        SettingsPage::Saves,
+        SettingsPage::Statistics,
+        SettingsPage::Advanced,
+    ];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::General => "general",
+            Self::Appearance => "appearance",
+            Self::Updates => "updates",
+            Self::Runtime => "runtime",
+            Self::Saves => "saves",
+            Self::Statistics => "statistics",
+            Self::Advanced => "advanced",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::General => "General",
+            Self::Appearance => "Appearance",
+            Self::Updates => "Updates",
+            Self::Runtime => "Runtime",
+            Self::Saves => "Saves",
+            Self::Statistics => "Statistics",
+            Self::Advanced => "Advanced",
+        }
+    }
+}
+
 /// In-memory UI state for the shell preview.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShellState {
     pub active_tab: Tab,
     pub selected_port: Option<String>,
     pub theme_pref: String,
+    pub settings_page: SettingsPage,
 }
 
 impl ShellState {
@@ -162,6 +211,7 @@ impl ShellState {
             active_tab,
             selected_port,
             theme_pref,
+            settings_page: SettingsPage::General,
         }
     }
 
@@ -184,6 +234,10 @@ impl ShellState {
     pub fn set_theme_pref(&mut self, pref: &str) {
         let pref = pref.trim();
         self.theme_pref = if pref.is_empty() { "dark" } else { pref }.to_owned();
+    }
+
+    pub fn select_settings_page(&mut self, page: SettingsPage) {
+        self.settings_page = page;
     }
 }
 
@@ -376,5 +430,28 @@ mod tests {
         assert_eq!(state.theme_pref, "Rose Pine");
         state.set_theme_pref("   ");
         assert_eq!(state.theme_pref, "dark");
+    }
+
+    #[test]
+    fn settings_pages_cover_every_section_and_default_to_general() {
+        assert_eq!(
+            SettingsPage::ALL.map(|page| page.label()),
+            [
+                "General",
+                "Appearance",
+                "Updates",
+                "Runtime",
+                "Saves",
+                "Statistics",
+                "Advanced"
+            ]
+        );
+        for page in SettingsPage::ALL {
+            assert!(!page.id().is_empty());
+        }
+        let mut state = ShellState::initial(&Settings::empty());
+        assert_eq!(state.settings_page, SettingsPage::General);
+        state.select_settings_page(SettingsPage::Advanced);
+        assert_eq!(state.settings_page, SettingsPage::Advanced);
     }
 }

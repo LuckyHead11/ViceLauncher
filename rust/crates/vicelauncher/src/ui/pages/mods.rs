@@ -1,7 +1,7 @@
 use gpui::prelude::*;
 use gpui::{
     AnimationExt as _, AnyElement, Context, Div, FontWeight, IntoElement, ObjectFit, Role,
-    SharedString, div, img, px, relative, rgb,
+    SharedString, div, img, px, relative, rgb, svg,
 };
 
 use super::super::app::LauncherApp;
@@ -73,9 +73,9 @@ fn answer_rank(answer: Option<&ModAnswer>) -> u8 {
     }
 }
 
-fn answer_status(answer: Option<&ModAnswer>, p: &Palette) -> (String, u32) {
+fn answer_status(answer: Option<&ModAnswer>, _p: &Palette) -> (String, widgets::Tone) {
     match answer {
-        None => ("Not tested".to_owned(), p.muted),
+        None => ("Not tested".to_owned(), widgets::Tone::Neutral),
         Some(answer) if answer.works() => (
             format!(
                 "Works \u{00b7} {}/{}{}",
@@ -83,15 +83,15 @@ fn answer_status(answer: Option<&ModAnswer>, p: &Palette) -> (String, u32) {
                 answer.n,
                 if answer.n < 3 { " early" } else { "" }
             ),
-            p.success,
+            widgets::Tone::Success,
         ),
         Some(answer) if answer.broken() => (
             format!("Reported broken \u{00b7} {}/{}", answer.yes, answer.n),
-            p.danger,
+            widgets::Tone::Danger,
         ),
         Some(answer) => (
             format!("Testing \u{00b7} {}/{}", answer.yes, answer.n),
-            p.warn,
+            widgets::Tone::Warning,
         ),
     }
 }
@@ -244,23 +244,39 @@ fn toolbar(p: &Palette) -> Div {
         ))
         .child(labelled_col(
             " ",
-            widgets::secondary_button("mods-add-file", "Add a mod file\u{2026}", p)
-                .h(px(30.0))
-                .min_h(px(30.0))
-                .py(px(0.0)),
+            widgets::secondary_icon_button_sized(
+                "mods-add-file",
+                "icons/plus.svg",
+                "Add a mod file\u{2026}",
+                p,
+                13.0,
+                12.0,
+                8.0,
+            )
+            .h(px(30.0))
+            .min_h(px(30.0))
+            .py(px(0.0)),
             p,
         ))
         .child(labelled_col(
             " ",
-            widgets::secondary_button("mods-suggest", "Suggest a mod", p)
-                .h(px(30.0))
-                .min_h(px(30.0))
-                .py(px(0.0)),
+            widgets::secondary_icon_button_sized(
+                "mods-suggest",
+                "icons/lightbulb.svg",
+                "Suggest a mod",
+                p,
+                13.0,
+                12.0,
+                8.0,
+            )
+            .h(px(30.0))
+            .min_h(px(30.0))
+            .py(px(0.0)),
             p,
         ))
         .child(labelled_col(
             " ",
-            widgets::ghost_button("mods-refresh", "Refresh", p)
+            widgets::ghost_icon_button("mods-refresh", "icons/refresh.svg", "Refresh", p)
                 .h(px(30.0))
                 .min_h(px(30.0)),
             p,
@@ -323,18 +339,21 @@ fn mod_card(
         .map(|(_, name)| name.as_str())
         .collect();
 
-    let (compat_text, compat_color) = if !works.is_empty() {
+    let (compat_label, compat_tone, compat_detail) = if !works.is_empty() {
         (
+            "Works",
+            widgets::Tone::Success,
             format!(
-                "Works on {}",
+                "on {}",
                 works.iter().take(4).copied().collect::<Vec<_>>().join(", ")
             ),
-            p.success,
         )
     } else if !broken.is_empty() {
         (
+            "Broken",
+            widgets::Tone::Danger,
             format!(
-                "Reported broken on {}",
+                "on {}",
                 broken
                     .iter()
                     .take(3)
@@ -342,12 +361,12 @@ fn mod_card(
                     .collect::<Vec<_>>()
                     .join(", ")
             ),
-            p.danger,
         )
     } else {
         (
-            "No installed port has a tester answer yet".to_owned(),
-            p.muted,
+            "Not tested",
+            widgets::Tone::Neutral,
+            "no tester answer yet".to_owned(),
         )
     };
 
@@ -402,17 +421,41 @@ fn mod_card(
         .child(
             div()
                 .mt(px(8.0))
-                .text_size(px(11.5))
-                .text_color(rgb(compat_color))
-                .child(compat_text),
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .child(widgets::status_chip(compat_label, compat_tone, p))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_ellipsis()
+                        .text_size(px(11.0))
+                        .text_color(rgb(p.muted))
+                        .child(compat_detail),
+                ),
         );
     if !installed_on.is_empty() {
         body = body.child(
             div()
-                .mt(px(5.0))
-                .text_size(px(11.5))
-                .text_color(rgb(extra(p.id).chart2))
-                .child(format!("Installed on {}", installed_on.join(", "))),
+                .mt(px(6.0))
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .child(widgets::status_chip("Installed", widgets::Tone::Info, p))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_ellipsis()
+                        .text_size(px(11.0))
+                        .text_color(rgb(extra(p.id).chart2))
+                        .child(format!("on {}", installed_on.join(", "))),
+                ),
         );
     }
 
@@ -478,25 +521,12 @@ fn render_catalogue(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp
         cards = cards.child(mod_card(app, entry, index, page_seq, &ports, p, cx));
     }
     if shown.is_empty() {
-        cards = cards.child(
-            widgets::panel_card(p, 14.0)
-                .w_full()
-                .p(px(18.0))
-                .flex()
-                .flex_col()
-                .gap_1()
-                .child(
-                    div()
-                        .text_size(px(16.0))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(p.text))
-                        .child("No mods in this catalogue"),
-                )
-                .child(widgets::meta_text(
-                    "The shipped fallback copy could not be read either.",
-                    p,
-                )),
-        );
+        cards = cards.child(widgets::empty_state(
+            "icons/mods.svg",
+            "No mods in this catalogue",
+            "The shipped fallback copy could not be read either. Check the connection and press Refresh.",
+            p,
+        ));
     }
 
     let content = div()
@@ -596,15 +626,15 @@ fn render_detail(
         .justify_between()
         .mb(px(14.0))
         .child(
-            widgets::secondary_button("mods-back", "\u{2190}  All mods", p).on_click(cx.listener(
-                |this, _, _, cx| {
+            widgets::secondary_icon_button("mods-back", "icons/arrow-left.svg", "All mods", p)
+                .on_click(cx.listener(|this, _, _, cx| {
                     this.mods_detail = None;
                     cx.notify();
-                },
-            )),
+                })),
         )
-        .child(widgets::secondary_button(
+        .child(widgets::secondary_icon_button(
             "mod-open-github",
+            "icons/github.svg",
             "Open on GitHub",
             p,
         ));
@@ -746,7 +776,8 @@ fn render_detail(
             for port in pair {
                 let (id, name) = (&port.0, &port.1);
                 let answer = entry.answer_for(id, name);
-                let (text, color) = answer_status(answer, p);
+                let (text, tone) = answer_status(answer, p);
+                let color = widgets::tone_color(tone, p);
                 row = row.child(
                     div()
                         .flex_1()
@@ -777,9 +808,7 @@ fn render_detail(
                             div()
                                 .ml(px(8.0))
                                 .flex_shrink_0()
-                                .text_size(px(11.5))
-                                .text_color(rgb(color))
-                                .child(text),
+                                .child(widgets::status_chip(text, tone, p)),
                         ),
                 );
             }
@@ -835,16 +864,20 @@ fn render_detail(
                 .child(widgets::field_box(chosen_name, 316.0, true, p)),
         );
     if let Some((id, name)) = chosen {
-        let (text, color) = answer_status(entry.answer_for(id, name), p);
+        let (text, tone) = answer_status(entry.answer_for(id, name), p);
         install = install.child(
             div()
                 .mt(px(8.0))
-                .text_size(px(11.5))
-                .text_color(rgb(color))
-                .child(text),
+                .flex()
+                .child(widgets::status_chip(text, tone, p)),
         );
     }
 
+    let install_icon = if installed_on_chosen {
+        "icons/check.svg"
+    } else {
+        "icons/download.svg"
+    };
     let mut install_button = div()
         .id("mod-install")
         .role(Role::Button)
@@ -861,6 +894,13 @@ fn render_detail(
         .text_size(px(13.0))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(rgb(p.success_text))
+        .child(
+            svg()
+                .path(install_icon)
+                .size(px(15.0))
+                .text_color(rgb(p.success_text))
+                .mr(px(7.0)),
+        )
         .child(install_label);
     if chosen.is_none() {
         install_button = install_button.opacity(0.55);
@@ -868,7 +908,7 @@ fn render_detail(
         install_button = install_button.hover(|style| style.opacity(0.92));
     }
     install = install.child(install_button).child(
-        widgets::danger_button("mod-remove", "Remove from this port", p)
+        widgets::danger_icon_button("mod-remove", "icons/trash.svg", "Remove from this port", p)
             .w_full()
             .mt(px(6.0))
             .opacity(0.5),

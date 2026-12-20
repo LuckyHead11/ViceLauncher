@@ -55,19 +55,13 @@ fn small_button(
 }
 
 fn badge(text: impl Into<SharedString>, p: &Palette) -> Div {
-    div()
-        .flex_none()
-        .mr(px(8.0))
-        .px(px(6.0))
-        .py(px(1.0))
-        .rounded(px(5.0))
-        .bg(rgb(p.panel2))
-        .border_1()
-        .border_color(rgb(p.line))
-        .text_size(px(11.0))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(rgb(p.muted))
-        .child(text.into())
+    let text = text.into();
+    let tone = match text.as_ref() {
+        "AUTO" => widgets::Tone::Info,
+        "READY" => widgets::Tone::Success,
+        _ => widgets::Tone::Neutral,
+    };
+    widgets::status_chip(text, tone, p).mr(px(8.0))
 }
 
 fn section_head(
@@ -292,14 +286,15 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                                 .mr(px(6.0)),
                             )
                         })
-                        .child(widgets::ghost_button_sized(
-                            "save-change",
-                            "Change",
-                            p,
-                            11.0,
-                            8.0,
-                            3.0,
-                        )),
+                        .child(
+                            widgets::ghost_icon_button(
+                                "save-change",
+                                "icons/folder.svg",
+                                "Change",
+                                p,
+                            )
+                            .text_size(px(11.5)),
+                        ),
                 ),
         );
 
@@ -319,6 +314,7 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                 .child(app.primary_button(
                     "save-current",
                     "Save current",
+                    Some("icons/save.svg"),
                     p,
                     13.0,
                     16.0,
@@ -327,16 +323,18 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                     None,
                     cx,
                 ))
-                .child(widgets::secondary_button_sized(
+                .child(widgets::secondary_icon_button_sized(
                     "save-import-zip",
+                    "icons/package.svg",
                     "Import zip",
                     p,
                     13.0,
                     12.0,
                     6.0,
                 ))
-                .child(widgets::secondary_button_sized(
+                .child(widgets::secondary_icon_button_sized(
                     "save-import-folder",
+                    "icons/folder.svg",
                     "Import folder",
                     p,
                     13.0,
@@ -349,21 +347,17 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                 .flex()
                 .items_center()
                 .gap(px(8.0))
-                .child(widgets::ghost_button_sized(
+                .child(widgets::ghost_icon_button(
                     "save-my-folder",
+                    "icons/folder.svg",
                     "My saves folder",
                     p,
-                    11.5,
-                    10.0,
-                    5.0,
                 ))
-                .child(widgets::ghost_button_sized(
+                .child(widgets::ghost_icon_button(
                     "save-open-folder",
+                    "icons/folder.svg",
                     "Open save folder",
                     p,
-                    11.5,
-                    10.0,
-                    5.0,
                 )),
         );
 
@@ -386,7 +380,8 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
         p,
     ));
     if data.slots.is_empty() {
-        library = library.child(widgets::meta_text(
+        library = library.child(widgets::empty_note(
+            "icons/save.svg",
             "Nothing kept yet. \u{201c}Save current\u{201d} keeps this port's save folder as one.",
             p,
         ));
@@ -425,7 +420,8 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
         p,
     ));
     if data.premades.is_empty() {
-        library = library.child(widgets::meta_text(
+        library = library.child(widgets::empty_note(
+            "icons/star.svg",
             "No pre-made saves ship with this port.",
             p,
         ));

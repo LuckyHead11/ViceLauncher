@@ -402,9 +402,15 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
         };
 
     let click_port = play_row.map(|row| row.id.clone());
+    let play_icon = if play_row.is_none_or(|row| row.installed) {
+        "icons/play.svg"
+    } else {
+        "icons/download.svg"
+    };
     let play_button = app.primary_button(
         "play-now",
         button_label,
+        Some(play_icon),
         p,
         15.0,
         28.0,
@@ -418,10 +424,31 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
     if repo_visible {
         button_row = button_row.child(div().ml(px(10.0)).child(widgets::secondary_icon_button(
             "play-github",
-            "github.svg",
+            "icons/github.svg",
             "GitHub",
             p,
         )));
+    }
+
+    let mut eyebrow_row = div()
+        .flex()
+        .items_center()
+        .gap(px(8.0))
+        .child(widgets::eyebrow(eyebrow, p));
+    if let Some(row) = play_row {
+        eyebrow_row = eyebrow_row.child(widgets::status_chip(
+            if row.installed {
+                "Installed"
+            } else {
+                "Not installed"
+            },
+            if row.installed {
+                widgets::Tone::Success
+            } else {
+                widgets::Tone::Neutral
+            },
+            p,
+        ));
     }
 
     let left = div()
@@ -429,7 +456,7 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
         .min_w(px(0.0))
         .flex()
         .flex_col()
-        .child(widgets::eyebrow(eyebrow, p))
+        .child(eyebrow_row)
         .child(
             div()
                 .mt(px(8.0))
@@ -860,11 +887,11 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
         .collect();
     let mut recent_row = div().mt(px(8.0)).flex().gap(px(9.0));
     if recent_rows.is_empty() {
-        recent_row = recent_row.child(meta(
+        recent_row = recent_row.child(div().flex_1().child(widgets::empty_note(
+            "icons/play.svg",
             "Nothing else yet. Play another port and it lands here.",
-            11.0,
             p,
-        ));
+        )));
     } else {
         for (index, row) in recent_rows.iter().enumerate() {
             let mut detail = String::from(if row.installed {

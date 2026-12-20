@@ -519,34 +519,23 @@ fn render_home(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) ->
     content = content.child(div().w_full().mb(px(10.0)).child(widgets::divider(p)));
 
     if reports.is_empty() {
-        let open_ports = widgets::secondary_button("sessions-open-ports", "Open Ports", p)
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.shell.select_tab(Tab::Ports);
-                cx.notify();
-            }));
-        let card = widgets::panel_card(p, 10.0)
-            .flex()
-            .flex_col()
-            .w_full()
-            .px(px(18.0))
-            .pt(px(16.0))
-            .pb(px(18.0))
-            .child(
-                div()
-                    .text_size(px(30.0))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(p.text))
-                    .child("No sessions yet"),
-            )
-            .child(
-                widgets::meta_text(
-                    "Press Play on any port. When it closes, its frame times, the time in each band, its memory and the build's own notes are kept here.",
-                    p,
-                )
-                .mt(px(2.0))
-                .w_full(),
-            )
-            .child(div().mt(px(12.0)).flex().child(open_ports));
+        let open_ports = widgets::secondary_icon_button(
+            "sessions-open-ports",
+            "icons/ports.svg",
+            "Open Ports",
+            p,
+        )
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.shell.select_tab(Tab::Ports);
+            cx.notify();
+        }));
+        let card = widgets::empty_state(
+            "icons/ports.svg",
+            "No sessions yet",
+            "Press Play on any port. When it closes, its frame times, the time in each band, its memory and the build's own notes are kept here.",
+            p,
+        )
+        .child(div().mt(px(14.0)).flex().child(open_ports));
         content = content.child(
             div()
                 .w_full()
@@ -939,12 +928,12 @@ fn render_detail(
         .pr(px(28.0))
         .pb(px(26.0));
 
-    let back = widgets::secondary_button("session-back", "←  All sessions", p).on_click(
-        cx.listener(|this, _, _, cx| {
-            this.sessions_detail = None;
-            cx.notify();
-        }),
-    );
+    let back =
+        widgets::secondary_icon_button("session-back", "icons/arrow-left.svg", "All sessions", p)
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.sessions_detail = None;
+                cx.notify();
+            }));
     content = content.child(div().flex().mb(px(12.0)).child(back));
 
     // Header: the port title on the left, the visual share action on the right.
@@ -966,8 +955,9 @@ fn render_detail(
                     .text_color(rgb(p.text))
                     .child(report.port_name.clone()),
             )
-            .child(div().ml(px(12.0)).child(widgets::secondary_button(
+            .child(div().ml(px(12.0)).child(widgets::secondary_icon_button(
                 "session-share",
+                "icons/arrow-up-right.svg",
                 "Share to the Vice Board",
                 p,
             ))),

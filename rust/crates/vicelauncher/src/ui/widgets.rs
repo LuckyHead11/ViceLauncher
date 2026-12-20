@@ -1,7 +1,7 @@
 use gpui::prelude::*;
 use gpui::{
-    Animation, Div, FontWeight, ObjectFit, Role, SharedString, Stateful, div, img,
-    linear_color_stop, linear_gradient, px, rgb, svg,
+    Animation, Div, FontWeight, ObjectFit, Rgba, Role, SharedString, Stateful, div, img,
+    linear_color_stop, linear_gradient, px, rgb, rgba, svg,
 };
 use std::time::Duration;
 
@@ -163,6 +163,163 @@ pub fn glow(p: &Palette, kind: Glow) -> gpui::Img {
         .object_fit(ObjectFit::Fill)
 }
 
+/// Packs a palette hex and an alpha byte into an RGBA colour.
+pub fn with_alpha(color: u32, alpha: u8) -> Rgba {
+    rgba((color << 8) | alpha as u32)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tone {
+    Success,
+    Info,
+    Warning,
+    Danger,
+    Neutral,
+}
+
+pub fn tone_color(tone: Tone, p: &Palette) -> u32 {
+    match tone {
+        Tone::Success => p.success,
+        Tone::Info => p.accent,
+        Tone::Warning => p.warn,
+        Tone::Danger => p.danger,
+        Tone::Neutral => p.muted,
+    }
+}
+
+/// Compact tinted status pill with a leading coloured dot.
+pub fn status_chip(text: impl Into<SharedString>, tone: Tone, p: &Palette) -> Div {
+    let color = tone_color(tone, p);
+    div()
+        .flex()
+        .items_center()
+        .flex_none()
+        .px(px(7.0))
+        .py(px(2.0))
+        .rounded(px(99.0))
+        .bg(with_alpha(color, 0x24))
+        .border_1()
+        .border_color(with_alpha(color, 0x66))
+        .text_size(px(10.5))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(rgb(color))
+        .child(
+            div()
+                .size(px(5.0))
+                .rounded(px(99.0))
+                .bg(rgb(color))
+                .mr(px(5.0)),
+        )
+        .child(text.into())
+}
+
+/// Read-only switch look for settings and option rows.
+pub fn switch(on: bool, p: &Palette) -> Div {
+    let track = div()
+        .flex_none()
+        .w(px(34.0))
+        .h(px(18.0))
+        .rounded(px(99.0))
+        .bg(if on { rgb(p.accent) } else { rgb(p.panel2) })
+        .border_1()
+        .border_color(if on { rgb(p.accent) } else { rgb(p.line) })
+        .flex()
+        .items_center()
+        .px(px(2.0));
+    let knob = div().size(px(14.0)).rounded(px(99.0)).bg(if on {
+        rgb(p.accent_text)
+    } else {
+        rgb(p.muted)
+    });
+    if on {
+        track.justify_end().child(knob)
+    } else {
+        track.justify_start().child(knob)
+    }
+}
+
+/// Centered placeholder card for empty catalogues, lists and reports.
+pub fn empty_state(
+    icon_path: &'static str,
+    title: impl Into<SharedString>,
+    body: impl Into<SharedString>,
+    p: &Palette,
+) -> Div {
+    div()
+        .w_full()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .px(px(22.0))
+        .py(px(28.0))
+        .rounded(px(14.0))
+        .bg(rgb(p.play_card))
+        .border_1()
+        .border_color(rgb(p.line))
+        .child(
+            div()
+                .size(px(42.0))
+                .rounded(px(12.0))
+                .bg(with_alpha(p.accent, 0x22))
+                .border_1()
+                .border_color(with_alpha(p.accent, 0x55))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    svg()
+                        .path(icon_path)
+                        .size(px(20.0))
+                        .text_color(rgb(p.accent)),
+                ),
+        )
+        .child(
+            div()
+                .mt(px(12.0))
+                .text_size(px(15.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(p.text))
+                .child(title.into()),
+        )
+        .child(
+            div()
+                .mt(px(4.0))
+                .max_w(px(440.0))
+                .text_size(px(11.5))
+                .text_color(rgb(p.muted))
+                .text_align(gpui::TextAlign::Center)
+                .child(body.into()),
+        )
+}
+
+/// Inline empty row for secondary sections such as Save Manager lists.
+pub fn empty_note(icon_path: &'static str, text: impl Into<SharedString>, p: &Palette) -> Div {
+    div()
+        .w_full()
+        .flex()
+        .items_center()
+        .gap(px(8.0))
+        .px(px(12.0))
+        .py(px(11.0))
+        .rounded(px(10.0))
+        .bg(rgb(p.play_card))
+        .border_1()
+        .border_color(rgb(p.line))
+        .child(
+            svg()
+                .path(icon_path)
+                .size(px(15.0))
+                .text_color(rgb(p.accent)),
+        )
+        .child(
+            div()
+                .text_size(px(11.5))
+                .text_color(rgb(p.muted))
+                .child(text.into()),
+        )
+}
+
 pub fn secondary_button(
     id: &'static str,
     label: impl Into<SharedString>,
@@ -204,8 +361,57 @@ pub fn secondary_button_sized(
         .child(label)
 }
 
-/// Secondary action with a 14px theme-coloured SVG before the label.
+/// Secondary action with a theme-coloured SVG before the label.
 pub fn secondary_icon_button(
+    id: &'static str,
+    icon_path: &'static str,
+    label: impl Into<SharedString>,
+    palette: &Palette,
+) -> Stateful<Div> {
+    secondary_icon_button_sized(id, icon_path, label, palette, 12.5, 12.0, 8.0)
+}
+
+pub fn secondary_icon_button_sized(
+    id: &'static str,
+    icon_path: &'static str,
+    label: impl Into<SharedString>,
+    palette: &Palette,
+    font_size: f32,
+    pad_x: f32,
+    pad_y: f32,
+) -> Stateful<Div> {
+    let label = label.into();
+    div()
+        .id(id)
+        .role(Role::Button)
+        .aria_label(label.clone())
+        .cursor_pointer()
+        .flex()
+        .items_center()
+        .justify_center()
+        .min_h(px(32.0))
+        .px(px(pad_x))
+        .py(px(pad_y))
+        .rounded(px(8.0))
+        .bg(rgb(palette.panel2))
+        .border_1()
+        .border_color(rgb(palette.line))
+        .text_color(rgb(palette.text))
+        .text_size(px(font_size))
+        .font_weight(FontWeight::SEMIBOLD)
+        .hover(|style| style.border_color(rgb(palette.accent)).opacity(0.86))
+        .active(|style| style.opacity(0.72))
+        .child(
+            svg()
+                .path(icon_path)
+                .size(px(font_size + 1.5))
+                .text_color(rgb(palette.accent)),
+        )
+        .child(div().ml(px(7.0)).child(label))
+}
+
+/// Quiet action with a theme-coloured SVG before the label.
+pub fn ghost_icon_button(
     id: &'static str,
     icon_path: &'static str,
     label: impl Into<SharedString>,
@@ -220,23 +426,58 @@ pub fn secondary_icon_button(
         .flex()
         .items_center()
         .justify_center()
-        .min_h(px(34.0))
-        .px(px(12.0))
-        .py(px(8.0))
+        .min_h(px(32.0))
+        .px(px(10.0))
+        .py(px(6.0))
         .rounded(px(8.0))
-        .bg(rgb(palette.panel2))
         .border_1()
-        .border_color(rgb(palette.line))
-        .text_color(rgb(palette.text))
-        .text_size(px(12.0))
+        .border_color(rgba(0x00000000))
+        .text_color(rgb(palette.muted))
+        .text_size(px(13.0))
         .font_weight(FontWeight::SEMIBOLD)
         .hover(|style| style.border_color(rgb(palette.accent)).opacity(0.86))
         .active(|style| style.opacity(0.72))
         .child(
             svg()
                 .path(icon_path)
-                .size(px(14.0))
+                .size(px(14.5))
                 .text_color(rgb(palette.accent)),
+        )
+        .child(div().ml(px(7.0)).child(label))
+}
+
+/// Destructive action with a danger-tinted SVG before the label.
+pub fn danger_icon_button(
+    id: &'static str,
+    icon_path: &'static str,
+    label: impl Into<SharedString>,
+    palette: &Palette,
+) -> Stateful<Div> {
+    let label = label.into();
+    div()
+        .id(id)
+        .role(Role::Button)
+        .aria_label(label.clone())
+        .cursor_pointer()
+        .flex()
+        .items_center()
+        .justify_center()
+        .min_h(px(32.0))
+        .px(px(12.0))
+        .py(px(6.0))
+        .rounded(px(8.0))
+        .border_1()
+        .border_color(rgb(palette.danger))
+        .text_color(rgb(palette.danger))
+        .text_size(px(12.5))
+        .font_weight(FontWeight::SEMIBOLD)
+        .hover(|style| style.opacity(0.86).bg(rgb(palette.danger).opacity(0.12)))
+        .active(|style| style.opacity(0.72).bg(rgb(palette.danger).opacity(0.2)))
+        .child(
+            svg()
+                .path(icon_path)
+                .size(px(14.0))
+                .text_color(rgb(palette.danger)),
         )
         .child(div().ml(px(7.0)).child(label))
 }
@@ -461,10 +702,19 @@ pub fn quick_tile(
         .child(
             div()
                 .mt(px(9.0))
+                .flex()
+                .items_center()
                 .text_size(px(11.5))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(palette.accent))
-                .child("Open in Ports"),
+                .child("Open in Ports")
+                .child(
+                    svg()
+                        .path("icons/arrow-up-right.svg")
+                        .size(px(11.0))
+                        .ml(px(4.0))
+                        .text_color(rgb(palette.accent)),
+                ),
         )
 }
 
@@ -517,10 +767,19 @@ pub fn recent_tile(
         .child(
             div()
                 .mt(px(8.0))
+                .flex()
+                .items_center()
                 .text_size(px(11.5))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(palette.accent))
-                .child("Open in Ports"),
+                .child("Open in Ports")
+                .child(
+                    svg()
+                        .path("icons/arrow-up-right.svg")
+                        .size(px(11.0))
+                        .ml(px(4.0))
+                        .text_color(rgb(palette.accent)),
+                ),
         )
 }
 
@@ -541,6 +800,12 @@ pub fn stagger_animation(index: usize) -> Animation {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn with_alpha_appends_alpha_byte() {
+        assert_eq!(with_alpha(0x112233, 0xFF), rgba(0x112233FF));
+        assert_eq!(with_alpha(0x000000, 0x00), rgba(0x00000000));
+    }
 
     #[test]
     fn stagger_holds_early_items_then_reveals_and_finishes() {

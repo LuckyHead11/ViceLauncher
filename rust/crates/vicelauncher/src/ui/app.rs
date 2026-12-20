@@ -6,7 +6,7 @@ use gpui::{
     Animation, AnimationExt as _, AnyElement, App, AppContext, Bounds, Context, Div, FontWeight,
     IntoElement, MouseButton, MouseDownEvent, MouseUpEvent, QuitMode, Render, Role, ScrollHandle,
     SharedString, TaskExt, TitlebarOptions, Window, WindowAppearance, WindowBounds, WindowOptions,
-    div, img, px, rgb, size,
+    div, img, px, rgb, size, svg,
 };
 
 use super::palette::{Palette, palette};
@@ -100,6 +100,7 @@ impl LauncherApp {
         &self,
         id: &'static str,
         label: impl Into<SharedString>,
+        icon: Option<&'static str>,
         p: &Palette,
         font_size: f32,
         pad_x: f32,
@@ -147,7 +148,7 @@ impl LauncherApp {
         let base_x = (pad_x - 2.0).max(0.0);
         let base_y = (pad_y - 2.0).max(0.0);
 
-        let inner = div()
+        let mut inner = div()
             .group_hover(id, |style| style.bg(rgb(p.panel2)))
             .relative()
             .flex()
@@ -159,8 +160,17 @@ impl LauncherApp {
             .bg(rgb(p.panel))
             .text_color(rgb(p.text))
             .text_size(px(font_size))
-            .font_weight(FontWeight::SEMIBOLD)
-            .child(label.clone());
+            .font_weight(FontWeight::SEMIBOLD);
+        if let Some(path) = icon {
+            inner = inner.child(
+                svg()
+                    .path(path)
+                    .size(px(font_size + 3.0))
+                    .text_color(rgb(p.text))
+                    .mr(px(8.0)),
+            );
+        }
+        let inner = inner.child(label.clone());
         let ease: fn(f32) -> f32 = if ease_out {
             ease_out_cubic
         } else {

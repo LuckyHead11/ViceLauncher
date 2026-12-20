@@ -1,7 +1,7 @@
 use gpui::prelude::*;
 use gpui::{
     Animation, AnimationExt as _, AnyElement, Context, Div, FontWeight, Role, SharedString,
-    Stateful, div, linear_color_stop, linear_gradient, px, rgb, rgba,
+    Stateful, div, linear_color_stop, linear_gradient, px, rgb, rgba, svg,
 };
 use std::time::Duration;
 
@@ -375,7 +375,8 @@ fn metric_cell(
     cell.child(field_label(label, p))
         .child(
             div()
-                .text_size(px(26.0))
+                .font_family(super::super::fonts::mono())
+                .text_size(px(24.0))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(if strong { p.text } else { p.muted }))
                 .child(value.into()),
@@ -408,6 +409,18 @@ fn version_line(label: &'static str, value: impl Into<SharedString>, p: &Palette
                 .text_color(rgb(p.text))
                 .child(value.into()),
         )
+}
+
+fn phase_chip(row: &PortRow) -> (String, widgets::Tone) {
+    match row.phase.as_str() {
+        "Running" => ("Running".to_owned(), widgets::Tone::Success),
+        "Ready" => ("Ready".to_owned(), widgets::Tone::Success),
+        "Stopped" => ("Stopped".to_owned(), widgets::Tone::Neutral),
+        "Failed" => ("Install failed".to_owned(), widgets::Tone::Danger),
+        "Cancelled" => ("Install cancelled".to_owned(), widgets::Tone::Warning),
+        "NotInstalled" | "" => ("Not installed".to_owned(), widgets::Tone::Neutral),
+        other => (other.to_owned(), widgets::Tone::Neutral),
+    }
 }
 
 fn state_line(row: &PortRow) -> String {
@@ -488,10 +501,21 @@ fn render_detail(
                     .justify_between()
                     .child(
                         div()
-                            .text_size(px(24.0))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(p.text))
-                            .child(row.name.clone()),
+                            .flex()
+                            .items_center()
+                            .gap(px(10.0))
+                            .child(
+                                div()
+                                    .text_size(px(24.0))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(p.text))
+                                    .child(row.name.clone()),
+                            )
+                            .child(widgets::status_chip(
+                                phase_chip(row).0,
+                                phase_chip(row).1,
+                                p,
+                            )),
                     )
                     .child(
                         div()
@@ -524,42 +548,29 @@ fn render_detail(
         let warning = div()
             .mb(px(14.0))
             .max_w(px(720.0))
-            .rounded(px(4.0))
+            .rounded(px(10.0))
             .border_1()
-            .border_color(rgb(p.warn))
-            .bg(rgb(p.panel))
+            .border_color(widgets::with_alpha(p.warn, 0x66))
+            .bg(widgets::with_alpha(p.warn, 0x16))
             .px(px(14.0))
-            .py(px(11.0))
+            .py(px(12.0))
             .flex()
             .items_start()
             .child(
                 div()
-                    .relative()
                     .flex_none()
-                    .w(px(18.0))
-                    .h(px(17.0))
-                    .mt(px(1.0))
-                    .mr(px(12.0))
+                    .size(px(24.0))
+                    .mr(px(11.0))
+                    .rounded(px(7.0))
+                    .bg(widgets::with_alpha(p.warn, 0x30))
+                    .flex()
+                    .items_center()
+                    .justify_center()
                     .child(
-                        div()
-                            .absolute()
-                            .top(px(0.0))
-                            .left(px(0.0))
-                            .text_size(px(15.0))
-                            .text_color(rgb(p.warn))
-                            .child("▲"),
-                    )
-                    .child(
-                        div()
-                            .absolute()
-                            .bottom(px(0.0))
-                            .left(px(0.0))
-                            .right(px(0.0))
-                            .text_align(gpui::TextAlign::Center)
-                            .text_size(px(9.5))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(rgb(p.window))
-                            .child("!"),
+                        svg()
+                            .path("icons/alert.svg")
+                            .size(px(14.0))
+                            .text_color(rgb(p.warn)),
                     ),
             )
             .child(
@@ -585,7 +596,9 @@ fn render_detail(
                     .when(!notice.link.is_empty(), |this| {
                         this.child(
                             div()
+                                .mt(px(3.0))
                                 .text_size(px(11.5))
+                                .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(rgb(p.accent))
                                 .child(notice.link.clone()),
                         )
@@ -633,6 +646,11 @@ fn render_detail(
         .child(app.primary_button(
             "port-launch",
             primary_label,
+            Some(if row.installed {
+                "icons/play.svg"
+            } else {
+                "icons/download.svg"
+            }),
             p,
             13.5,
             24.0,
@@ -641,14 +659,16 @@ fn render_detail(
             None,
             cx,
         ))
-        .child(widgets::secondary_button("port-mods", "Mods", p).ml(px(8.0)));
+        .child(
+            widgets::secondary_icon_button("port-mods", "icons/mods.svg", "Mods", p).ml(px(8.0)),
+        );
     if row.installed {
         primary_row = primary_row
             .child(
                 widgets::secondary_button("port-launch-bare", "Launch without mods", p).ml(px(8.0)),
             )
             .child(
-                widgets::secondary_button("port-saves", "Save manager", p)
+                widgets::secondary_icon_button("port-saves", "icons/save.svg", "Save manager", p)
                     .ml(px(8.0))
                     .on_click({
                         let id = row.id.clone();
@@ -672,7 +692,9 @@ fn render_detail(
             )
             .ml(px(8.0)),
         )
-        .child(widgets::ghost_button("port-tools", "Tools", p).ml(px(16.0)));
+        .child(
+            widgets::ghost_icon_button("port-tools", "icons/wrench.svg", "Tools", p).ml(px(16.0)),
+        );
     content = content.child(primary_row);
     content = content.child(
         div()
@@ -687,8 +709,16 @@ fn render_detail(
         .flex()
         .flex_wrap()
         .items_center()
-        .child(widgets::ghost_button("port-open-folder", "Open folder", p))
-        .child(widgets::ghost_button("port-shortcut", "Desktop shortcut", p).ml(px(8.0)));
+        .child(widgets::ghost_icon_button(
+            "port-open-folder",
+            "icons/folder.svg",
+            "Open folder",
+            p,
+        ))
+        .child(
+            widgets::ghost_icon_button("port-shortcut", "icons/monitor.svg", "Desktop shortcut", p)
+                .ml(px(8.0)),
+        );
     if !row.repo.trim().is_empty()
         || row
             .recipe
@@ -696,7 +726,8 @@ fn render_detail(
             .is_some_and(|r| !r.homepage.trim().is_empty())
     {
         secondary_row = secondary_row.child(
-            widgets::secondary_icon_button("port-github", "github.svg", "GitHub", p).ml(px(8.0)),
+            widgets::secondary_icon_button("port-github", "icons/github.svg", "GitHub", p)
+                .ml(px(8.0)),
         );
     }
     let share = app
@@ -706,12 +737,15 @@ fn render_detail(
         .and_then(|value| value.as_bool())
         .unwrap_or(false);
     if share && row.installed {
-        secondary_row =
-            secondary_row.child(widgets::ghost_button("port-review", "Review", p).ml(px(8.0)));
+        secondary_row = secondary_row.child(
+            widgets::ghost_icon_button("port-review", "icons/star.svg", "Review", p).ml(px(8.0)),
+        );
     }
     if row.installed {
-        secondary_row = secondary_row
-            .child(widgets::danger_button("port-uninstall", "Uninstall", p).ml(px(8.0)));
+        secondary_row = secondary_row.child(
+            widgets::danger_icon_button("port-uninstall", "icons/trash.svg", "Uninstall", p)
+                .ml(px(8.0)),
+        );
     }
     content = content.child(secondary_row);
 
