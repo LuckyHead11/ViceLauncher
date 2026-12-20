@@ -10,9 +10,12 @@ from gi.repository import GLib, Gtk
 from .. import REPO_ROOT, VERSION
 from ..model import GameFolderScan, Rig, Settings, ago, christmas_season_active, parse_utc
 from ..services import (app_updater, debug_log, paths, port_store, proton, proxy, saves as saves_service,
-                        steam_deck, system_info)
+                        steam_deck, system_info, toolchain)
+from ..services.cancel import CancelToken
 from . import theme as _theme
-from .widgets import (PrimaryButton, background, box, button, check, copy_text, fit_to_screen, label, margins, open_uri, pick_folder, scrolled, segmented, style_window)
+from .runtime_window import RuntimeWindow
+from .widgets import (PrimaryButton, background, box, button, check, copy_text, fit_to_screen, inform,
+                      label, margins, open_uri, pick_folder, scrolled, segmented, style_window)
 
 INTERVALS = (("Never", 0), ("15 min", 15), ("30 min", 30), ("1 h", 60), ("3 h", 180), ("6 h", 360))
 
@@ -299,15 +302,11 @@ class SettingsWindow(Gtk.Window):
         deps = card("Dependencies")
         self.deps_box = box(True, 2)
         deps.append(self.deps_box)
-        deps.append(margins(button("Check again", "secondary", self._fill_deps), top=10))
         deps_row = box(False, 8)
-        deps_row.append(button("Runtime packs", "ghost",
-                               lambda: inform(self._window(), "Runtime packs",
-                                              "Runtime packs are installed on demand when a port recipe asks for "
-                                              "one (for example .NET, VC++ or D3D12 Agility). Check again lists "
-                                              "which tools are present."),
+        deps_row.set_margin_top(10)
+        deps_row.append(button("Check again", "secondary", self._fill_deps))
+        deps_row.append(button("Runtime packs", "ghost", self._open_runtime_packs,
                                tooltip="The runtimes and tools a port can ask for, in one list"))
-        deps_row.set_margin_top(6)
         deps.append(deps_row)
         runtime.append(margins(deps, bottom=14))
 
@@ -698,6 +697,9 @@ class SettingsWindow(Gtk.Window):
         else:
             self.deck_status.set_text("Could not open Gaming Mode; start Steam and choose Big Picture.")
 
+    def _open_runtime_packs(self) -> None:
+        RuntimeWindow(self._window(), self.settings, self.protons).present()
+
     def _fill_deps(self, *_args) -> None:
         """The dependency doctor: the folders, space and build tools an install needs."""
         from ..services import setup_check
@@ -719,7 +721,37 @@ class SettingsWindow(Gtk.Window):
             text.append(label(detail, "meta", "small", wrap=True))
             text.set_hexpand(True)
             row.append(text)
+            if not ok and name in ("git", "Rust", "MinGW cross-linker"):
+                fix = button("Fix", "secondary")
+                fix.set_valign(Gtk.Align.START)
+                fix.set_size_request(56, -1)
+                fix.connect("clicked", lambda _b, n=name, b=fix: self._fix_dep(b, n))
+                row.append(fix)
             self.deps_box.append(row)
+
+    def _fix_dep(self, fix_btn: Gtk.Button, name: str) -> None:
+        token = CancelToken()
+        fix_btn.set_sensitive(False)
+        fix_btn.set_label("Working…")
+
+        def log(_line: str) -> None:
+            pass
+
+        def work():
+            if name == "git":
+                return toolchain.ensure_git(log, token)
+            if name == "Rust":
+                return toolchain.ensure_rust(log, token)
+            return toolchain.ensure_mingw(log, token)
+
+        def done(_result) -> None:
+            self._fill_deps()
+
+        def failed(ex: Exception) -> None:
+            inform(self._window(), "Could not install " + name, str(ex))
+            self._fill_deps()
+
+        background(work, done, failed)
 
     # ---------------------------------------------------------------------------------- proton
 

@@ -1522,6 +1522,11 @@ def run() -> int:
               and cap_victory is not None and abs(cap_victory.fps - 500) < 0.01
               and abs(high_stats.avg - 60) < 0.1,
               f"high={high}, cap={cap}, avg={high_stats.avg:.1f}")
+        shots = sr.screenshot_commands("/tmp/shot.png")
+        check("Linux session screenshots never launch gnome-screenshot",
+              [cmd[0] for cmd in shots] == ["grim", "spectacle", "scrot", "import"]
+              and all("gnome-screenshot" not in cmd[0] for cmd in shots),
+              str([cmd[0] for cmd in shots]))
         stats = sr.compute([sr.Reading(0, 5), sr.Reading(60, 5), sr.Reading(121, 20),
                             sr.Reading(131, 40), sr.Reading(141, 60)], 151)
         check("the first two minutes are left out on Linux too",
@@ -1689,6 +1694,53 @@ def run() -> int:
 
     def setup_check_text():
         from . import setup_check
+        def runtime_packs_rows():
+            from . import setup_check, toolchain, proton
+            saved = (toolchain.find_git, toolchain.run_capture, toolchain.has_cargo,
+                     toolchain.find_rust_mingw_gcc, toolchain.which, proton.pick_proton)
+            try:
+                toolchain.find_git = lambda: None
+                toolchain.run_capture = lambda *a, **k: None
+                toolchain.has_cargo = lambda: False
+                toolchain.find_rust_mingw_gcc = lambda: None
+                toolchain.which = lambda name: None
+                proton.pick_proton = lambda s, protons=None: None
+                rows = setup_check.runtime_packs(Settings())
+                acts = {r[0]: (r[1], r[3], r[4]) for r in rows}
+                check("runtime packs list missing tools with their installers",
+                      acts["Git"] == (False, "git", False)
+                      and acts["Rust toolchain"] == (False, "rust", False)
+                      and acts["MinGW cross-linker"] == (False, "mingw", False)
+                      and acts["C compiler"] == (False, "cc", False)
+                      and acts["Proton"] == (False, "proton", False)
+                      and acts["DXVK / VKD3D"] == (False, "proton", False)
+                      and acts["Streamline (NVIDIA DLSS)"] == (False, "streamline", True)
+                      and acts["D3D12 Agility SDK"] == (False, "agility", True), str(acts))
+
+                class FakeProton:
+                    name = "Proton 9.0"
+                    runtime_label = "Steam Linux Runtime 3.0 (sniper)"
+                    runtime_ok = True
+                toolchain.find_git = lambda: "/usr/bin/git"
+                toolchain.run_capture = lambda argv, *a, **k: "git version 2"
+                toolchain.has_cargo = lambda: True
+                toolchain.find_rust_mingw_gcc = lambda: "/usr/bin/x86_64-w64-mingw32-gcc"
+                toolchain.which = lambda name: "/usr/bin/cc" if name == "cc" else None
+                proton.pick_proton = lambda s, protons=None: FakeProton()
+                rows = setup_check.runtime_packs(Settings())
+                acts = {r[0]: (r[1], r[3], r[4]) for r in rows}
+                checked = ("Git", "Rust toolchain", "MinGW cross-linker", "C compiler", "Proton",
+                           "Steam Linux Runtime", "DXVK / VKD3D")
+                check("runtime packs check installed tools and leave no install button",
+                      all(acts[n][0] and acts[n][1] is None for n in checked)
+                      and all(not acts[n][2] for n in checked)
+                      and acts["Streamline (NVIDIA DLSS)"] == (False, "streamline", True)
+                      and acts["D3D12 Agility SDK"] == (False, "agility", True), str(acts))
+            finally:
+                (toolchain.find_git, toolchain.run_capture, toolchain.has_cargo,
+                 toolchain.find_rust_mingw_gcc, toolchain.which, proton.pick_proton) = saved
+
+        runtime_packs_rows()
         title, body = setup_check.describe([(True, "A", "ok"), (False, "B", "bad")])
         check("the setup check counts what needs attention", title.startswith("One thing"), title)
         check("and lists a tick and a cross", "✓ A" in body and "✗ B" in body)

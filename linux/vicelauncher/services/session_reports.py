@@ -315,6 +315,17 @@ def _tree_rss(root_pid: int) -> int:
     return total
 
 
+def screenshot_commands(target: str) -> List[List[str]]:
+    """Silent capture tools only. gnome-screenshot is deliberately absent: on current GNOME/Fedora
+    it opens its own window (or falls back to the interactive UI) and steals focus every interval."""
+    return [
+        ["grim", target],                           # wlroots Wayland compositors
+        ["spectacle", "-b", "-n", "-o", target],    # KDE Plasma, background and without a notification
+        ["scrot", target],                          # X11
+        ["import", "-window", "root", target],      # X11 (ImageMagick)
+    ]
+
+
 class SessionRecorder:
     """Collects one Play while the port runs, then writes the report. Never raises into the UI."""
 
@@ -424,13 +435,7 @@ class SessionRecorder:
             return
         name = f"{self.report.id}-{len(self._shots) + 1}.png"
         target = os.path.join(folder, name)
-        candidates = (
-            ["grim", target],
-            ["gnome-screenshot", "-f", target],
-            ["spectacle", "-b", "-n", "-o", target],
-            ["scrot", target],
-            ["import", "-window", "root", target],
-        )
+        candidates = screenshot_commands(target)
         for argv in candidates:
             if not shutil.which(argv[0]):
                 continue

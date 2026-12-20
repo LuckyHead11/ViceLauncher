@@ -9,13 +9,15 @@ from __future__ import annotations
 
 import os
 import shutil
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 
 from ..model import Settings
 from . import install_engine, paths, proton, toolchain
 
 # (ok, name, detail)
 Item = Tuple[bool, str, str]
+# (name, ok, detail, action, per_port): action is the installer key or the link to open.
+PackRow = Tuple[str, bool, str, Optional[str], bool]
 
 
 def run(s: Settings) -> List[Item]:
@@ -83,15 +85,59 @@ def run(s: Settings) -> List[Item]:
     items.append((cargo is not None, "Rust",
                   cargo or "not installed yet: the launcher installs it when a port is built from source"))
 
-    gcc = toolchain.find_mingw_gcc()
+    gcc = toolchain.find_rust_mingw_gcc()
     items.append((gcc is not None, "MinGW cross-linker",
-                  gcc or ("missing, and it needs root: " + toolchain.install_command("mingw"))))
+                  gcc or ("missing or lacking libgcc: Rust needs a GCC MinGW; install it with root: "
+                          + toolchain.install_command("mingw"))))
 
     found = proton.pick_proton(s)
     items.append((found is not None, "Proton",
                   found.name if found else "not found in any Steam library; Windows ports need it"))
 
     return items
+
+
+def runtime_packs(s: Settings, protons: Optional[list] = None) -> List[PackRow]:
+    """Rows for the Linux Runtime packs window, matching the Windows window's list and actions."""
+    git = toolchain.find_git()
+    git_ok = git is not None and toolchain.run_capture([git, "--version"]) is not None
+    rust_ok = toolchain.has_cargo()
+    mingw = toolchain.find_rust_mingw_gcc()
+    cc = next((p for name in ("cc", "gcc", "clang") for p in [toolchain.which(name)] if p), None)
+    chosen = proton.pick_proton(s, protons) if protons is not None else proton.pick_proton(s)
+    slr_ok = chosen is not None and chosen.runtime_ok
+    if chosen is None:
+        steam_detail = "Not found. Steam's Proton builds include it; install Proton in Steam."
+    elif slr_ok:
+        steam_detail = f"{chosen.name}: {chosen.runtime_label}."
+    else:
+        steam_detail = f"{chosen.name} needs {chosen.runtime_label}; check its Steam install."
+
+    return [
+        ("Git", git_ok, "Clones a port's source for a build." if git_ok
+         else "Not found. Needed by source builds.", None if git_ok else "git", False),
+        ("Rust toolchain", rust_ok, "Builds a port from source." if rust_ok
+         else "Not found. Source builds need cargo from rustup.", None if rust_ok else "rust", False),
+        ("MinGW cross-linker", mingw is not None, "Links Windows builds: " + mingw if mingw
+         else "Not found. Rust's Windows target needs a GCC MinGW (" + toolchain.install_command("mingw") + ").",
+         None if mingw else "mingw", False),
+        ("C compiler", cc is not None, "Build scripts use " + cc if cc
+         else "Not found. Cargo needs a C compiler on this machine.", None if cc else "cc", False),
+        ("Proton", chosen is not None, f"{chosen.name} found." if chosen
+         else "Not found in any Steam library. Install Proton Experimental or GE-Proton in Steam.",
+         None if chosen else "proton", False),
+        ("Steam Linux Runtime", slr_ok, steam_detail, None if slr_ok else "proton", False),
+        ("Streamline (NVIDIA DLSS)", False,
+         "Some ports ask for it beside their executable. Download the release the port names.",
+         "streamline", True),
+        ("D3D12 Agility SDK", False,
+         "Whiplash and other Direct3D 12 ports may carry D3D12Core.dll. Windows 11 has it built in.",
+         "agility", True),
+        ("DXVK / VKD3D", chosen is not None,
+         "On Linux these come with Proton; the launcher's own Proton handling picks them up." if chosen
+         else "Not found: they come with Proton, so install Proton in Steam first.",
+         None if chosen else "proton", False),
+    ]
 
 
 def describe(items: List[Item]) -> Tuple[str, str]:

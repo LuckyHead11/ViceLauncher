@@ -390,8 +390,7 @@ public static class Toolchain
             "Rust could not be installed automatically. Install rustup from rustup.rs, then press Retry install.");
     }
 
-    public static bool HasVcRuntime =>
-        File.Exists(Path.Combine(Environment.SystemDirectory, "VCRUNTIME140.dll"));
+    public static bool HasVcRuntime => VcRuntime.Installed;
 
     /// <summary>MSVC-built ports need the Microsoft C runtime; install it so a fresh PC can run them.</summary>
     public static async Task EnsureVcRuntimeAsync(Action<string> log, CancellationToken ct)

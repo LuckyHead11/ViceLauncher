@@ -93,6 +93,16 @@ def run_smoke(app, main, seconds: int) -> None:
             GLib.timeout_add(1200, lambda: (c.close_without_prompt(), False)[1])
         step("console window", console)
 
+        def runtime_window():
+            from .runtime_window import RuntimeWindow
+
+            w = RuntimeWindow(main, main.settings, main.protons)
+            w.present()
+            if shots:
+                GLib.timeout_add(900, lambda: (snapshot(w, os.path.join(shots, "runtime-packs.png")), False)[1])
+            GLib.timeout_add(1200, lambda: (w.close(), False)[1])
+        step("runtime packs window", runtime_window)
+
         def settings():
             s = SettingsWindow(main, main.settings, Rig(), None, lambda f: None, lambda f: None, main.protons)
             s.present()
