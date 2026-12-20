@@ -98,10 +98,7 @@ pub struct FileSpec {
     pub extra: Map<String, Value>,
 }
 
-fn from_json<T: serde::de::DeserializeOwned>(
-    raw: &str,
-    context: &str,
-) -> Result<T, CoreError> {
+fn from_json<T: serde::de::DeserializeOwned>(raw: &str, context: &str) -> Result<T, CoreError> {
     serde_json::from_str(raw.trim_start_matches('\u{feff}')).map_err(|err| CoreError::Json {
         context: context.to_owned(),
         message: err.to_string(),
@@ -114,9 +111,8 @@ pub fn parse_recipe(raw: &str) -> Result<Recipe, CoreError> {
 
 /// Loads every `.json` file in `dir`, sorted by path, rejecting duplicate non-empty ids.
 pub fn load_recipe_files(dir: &Path) -> Result<Vec<Recipe>, CoreError> {
-    let entries = fs::read_dir(dir).map_err(|err| {
-        CoreError::Invalid(format!("recipes folder {}: {err}", dir.display()))
-    })?;
+    let entries = fs::read_dir(dir)
+        .map_err(|err| CoreError::Invalid(format!("recipes folder {}: {err}", dir.display())))?;
     let mut files: Vec<_> = entries
         .filter_map(Result::ok)
         .map(|entry| entry.path())

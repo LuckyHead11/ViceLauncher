@@ -6,7 +6,9 @@ use vl_core::recipe::{load_recipe_files, parse_recipe};
 use vl_core::runner::parse_runners;
 
 fn repo_file(relative: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..").join(relative)
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../..")
+        .join(relative)
 }
 
 fn temp_dir(tag: &str) -> PathBuf {
@@ -14,10 +16,7 @@ fn temp_dir(tag: &str) -> PathBuf {
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let dir = std::env::temp_dir().join(format!(
-        "vl-core-{tag}-{}-{unique}",
-        std::process::id()
-    ));
+    let dir = std::env::temp_dir().join(format!("vl-core-{tag}-{}-{unique}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
     dir
 }
