@@ -5,7 +5,7 @@ use vl_core::recipe::{Recipe, load_recipe_files};
 use vl_core::runner::{Runner, parse_runners};
 
 /// The static port and runner catalogues loaded from canonical repo files.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Catalog {
     pub recipes: Vec<Recipe>,
     pub runners: Vec<Runner>,

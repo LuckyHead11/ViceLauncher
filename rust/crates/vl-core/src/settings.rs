@@ -92,4 +92,36 @@ impl Settings {
     pub fn christmas_decorations(&self) -> bool {
         self.boolean("christmasDecorations", true)
     }
+
+    fn blank_string(&self, key: &str) -> Option<&str> {
+        self.string(key)
+            .map(str::trim)
+            .filter(|text| !text.is_empty())
+    }
+
+    pub fn selected_port(&self) -> Option<&str> {
+        self.blank_string("selectedPort")
+    }
+
+    pub fn favorite_port(&self) -> Option<&str> {
+        self.blank_string("favoritePort")
+    }
+
+    pub fn recent_ports(&self) -> Vec<&str> {
+        self.raw("recentPorts")
+            .and_then(Value::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::trim)
+                    .filter(|id| !id.is_empty())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    pub fn last_tab(&self) -> Option<&str> {
+        self.blank_string("lastTab")
+    }
 }

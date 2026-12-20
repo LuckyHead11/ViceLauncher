@@ -138,6 +138,33 @@ fn theme_normalization_and_system_resolution() {
 }
 
 #[test]
+fn port_and_tab_selection_accessors_read_existing_keys() {
+    let settings = Settings::parse(
+        r#"{"selectedPort":"larp-more-better","favoritePort":"gimzzy","recentPorts":["vodka",7,"cnf","  "," nope "],"lastTab":"ports"}"#,
+    )
+    .unwrap();
+    assert_eq!(settings.selected_port(), Some("larp-more-better"));
+    assert_eq!(settings.favorite_port(), Some("gimzzy"));
+    assert_eq!(settings.recent_ports(), vec!["vodka", "cnf", "nope"]);
+    assert_eq!(settings.last_tab(), Some("ports"));
+
+    let empty = Settings::empty();
+    assert_eq!(empty.selected_port(), None);
+    assert_eq!(empty.favorite_port(), None);
+    assert!(empty.recent_ports().is_empty());
+    assert_eq!(empty.last_tab(), None);
+
+    let wrong = Settings::parse(
+        r#"{"selectedPort":"  ","favoritePort":42,"recentPorts":"vodka","lastTab":""}"#,
+    )
+    .unwrap();
+    assert_eq!(wrong.selected_port(), None);
+    assert_eq!(wrong.favorite_port(), None);
+    assert!(wrong.recent_ports().is_empty());
+    assert_eq!(wrong.last_tab(), None);
+}
+
+#[test]
 fn set_theme_stores_normalized_id() {
     let mut settings = Settings::empty();
     settings.set_theme("  Rose Pine ");

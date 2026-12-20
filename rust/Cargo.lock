@@ -5204,6 +5204,7 @@ dependencies = [
  "anyhow",
  "gpui",
  "gpui_platform",
+ "vl-core",
  "vl-platform",
  "vl-services",
 ]
@@ -5224,6 +5225,7 @@ version = "0.1.0-dev"
 name = "vl-services"
 version = "0.1.0-dev"
 dependencies = [
+ "serde_json",
  "vl-core",
  "vl-platform",
 ]

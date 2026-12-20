@@ -5,6 +5,7 @@ use gpui::{
 
 pub mod assets;
 pub mod palette;
+pub mod state;
 pub mod widgets;
 
 struct LauncherShell;

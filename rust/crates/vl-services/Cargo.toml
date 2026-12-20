@@ -11,3 +11,6 @@ workspace = true
 [dependencies]
 vl-core.workspace = true
 vl-platform.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
