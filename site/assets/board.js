@@ -181,9 +181,7 @@ function drawStatus(data) {
   const rate = document.getElementById("stat-hours-rate");
   if (rate) {
     if (playingNow > 0) {
-      rate.textContent = "+" + (playingNow >= 60
-        ? (playingNow / 60).toFixed(1) + " h per minute"
-        : playingNow + " min per minute");
+      rate.textContent = "+" + (playingNow / 60).toFixed(1) + " h per minute";
       rate.title = "Each person inside a port adds one minute of playtime every minute.";
       rate.hidden = false;
     } else {
