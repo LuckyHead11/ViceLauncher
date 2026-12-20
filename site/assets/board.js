@@ -176,7 +176,8 @@ function drawStatus(data) {
   setStat("stat-playing-sub", onlineNow
     ? `players inside a port right now · ${onlineNow.toLocaleString()} launchers open`
     : "players inside a port right now");
-  setStat("stat-hours", playedYears >= 100 ? Math.round(playedYears).toLocaleString() : playedYears.toFixed(2));
+  setStat("stat-hours", playedHours >= 100 ? Math.round(playedHours).toLocaleString() : playedHours.toFixed(1));
+  setStat("stat-hours-years", `That's over ${playedYears.toFixed(2)} years`);
   const rate = document.getElementById("stat-hours-rate");
   if (rate) {
     if (playingNow > 0) {
