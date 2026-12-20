@@ -79,18 +79,64 @@ fn recipe_fields_and_unknown_data_survive_round_trip() {
 }
 
 #[test]
-fn bare_recipe_uses_empty_defaults() {
+fn bare_recipe_uses_reference_defaults() {
     let recipe = parse_recipe(r#"{"id":"bare","repo":"a/b"}"#).unwrap();
     assert_eq!(recipe.id, "bare");
-    assert_eq!(recipe.source.kind, "");
-    assert_eq!(recipe.prep.kind, "");
+    assert_eq!(recipe.branch, "main");
+    assert_eq!(recipe.source.kind, "git");
+    assert_eq!(recipe.source.asset, "*");
+    assert_eq!(recipe.source.dest, "app");
+    assert_eq!(recipe.prep.kind, "none");
     assert_eq!(recipe.run.exe, "");
     assert!(recipe.flags.is_empty());
     assert!(recipe.files.is_empty());
     assert!(recipe.writable.is_empty());
     assert_eq!(recipe.saves, "");
     assert_eq!(recipe.saves_linux, "");
-    assert_eq!(recipe.linux_fit, None);
+    assert!(!recipe.linux_badge);
+    assert_eq!(recipe.linux_fit, 0);
+
+    let value = serde_json::to_value(&recipe).unwrap();
+    assert!(value.get("linuxBadge").is_none(), "{value}");
+    assert!(value.get("linuxFit").is_none(), "{value}");
+    assert!(value.get("futureField").is_none(), "{value}");
+}
+
+#[test]
+fn real_recipes_get_reference_defaults_for_omitted_fields() {
+    let dir = repo_file("Recipes");
+
+    let jaxe = parse_recipe(&fs::read_to_string(dir.join("jaxe.json")).unwrap()).unwrap();
+    assert_eq!(jaxe.branch, "main");
+    assert_eq!(jaxe.prep.kind, "none");
+
+    let larp = parse_recipe(&fs::read_to_string(dir.join("larp.json")).unwrap()).unwrap();
+    assert_eq!(larp.source.kind, "git");
+    assert_eq!(larp.source.asset, "*");
+    assert_eq!(larp.source.dest, "app");
+
+    let cnf = parse_recipe(&fs::read_to_string(dir.join("cnf.json")).unwrap()).unwrap();
+    assert!(cnf.linux_badge);
+    assert_eq!(cnf.linux_fit, 97);
+    let cnf_value = serde_json::to_value(&cnf).unwrap();
+    assert_eq!(cnf_value["linuxBadge"], json!(true));
+    assert_eq!(cnf_value["linuxFit"], json!(97));
+
+    let recipes = load_recipe_files(&dir).unwrap();
+    let mut defaulted_section = false;
+    for recipe in &recipes {
+        for flag in &recipe.flags {
+            assert!(!flag.kind.is_empty(), "{} flag {}", recipe.id, flag.key);
+            assert!(!flag.section.is_empty(), "{} flag {}", recipe.id, flag.key);
+            if flag.section == "Options" {
+                defaulted_section = true;
+            }
+        }
+    }
+    assert!(
+        defaulted_section,
+        "no section-less flag got the Options default"
+    );
 }
 
 #[test]
@@ -136,6 +182,8 @@ fn runner_without_recipe_still_loads() {
     let runners = parse_runners(r#"[{"id":"only","name":"Only"}]"#).unwrap();
     assert_eq!(runners.len(), 1);
     assert_eq!(runners[0].id, "only");
+    assert_eq!(runners[0].branch, "main");
+    assert_eq!(runners[0].approach, "Custom runner");
     assert_eq!(runners[0].recipe.id, "");
     assert!(runners[0].gpu.is_empty());
 }

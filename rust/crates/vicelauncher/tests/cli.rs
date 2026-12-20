@@ -93,3 +93,49 @@ fn help_and_version_do_not_create_data_files() {
     }
     let _ = fs::remove_dir_all(&data);
 }
+
+#[test]
+fn selftest_outside_assets_fails_and_still_writes_log() {
+    let app_dir = temp_data("no-assets");
+    let exe_name = if cfg!(windows) {
+        "vicelauncher.exe"
+    } else {
+        "vicelauncher"
+    };
+    let exe = app_dir.join(exe_name);
+    fs::copy(env!("CARGO_BIN_EXE_vicelauncher"), &exe).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&exe, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let data = temp_data("no-assets-data");
+
+    let mut command = Command::new(&exe);
+    command.arg("--selftest");
+    #[cfg(target_os = "windows")]
+    command.env("LOCALAPPDATA", &data);
+    #[cfg(target_os = "linux")]
+    command
+        .env("XDG_DATA_HOME", &data)
+        .env("HOME", data.join("home"));
+    let out = command.output().unwrap();
+
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "stdout: {} stderr: {}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout).replace("\r\n", "\n");
+    assert!(stdout.contains("FAIL  "), "{stdout}");
+    assert!(stdout.ends_with("1 FAILED\n"), "{stdout}");
+    let log = data.join("ViceLauncher").join("selftest.log");
+    let saved = fs::read_to_string(&log).expect("failure should still write the log");
+    assert!(saved.contains("FAIL  "), "{saved}");
+    assert!(saved.trim_end().ends_with("1 FAILED"), "{saved}");
+
+    let _ = fs::remove_dir_all(&app_dir);
+    let _ = fs::remove_dir_all(&data);
+}

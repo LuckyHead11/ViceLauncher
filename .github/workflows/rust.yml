@@ -4,10 +4,16 @@ on:
   push:
     paths:
       - 'rust/**'
+      - 'Recipes/**'
+      - 'runners.json'
+      - 'Data/**'
       - '.github/workflows/rust.yml'
   pull_request:
     paths:
       - 'rust/**'
+      - 'Recipes/**'
+      - 'runners.json'
+      - 'Data/**'
       - '.github/workflows/rust.yml'
   workflow_dispatch:
 

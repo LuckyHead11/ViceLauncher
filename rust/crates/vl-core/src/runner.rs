@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 /// A runner entry from `runners.json`, including its embedded recipe.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Runner {
     pub id: String,
@@ -23,6 +23,28 @@ pub struct Runner {
     pub recipe: Recipe,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
+}
+
+impl Default for Runner {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            name: String::new(),
+            repo: String::new(),
+            branch: "main".to_owned(),
+            approach: "Custom runner".to_owned(),
+            gpu: Vec::new(),
+            fps: 0.0,
+            render: 0.0,
+            story: 0.0,
+            stability: 0.0,
+            percent: 0.0,
+            verified: false,
+            notes: String::new(),
+            recipe: Recipe::default(),
+            extra: Map::new(),
+        }
+    }
 }
 
 pub fn parse_runners(raw: &str) -> Result<Vec<Runner>, CoreError> {

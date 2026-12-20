@@ -6,7 +6,7 @@ use std::fs;
 use std::path::Path;
 
 /// One port's installer/launch recipe. Unknown fields are retained in `extra`.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Recipe {
     pub id: String,
@@ -21,15 +21,49 @@ pub struct Recipe {
     pub saves: String,
     pub saves_linux: String,
     pub notes: String,
-    pub linux_badge: Value,
-    pub linux_fit: Option<f64>,
+    #[serde(skip_serializing_if = "is_false")]
+    pub linux_badge: bool,
+    #[serde(skip_serializing_if = "is_zero_i64")]
+    pub linux_fit: i64,
     pub display: String,
     pub homepage: String,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+impl Default for Recipe {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            repo: String::new(),
+            branch: "main".to_owned(),
+            source: SourceSpec::default(),
+            prep: PrepSpec::default(),
+            run: RunSpec::default(),
+            flags: Vec::new(),
+            files: Vec::new(),
+            writable: Vec::new(),
+            saves: String::new(),
+            saves_linux: String::new(),
+            notes: String::new(),
+            linux_badge: false,
+            linux_fit: 0,
+            display: String::new(),
+            homepage: String::new(),
+            extra: Map::new(),
+        }
+    }
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+fn is_zero_i64(value: &i64) -> bool {
+    *value == 0
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SourceSpec {
     #[serde(rename = "type")]
@@ -42,7 +76,20 @@ pub struct SourceSpec {
     pub extra: Map<String, Value>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+impl Default for SourceSpec {
+    fn default() -> Self {
+        Self {
+            kind: "git".to_owned(),
+            asset: "*".to_owned(),
+            dest: "app".to_owned(),
+            url: String::new(),
+            sha256: String::new(),
+            extra: Map::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct PrepSpec {
     #[serde(rename = "type")]
@@ -52,6 +99,18 @@ pub struct PrepSpec {
     pub files: Vec<PrepFile>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
+}
+
+impl Default for PrepSpec {
+    fn default() -> Self {
+        Self {
+            kind: "none".to_owned(),
+            args: String::new(),
+            dxc: false,
+            files: Vec::new(),
+            extra: Map::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -74,7 +133,7 @@ pub struct RunSpec {
     pub extra: Map<String, Value>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct FlagSpec {
     pub key: String,
@@ -87,6 +146,22 @@ pub struct FlagSpec {
     pub section: String,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
+}
+
+impl Default for FlagSpec {
+    fn default() -> Self {
+        Self {
+            key: String::new(),
+            label: String::new(),
+            desc: String::new(),
+            kind: "Switch".to_owned(),
+            default: Value::Null,
+            value: Value::Null,
+            off_value: Value::Null,
+            section: "Options".to_owned(),
+            extra: Map::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
