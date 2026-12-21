@@ -1,7 +1,8 @@
 use gpui::prelude::*;
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, Context, Div, FontWeight, Role, SharedString,
-    Stateful, div, linear_color_stop, linear_gradient, px, rgb, rgba, svg,
+    Animation, AnimationExt as _, AnyElement, BorderStyle, Bounds, Context, Corners, Div, Edges,
+    FontWeight, Role, SharedString, Stateful, canvas, div, linear_color_stop, linear_gradient,
+    point, px, quad, rgb, rgba, size, svg,
 };
 use std::time::Duration;
 
@@ -59,6 +60,7 @@ fn install_bar(progress: f64, p: &Palette, theme: &ThemeExtra) -> Div {
 
 fn launch_menu_item(
     id: &'static str,
+    icon: &'static str,
     label: &'static str,
     hint: &'static str,
     p: &Palette,
@@ -71,25 +73,43 @@ fn launch_menu_item(
         .aria_label(label)
         .cursor_pointer()
         .flex()
-        .flex_col()
-        .px(px(10.0))
+        .items_center()
+        .gap(px(9.0))
+        .px(px(8.0))
         .py(px(7.0))
-        .rounded(px(7.0))
-        .hover(|style| style.bg(rgb(p.panel)))
+        .rounded(px(8.0))
+        .hover(|style| style.bg(rgb(p.panel2)))
         .active(|style| style.opacity(0.8))
         .child(
             div()
-                .text_size(px(12.0))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(rgb(p.text))
-                .child(label),
+                .flex_none()
+                .size(px(24.0))
+                .rounded(px(6.0))
+                .bg(widgets::with_alpha(p.accent, 0x22))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(svg().path(icon).size(px(12.0)).text_color(rgb(p.accent))),
         )
         .child(
             div()
-                .mt(px(1.0))
-                .text_size(px(10.5))
-                .text_color(rgb(p.muted))
-                .child(hint),
+                .min_w(px(0.0))
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .text_size(px(12.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(p.text))
+                        .child(label),
+                )
+                .child(
+                    div()
+                        .mt(px(1.0))
+                        .text_size(px(10.5))
+                        .text_color(rgb(p.muted))
+                        .child(hint),
+                ),
         )
         .on_click(cx.listener(move |this, _, window, cx| {
             f(this, window, cx);
@@ -97,28 +117,39 @@ fn launch_menu_item(
         }))
 }
 
-fn launch_dropdown(row_id: &str, p: &Palette, cx: &mut Context<LauncherApp>) -> Stateful<Div> {
+pub(super) fn launch_dropdown(
+    row_id: &str,
+    p: &Palette,
+    cx: &mut Context<LauncherApp>,
+) -> Stateful<Div> {
     let mods_id = row_id.to_owned();
     let bare_id = row_id.to_owned();
     div()
         .id("port-launch-dropdown")
         .occlude()
         .absolute()
-        .top(px(46.0))
+        .top(px(50.0))
         .left(px(0.0))
-        .w(px(250.0))
-        .rounded(px(11.0))
-        .bg(rgb(p.panel2))
+        .w(px(256.0))
+        .rounded(px(12.0))
+        .bg(rgb(p.panel))
         .border_1()
-        .border_color(rgb(p.line))
-        .p(px(4.0))
+        .border_color(widgets::with_alpha(p.accent, 0x55))
+        .p(px(5.0))
         .flex()
         .flex_col()
-        .gap(px(2.0))
+        .child(
+            div()
+                .px(px(8.0))
+                .pt(px(3.0))
+                .pb(px(5.0))
+                .child(widgets::eyebrow("LAUNCH", p)),
+        )
         .child(launch_menu_item(
             "port-launch-with-mods",
+            "icons/play.svg",
             "Launch with mods",
-            "Starts the port exactly as installed.",
+            "Starts the port as installed.",
             p,
             cx,
             move |this, _, cx| {
@@ -127,8 +158,9 @@ fn launch_dropdown(row_id: &str, p: &Palette, cx: &mut Context<LauncherApp>) -> 
         ))
         .child(launch_menu_item(
             "port-launch-without-mods",
+            "icons/package.svg",
             "Launch without mods",
-            "Parks installed mods for this run, then starts.",
+            "Parks installed mods for this run.",
             p,
             cx,
             move |this, _, cx| {
@@ -144,6 +176,177 @@ const GOLD_RING: &[(u32, f32)] = &[
     (0xE9A93C, 0.68),
     (0x7A4E0E, 1.0),
 ];
+
+fn mix_hex(a: u32, b: u32, t: f32) -> u32 {
+    let t = t.clamp(0.0, 1.0);
+    let mix = |shift: u32| {
+        let ca = ((a >> shift) & 0xFF) as f32;
+        let cb = ((b >> shift) & 0xFF) as f32;
+        (ca + (cb - ca) * t).round() as u32
+    };
+    (mix(16) << 16) | (mix(8) << 8) | mix(0)
+}
+
+fn gold_at(t: f32) -> u32 {
+    let t = t.clamp(0.0, 1.0);
+    for pair in GOLD_RING.windows(2) {
+        let (c1, p1) = pair[0];
+        let (c2, p2) = pair[1];
+        if t >= p1 && t <= p2 {
+            let local = if p2 > p1 { (t - p1) / (p2 - p1) } else { 0.0 };
+            return mix_hex(c1, c2, local);
+        }
+    }
+    GOLD_RING.last().map(|(c, _)| *c).unwrap_or(0xE9A93C)
+}
+
+/// Point on a rounded rectangle perimeter, u in 0..1 clockwise from the top-left corner.
+fn ring_point(u: f32, w: f32, h: f32, inset: f32, r: f32) -> (f32, f32) {
+    let left = inset;
+    let top = inset;
+    let right = (w - inset).max(left);
+    let bottom = (h - inset).max(top);
+    let r = r
+        .min((right - left) / 2.0)
+        .min((bottom - top) / 2.0)
+        .max(0.0);
+    let sw = (right - left - 2.0 * r).max(0.0);
+    let sh = (bottom - top - 2.0 * r).max(0.0);
+    let arc = std::f32::consts::FRAC_PI_2 * r;
+    let total = 2.0 * sw + 2.0 * sh + 4.0 * arc;
+    if total <= 0.0 {
+        return (left, top);
+    }
+    let mut s = u.rem_euclid(1.0) * total;
+    if s < sw {
+        return (left + r + s, top);
+    }
+    s -= sw;
+    if s < arc && arc > 0.0 {
+        let a = -std::f32::consts::FRAC_PI_2 + (s / arc) * std::f32::consts::FRAC_PI_2;
+        return (right - r + r * a.cos(), top + r + r * a.sin());
+    }
+    s -= arc;
+    if s < sh {
+        return (right, top + r + s);
+    }
+    s -= sh;
+    if s < arc && arc > 0.0 {
+        let a = (s / arc) * std::f32::consts::FRAC_PI_2;
+        return (right - r + r * a.cos(), bottom - r + r * a.sin());
+    }
+    s -= arc;
+    if s < sw {
+        return (right - r - s, bottom);
+    }
+    s -= sw;
+    if s < arc && arc > 0.0 {
+        let a = std::f32::consts::FRAC_PI_2 + (s / arc) * std::f32::consts::FRAC_PI_2;
+        return (left + r + r * a.cos(), bottom - r + r * a.sin());
+    }
+    s -= arc;
+    if s < sh {
+        return (left, bottom - r - s);
+    }
+    s -= sh;
+    if arc > 0.0 {
+        let a = std::f32::consts::PI + (s / arc) * std::f32::consts::FRAC_PI_2;
+        return (left + r + r * a.cos(), top + r + r * a.sin());
+    }
+    (left + r, top)
+}
+
+fn best_gold_ring(anim_id: SharedString) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        |bounds, _, window, _| {
+            let w = f32::from(bounds.size.width);
+            let h = f32::from(bounds.size.height);
+            if w < 12.0 || h < 12.0 {
+                return;
+            }
+            let inset = 1.0;
+            let radius = 4.5;
+            let sw = (w - 2.0 * inset - 2.0 * radius).max(0.0);
+            let sh = (h - 2.0 * inset - 2.0 * radius).max(0.0);
+            let arc = std::f32::consts::FRAC_PI_2 * radius;
+            let total = 2.0 * sw + 2.0 * sh + 4.0 * arc;
+            let steps = ((total / 2.2).ceil() as usize).max(48);
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs_f32())
+                .unwrap_or(0.0);
+            let head = (now / 2.6).fract();
+            let origin = bounds.origin;
+            for index in 0..steps {
+                let u = index as f32 / steps as f32;
+                let (x, y) = ring_point(u, w, h, inset, radius);
+                let base = gold_at(((x / w) + (y / h)) * 0.5);
+                let behind = (head - u).rem_euclid(1.0);
+                let comet = if behind < 0.26 {
+                    (1.0 - behind / 0.26).powf(2.0)
+                } else {
+                    0.0
+                };
+                let color = mix_hex(base, 0xFFF4C9, comet * 0.95);
+                let center = origin + point(px(x), px(y));
+                if comet > 0.02 {
+                    let glow = 6.0;
+                    window.paint_quad(quad(
+                        Bounds::new(
+                            center - point(px(glow / 2.0), px(glow / 2.0)),
+                            size(px(glow), px(glow)),
+                        ),
+                        Corners::all(px(glow / 2.0)),
+                        rgba((color << 8) | ((comet * 70.0) as u32)),
+                        Edges::default(),
+                        gpui::transparent_black(),
+                        BorderStyle::default(),
+                    ));
+                }
+                let dot = 2.1;
+                window.paint_quad(quad(
+                    Bounds::new(
+                        center - point(px(dot / 2.0), px(dot / 2.0)),
+                        size(px(dot), px(dot)),
+                    ),
+                    Corners::all(px(dot / 2.0)),
+                    rgba((color << 8) | 0xF2),
+                    Edges::default(),
+                    gpui::transparent_black(),
+                    BorderStyle::default(),
+                ));
+            }
+        },
+    )
+    .absolute()
+    .top(px(0.0))
+    .left(px(0.0))
+    .w_full()
+    .h_full()
+    .with_animation(
+        anim_id,
+        Animation::new(Duration::from_secs(3))
+            .repeat()
+            .with_max_fps(60.0),
+        |el, _| el,
+    )
+}
+
+pub(super) fn local_badge(p: &Palette) -> Div {
+    div()
+        .flex_none()
+        .px(px(5.0))
+        .py(px(1.0))
+        .rounded(px(4.0))
+        .bg(widgets::with_alpha(p.warn, 0x26))
+        .border_1()
+        .border_color(widgets::with_alpha(p.warn, 0x66))
+        .text_size(px(9.5))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(rgb(p.warn))
+        .child("LOCAL")
+}
 
 fn mono(text: impl Into<SharedString>, size: f32, color: u32) -> Div {
     div()
@@ -270,6 +473,7 @@ fn port_row(
     anim_seq: u64,
     selected: bool,
     best: bool,
+    local: bool,
     progress: Option<f64>,
     p: &Palette,
     cx: &mut Context<LauncherApp>,
@@ -351,6 +555,9 @@ fn port_row(
         }
         first_chip = false;
         chips = chips.child(chip);
+    }
+    if local {
+        chips = chips.child(local_badge(p).ml(px(5.0)));
     }
     chips = chips.child(
         div()
@@ -457,64 +664,10 @@ fn port_row(
     }
     outer = outer.child(inner);
     if best {
-        // Thin gold outline only (WPF: 1.5px gradient border + glow); fill stays transparent.
-        outer = outer
-            .child(
-                div()
-                    .absolute()
-                    .top(px(0.0))
-                    .left(px(0.0))
-                    .w_full()
-                    .h(px(2.0))
-                    .child(widgets::gradient_strip_corners(
-                        GOLD_RING,
-                        90.0,
-                        false,
-                        (4.0, 4.0, 0.0, 0.0),
-                        p,
-                    )),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .bottom(px(0.0))
-                    .left(px(0.0))
-                    .w_full()
-                    .h(px(2.0))
-                    .child(widgets::gradient_strip_corners(
-                        GOLD_RING,
-                        90.0,
-                        false,
-                        (0.0, 0.0, 4.0, 4.0),
-                        p,
-                    )),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .top(px(0.0))
-                    .left(px(0.0))
-                    .w(px(2.0))
-                    .h_full()
-                    .bg(linear_gradient(
-                        180.0,
-                        linear_color_stop(rgb(0xE9A93C), 0.0),
-                        linear_color_stop(rgb(0x7A4E0E), 1.0),
-                    )),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .top(px(0.0))
-                    .right(px(0.0))
-                    .w(px(2.0))
-                    .h_full()
-                    .bg(linear_gradient(
-                        180.0,
-                        linear_color_stop(rgb(0x7A4E0E), 0.0),
-                        linear_color_stop(rgb(0xE9A93C), 1.0),
-                    )),
-            );
+        outer = outer.child(best_gold_ring(SharedString::from(format!(
+            "port-best-ring-{}",
+            row.id
+        ))));
     }
     outer.on_click(cx.listener(move |this, _, _, cx| {
         this.shell.select_port(&click_id);
@@ -657,6 +810,10 @@ fn render_detail(
     cx: &mut Context<LauncherApp>,
 ) -> AnyElement {
     let theme = extra(p.id);
+    let local = app
+        .ports
+        .installed_only
+        .contains(&row.id.trim().to_lowercase());
     let mut content = div().flex().flex_col();
 
     // ---- header (BuildHeader) ----
@@ -697,7 +854,8 @@ fn render_detail(
                                 phase_chip(row).0,
                                 phase_chip(row).1,
                                 p,
-                            )),
+                            ))
+                            .when(local, |this| this.child(local_badge(p))),
                     )
                     .child(
                         div()
@@ -884,11 +1042,9 @@ fn render_detail(
                     cx.notify();
                 })),
         );
-        if launch_menu_open {
-            launch_group = launch_group.child(launch_dropdown(&row.id, p, cx));
-        }
     }
     let mut primary_row = div()
+        .relative()
         .mb(px(8.0))
         .flex()
         .flex_wrap()
@@ -965,6 +1121,9 @@ fn render_detail(
                     })
                 }),
         );
+    if launch_menu_open {
+        primary_row = primary_row.child(launch_dropdown(&row.id, p, cx));
+    }
     content = content.child(primary_row);
     if let Some(progress) = app.port_progress(&row.id) {
         let detail = app
@@ -2115,12 +2274,26 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
         let best = best_id.is_some_and(|id| id.eq_ignore_ascii_case(&row.id))
             && cfg!(target_os = "windows");
         let progress = app.port_progress(&row.id);
-        let row_el = port_row(row, index, ports_anim_seq, selected, best, progress, p, cx)
-            .with_animation(
-                SharedString::from(format!("port-row-in-{}-{}", row.id, page_seq)),
-                widgets::stagger_animation(index),
-                |el, v| el.opacity(v).top(px(6.0 * (1.0 - v))),
-            );
+        let local = app
+            .ports
+            .installed_only
+            .contains(&row.id.trim().to_lowercase());
+        let row_el = port_row(
+            row,
+            index,
+            ports_anim_seq,
+            selected,
+            best,
+            local,
+            progress,
+            p,
+            cx,
+        )
+        .with_animation(
+            SharedString::from(format!("port-row-in-{}-{}", row.id, page_seq)),
+            widgets::stagger_animation(index),
+            |el, v| el.opacity(v).top(px(6.0 * (1.0 - v))),
+        );
         list = list.child(row_el);
     }
 
