@@ -1,23 +1,30 @@
 {
   "id": "victory-bogdy",
-  "repo": "ByBogdy/victory-bogdy",
+  "repo": "rad:zAcnoYcDAjaT2pVwiEwrtdHZ2DRk@iris.radicle.network",
   "branch": "main",
   "gpuEnv": "VICTORY_D3D12_ADAPTER",
   "source": {
     "type": "url",
-    "url": "https://github.com/ByBogdy/victory-bogdy/releases/download/v0.2.0-beta.16/victory-amd.exe",
-    "sha256": "35185cf517e8b70c751c9fcb52e429320442a66f3aa00db314121976ca2f9417",
-    "dest": "game"
+    "url": "https://vice.kirbybirdies.com/downloads/mirrors/victory-bogdy-v3.1.0-windows-x64-x86-64-v3.zip",
+    "sha256": "03402a3f5a4c821f9350c398a9f7201443dba07857cee04717fa6eb84ca3fc26",
+    "dest": "app"
   },
   "prep": {
     "type": "none"
   },
+  "files": [
+    {
+      "path": "run-vicelauncher.cmd",
+      "text": "@echo off\r\nsetlocal\r\nset \"ROOT=%~dp0\"\r\nif \"%~1\"==\"\" (\r\n  echo victory-bogdy needs the game executable, which ViceLauncher passes.\r\n  exit /b 2\r\n)\r\nfor %%I in (\"%~1\") do set \"GAME_DIR=%%~dpI\"\r\nif \"%GAME_DIR:~-1%\"==\"\\\" set \"GAME_DIR=%GAME_DIR:~0,-1%\"\r\nif not exist \"%GAME_DIR%\" (\r\n  echo Game folder not found: %GAME_DIR%\r\n  exit /b 3\r\n)\r\nset \"BOGDY_GAME_DIR=%GAME_DIR%\"\r\nset \"BOGDY_DATA_DIR=%LOCALAPPDATA%\\VIctoryBogdy\\data\"\r\nset \"BOGDY_CACHE_DIR=%LOCALAPPDATA%\\VIctoryBogdy\\bogdy-cache\"\r\nif not exist \"%BOGDY_DATA_DIR%\\7952987A\" mkdir \"%BOGDY_DATA_DIR%\\7952987A\"\r\nif not exist \"%BOGDY_CACHE_DIR%\" mkdir \"%BOGDY_CACHE_DIR%\"\r\nif not exist \"%BOGDY_DATA_DIR%\\7952987A\\settings.ini\" if exist \"%ROOT%scripts\\default-settings.ini\" copy /y \"%ROOT%scripts\\default-settings.ini\" \"%BOGDY_DATA_DIR%\\7952987A\\settings.ini\" >nul\r\npushd \"%ROOT%\"\r\n\"%ROOT%victory-amd.exe\" run \"%~1\" --execute --console series-x %2 %3 %4 %5 %6 %7 %8 %9\r\nset \"RC=%ERRORLEVEL%\"\r\npopd\r\nexit /b %RC%\r\n"
+    }
+  ],
   "run": {
-    "exe": "game\\victory-amd.exe",
-    "args": "run \"{gameExe}\" --execute",
-    "workingDir": "game"
+    "exe": "app\\run-vicelauncher.cmd",
+    "args": "\"{gameExe}\"",
+    "workingDir": "app"
   },
   "flags": [],
-  "notes": "Bogdy's experimental AMD build (beta 16, znver2). The launcher downloads the exact release executable and checks its SHA-256. The project has no verified playable build yet and is tuned for AMD cards on Windows.",
+  "notes": "VIctory Bogdy V3.1.0, the full Windows x64 package (engine, Direct3D 12, FSR, XeSS, SDL3 and replacement shaders), mirrored because the project moved from GitHub to git.victorybogdy.com and Radicle. AMD Radeon only; the project recommends PowerShell 7 only for its own scripts, which this recipe bypasses. Logs and settings stay in %LOCALAPPDATA%\\VIctoryBogdy.",
+  "homepage": "https://git.victorybogdy.com/victory-bogdy/victory-bogdy/releases",
   "saves": "%LOCALAPPDATA%/VIctoryBogdy/data/7952987A/saves"
 }
