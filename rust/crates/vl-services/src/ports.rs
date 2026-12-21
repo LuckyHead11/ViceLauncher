@@ -546,7 +546,7 @@ fn gpu_names(values: impl IntoIterator<Item = String>) -> Vec<String> {
         } else if low.contains("amd") || low.contains("radeon") {
             "AMD".to_owned()
         } else if low.contains("intel") {
-            "Intel".to_owned()
+            "INTEL".to_owned()
         } else {
             value.to_owned()
         };

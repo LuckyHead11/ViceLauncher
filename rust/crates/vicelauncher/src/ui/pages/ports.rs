@@ -169,62 +169,6 @@ pub(super) fn launch_dropdown(
         ))
 }
 
-/// Point on a rounded rectangle perimeter, u in 0..1 clockwise from the top-left corner.
-fn ring_point(u: f32, w: f32, h: f32, inset: f32, r: f32) -> (f32, f32) {
-    let left = inset;
-    let top = inset;
-    let right = (w - inset).max(left);
-    let bottom = (h - inset).max(top);
-    let r = r
-        .min((right - left) / 2.0)
-        .min((bottom - top) / 2.0)
-        .max(0.0);
-    let sw = (right - left - 2.0 * r).max(0.0);
-    let sh = (bottom - top - 2.0 * r).max(0.0);
-    let arc = std::f32::consts::FRAC_PI_2 * r;
-    let total = 2.0 * sw + 2.0 * sh + 4.0 * arc;
-    if total <= 0.0 {
-        return (left, top);
-    }
-    let mut s = u.rem_euclid(1.0) * total;
-    if s < sw {
-        return (left + r + s, top);
-    }
-    s -= sw;
-    if s < arc && arc > 0.0 {
-        let a = -std::f32::consts::FRAC_PI_2 + (s / arc) * std::f32::consts::FRAC_PI_2;
-        return (right - r + r * a.cos(), top + r + r * a.sin());
-    }
-    s -= arc;
-    if s < sh {
-        return (right, top + r + s);
-    }
-    s -= sh;
-    if s < arc && arc > 0.0 {
-        let a = (s / arc) * std::f32::consts::FRAC_PI_2;
-        return (right - r + r * a.cos(), bottom - r + r * a.sin());
-    }
-    s -= arc;
-    if s < sw {
-        return (right - r - s, bottom);
-    }
-    s -= sw;
-    if s < arc && arc > 0.0 {
-        let a = std::f32::consts::FRAC_PI_2 + (s / arc) * std::f32::consts::FRAC_PI_2;
-        return (left + r + r * a.cos(), bottom - r + r * a.sin());
-    }
-    s -= arc;
-    if s < sh {
-        return (left, bottom - r - s);
-    }
-    s -= sh;
-    if arc > 0.0 {
-        let a = std::f32::consts::PI + (s / arc) * std::f32::consts::FRAC_PI_2;
-        return (left + r + r * a.cos(), top + r + r * a.sin());
-    }
-    (left + r, top)
-}
-
 fn best_gold_ring(anim_id: SharedString) -> impl IntoElement {
     canvas(
         |_, _, _| {},
@@ -234,10 +178,31 @@ fn best_gold_ring(anim_id: SharedString) -> impl IntoElement {
             if w < 12.0 || h < 12.0 {
                 return;
             }
-            let inset = 0.8;
-            let radius = 5.4;
             let origin = bounds.origin;
-            let build = |from: f32, to: f32, width: f32, steps: usize| -> Option<gpui::Path> {
+            let add_rect =
+                |builder: &mut PathBuilder, x0: f32, y0: f32, x1: f32, y1: f32, r: f32| {
+                    let r = r.min((x1 - x0) / 2.0).min((y1 - y0) / 2.0).max(0.0);
+                    let k = r * 0.552_284_8;
+                    let at = |x: f32, y: f32| origin + point(px(x), px(y));
+                    builder.move_to(at(x0 + r, y0));
+                    builder.line_to(at(x1 - r, y0));
+                    builder.cubic_bezier_to(at(x1, y0 + r), at(x1 - r + k, y0), at(x1, y0 + r - k));
+                    builder.line_to(at(x1, y1 - r));
+                    builder.cubic_bezier_to(at(x1 - r, y1), at(x1, y1 - r + k), at(x1 - r + k, y1));
+                    builder.line_to(at(x0 + r, y1));
+                    builder.cubic_bezier_to(at(x0, y1 - r), at(x0 + r - k, y1), at(x0, y1 - r + k));
+                    builder.line_to(at(x0, y0 + r));
+                    builder.cubic_bezier_to(at(x0 + r, y0), at(x0, y0 + r - k), at(x0 + r - k, y0));
+                    builder.close();
+                };
+            let build = || -> Option<gpui::Path> {
+                let mut builder = PathBuilder::fill();
+                add_rect(&mut builder, 0.6, 0.6, w - 0.6, h - 0.6, 5.4);
+                add_rect(&mut builder, 2.6, 2.6, w - 2.6, h - 2.6, 3.4);
+                builder.build().ok()
+            };
+            // Soft halo around the rounded border.
+            let build_halo = |width: f32| -> Option<gpui::Path> {
                 let style = gpui::PathStyle::Stroke(gpui::StrokeOptions {
                     line_width: width,
                     line_cap: gpui::LineCap::Round,
@@ -245,56 +210,51 @@ fn best_gold_ring(anim_id: SharedString) -> impl IntoElement {
                     miter_limit: 4.0,
                 });
                 let mut builder = PathBuilder::fill().with_style(style);
-                for index in 0..=steps {
-                    let u = from + (to - from) * (index as f32 / steps.max(1) as f32);
-                    let (x, y) = ring_point(u, w, h, inset, radius);
-                    let at = origin + point(px(x), px(y));
-                    if index == 0 {
-                        builder.move_to(at);
-                    } else {
-                        builder.line_to(at);
-                    }
-                }
+                add_rect(&mut builder, 1.2, 1.2, w - 1.2, h - 1.2, 5.0);
                 builder.build().ok()
             };
-            // Soft ambient glow around the whole ring.
-            if let Some(path) = build(0.0, 1.0, 9.0, 360) {
-                window.paint_path(path, rgba(0xFFB73317));
+            if let Some(path) = build_halo(10.0) {
+                window.paint_path(path, rgba(0xFFB73312));
             }
-            if let Some(path) = build(0.0, 1.0, 5.0, 360) {
-                window.paint_path(path, rgba(0xFFC24D26));
+            if let Some(path) = build_halo(5.0) {
+                window.paint_path(path, rgba(0xFFC24D20));
             }
-            // Base gold border, dense enough that the rounded corners stay smooth.
-            if let Some(path) = build(0.0, 1.0, 1.9, 480) {
-                window.paint_path(path, rgba(0xD99A2BFF));
+            // Base gold border with a diagonal warm gradient (dark corner to bright gold).
+            if let Some(path) = build() {
+                window.paint_path(
+                    path,
+                    linear_gradient(
+                        45.0,
+                        linear_color_stop(rgb(0x7A4E0E), 0.0),
+                        linear_color_stop(rgb(0xE2A132), 0.58),
+                    ),
+                );
             }
-            // A glowing comet sweeping clockwise around the rounded border.
+            // Animated specular sweep travelling around the rounded border.
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_secs_f32())
                 .unwrap_or(0.0);
-            let head = -((now / 3.2).fract()) + 0.35;
-            let glow_layers = 7usize;
-            for layer in (0..glow_layers).rev() {
-                let tail = 0.06 + 0.38 * (layer as f32 / (glow_layers - 1) as f32);
-                if let Some(path) = build(head - tail, head, 9.5, 48) {
-                    window.paint_path(path, rgba(0xFFC24D16));
-                }
+            let sweep = (now * 95.0) % 360.0;
+            if let Some(path) = build() {
+                window.paint_path(
+                    path,
+                    linear_gradient(
+                        sweep,
+                        linear_color_stop(rgba(0xFFF8E2FF), 0.0),
+                        linear_color_stop(rgba(0xFFF8E200), 0.5),
+                    ),
+                );
             }
-            let layers = 8usize;
-            for layer in (0..layers).rev() {
-                let tail = 0.05 + 0.36 * (layer as f32 / (layers - 1) as f32);
-                let t = 1.0 - layer as f32 / (layers - 1) as f32;
-                let color = if t > 0.55 {
-                    0xFFF7DDFF
-                } else if t > 0.28 {
-                    0xFFE19AFF
-                } else {
-                    0xFFC24DFF
-                };
-                if let Some(path) = build(head - tail, head, 2.5, 48) {
-                    window.paint_path(path, rgba(color));
-                }
+            if let Some(path) = build() {
+                window.paint_path(
+                    path,
+                    linear_gradient(
+                        sweep + 180.0,
+                        linear_color_stop(rgba(0xFFD274AA), 0.0),
+                        linear_color_stop(rgba(0xFFD27400), 0.42),
+                    ),
+                );
             }
         },
     )
@@ -427,7 +387,7 @@ fn gpu_color(label: &str, theme: &ThemeExtra, p: &Palette) -> u32 {
     match label.to_ascii_uppercase().as_str() {
         "NVIDIA" => theme.nvidia,
         "AMD" => theme.amd,
-        "INTEL" => 0x4C8DFF,
+        "INTEL" => 0x7CC4FF,
         "NATIVE LINUX" => p.accent,
         _ => p.muted,
     }
@@ -483,7 +443,7 @@ fn row_chip(label: &str, color: u32, p: &Palette) -> Div {
         .text_size(px(11.0))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(rgb(color))
-        .child(SharedString::from(label.to_owned()))
+        .child(SharedString::from(label.to_ascii_uppercase()))
 }
 
 #[allow(clippy::too_many_arguments)]
