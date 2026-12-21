@@ -1518,11 +1518,17 @@ pub fn run() {
         .unwrap_or_else(|| local_root.clone());
     let snapshot = load_startup(&local_root, &exe_dir);
     let reduce_motion = snapshot.settings.reduce_motion();
+    #[cfg(target_os = "linux")]
+    let festive_icon = vl_services::festive::active(&snapshot.settings);
     let assets_base = snapshot
         .assets
         .as_ref()
         .map(|layout| layout.root().to_path_buf())
         .unwrap_or(exe_dir);
+    #[cfg(target_os = "linux")]
+    super::window_icon::sync_linux_icon(&assets_base, festive_icon);
+    #[cfg(target_os = "linux")]
+    let window_icon = super::window_icon::load_window_icon(&assets_base, festive_icon);
 
     gpui_platform::application()
         .with_assets(AppAssets::new(assets_base))
@@ -1535,7 +1541,9 @@ pub fn run() {
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
                     window_min_size: Some(size(px(980.0), px(520.0))),
-                    app_id: Some("io.github.luckyhead11.ViceLauncher".to_owned()),
+                    app_id: Some(super::window_icon::APP_ID.to_owned()),
+                    #[cfg(target_os = "linux")]
+                    icon: window_icon,
                     titlebar: Some(TitlebarOptions {
                         title: Some("ViceLauncher".into()),
                         appears_transparent: cfg!(target_os = "windows"),

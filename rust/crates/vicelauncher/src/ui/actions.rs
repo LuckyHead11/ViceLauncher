@@ -1555,12 +1555,29 @@ impl LauncherApp {
     pub fn open_console(&mut self, cx: &mut Context<Self>) {
         let theme_pref = self.snapshot.settings.theme().to_owned();
         let system_dark = self.last_system_dark.get();
+        #[cfg(target_os = "linux")]
+        let window_icon = {
+            let base = self
+                .snapshot
+                .assets
+                .as_ref()
+                .map(|layout| layout.root().to_path_buf())
+                .or_else(|| {
+                    std::env::current_exe()
+                        .ok()
+                        .and_then(|exe| exe.parent().map(PathBuf::from))
+                })
+                .unwrap_or_else(|| self.snapshot.local_root.clone());
+            super::window_icon::load_window_icon(&base, false)
+        };
         let bounds = Bounds::centered(None, size(px(1380.0), px(860.0)), cx);
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size(px(480.0), px(320.0))),
-                app_id: Some("io.github.luckyhead11.ViceLauncher".to_owned()),
+                app_id: Some(super::window_icon::APP_ID.to_owned()),
+                #[cfg(target_os = "linux")]
+                icon: window_icon,
                 titlebar: Some(TitlebarOptions {
                     title: Some("Console".into()),
                     ..Default::default()

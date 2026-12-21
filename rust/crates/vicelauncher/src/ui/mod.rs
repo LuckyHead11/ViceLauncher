@@ -17,6 +17,7 @@ pub mod save_manager;
 pub mod state;
 pub mod tools;
 pub mod widgets;
+pub mod window_icon;
 
 /// Opens the single ViceLauncher window.
 pub fn run() {
