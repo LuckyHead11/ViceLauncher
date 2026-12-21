@@ -232,7 +232,107 @@ pub(super) fn launch_dropdown(
 }
 
 fn gold_sweep(t: f32) -> f32 {
-    t.rem_euclid(1.0) * 360.0
+    t.rem_euclid(1.0)
+}
+
+/// Perimeter sampler for the rounded border, parameterised by arc length so the highlight
+/// travels at a steady speed around straight edges and corners alike.
+struct RingPath {
+    x0: f32,
+    y0: f32,
+    x1: f32,
+    y1: f32,
+    r: f32,
+    total: f32,
+}
+
+impl RingPath {
+    fn new(w: f32, h: f32, inset: f32, r: f32) -> Self {
+        let r = r
+            .max(0.0)
+            .min((w - inset * 2.0) / 2.0)
+            .min((h - inset * 2.0) / 2.0);
+        let x0 = inset;
+        let y0 = inset;
+        let x1 = w - inset;
+        let y1 = h - inset;
+        let top = (x1 - x0 - 2.0 * r).max(0.0);
+        let side = (y1 - y0 - 2.0 * r).max(0.0);
+        let arc = std::f32::consts::FRAC_PI_2 * r;
+        Self {
+            x0,
+            y0,
+            x1,
+            y1,
+            r,
+            total: 2.0 * top + 2.0 * side + 4.0 * arc,
+        }
+    }
+
+    fn point_at(&self, s: f32) -> (f32, f32) {
+        let total = self.total.max(0.001);
+        let mut s = s.rem_euclid(total);
+        let top = (self.x1 - self.x0 - 2.0 * self.r).max(0.0);
+        let side = (self.y1 - self.y0 - 2.0 * self.r).max(0.0);
+        let arc = std::f32::consts::FRAC_PI_2 * self.r;
+        let radius = self.r.max(0.001);
+        if s <= top {
+            return (self.x0 + self.r + s, self.y0);
+        }
+        s -= top;
+        if s <= arc {
+            let a = -std::f32::consts::FRAC_PI_2 + s / radius;
+            return (
+                self.x1 - self.r + self.r * a.cos(),
+                self.y0 + self.r + self.r * a.sin(),
+            );
+        }
+        s -= arc;
+        if s <= side {
+            return (self.x1, self.y0 + self.r + s);
+        }
+        s -= side;
+        if s <= arc {
+            let a = s / radius;
+            return (
+                self.x1 - self.r + self.r * a.cos(),
+                self.y1 - self.r + self.r * a.sin(),
+            );
+        }
+        s -= arc;
+        if s <= top {
+            return (self.x1 - self.r - s, self.y1);
+        }
+        s -= top;
+        if s <= arc {
+            let a = std::f32::consts::FRAC_PI_2 + s / radius;
+            return (
+                self.x0 + self.r + self.r * a.cos(),
+                self.y1 - self.r + self.r * a.sin(),
+            );
+        }
+        s -= arc;
+        if s <= side {
+            return (self.x0, self.y1 - self.r - s);
+        }
+        s -= side;
+        let a = std::f32::consts::PI + s / radius;
+        (
+            self.x0 + self.r + self.r * a.cos(),
+            self.y0 + self.r + self.r * a.sin(),
+        )
+    }
+}
+
+fn shortest_wrap(delta: f32, total: f32) -> f32 {
+    let half = total / 2.0;
+    let mut d = delta % total;
+    if d > half {
+        d -= total;
+    } else if d < -half {
+        d += total;
+    }
+    d
 }
 
 fn best_gold_ring(anim_id: SharedString) -> impl IntoElement {
@@ -298,27 +398,60 @@ fn best_gold_ring(anim_id: SharedString) -> impl IntoElement {
                     ),
                 );
             }
-            // Animated specular sweep travelling around the rounded border.
-            let sweep = gold_sweep(paint_clock.get());
-            if let Some(path) = build() {
-                window.paint_path(
-                    path,
-                    linear_gradient(
-                        sweep,
-                        linear_color_stop(rgba(0xFFF8E2FF), 0.0),
-                        linear_color_stop(rgba(0xFFF8E200), 0.5),
-                    ),
-                );
-            }
-            if let Some(path) = build() {
-                window.paint_path(
-                    path,
-                    linear_gradient(
-                        sweep + 180.0,
-                        linear_color_stop(rgba(0xFFD274AA), 0.0),
-                        linear_color_stop(rgba(0xFFD27400), 0.42),
-                    ),
-                );
+            // Specular glint travelling around the rounded border by arc length, so it spins
+            // smoothly in one direction through corners and straight edges.
+            const SAMPLES: usize = 160;
+            const BANDS: usize = 24;
+            let path = RingPath::new(w, h, 1.6, 4.4);
+            let phase = gold_sweep(paint_clock.get());
+            let head = phase * path.total;
+            let points: Vec<(f32, f32)> = (0..SAMPLES)
+                .map(|i| path.point_at(path.total * i as f32 / SAMPLES as f32))
+                .collect();
+            let at = |x: f32, y: f32| origin + point(px(x), px(y));
+            for (width, color, max_alpha, spread) in [
+                (2.2f32, 0xFFF8E2u32, 0.95f32, 0.11f32),
+                (4.8f32, 0xFFC24Du32, 0.28f32, 0.09f32),
+            ] {
+                let tail = (path.total * spread).max(8.0);
+                let mut buckets: Vec<PathBuilder> = (0..=BANDS)
+                    .map(|_| {
+                        PathBuilder::fill().with_style(gpui::PathStyle::Stroke(
+                            gpui::StrokeOptions {
+                                line_width: width,
+                                line_cap: gpui::LineCap::Round,
+                                line_join: gpui::LineJoin::Round,
+                                miter_limit: 4.0,
+                            },
+                        ))
+                    })
+                    .collect();
+                let mut previous = 0usize;
+                for (i, &(x0, y0)) in points.iter().enumerate() {
+                    let (x1, y1) = points[(i + 1) % SAMPLES];
+                    let mid = path.total * (i as f32 + 0.5) / SAMPLES as f32;
+                    let d = shortest_wrap(mid - head, path.total);
+                    let intensity = (-(d * d) / (tail * tail * 0.5)).exp();
+                    let band = ((intensity * BANDS as f32).ceil() as usize).min(BANDS);
+                    if band == 0 {
+                        previous = 0;
+                        continue;
+                    }
+                    let builder = &mut buckets[band];
+                    if band != previous || i == 0 {
+                        builder.move_to(at(x0, y0));
+                    }
+                    builder.line_to(at(x1, y1));
+                    previous = band;
+                }
+                for (band, builder) in buckets.into_iter().enumerate().skip(1) {
+                    if let Ok(built) = builder.build() {
+                        let alpha = (band as f32 / BANDS as f32 * max_alpha * 255.0)
+                            .round()
+                            .clamp(0.0, 255.0) as u32;
+                        window.paint_path(built, rgba((color << 8) | alpha));
+                    }
+                }
             }
         },
     )
@@ -2541,9 +2674,28 @@ mod tests {
     #[test]
     fn gold_ring_sweep_moves_with_the_animation_clock() {
         assert_eq!(gold_sweep(0.0), 0.0);
-        assert!((gold_sweep(0.25) - 90.0).abs() < 1e-4);
-        assert!((gold_sweep(0.75) - 270.0).abs() < 1e-4);
+        assert!((gold_sweep(0.25) - 0.25).abs() < 1e-6);
+        assert!((gold_sweep(0.75) - 0.75).abs() < 1e-6);
         assert_eq!(gold_sweep(1.0), 0.0);
+    }
+
+    #[test]
+    fn ring_path_walks_around_the_border_in_one_direction() {
+        let path = RingPath::new(240.0, 80.0, 1.6, 4.4);
+        let start = path.point_at(0.0);
+        let end = path.point_at(path.total);
+        assert!((start.0 - end.0).abs() < 1e-3 && (start.1 - end.1).abs() < 1e-3);
+        let quarter = path.point_at(path.total * 0.25);
+        let half = path.point_at(path.total * 0.5);
+        let three = path.point_at(path.total * 0.75);
+        // Top edge -> bottom-right corner -> bottom edge, clockwise and never reversing.
+        let inset = 1.6;
+        assert!(quarter.1 - inset < 1e-3 && quarter.0 > start.0);
+        assert!((half.0 - (240.0 - inset - 4.4)).abs() < 1e-3);
+        assert!((half.1 - (80.0 - inset)).abs() < 1e-3);
+        assert!((three.1 - (80.0 - inset)).abs() < 1e-3 && three.0 < half.0);
+        let wrapped = shortest_wrap(0.9 * path.total, path.total);
+        assert!((wrapped + 0.1 * path.total).abs() < 1e-3);
     }
 
     #[test]

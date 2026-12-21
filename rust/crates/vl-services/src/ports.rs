@@ -1602,7 +1602,12 @@ fn apply_state(row: &mut PortRow, workspace: &Path) {
     let Ok(value) = serde_json::from_str::<Value>(raw.trim_start_matches('\u{feff}')) else {
         return;
     };
-    let phase = get_text(&value, "phase");
+    let mut phase = get_text(&value, "phase");
+    // A "Running" state written by a launcher that has since exited is stale; only the live
+    // process registry knows whether the port is still running.
+    if phase == "Running" && !crate::install::is_running(&row.id) {
+        phase = "Stopped".to_owned();
+    }
     row.installed = state_installed(&value);
     row.installed_ref = get_text(&value, "installedRef");
     row.phase = phase;

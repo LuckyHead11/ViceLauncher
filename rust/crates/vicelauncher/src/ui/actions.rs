@@ -717,14 +717,20 @@ impl LauncherApp {
         let now = vl_services::store::now_unix().max(0) as u128;
         if now.saturating_sub(self.last_running_check) >= 2 {
             self.last_running_check = now;
-            let now_running: std::collections::HashSet<String> = self
+            let now_running = self
                 .ports
                 .rows
                 .iter()
                 .filter(|row| row.installed && vl_services::install::is_running(&row.id))
                 .map(|row| row.id.to_lowercase())
-                .collect();
-            if now_running != self.running_cache {
+                .collect::<std::collections::HashSet<String>>();
+            // A port that exited between two checks, or a stale "Running" phase, needs a reload
+            // even when the set of live registry entries never changed.
+            let stale_phase =
+                self.ports.rows.iter().any(|row| {
+                    row.phase == "Running" && !vl_services::install::is_running(&row.id)
+                });
+            if now_running != self.running_cache || stale_phase {
                 self.running_cache = now_running;
                 self.reload_ports();
                 self.reload_play();
