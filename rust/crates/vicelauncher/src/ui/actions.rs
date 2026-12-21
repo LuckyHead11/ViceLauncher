@@ -5,7 +5,10 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use gpui::prelude::*;
-use gpui::{Context, Div, KeyDownEvent, Window, div, px};
+use gpui::{
+    Bounds, Context, Div, KeyDownEvent, TitlebarOptions, Window, WindowBounds, WindowOptions, div,
+    px, size,
+};
 use serde_json::{Value, json};
 
 use super::app::LauncherApp;
@@ -116,6 +119,9 @@ pub enum DialogAction {
     InstallAppUpdate,
     EnvVars { port_id: String },
     ShaderCommand { port_id: String },
+    PickVersion { port_id: String },
+    PinAsset { port_id: String },
+    PickModPort,
 }
 
 #[derive(Debug, Clone)]
@@ -129,6 +135,10 @@ pub struct DialogState {
     pub active_field: usize,
     pub select_stars: Option<i64>,
     pub choice_field: bool,
+    pub choices: Vec<(String, String)>,
+    pub choice_submits: bool,
+    pub multiline: Vec<bool>,
+    pub cursor: usize,
 }
 
 impl DialogState {
@@ -143,6 +153,10 @@ impl DialogState {
             active_field: 0,
             select_stars: None,
             choice_field: false,
+            choices: Vec::new(),
+            choice_submits: false,
+            multiline: Vec::new(),
+            cursor: 0,
         }
     }
 
@@ -171,7 +185,36 @@ impl DialogState {
             active_field: 0,
             select_stars: None,
             choice_field: false,
+            choices: Vec::new(),
+            choice_submits: false,
+            multiline: vec![false; labels.len()],
+            cursor: values
+                .first()
+                .map(|value| value.chars().count())
+                .unwrap_or(0),
         }
+    }
+
+    pub fn with_choices(mut self, choices: Vec<(String, String)>) -> Self {
+        self.choices = choices;
+        self.choice_submits = true;
+        self
+    }
+
+    pub fn with_multiline(mut self, indexes: &[usize]) -> Self {
+        for index in indexes {
+            if let Some(slot) = self.multiline.get_mut(*index) {
+                *slot = true;
+            }
+        }
+        self
+    }
+
+    pub fn active_multiline(&self) -> bool {
+        self.multiline
+            .get(self.active_field)
+            .copied()
+            .unwrap_or(false)
     }
 
     pub fn confirm(
@@ -191,6 +234,10 @@ impl DialogState {
             active_field: 0,
             select_stars: None,
             choice_field: false,
+            choices: Vec::new(),
+            choice_submits: false,
+            multiline: Vec::new(),
+            cursor: 0,
         }
     }
 }
@@ -335,6 +382,54 @@ impl LauncherApp {
                         self.dialog = Some(DialogState::info("Update", message));
                         self.dialog_needs_focus = true;
                     }
+                    if task == "bg:app-update" && ok {
+                        let info = self
+                            .update_result
+                            .lock()
+                            .ok()
+                            .and_then(|guard| guard.clone())
+                            .filter(|info| info.available);
+                        if let Some(info) = info {
+                            self.app_update = Some(info.clone());
+                            if self.snapshot.settings.boolean("autoUpdateApp", false)
+                                && !info.asset_url.is_empty()
+                            {
+                                self.start_app_update_download(info, cx);
+                            } else {
+                                let body = format!(
+                                    "{}\n\n{}",
+                                    if info.notes.trim().is_empty() {
+                                        "A newer ViceLauncher is ready to download."
+                                    } else {
+                                        info.notes.trim()
+                                    },
+                                    if info.asset_name.is_empty() {
+                                        "No installer asset was listed for this platform."
+                                    } else {
+                                        &info.asset_name
+                                    }
+                                );
+                                self.dialog = Some(DialogState::confirm(
+                                    format!("ViceLauncher {} is available", info.version),
+                                    body,
+                                    "Download & install",
+                                    false,
+                                    DialogAction::InstallAppUpdate,
+                                ));
+                                self.dialog_needs_focus = true;
+                            }
+                        }
+                    }
+                    if task.starts_with("launch:") && ok {
+                        if self.snapshot.settings.boolean("showConsole", true) {
+                            self.open_console(cx);
+                        }
+                        if self.snapshot.settings.boolean("minimiseOnLaunch", false)
+                            && let Some(handle) = cx.windows().into_iter().next()
+                        {
+                            let _ = handle.update(cx, |_, window, _| window.minimize_window());
+                        }
+                    }
                     if (task.starts_with("bg:update-check") || task.starts_with("update-check:"))
                         && let Ok(map) = self.port_update_results.lock()
                     {
@@ -374,7 +469,8 @@ impl LauncherApp {
                     && !self.tasks.contains_key("bg:ports-refresh")
                     && !self.tasks.contains_key("updates")
                 {
-                    self.refresh_ports_live(cx);
+                    self.refresh_ports_live(false, cx);
+                    self.start_app_update_check(cx);
                 }
             }
         }
@@ -399,6 +495,41 @@ impl LauncherApp {
         if changed {
             cx.notify();
         }
+    }
+
+    pub fn start_app_update_check(&mut self, cx: &mut Context<Self>) {
+        if self.tasks.contains_key("bg:app-update") || self.tasks.contains_key("updates") {
+            return;
+        }
+        let settings = self.snapshot.settings.clone();
+        let update_result = self.update_result.clone();
+        let task = "bg:app-update";
+        self.tasks.insert(
+            task.to_owned(),
+            TaskView {
+                label: "Checking for launcher updates".to_owned(),
+                detail: String::new(),
+                percent: None,
+            },
+        );
+        let reporter = Reporter::new(self.tx.clone(), task, None);
+        cx.background_executor()
+            .spawn(async move {
+                let result = vl_services::updater::check_app_update(&settings);
+                let message = match result {
+                    Ok(info) if info.available => {
+                        if let Ok(mut guard) = update_result.lock() {
+                            *guard = Some(info.clone());
+                        }
+                        format!("ViceLauncher {} is available.", info.version)
+                    }
+                    Ok(_) => String::new(),
+                    Err(error) => format!("App update check failed: {error}"),
+                };
+                reporter.done(Ok(message), RefreshKind::None);
+            })
+            .detach();
+        cx.notify();
     }
 
     pub fn start_app_update_download(
@@ -443,6 +574,7 @@ impl LauncherApp {
             }
             RefreshKind::Settings => {
                 self.reload_settings();
+                self.deps = vl_services::deps::check();
                 self.reload_ports();
                 self.reload_tools();
             }
@@ -637,6 +769,12 @@ impl LauncherApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let mut dialog = dialog;
+        dialog.cursor = dialog
+            .fields
+            .get(dialog.active_field)
+            .map(|field| field.value.chars().count())
+            .unwrap_or(0);
         self.dialog = Some(dialog);
         self.dialog_needs_focus = true;
         window.focus(&self.input_focus, cx);
@@ -713,23 +851,37 @@ impl LauncherApp {
         let reporter = Reporter::new(self.tx.clone(), "bg:update-check", None);
         cx.background_executor()
             .spawn(async move {
-                let mut updates = 0usize;
-                for (id, name, installed_ref) in rows {
-                    if let Ok(info) = vl_services::updater::check_port_update(
-                        &settings,
-                        &catalog,
-                        &id,
-                        &installed_ref,
-                    ) {
-                        if info.update_available {
-                            updates += 1;
+                let chunk = rows.len().div_ceil(4).max(1);
+                let mut handles = Vec::new();
+                for part in rows.chunks(chunk) {
+                    let part = part.to_vec();
+                    let settings = settings.clone();
+                    let catalog = catalog.clone();
+                    let results = results.clone();
+                    handles.push(std::thread::spawn(move || {
+                        let mut updates = 0usize;
+                        for (id, _name, installed_ref) in part {
+                            if let Ok(info) = vl_services::updater::check_port_update(
+                                &settings,
+                                &catalog,
+                                &id,
+                                &installed_ref,
+                            ) {
+                                if info.update_available {
+                                    updates += 1;
+                                }
+                                if let Ok(mut guard) = results.lock() {
+                                    guard.insert(id.clone(), info);
+                                }
+                            }
                         }
-                        if let Ok(mut guard) = results.lock() {
-                            guard.insert(id.clone(), info);
-                        }
-                    }
-                    let _ = name;
+                        updates
+                    }));
                 }
+                let updates: usize = handles
+                    .into_iter()
+                    .map(|handle| handle.join().unwrap_or(0))
+                    .sum();
                 let message = if updates == 0 {
                     "Installed ports are up to date.".to_owned()
                 } else {
@@ -884,22 +1036,197 @@ impl LauncherApp {
         );
     }
 
-    pub fn refresh_ports_live(&mut self, cx: &mut Context<Self>) {
+    pub fn handle_dropped_files(
+        &mut self,
+        paths: &gpui::ExternalPaths,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let files = paths.paths();
+        let Some(source) = files.first().cloned() else {
+            return;
+        };
+        if !source.exists() {
+            return;
+        }
+        let ext = source
+            .extension()
+            .and_then(|value| value.to_str())
+            .unwrap_or("")
+            .to_lowercase();
+        if let Some(view) = &self.save_manager {
+            let port_id = view.data.port_id.clone();
+            if source.is_file() && ext == "zip" {
+                let default_name = source
+                    .file_stem()
+                    .map(|stem| stem.to_string_lossy().to_string())
+                    .unwrap_or_else(|| "Imported save".to_owned());
+                self.open_dialog(
+                    DialogState::prompt(
+                        "Import save",
+                        format!("Import {}", source.display()),
+                        &["Name", "Note"],
+                        &[&default_name, ""],
+                        "Import",
+                        DialogAction::ImportSave {
+                            port_id,
+                            source: source.clone(),
+                        },
+                    ),
+                    window,
+                    cx,
+                );
+                return;
+            }
+            if source.is_dir() {
+                self.open_dialog(
+                    DialogState::prompt(
+                        "Import save folder",
+                        format!("Import {}", source.display()),
+                        &["Name", "Note"],
+                        &["Imported save", ""],
+                        "Import",
+                        DialogAction::ImportSave {
+                            port_id,
+                            source: source.clone(),
+                        },
+                    ),
+                    window,
+                    cx,
+                );
+                return;
+            }
+        }
+        if matches!(ext.as_str(), "zip" | "dll" | "asi" | "luau") || source.is_dir() {
+            let ports = {
+                let mut list: Vec<(String, String)> = Vec::new();
+                for row in &self.ports.rows {
+                    if row.installed {
+                        list.push((row.id.clone(), row.name.clone()));
+                    }
+                }
+                for id in &self.mods.installed_ports {
+                    if !list.iter().any(|(known, _)| known.eq_ignore_ascii_case(id)) {
+                        list.push((id.clone(), id.clone()));
+                    }
+                }
+                list
+            };
+            if ports.is_empty() {
+                self.show_info(
+                    "No installed port",
+                    "Install a port first, then drop a mod zip or file onto the window.",
+                );
+                cx.notify();
+                return;
+            }
+            let preferred = self
+                .mods_chosen_port
+                .clone()
+                .filter(|id| ports.iter().any(|(port, _)| port.eq_ignore_ascii_case(id)))
+                .unwrap_or_else(|| ports[0].0.clone());
+            let list = ports
+                .iter()
+                .map(|(id, name)| format!("{id} ({name})"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let default_name = source
+                .file_stem()
+                .map(|stem| stem.to_string_lossy().to_string())
+                .unwrap_or_else(|| "Custom mod".to_owned());
+            self.open_dialog(
+                DialogState::prompt(
+                    "Add a mod file",
+                    format!(
+                        "Dropped {}. Pick the port it belongs to. Installed ports: {list}",
+                        source
+                            .file_name()
+                            .map(|name| name.to_string_lossy().to_string())
+                            .unwrap_or_default()
+                    ),
+                    &["Port id", "Mod name"],
+                    &[&preferred, &default_name],
+                    "Add mod",
+                    DialogAction::CustomModPick {
+                        source: source.clone(),
+                    },
+                ),
+                window,
+                cx,
+            );
+            return;
+        }
+        self.set_status(format!("Dropped {}", source.display()), true, cx);
+    }
+
+    pub fn open_console(&mut self, cx: &mut Context<Self>) {
+        let theme_pref = self.snapshot.settings.theme().to_owned();
+        let system_dark = self.last_system_dark.get();
+        let bounds = Bounds::centered(None, size(px(1380.0), px(860.0)), cx);
+        cx.open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                window_min_size: Some(size(px(480.0), px(320.0))),
+                app_id: Some("io.github.luckyhead11.ViceLauncher".to_owned()),
+                titlebar: Some(TitlebarOptions {
+                    title: Some("Console".into()),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            move |_, cx| {
+                cx.new(|cx| {
+                    super::console_window::ConsoleView::new(theme_pref.clone(), system_dark, cx)
+                })
+            },
+        )
+        .detach_and_log_err(cx);
+    }
+
+    pub fn refresh_deps(&mut self, cx: &mut Context<Self>) {
+        self.deps = vl_services::deps::check();
+        let ok = self.deps.iter().filter(|item| item.ok).count();
+        self.set_status(
+            format!("Dependencies checked: {ok}/{} ready", self.deps.len()),
+            true,
+            cx,
+        );
+    }
+
+    pub fn install_dep(&mut self, id: &str, name: &str, cx: &mut Context<Self>) {
+        let id = id.to_owned();
+        let task = format!("dep:{id}");
+        self.start_task(
+            &task,
+            format!("Installing {name}"),
+            None,
+            RefreshKind::Settings,
+            cx,
+            move |reporter| vl_services::deps::install(&id, reporter),
+        );
+    }
+
+    pub fn refresh_ports_live(&mut self, force: bool, cx: &mut Context<Self>) {
         let local_root = self.snapshot.local_root.clone();
         let settings = self.snapshot.settings.clone();
         let assets = self.snapshot.assets.clone();
         self.start_task(
             "bg:ports-refresh",
-            "Refreshing ports",
+            if force {
+                "Refreshing ports"
+            } else {
+                "Loading ports"
+            },
             None,
             RefreshKind::All,
             cx,
             move |reporter| {
-                vl_services::catalogue_sync::refresh_ports(
+                vl_services::catalogue_sync::refresh_ports_cached(
                     &local_root,
                     &settings,
                     assets.as_ref(),
                     reporter,
+                    force,
                 )
             },
         );
@@ -2062,6 +2389,16 @@ impl LauncherApp {
 
     // ---- dialog handling -------------------------------------------------------------------------
 
+    fn insert_text_at_cursor(value: &mut String, cursor: &mut usize, text: &str) {
+        let byte = value
+            .char_indices()
+            .nth(*cursor)
+            .map(|(index, _)| index)
+            .unwrap_or(value.len());
+        value.insert_str(byte, text);
+        *cursor += text.chars().count();
+    }
+
     pub fn dialog_key(
         &mut self,
         event: &KeyDownEvent,
@@ -2069,6 +2406,7 @@ impl LauncherApp {
         cx: &mut Context<Self>,
     ) {
         let key = event.keystroke.key.as_str();
+        let ctrl = event.keystroke.modifiers.control;
         let Some(dialog) = self.dialog.as_mut() else {
             return;
         };
@@ -2078,7 +2416,7 @@ impl LauncherApp {
                 window.focus(&self.input_focus, cx);
                 cx.notify();
             }
-            "enter" => {
+            "enter" if !dialog.active_multiline() || ctrl => {
                 if dialog.action.is_some() {
                     self.submit_dialog(window, cx);
                 } else {
@@ -2087,23 +2425,159 @@ impl LauncherApp {
                     cx.notify();
                 }
             }
+            "enter" => {
+                if dialog.action.is_some()
+                    && let Some(field) = dialog.fields.get_mut(dialog.active_field)
+                {
+                    let mut cursor = dialog.cursor;
+                    Self::insert_text_at_cursor(&mut field.value, &mut cursor, "\n");
+                    dialog.cursor = cursor;
+                    cx.notify();
+                }
+            }
             "backspace" => {
+                if let Some(field) = dialog.fields.get_mut(dialog.active_field)
+                    && dialog.cursor > 0
+                {
+                    let start = field
+                        .value
+                        .char_indices()
+                        .nth(dialog.cursor - 1)
+                        .map(|(index, _)| index)
+                        .unwrap_or(0);
+                    let end = field
+                        .value
+                        .char_indices()
+                        .nth(dialog.cursor)
+                        .map(|(index, _)| index)
+                        .unwrap_or(field.value.len());
+                    field.value.replace_range(start..end, "");
+                    dialog.cursor -= 1;
+                }
+                cx.notify();
+            }
+            "delete" => {
                 if let Some(field) = dialog.fields.get_mut(dialog.active_field) {
-                    field.value.pop();
+                    let count = field.value.chars().count();
+                    if dialog.cursor < count {
+                        let start = field
+                            .value
+                            .char_indices()
+                            .nth(dialog.cursor)
+                            .map(|(index, _)| index)
+                            .unwrap_or(field.value.len());
+                        let end = field
+                            .value
+                            .char_indices()
+                            .nth(dialog.cursor + 1)
+                            .map(|(index, _)| index)
+                            .unwrap_or(field.value.len());
+                        field.value.replace_range(start..end, "");
+                    }
+                }
+                cx.notify();
+            }
+            "left" => {
+                dialog.cursor = dialog.cursor.saturating_sub(1);
+                cx.notify();
+            }
+            "right" => {
+                let count = dialog
+                    .fields
+                    .get(dialog.active_field)
+                    .map(|field| field.value.chars().count())
+                    .unwrap_or(0);
+                dialog.cursor = (dialog.cursor + 1).min(count);
+                cx.notify();
+            }
+            "home" => {
+                dialog.cursor = 0;
+                cx.notify();
+            }
+            "end" => {
+                dialog.cursor = dialog
+                    .fields
+                    .get(dialog.active_field)
+                    .map(|field| field.value.chars().count())
+                    .unwrap_or(0);
+                cx.notify();
+            }
+            "up" if dialog.active_multiline() => {
+                if let Some(field) = dialog.fields.get(dialog.active_field) {
+                    let before: String = field.value.chars().take(dialog.cursor).collect();
+                    if let Some(newline) = before.rfind('\n') {
+                        let col = before.len() - newline - 1;
+                        let prev_start = before[..newline].rfind('\n').map(|i| i + 1).unwrap_or(0);
+                        dialog.cursor = before[..prev_start].chars().count()
+                            + col.min(before[newline + 1..].chars().count());
+                    } else {
+                        dialog.cursor = 0;
+                    }
+                }
+                cx.notify();
+            }
+            "down" if dialog.active_multiline() => {
+                if let Some(field) = dialog.fields.get(dialog.active_field) {
+                    let total = field.value.chars().count();
+                    let after: String = field.value.chars().skip(dialog.cursor).collect();
+                    if let Some(newline) = after.find('\n') {
+                        let before: String = field.value.chars().take(dialog.cursor).collect();
+                        let col = before
+                            .rsplit('\n')
+                            .next()
+                            .map(|s| s.chars().count())
+                            .unwrap_or(0);
+                        let rest = &after[newline + 1..];
+                        let line_len = rest
+                            .split('\n')
+                            .next()
+                            .map(|s| s.chars().count())
+                            .unwrap_or(0);
+                        dialog.cursor = (dialog.cursor
+                            + after[..newline + 1].chars().count()
+                            + col.min(line_len))
+                        .min(total);
+                    } else {
+                        dialog.cursor = total;
+                    }
                 }
                 cx.notify();
             }
             "space" => {
-                if let Some(field) = dialog.fields.get_mut(dialog.active_field) {
-                    field.value.push(' ');
+                if dialog.action.is_some()
+                    && let Some(field) = dialog.fields.get_mut(dialog.active_field)
+                {
+                    let mut cursor = dialog.cursor;
+                    Self::insert_text_at_cursor(&mut field.value, &mut cursor, " ");
+                    dialog.cursor = cursor;
+                    cx.notify();
                 }
-                cx.notify();
             }
             "tab" => {
                 let count = dialog.fields.len();
-                if count > 1 {
+                if count > 0 {
                     dialog.active_field = (dialog.active_field + 1) % count;
+                    dialog.cursor = dialog
+                        .fields
+                        .get(dialog.active_field)
+                        .map(|field| field.value.chars().count())
+                        .unwrap_or(0);
                 }
+                cx.notify();
+            }
+            "v" if ctrl => {
+                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text())
+                    && dialog.action.is_some()
+                    && let Some(field) = dialog.fields.get_mut(dialog.active_field)
+                {
+                    let mut cursor = dialog.cursor;
+                    Self::insert_text_at_cursor(&mut field.value, &mut cursor, &text);
+                    dialog.cursor = cursor;
+                }
+                cx.notify();
+            }
+            "a" if ctrl => {
+                dialog.cursor = 0;
                 cx.notify();
             }
             _ => {
@@ -2113,11 +2587,14 @@ impl LauncherApp {
                     .as_deref()
                     .or_else(|| (key.chars().count() == 1).then_some(key));
                 if let Some(text) = typed
-                    && !event.keystroke.modifiers.control
+                    && !ctrl
                     && !event.keystroke.modifiers.alt
+                    && dialog.action.is_some()
                     && let Some(field) = dialog.fields.get_mut(dialog.active_field)
                 {
-                    field.value.push_str(text);
+                    let mut cursor = dialog.cursor;
+                    Self::insert_text_at_cursor(&mut field.value, &mut cursor, text);
+                    dialog.cursor = cursor;
                     cx.notify();
                 }
             }
@@ -2442,6 +2919,56 @@ impl LauncherApp {
                     }
                 }
             }
+            DialogAction::PickVersion { port_id } => {
+                let root = self.snapshot.local_root.clone();
+                let new_tag = value(0);
+                let tag = if new_tag.is_empty() {
+                    None
+                } else {
+                    Some(new_tag)
+                };
+                match vl_services::updater::set_port_version(&root, &port_id, tag.as_deref()) {
+                    Ok(settings) => {
+                        self.snapshot.settings = settings;
+                        self.reload_ports();
+                        self.set_status(
+                            if tag.is_some() {
+                                "Port version pinned"
+                            } else {
+                                "Port version follows releases"
+                            },
+                            true,
+                            cx,
+                        );
+                    }
+                    Err(error) => {
+                        self.show_info("Could not pin the version", error);
+                        cx.notify();
+                    }
+                }
+            }
+            DialogAction::PinAsset { port_id } => {
+                let root = self.snapshot.local_root.clone();
+                let raw = value(0);
+                let asset = if raw.is_empty() { None } else { Some(raw) };
+                match vl_services::updater::set_port_asset(&root, &port_id, asset.as_deref()) {
+                    Ok(settings) => {
+                        self.snapshot.settings = settings;
+                        self.reload_ports();
+                        self.set_status("Port asset preference saved", true, cx);
+                    }
+                    Err(error) => {
+                        self.show_info("Could not save the asset", error);
+                        cx.notify();
+                    }
+                }
+            }
+            DialogAction::PickModPort => {
+                let port = value(0);
+                if !port.is_empty() {
+                    self.mods_chosen_port = Some(port);
+                }
+            }
             DialogAction::OptionValue { port_id, key } => {
                 let raw = value(0);
                 self.set_port_option(&port_id, &key, &raw, cx);
@@ -2517,8 +3044,36 @@ impl LauncherApp {
     pub fn dialog_pick_field(&mut self, index: usize, cx: &mut Context<Self>) {
         if let Some(dialog) = self.dialog.as_mut() {
             dialog.active_field = index;
+            dialog.cursor = dialog
+                .fields
+                .get(index)
+                .map(|field| field.value.chars().count())
+                .unwrap_or(0);
         }
         cx.notify();
+    }
+
+    pub fn choose_dialog_option(
+        &mut self,
+        value: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let submit = self
+            .dialog
+            .as_ref()
+            .is_some_and(|dialog| dialog.choice_submits && dialog.action.is_some());
+        if let Some(dialog) = self.dialog.as_mut()
+            && let Some(field) = dialog.fields.get_mut(0)
+        {
+            field.value = value;
+            dialog.cursor = field.value.chars().count();
+        }
+        if submit {
+            self.submit_dialog(window, cx);
+        } else {
+            cx.notify();
+        }
     }
 }
 

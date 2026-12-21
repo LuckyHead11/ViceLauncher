@@ -1278,41 +1278,146 @@ fn render_detail(
                     .child(update_text),
             )
             .child(
-                widgets::ghost_button_sized("port-pin-version", "Pin version…", p, 11.0, 2.0, 2.0)
+                div()
                     .mt(px(4.0))
-                    .self_start()
-                    .on_click(cx.listener({
-                        let id = row.id.clone();
-                        move |this, _, window, cx| {
-                            let current = this
-                                .snapshot
-                                .settings
-                                .raw("portVersions")
-                                .and_then(|value| value.as_object())
-                                .and_then(|map| {
-                                    map.iter()
-                                        .find(|(key, _)| key.eq_ignore_ascii_case(&id))
-                                        .and_then(|(_, value)| value.as_str())
-                                })
-                                .unwrap_or("")
-                                .to_owned();
-                            this.open_dialog(
-                                DialogState::prompt(
+                    .flex()
+                    .items_center()
+                    .gap(px(4.0))
+                    .child(
+                        widgets::ghost_button_sized(
+                            "port-pin-version",
+                            "Pick version …",
+                            p,
+                            11.0,
+                            2.0,
+                            2.0,
+                        )
+                        .on_click(cx.listener({
+                            let id = row.id.clone();
+                            let releases = update_info
+                                .as_ref()
+                                .map(|info| info.releases.clone())
+                                .unwrap_or_default();
+                            move |this, _, window, cx| {
+                                let current = this
+                                    .snapshot
+                                    .settings
+                                    .raw("portVersions")
+                                    .and_then(|value| value.as_object())
+                                    .and_then(|map| {
+                                        map.iter()
+                                            .find(|(key, _)| key.eq_ignore_ascii_case(&id))
+                                            .and_then(|(_, value)| value.as_str())
+                                    })
+                                    .unwrap_or("")
+                                    .to_owned();
+                                let mut choices = vec![(
+                                    "Latest stable (follow releases)".to_owned(),
+                                    String::new(),
+                                )];
+                                for release in &releases {
+                                    let label = if release.name.trim().is_empty()
+                                        || release.name.eq_ignore_ascii_case(&release.tag)
+                                    {
+                                        release.tag.clone()
+                                    } else {
+                                        format!("{} — {}", release.tag, release.name.trim())
+                                    };
+                                    choices.push((label, release.tag.clone()));
+                                }
+                                let dialog = DialogState::prompt(
                                     "Pin a release",
-                                    "Enter a release tag to pin this port to it, or leave empty to follow the recipe's newest stable release.",
+                                    if releases.is_empty() {
+                                        "Enter a release tag, or leave empty to follow the recipe's newest stable release. Press the Latest row to check and list releases first."
+                                    } else {
+                                        "Pick a release below or type a tag. Leave empty to follow the recipe's newest stable release."
+                                    },
                                     &["Release tag"],
                                     &[&current],
                                     "Save",
-                                    DialogAction::PinVersion {
-                                        port_id: id.clone(),
-                                        tag: current.clone(),
+                                    DialogAction::PickVersion { port_id: id.clone() },
+                                )
+                                .with_choices(choices);
+                                this.open_dialog(dialog, window, cx);
+                            }
+                        })),
+                    )
+                    .child(
+                        widgets::ghost_button_sized(
+                            "port-pin-asset",
+                            "Asset …",
+                            p,
+                            11.0,
+                            2.0,
+                            2.0,
+                        )
+                        .on_click(cx.listener({
+                            let id = row.id.clone();
+                            move |this, _, window, cx| {
+                                let current = this
+                                    .snapshot
+                                    .settings
+                                    .raw("portAssets")
+                                    .and_then(|value| value.as_object())
+                                    .and_then(|map| {
+                                        map.iter()
+                                            .find(|(key, _)| key.eq_ignore_ascii_case(&id))
+                                            .and_then(|(_, value)| value.as_str())
+                                    })
+                                    .unwrap_or("")
+                                    .to_owned();
+                                let mut choices = vec![(
+                                    "Let the recipe pick".to_owned(),
+                                    String::new(),
+                                )];
+                                let mut seen_names = std::collections::HashSet::new();
+                                if let Some(info) = this
+                                    .port_updates
+                                    .iter()
+                                    .find(|(key, _)| key.eq_ignore_ascii_case(&id))
+                                    .map(|(_, info)| info)
+                                {
+                                    for release in &info.releases {
+                                        for asset in &release.assets {
+                                            if asset.name.trim().is_empty()
+                                                || !seen_names.insert(asset.name.to_lowercase())
+                                            {
+                                                continue;
+                                            }
+                                            let size = if asset.size >= 1 << 20 {
+                                                format!(
+                                                    "{:.1} MB",
+                                                    asset.size as f64 / (1u64 << 20) as f64
+                                                )
+                                            } else {
+                                                String::new()
+                                            };
+                                            let label = if size.is_empty() {
+                                                asset.name.clone()
+                                            } else {
+                                                format!("{}  ·  {size}", asset.name)
+                                            };
+                                            choices.push((label, asset.name.clone()));
+                                        }
+                                    }
+                                }
+                                let dialog = DialogState::prompt(
+                                    "Preferred release asset",
+                                    if choices.len() > 1 {
+                                        "Pick an asset from the checked releases, or type its file name. Leave empty to let the recipe pick."
+                                    } else {
+                                        "Enter the asset file name to always pick from releases (for example a specific AMD/NVIDIA or Windows/Linux zip), or leave empty to let the recipe pick. Press the Latest row first to list release assets."
                                     },
-                                ),
-                                window,
-                                cx,
-                            );
-                        }
-                    })),
+                                    &["Asset file name"],
+                                    &[&current],
+                                    "Save",
+                                    DialogAction::PinAsset { port_id: id.clone() },
+                                )
+                                .with_choices(choices);
+                                this.open_dialog(dialog, window, cx);
+                            }
+                        })),
+                    ),
             )
             .child(side_divider(p))
             .child(field_label("STATE", p))
@@ -1608,7 +1713,7 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                 .justify_end()
                 .gap(px(6.0))
                 .child(mini_action("ports-refresh", "Refresh", p, cx, |this, _, cx| {
-                    this.refresh_ports_live(cx);
+                    this.refresh_ports_live(true, cx);
                 }))
                 .child(mini_action("ports-install-all", "Install all", p, cx, |this, _, cx| {
                     this.install_all_ports(false, cx);

@@ -24,7 +24,7 @@ pub struct Palette {
 }
 
 /// Appearance options in menu order, including the desktop-following System choice.
-pub const THEME_OPTIONS: [(&str, &str); 8] = [
+pub const THEME_OPTIONS: [(&str, &str); 14] = [
     ("dark", "Dark"),
     ("light", "Light"),
     ("system", "System"),
@@ -33,10 +33,16 @@ pub const THEME_OPTIONS: [(&str, &str); 8] = [
     ("catppuccin", "Catppuccin Mocha"),
     ("gruvbox", "Gruvbox Dark"),
     ("rosepine", "Rosé Pine Dawn"),
+    ("dracula", "Dracula"),
+    ("onedark", "One Dark"),
+    ("monokai", "Monokai"),
+    ("solarized", "Solarized Dark"),
+    ("everforest", "Everforest"),
+    ("kanagawa", "Kanagawa"),
 ];
 
 /// Concrete palettes copied from `src/Theme/*.xaml`.
-pub const PALETTES: [Palette; 7] = [
+pub const PALETTES: [Palette; 13] = [
     Palette {
         id: "dark",
         name: "Dark",
@@ -191,6 +197,138 @@ pub const PALETTES: [Palette; 7] = [
         chart_pink: 0xA55369,
         tab_line: [0x6F5A8E, 0xB4637A, 0xD7827E, 0xBD8228],
     },
+    Palette {
+        id: "dracula",
+        name: "Dracula",
+        dark: true,
+        window: 0x191A21,
+        panel: 0x21222C,
+        panel2: 0x343746,
+        line: 0x44475A,
+        text: 0xF8F8F2,
+        muted: 0x9CA3B8,
+        tab: 0xCCD0E0,
+        accent: 0xBD93F9,
+        accent_text: 0x191A21,
+        success: 0x50FA7B,
+        success_text: 0x191A21,
+        danger: 0xFF5555,
+        warn: 0xF1FA8C,
+        play_card: 0x21222C,
+        chart_grid: 0x3B3E4F,
+        chart_pink: 0xFF79C6,
+        tab_line: [0x8BE9FD, 0xBD93F9, 0xFF79C6, 0xF1FA8C],
+    },
+    Palette {
+        id: "onedark",
+        name: "One Dark",
+        dark: true,
+        window: 0x1E2127,
+        panel: 0x282C34,
+        panel2: 0x2C313A,
+        line: 0x3E4451,
+        text: 0xABB2BF,
+        muted: 0x828997,
+        tab: 0xC8CCD4,
+        accent: 0x61AFEF,
+        accent_text: 0x1E2127,
+        success: 0x98C379,
+        success_text: 0x1E2127,
+        danger: 0xE06C75,
+        warn: 0xE5C07B,
+        play_card: 0x282C34,
+        chart_grid: 0x3E4451,
+        chart_pink: 0xC678DD,
+        tab_line: [0x56B6C2, 0x61AFEF, 0xC678DD, 0xE5C07B],
+    },
+    Palette {
+        id: "monokai",
+        name: "Monokai",
+        dark: true,
+        window: 0x1E1F1C,
+        panel: 0x272822,
+        panel2: 0x34352E,
+        line: 0x49483E,
+        text: 0xF8F8F2,
+        muted: 0xA6A28E,
+        tab: 0xCFCFC2,
+        accent: 0xA6E22E,
+        accent_text: 0x1E1F1C,
+        success: 0xA6E22E,
+        success_text: 0x1E1F1C,
+        danger: 0xF92672,
+        warn: 0xE6DB74,
+        play_card: 0x272822,
+        chart_grid: 0x49483E,
+        chart_pink: 0xF92672,
+        tab_line: [0x66D9EF, 0xA6E22E, 0xFD971F, 0xF92672],
+    },
+    Palette {
+        id: "solarized",
+        name: "Solarized Dark",
+        dark: true,
+        window: 0x00212B,
+        panel: 0x073642,
+        panel2: 0x0A4350,
+        line: 0x586E75,
+        text: 0xEEE8D5,
+        muted: 0x93A1A1,
+        tab: 0xCBD5D3,
+        accent: 0x268BD2,
+        accent_text: 0x00212B,
+        success: 0x859900,
+        success_text: 0x00212B,
+        danger: 0xDC322F,
+        warn: 0xB58900,
+        play_card: 0x073642,
+        chart_grid: 0x586E75,
+        chart_pink: 0xD33682,
+        tab_line: [0x2AA198, 0x268BD2, 0x6C71C4, 0xB58900],
+    },
+    Palette {
+        id: "everforest",
+        name: "Everforest",
+        dark: true,
+        window: 0x1E2320,
+        panel: 0x272E2A,
+        panel2: 0x2F3833,
+        line: 0x475258,
+        text: 0xD3C6AA,
+        muted: 0x9DA9A0,
+        tab: 0xC5C0A7,
+        accent: 0xA7C080,
+        accent_text: 0x1E2320,
+        success: 0xA7C080,
+        success_text: 0x1E2320,
+        danger: 0xE67E80,
+        warn: 0xDBBC7F,
+        play_card: 0x272E2A,
+        chart_grid: 0x475258,
+        chart_pink: 0xD699B6,
+        tab_line: [0x83C092, 0xA7C080, 0xD699B6, 0xDBBC7F],
+    },
+    Palette {
+        id: "kanagawa",
+        name: "Kanagawa",
+        dark: true,
+        window: 0x16161D,
+        panel: 0x1F1F28,
+        panel2: 0x2A2A37,
+        line: 0x363646,
+        text: 0xDCD7BA,
+        muted: 0x938AA9,
+        tab: 0xC8C093,
+        accent: 0x7E9CD8,
+        accent_text: 0x16161D,
+        success: 0x76946A,
+        success_text: 0x16161D,
+        danger: 0xC34043,
+        warn: 0xE6C384,
+        play_card: 0x1F1F28,
+        chart_grid: 0x363646,
+        chart_pink: 0xD27E99,
+        tab_line: [0x7E9CD8, 0x957FB8, 0xD27E99, 0xE6C384],
+    },
 ];
 
 /// Resolves an appearance preference, including `system`, to its concrete palette.
@@ -244,7 +382,7 @@ mod tests {
     }
 
     #[test]
-    fn seven_concrete_palettes_have_reference_ids_names_and_bases() {
+    fn concrete_palettes_have_reference_ids_names_and_bases() {
         let rows: Vec<(&str, &str, bool)> = PALETTES
             .iter()
             .map(|palette| (palette.id, palette.name, palette.dark))
@@ -259,9 +397,15 @@ mod tests {
                 ("catppuccin", "Catppuccin Mocha", true),
                 ("gruvbox", "Gruvbox Dark", true),
                 ("rosepine", "Rosé Pine Dawn", false),
+                ("dracula", "Dracula", true),
+                ("onedark", "One Dark", true),
+                ("monokai", "Monokai", true),
+                ("solarized", "Solarized Dark", true),
+                ("everforest", "Everforest", true),
+                ("kanagawa", "Kanagawa", true),
             ]
         );
-        assert_eq!(THEME_OPTIONS.len(), 8);
+        assert_eq!(THEME_OPTIONS.len(), 14);
         assert!(THEME_OPTIONS.contains(&("system", "System")));
         for (id, _) in THEME_OPTIONS {
             assert!(PALETTES.iter().any(|palette| palette.id == id) || id == "system");

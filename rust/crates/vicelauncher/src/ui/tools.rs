@@ -309,12 +309,13 @@ pub fn render(app: &mut LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>)
                             move |this, _, window, cx| {
                                 let mut dialog = DialogState::prompt(
                                     "Environment variables",
-                                    "One KEY=VALUE per line. These are set for this port when it launches.",
+                                    "One KEY=VALUE per line (Enter adds a line, Ctrl+Enter saves). These are set for this port when it launches.",
                                     &["Variables"],
                                     &[&env_text],
                                     "Save",
                                     DialogAction::EnvVars { port_id: port_id.clone() },
-                                );
+                                )
+                                .with_multiline(&[0]);
                                 if let Some(field) = dialog.fields.first_mut() {
                                     field.value = env_text.clone();
                                 }
@@ -778,6 +779,91 @@ pub fn render(app: &mut LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>)
                             this.stop_port(&port_id, cx);
                         }
                     })),
+                )
+                .child(
+                    widgets::secondary_button_sized(
+                        "tools-console",
+                        if vl_services::console::active() {
+                            "Open console"
+                        } else {
+                            "Console"
+                        },
+                        p,
+                        11.5,
+                        10.0,
+                        5.0,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        if vl_services::console::snapshot().is_some() {
+                            this.open_console(cx);
+                        } else {
+                            this.show_info(
+                                "No console session",
+                                "Launch a port first; its console opens automatically when Show the console window is on.",
+                            );
+                            cx.notify();
+                        }
+                    })),
+                )
+                .child(
+                    widgets::secondary_button_sized("tools-pause", "Pause", p, 11.5, 10.0, 5.0)
+                        .on_click(cx.listener({
+                            let port_id = port_id.clone();
+                            move |this, _, _, cx| {
+                                let state = vl_services::store::load_state(
+                                    &this.snapshot.local_root,
+                                    &this.snapshot.settings,
+                                    &port_id,
+                                );
+                                let pid = state
+                                    .get("pid")
+                                    .and_then(|value| value.as_u64())
+                                    .map(|value| value as u32);
+                                match pid {
+                                    Some(pid) => match vl_platform::suspend_process(pid) {
+                                        Ok(()) => this.set_status("Port paused", true, cx),
+                                        Err(error) => {
+                                            this.show_info("Could not pause the port", error);
+                                            cx.notify();
+                                        }
+                                    },
+                                    None => {
+                                        this.show_info("Port is not running", "Launch the port first.");
+                                        cx.notify();
+                                    }
+                                }
+                            }
+                        })),
+                )
+                .child(
+                    widgets::secondary_button_sized("tools-resume", "Resume", p, 11.5, 10.0, 5.0)
+                        .on_click(cx.listener({
+                            let port_id = port_id.clone();
+                            move |this, _, _, cx| {
+                                let state = vl_services::store::load_state(
+                                    &this.snapshot.local_root,
+                                    &this.snapshot.settings,
+                                    &port_id,
+                                );
+                                let pid = state
+                                    .get("pid")
+                                    .and_then(|value| value.as_u64())
+                                    .map(|value| value as u32);
+                                match pid {
+                                    Some(pid) => match vl_platform::resume_process(pid) {
+                                        Ok(()) => this.set_status("Port resumed", true, cx),
+                                        Err(error) => {
+                                            this.show_info("Could not resume the port", error);
+                                            cx.notify();
+                                        }
+                                    },
+                                    None => {
+                                        this.show_info("Port is not running", "Launch the port first.");
+                                        cx.notify();
+                                    }
+                                }
+                            }
+                        })),
                 ),
         )
         .child(div().mt(px(8.0)).child(line(

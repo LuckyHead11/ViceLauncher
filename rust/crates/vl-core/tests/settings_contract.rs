@@ -124,7 +124,13 @@ fn theme_normalization_and_system_resolution() {
             "tokyo",
             "catppuccin",
             "gruvbox",
-            "rosepine"
+            "rosepine",
+            "dracula",
+            "onedark",
+            "monokai",
+            "solarized",
+            "everforest",
+            "kanagawa"
         ]
     );
     assert_eq!(normalize_theme("  Rose Pine  "), "rosepine");

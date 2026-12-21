@@ -181,63 +181,83 @@ impl PortsSnapshot {
         assets: Option<&AssetLayout>,
     ) -> Self {
         let workspace = workspace_path(local_root, settings);
-        let mut rows = read_catalogue(assets, catalog);
-        if rows.is_empty() && !catalog.runners.is_empty() {
-            rows = runners_as_rows(catalog);
-        }
-        let mut seen: HashSet<String> = rows.iter().map(|row| row.id.to_lowercase()).collect();
-        for runner in &catalog.runners {
-            if seen.insert(runner.id.to_lowercase()) {
-                rows.push(row_from_runner(runner));
-            }
-        }
-
         let cache = read_watch_cache(local_root);
         let claims = read_claims(local_root);
-        let (tracker_by_id, tracker_by_repo) = match &cache.tracker {
-            Some(tracker) => tracker_index(tracker),
-            None => (HashMap::new(), HashMap::new()),
-        };
-        let builds = cache
-            .community
-            .as_ref()
-            .and_then(|community| community.get("builds"))
-            .cloned()
-            .unwrap_or(Value::Null);
 
-        for row in &mut rows {
-            apply_cached_tracker(row, &tracker_by_id, &tracker_by_repo, &claims);
-            if let Some(build) = find_build(&builds, row) {
-                apply_build(row, build);
+        // PortWatch is the primary catalogue: cached tracker/community first, then the shipped
+        // fallback snapshot. board/ports.json is legacy-only (see below).
+        let mut rows = match (&cache.tracker, &cache.community) {
+            (Some(tracker), Some(community)) => {
+                parse_portwatch(tracker, community, &claims, catalog)
             }
-            if row.percent <= 0.0 {
-                row.percent = score::percent(row);
+            _ => Vec::new(),
+        };
+        if rows.is_empty() {
+            rows = fallback_portwatch(assets, &claims, catalog);
+        }
+        let mut seen_ids: HashSet<String> = rows
+            .iter()
+            .map(|row| row.id.trim().to_lowercase())
+            .collect();
+        let mut seen_repos: HashSet<String> = rows
+            .iter()
+            .map(|row| repo_key(&row.repo))
+            .filter(|key| !key.is_empty())
+            .collect();
+
+        // WPF RunnerCatalog.MergeInto: shipped and user runners stay first-class ports, merged
+        // by id or repository.
+        for runner in &catalog.runners {
+            let id = runner.id.trim().to_lowercase();
+            if id.is_empty() || seen_ids.contains(&id) {
+                continue;
             }
+            let row = row_from_runner(runner);
+            let key = repo_key(&row.repo);
+            if !key.is_empty() && seen_repos.contains(&key) {
+                continue;
+            }
+            seen_ids.insert(id);
+            if !key.is_empty() {
+                seen_repos.insert(key);
+            }
+            rows.push(row);
         }
 
-        // The live PortWatch rows the tracker/community caches carry (WPF's trimmed list).
-        if let Some(tracker) = cache.tracker.as_ref() {
-            let empty = Value::Null;
-            let community = cache.community.as_ref().unwrap_or(&empty);
-            let live = parse_portwatch(tracker, community, &claims, catalog);
-            for live_row in live {
-                let key = repo_key(&live_row.repo);
-                let existing = rows
-                    .iter()
-                    .position(|row| row.id.eq_ignore_ascii_case(&live_row.id))
-                    .or_else(|| {
-                        if key.is_empty() {
-                            None
-                        } else {
-                            rows.iter().position(|row| repo_key(&row.repo) == key)
-                        }
-                    });
-                if let Some(index) = existing {
-                    merge_live_row(&mut rows[index], &live_row);
-                } else if seen.insert(live_row.id.to_lowercase()) {
-                    rows.push(live_row);
-                }
+        // Legacy board/ports.json rows only appear with legacyPortsEnabled, when installed, or
+        // when already represented by a live PortWatch row (which wins by id/repo above).
+        let legacy_enabled = settings.boolean("legacyPortsEnabled", false);
+        let hide_buildwatch = settings.boolean("hideBuildwatchPorts", false);
+        let mut legacy_only: HashSet<String> = HashSet::new();
+        for board_row in read_board_ports(assets, catalog) {
+            let id = board_row.id.trim().to_lowercase();
+            let key = repo_key(&board_row.repo);
+            if id.is_empty()
+                || seen_ids.contains(&id)
+                || (!key.is_empty() && seen_repos.contains(&key))
+            {
+                continue;
             }
+            let installed = port_installed(&workspace, &board_row.id);
+            if !(legacy_enabled || installed) || (hide_buildwatch && !installed) {
+                continue;
+            }
+            seen_ids.insert(id.clone());
+            if !key.is_empty() {
+                seen_repos.insert(key);
+            }
+            legacy_only.insert(id);
+            rows.push(board_row);
+        }
+
+        // Installed ports always stay visible, even when no catalogue still lists them.
+        for id in installed_port_ids(&workspace) {
+            let key = id.trim().to_lowercase();
+            if key.is_empty() || !seen_ids.insert(key.clone()) {
+                continue;
+            }
+            legacy_only.insert(key);
+            rows.push(row_for_installed(catalog, &id));
         }
 
         for row in &mut rows {
@@ -262,16 +282,16 @@ impl PortsSnapshot {
                         .map(|runner| runner.notes.trim().to_owned())
                         .unwrap_or_default();
                 }
-                row.platform = if recipe.linux_badge {
-                    "linux".to_owned()
-                } else {
-                    String::new()
-                };
+                if recipe.linux_badge {
+                    row.platform = "linux".to_owned();
+                }
                 row.notice = notice_from_recipe(recipe)
                     .filter(|notice| !notice_dismissed(settings, &row.id, notice));
                 row.recipe = Some(recipe.clone());
             }
         }
+
+        apply_repo_overrides(settings, &mut rows);
 
         for row in &mut rows {
             if row.percent <= 0.0 {
@@ -301,6 +321,9 @@ impl PortsSnapshot {
                 .cmp(&a.score.unwrap_or(-1))
                 .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
         });
+        if hide_buildwatch {
+            rows.retain(|row| row.installed || !legacy_only.contains(&row.id.to_lowercase()));
+        }
 
         Self {
             rows,
@@ -384,12 +407,12 @@ fn utc_date_label(seconds: i64) -> String {
     format!("{year:04}-{month:02}-{day:02}")
 }
 
-struct WatchCache {
-    tracker: Option<Value>,
-    community: Option<Value>,
+pub(crate) struct WatchCache {
+    pub(crate) tracker: Option<Value>,
+    pub(crate) community: Option<Value>,
 }
 
-fn read_watch_cache(local_root: &Path) -> WatchCache {
+pub(crate) fn read_watch_cache(local_root: &Path) -> WatchCache {
     let dir = local_root.join("cache");
     WatchCache {
         tracker: crate::store::read_json(&dir.join("portwatch-tracker.json")),
@@ -397,15 +420,8 @@ fn read_watch_cache(local_root: &Path) -> WatchCache {
     }
 }
 
-fn read_claims(local_root: &Path) -> IntelClaims {
-    let fallback = default_intel_claims();
-    let path = local_root.join("cache").join("portwatch-claims.json");
-    let Some(value) = crate::store::read_json(&path) else {
-        return fallback;
-    };
-    let Some(map) = value.as_object() else {
-        return fallback;
-    };
+fn claims_from_value(value: &Value) -> Option<IntelClaims> {
+    let map = value.as_object()?;
     let mut loaded = IntelClaims::new();
     for (key, value) in map {
         let Some(items) = value.as_array() else {
@@ -422,7 +438,16 @@ fn read_claims(local_root: &Path) -> IntelClaims {
             loaded.insert(key.trim().to_lowercase(), values);
         }
     }
-    if loaded.is_empty() { fallback } else { loaded }
+    (!loaded.is_empty()).then_some(loaded)
+}
+
+pub(crate) fn read_claims(local_root: &Path) -> IntelClaims {
+    let fallback = default_intel_claims();
+    let path = local_root.join("cache").join("portwatch-claims.json");
+    let Some(value) = crate::store::read_json(&path) else {
+        return fallback;
+    };
+    claims_from_value(&value).unwrap_or(fallback)
 }
 
 /// PortWatch's built-in README-backed Intel claims table (the fallback when lab-engine.js cannot be read).
@@ -494,10 +519,6 @@ pub fn parse_intel_claims(text: &str) -> IntelClaims {
         }
     }
     result
-}
-
-fn normalize_repo(raw: &str) -> String {
-    repo_key(raw)
 }
 
 /// PortWatchClient.RepoKey: canonical owner/name across GitHub, Gitea mirrors and rad: URLs.
@@ -670,133 +691,169 @@ fn apply_gta_metrics(row: &mut PortRow, gta: &Value) {
     }
 }
 
-fn find_build<'a>(builds: &'a Value, row: &PortRow) -> Option<&'a Value> {
-    let builds = builds.as_object()?;
-    if let Some(build) = builds.get(&row.id) {
-        return Some(build);
-    }
-    let repo_key = normalize_repo(&row.repo);
-    builds.iter().find_map(|(key, build)| {
-        let effort = text(build, "effortId");
-        let repo = normalize_repo(&text(build, "repo"));
-        let name_id = key.trim().to_lowercase().replace(' ', "-");
-        (key.eq_ignore_ascii_case(&row.id)
-            || name_id.eq_ignore_ascii_case(&row.id)
-            || (!effort.is_empty() && effort.eq_ignore_ascii_case(&row.id))
-            || (!repo_key.is_empty() && repo == repo_key))
-            .then_some(build)
-    })
+fn fallback_portwatch(
+    assets: Option<&AssetLayout>,
+    claims: &IntelClaims,
+    catalog: &Catalog,
+) -> Vec<PortRow> {
+    let Some(layout) = assets else {
+        return Vec::new();
+    };
+    let path = layout.data_dir().join("portwatch-fallback.json");
+    let Ok(raw) = fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    let Ok(root) = serde_json::from_str::<Value>(raw.trim_start_matches('\u{feff}')) else {
+        return Vec::new();
+    };
+    let updated = root.get("updated").cloned().unwrap_or(Value::Null);
+    let tracker = serde_json::json!({
+        "updated": updated,
+        "efforts": root.get("efforts").cloned().unwrap_or_else(|| Value::Array(Vec::new())),
+    });
+    let has_builds = root.get("builds").and_then(Value::as_object).is_some();
+    let community = serde_json::json!({
+        "updated": root.get("updated").cloned().unwrap_or(Value::Null),
+        "builds": root.get("builds").cloned().unwrap_or_else(|| Value::Object(Default::default())),
+    });
+    let root_claims = root.get("claims").and_then(claims_from_value);
+    let claims = root_claims.as_ref().unwrap_or(claims);
+    // Older fallback snapshots carry only `efforts`; keep those rows instead of trimming them
+    // against a race that is not there.
+    parse_portwatch_inner(&tracker, &community, claims, catalog, has_builds)
 }
 
-fn apply_build(row: &mut PortRow, build: &Value) {
-    if let Some(gta) = build.get("gta") {
-        apply_gta_metrics(row, gta);
-    }
-    if let Some(lab) = build.get("lab")
-        && let Some(score) = lab.get("score").and_then(Value::as_f64)
-    {
-        row.manual_score = Some(score);
-        row.percent = score;
-    }
-}
-
-fn read_catalogue(assets: Option<&AssetLayout>, catalog: &Catalog) -> Vec<PortRow> {
+fn read_board_ports(assets: Option<&AssetLayout>, catalog: &Catalog) -> Vec<PortRow> {
     let Some(layout) = assets else {
         return Vec::new();
     };
     let board_file = layout.root().join("board").join("ports.json");
+    let Ok(raw) = fs::read_to_string(&board_file) else {
+        return Vec::new();
+    };
+    let Ok(list) = serde_json::from_str::<Vec<Value>>(raw.trim_start_matches('\u{feff}')) else {
+        return Vec::new();
+    };
     let mut rows = Vec::new();
-    if let Ok(raw) = fs::read_to_string(&board_file)
-        && let Ok(list) = serde_json::from_str::<Vec<Value>>(raw.trim_start_matches('\u{feff}'))
-    {
-        for item in &list {
-            let id = text(item, "id");
-            if id.is_empty() {
-                continue;
-            }
-            let mut row = PortRow {
-                id,
-                name: text(item, "name"),
-                repo: text(item, "repo"),
-                summary: String::new(),
-                gpu_labels: parse_gpu(&text(item, "gpu")),
-                score: item.get("score").and_then(Value::as_i64).map(|s| s as i32),
-                verified: item
-                    .get("verified")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false),
-                ..Default::default()
-            };
-            let runner = catalog
-                .runners
-                .iter()
-                .find(|r| r.id.eq_ignore_ascii_case(&row.id));
-            if let Some(runner) = runner {
-                if row.name.is_empty() {
-                    row.name = runner.name.clone();
-                }
-                if row.repo.is_empty() {
-                    row.repo = runner.repo.clone();
-                }
-                row.approach = runner.approach.clone();
-                row.summary = runner.notes.trim().to_owned();
-                row.fps = runner.fps;
-                row.render = runner.render;
-                row.story = runner.story;
-                row.stability = runner.stability;
-                if runner.percent > 0.0 {
-                    row.manual_score = Some(runner.percent);
-                    row.percent = runner.percent;
-                }
-                if row.gpu_labels.is_empty() {
-                    row.gpu_labels = runner.gpu.clone();
-                }
-            }
+    for item in &list {
+        let id = text(item, "id");
+        if id.is_empty() {
+            continue;
+        }
+        let mut row = PortRow {
+            id,
+            name: text(item, "name"),
+            repo: text(item, "repo"),
+            summary: String::new(),
+            gpu_labels: parse_gpu(&text(item, "gpu")),
+            score: item.get("score").and_then(Value::as_i64).map(|s| s as i32),
+            verified: item
+                .get("verified")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            ..Default::default()
+        };
+        let runner = catalog
+            .runners
+            .iter()
+            .find(|r| r.id.eq_ignore_ascii_case(&row.id));
+        if let Some(runner) = runner {
             if row.name.is_empty() {
-                row.name = row.id.clone();
+                row.name = runner.name.clone();
             }
-            rows.push(row);
-        }
-    }
-    if rows.is_empty() {
-        let fallback = layout.data_dir().join("portwatch-fallback.json");
-        if let Ok(raw) = fs::read_to_string(&fallback)
-            && let Ok(root) = serde_json::from_str::<Value>(raw.trim_start_matches('\u{feff}'))
-            && let Some(list) = root.get("efforts").and_then(Value::as_array)
-        {
-            for item in list {
-                let id = text(item, "id");
-                if id.is_empty() {
-                    continue;
-                }
-                let gpu: Vec<String> = item
-                    .get("gpu")
-                    .and_then(Value::as_array)
-                    .map(|items| {
-                        items
-                            .iter()
-                            .filter_map(Value::as_str)
-                            .map(str::to_owned)
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                rows.push(PortRow {
-                    id,
-                    name: text(item, "name"),
-                    repo: text(item, "repo"),
-                    approach: text(item, "approach"),
-                    summary: text(item, "summary"),
-                    gpu_labels: gpu,
-                    ..Default::default()
-                });
+            if row.repo.is_empty() {
+                row.repo = runner.repo.clone();
+            }
+            row.approach = runner.approach.clone();
+            row.summary = runner.notes.trim().to_owned();
+            row.fps = runner.fps;
+            row.render = runner.render;
+            row.story = runner.story;
+            row.stability = runner.stability;
+            if runner.percent > 0.0 {
+                row.manual_score = Some(runner.percent);
+                row.percent = runner.percent;
+            }
+            if row.gpu_labels.is_empty() {
+                row.gpu_labels = runner.gpu.clone();
             }
         }
+        if row.name.is_empty() {
+            row.name = row.id.clone();
+        }
+        rows.push(row);
     }
     rows
 }
 
-fn runners_as_rows(catalog: &Catalog) -> Vec<PortRow> {
-    catalog.runners.iter().map(row_from_runner).collect()
+fn row_for_installed(catalog: &Catalog, id: &str) -> PortRow {
+    if let Some(runner) = catalog
+        .runners
+        .iter()
+        .find(|runner| runner.id.eq_ignore_ascii_case(id))
+    {
+        return row_from_runner(runner);
+    }
+    let Some(recipe) = catalog
+        .recipes
+        .iter()
+        .find(|recipe| recipe.id.eq_ignore_ascii_case(id))
+    else {
+        return PortRow {
+            id: id.to_owned(),
+            name: id.to_owned(),
+            ..Default::default()
+        };
+    };
+    let display = recipe.display.trim();
+    let build_watch = recipe
+        .extra
+        .get("buildWatch")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .unwrap_or("");
+    let name = if !display.is_empty() {
+        display
+    } else if !build_watch.is_empty() {
+        build_watch
+    } else {
+        id
+    };
+    let repo = if !recipe.repo.trim().is_empty() {
+        recipe.repo.trim()
+    } else {
+        recipe.homepage.trim()
+    };
+    PortRow {
+        id: recipe.id.clone(),
+        name: name.to_owned(),
+        repo: repo.to_owned(),
+        summary: recipe.notes.trim().to_owned(),
+        platform: if recipe.linux_badge {
+            "linux".to_owned()
+        } else {
+            String::new()
+        },
+        recipe: Some(recipe.clone()),
+        ..Default::default()
+    }
+}
+
+fn apply_repo_overrides(settings: &Settings, rows: &mut [PortRow]) {
+    let Some(map) = settings.raw("repoOverrides").and_then(Value::as_object) else {
+        return;
+    };
+    for row in rows {
+        if let Some(chosen) = map
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(&row.id))
+            .and_then(|(_, value)| value.as_str())
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        {
+            row.repo = chosen.to_owned();
+        }
+    }
 }
 
 fn row_from_runner(runner: &Runner) -> PortRow {
@@ -1058,25 +1115,6 @@ fn apply_tracker_meta(row: &mut PortRow, item: &Value, claims: &IntelClaims, met
     }
 }
 
-fn apply_cached_tracker(
-    row: &mut PortRow,
-    by_id: &HashMap<String, &Value>,
-    by_repo: &HashMap<String, &Value>,
-    claims: &IntelClaims,
-) {
-    let item = by_id.get(&row.id.to_lowercase()).copied().or_else(|| {
-        let key = repo_key(&row.repo);
-        if key.is_empty() {
-            None
-        } else {
-            by_repo.get(&key).copied()
-        }
-    });
-    if let Some(item) = item {
-        apply_tracker_meta(row, item, claims, true);
-    }
-}
-
 /// WPF PortWatchClient.Combine: the stronger listing wins its metrics; gaps fill from the duplicate.
 fn combine_rows(old: &mut PortRow, fresh: &PortRow) {
     if fresh.percent > old.percent && fresh.fps > 0.0 {
@@ -1103,47 +1141,6 @@ fn combine_rows(old: &mut PortRow, fresh: &PortRow) {
     old.verified = old.verified || fresh.verified;
     if old.platform.is_empty() && !fresh.platform.is_empty() {
         old.platform = fresh.platform.clone();
-    }
-}
-
-/// Brings a live PortWatch row into an existing catalogue row without dropping local fields.
-fn merge_live_row(existing: &mut PortRow, live: &PortRow) {
-    let take_metrics = live.fps > 0.0 && (existing.fps <= 0.0 || live.percent > existing.percent);
-    if live.percent > existing.percent {
-        existing.percent = live.percent;
-        existing.manual_score = live.manual_score;
-    } else if existing.manual_score.is_none() {
-        existing.manual_score = live.manual_score;
-    }
-    if take_metrics {
-        existing.fps = live.fps;
-        existing.render = live.render;
-        existing.story = live.story;
-        existing.stability = live.stability;
-        existing.loads = live.loads;
-        existing.boots = live.boots;
-        existing.menu = live.menu;
-        existing.world = live.world;
-        existing.playable = live.playable;
-        existing.vram_gb = live.vram_gb;
-        existing.ram_gb = live.ram_gb;
-    }
-    if existing.name.is_empty() && !live.name.is_empty() {
-        existing.name = live.name.clone();
-    }
-    if existing.repo.is_empty() && !live.repo.is_empty() {
-        existing.repo = live.repo.clone();
-    }
-    if existing.summary.is_empty() {
-        existing.summary = live.summary.clone();
-    }
-    if existing.approach.is_empty() {
-        existing.approach = live.approach.clone();
-    }
-    merge_gpu(existing, &live.gpu_labels);
-    existing.verified = existing.verified || live.verified;
-    if existing.platform.is_empty() && !live.platform.is_empty() {
-        existing.platform = live.platform.clone();
     }
 }
 
@@ -1344,6 +1341,16 @@ pub fn parse_portwatch(
     community: &Value,
     claims: &IntelClaims,
     catalog: &Catalog,
+) -> Vec<PortRow> {
+    parse_portwatch_inner(tracker, community, claims, catalog, true)
+}
+
+fn parse_portwatch_inner(
+    tracker: &Value,
+    community: &Value,
+    claims: &IntelClaims,
+    catalog: &Catalog,
+    trim_to_race: bool,
 ) -> Vec<PortRow> {
     let repo_index = catalog_repo_index(catalog);
     let (tracker_by_id, tracker_by_repo) = tracker_index(tracker);
@@ -1605,29 +1612,34 @@ pub fn parse_portwatch(
     }
 
     // Trim PortWatch to the front-page race's top ten, always keeping victory-xmem.
-    let mut top_ids: HashSet<String> = HashSet::new();
-    for raw in race_top_build_ids(community, tracker) {
-        let build_repo = builds
-            .and_then(|builds| {
-                builds
-                    .iter()
-                    .find(|(key, _)| key.eq_ignore_ascii_case(&raw))
-                    .map(|(_, value)| value)
-            })
-            .map(|build| text(build, "repo"))
-            .unwrap_or_default();
-        let canon = canonical_id(&repo_index, &raw, &build_repo);
-        if !canon.is_empty() {
-            top_ids.insert(canon.to_lowercase());
+    let mut result: Vec<PortRow> = if trim_to_race {
+        let mut top_ids: HashSet<String> = HashSet::new();
+        for raw in race_top_build_ids(community, tracker) {
+            let build_repo = builds
+                .and_then(|builds| {
+                    builds
+                        .iter()
+                        .find(|(key, _)| key.eq_ignore_ascii_case(&raw))
+                        .map(|(_, value)| value)
+                })
+                .map(|build| text(build, "repo"))
+                .unwrap_or_default();
+            let canon = canonical_id(&repo_index, &raw, &build_repo);
+            if !canon.is_empty() {
+                top_ids.insert(canon.to_lowercase());
+            }
         }
-    }
-    let mut result: Vec<PortRow> = watch
-        .rows
-        .into_iter()
-        .filter(|row| {
-            top_ids.contains(&row.id.to_lowercase()) || row.id.eq_ignore_ascii_case("victory-xmem")
-        })
-        .collect();
+        watch
+            .rows
+            .into_iter()
+            .filter(|row| {
+                top_ids.contains(&row.id.to_lowercase())
+                    || row.id.eq_ignore_ascii_case("victory-xmem")
+            })
+            .collect()
+    } else {
+        watch.rows
+    };
     result.sort_by(|a, b| {
         b.percent
             .partial_cmp(&a.percent)
@@ -1635,6 +1647,41 @@ pub fn parse_portwatch(
             .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
     });
     result
+}
+
+fn state_installed(value: &Value) -> bool {
+    matches!(
+        get_text(value, "phase").to_ascii_lowercase().as_str(),
+        "ready" | "running" | "stopped" | "installed"
+    )
+}
+
+fn port_installed(workspace: &Path, id: &str) -> bool {
+    let id = id.trim();
+    if !is_safe_id(id) {
+        return false;
+    }
+    let Ok(raw) = fs::read_to_string(workspace.join(id).join("state.json")) else {
+        return false;
+    };
+    let Ok(value) = serde_json::from_str::<Value>(raw.trim_start_matches('\u{feff}')) else {
+        return false;
+    };
+    state_installed(&value)
+}
+
+fn installed_port_ids(workspace: &Path) -> Vec<String> {
+    let Ok(entries) = fs::read_dir(workspace) else {
+        return Vec::new();
+    };
+    let mut ids: Vec<String> = entries
+        .filter_map(Result::ok)
+        .filter(|entry| entry.path().is_dir())
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|id| is_safe_id(id) && port_installed(workspace, id))
+        .collect();
+    ids.sort();
+    ids
 }
 
 fn apply_state(row: &mut PortRow, workspace: &Path) {
@@ -1646,10 +1693,7 @@ fn apply_state(row: &mut PortRow, workspace: &Path) {
         return;
     };
     let phase = get_text(&value, "phase");
-    row.installed = matches!(
-        phase.to_ascii_lowercase().as_str(),
-        "ready" | "running" | "stopped" | "installed"
-    );
+    row.installed = state_installed(&value);
     row.installed_ref = get_text(&value, "installedRef");
     row.phase = phase;
     let installed_at = get_text(&value, "installedAt");
@@ -1797,7 +1841,7 @@ mod tests {
 
         let snapshot = PortsSnapshot::load(&temp, &settings, &catalog, Some(&layout));
         assert!(snapshot.rows.iter().any(|row| row.id == "pengvin"));
-        assert!(snapshot.rows.iter().any(|row| row.id == "gimzzy"));
+        assert!(snapshot.rows.iter().any(|row| row.id == "minixs"));
         let cnf = snapshot.find("cnf").unwrap();
         assert!(cnf.installed);
         assert_eq!(cnf.installed_ref, "v1.3.1");
@@ -1812,9 +1856,10 @@ mod tests {
         let temp = temp_dir("cc");
         let cache = temp.join("cache");
         fs::create_dir_all(&cache).unwrap();
+        fs::write(cache.join("portwatch-tracker.json"), r#"{"efforts":[]}"#).unwrap();
         fs::write(
             cache.join("portwatch-community.json"),
-            r#"{"builds":{"larp-more-better":{"repo":"larp-more-better/larp-more-better","gta":{"loads":1,"boots":1,"menu":1,"world":1,"playable":1,"render":0.87,"fps":28.5,"vramGb":11,"ramGb":14},"lab":{"score":92.4}}}}"#,
+            r#"{"builds":{"larp-more-better":{"name":"larp-more-better","repo":"larp-more-better/larp-more-better","status":"testing","rt":"on","testers":40,"lab":{"score":92.4,"playable":true},"byVendor":{"NVIDIA":{}},"gta":{"loads":1,"boots":1,"menu":1,"world":1,"playable":1,"render":0.87,"fps":28.5,"vramGb":11,"ramGb":14},"modes":{"on":{"testers":40,"lab":{"score":92.4,"playable":true},"gta":{"loads":1,"boots":1,"menu":1,"world":1,"playable":1,"render":0.87,"fps":28.5,"vramGb":11,"ramGb":14}}}}}}"#,
         )
         .unwrap();
         let settings = Settings::empty();
@@ -1977,6 +2022,82 @@ mod tests {
             Settings::parse(&format!(r#"{{"dismissedNotices":{{"cnf":["{key}"]}}}}"#)).unwrap();
         let snapshot = PortsSnapshot::load(&temp, &settings, &catalog, Some(&layout));
         assert!(snapshot.find("cnf").unwrap().notice.is_none());
+        let _ = fs::remove_dir_all(temp);
+    }
+
+    #[test]
+    fn live_top_ten_parse_rows_are_the_primary_catalogue() {
+        let (layout, catalog) = repo_layout();
+        let temp = temp_dir("topten");
+        let cache = temp.join("cache");
+        fs::create_dir_all(&cache).unwrap();
+        fs::write(cache.join("portwatch-tracker.json"), r#"{"efforts":[]}"#).unwrap();
+        let mut builds = serde_json::Map::new();
+        for index in 0..12 {
+            builds.insert(
+                format!("b{index}"),
+                serde_json::json!({
+                    "name": format!("B{index}"),
+                    "repo": format!("o/b{index}"),
+                    "status": "testing",
+                    "rt": "on",
+                    "testers": 30,
+                    "lab": {"score": 90 - index},
+                    "modes": {"on": {"testers": 30, "lab": {"score": 90 - index, "playable": false}}}
+                }),
+            );
+        }
+        fs::write(
+            cache.join("portwatch-community.json"),
+            serde_json::json!({"builds": builds}).to_string(),
+        )
+        .unwrap();
+
+        let snapshot = PortsSnapshot::load(&temp, &Settings::empty(), &catalog, Some(&layout));
+        for index in 0..10 {
+            assert!(
+                snapshot.find(&format!("b{index}")).is_some(),
+                "top-10 live row b{index} is present"
+            );
+        }
+        assert!(snapshot.find("b10").is_none());
+        assert!(snapshot.find("b11").is_none());
+        assert!(snapshot.find("victory-xmem").is_some());
+        // Legacy board/ports.json rows are hidden by default even alongside live rows.
+        assert!(snapshot.find("vesper").is_none());
+        let _ = fs::remove_dir_all(temp);
+    }
+
+    #[test]
+    fn legacy_board_ports_are_hidden_by_default_and_shown_when_enabled_or_installed() {
+        let (layout, catalog) = repo_layout();
+        let temp = temp_dir("legacy");
+        let default = PortsSnapshot::load(&temp, &Settings::empty(), &catalog, Some(&layout));
+        assert!(default.find("vesper").is_none());
+        assert!(default.find("jaxe").is_none());
+
+        let enabled = Settings::parse(r#"{"legacyPortsEnabled":true}"#).unwrap();
+        let shown = PortsSnapshot::load(&temp, &enabled, &catalog, Some(&layout));
+        assert!(shown.find("vesper").is_some());
+        assert!(shown.find("jaxe").is_some());
+
+        let hidden =
+            Settings::parse(r#"{"legacyPortsEnabled":true,"hideBuildwatchPorts":true}"#).unwrap();
+        let filtered = PortsSnapshot::load(&temp, &hidden, &catalog, Some(&layout));
+        assert!(filtered.find("vesper").is_none());
+
+        let workspace = temp.join("ports");
+        fs::create_dir_all(workspace.join("vesper")).unwrap();
+        fs::write(
+            workspace.join("vesper").join("state.json"),
+            r#"{"phase":"Ready"}"#,
+        )
+        .unwrap();
+        let installed = PortsSnapshot::load(&temp, &hidden, &catalog, Some(&layout));
+        let vesper = installed
+            .find("vesper")
+            .expect("installed legacy port stays");
+        assert!(vesper.installed);
         let _ = fs::remove_dir_all(temp);
     }
 }

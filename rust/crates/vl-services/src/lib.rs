@@ -4,6 +4,8 @@ pub mod assets;
 pub mod board;
 pub mod catalog;
 pub mod catalogue_sync;
+pub mod console;
+pub mod deps;
 mod error;
 pub mod festive;
 pub mod install;

@@ -1055,22 +1055,40 @@ fn render_detail(
                 .aria_label("Choose install port")
                 .cursor_pointer()
                 .mt(px(12.0))
-                .on_click(cx.listener(move |this, _, _, cx| {
+                .on_click(cx.listener(move |this, _, window, cx| {
                     if chosen_list.is_empty() {
                         return;
                     }
                     let current = this
                         .mods_chosen_port
-                        .as_deref()
-                        .and_then(|id| {
+                        .clone()
+                        .filter(|id| {
                             chosen_list
                                 .iter()
-                                .position(|(port, _)| port.eq_ignore_ascii_case(id))
+                                .any(|(port, _)| port.eq_ignore_ascii_case(id))
                         })
-                        .unwrap_or(0);
-                    let next = (current + 1) % chosen_list.len();
-                    this.mods_chosen_port = Some(chosen_list[next].0.clone());
-                    cx.notify();
+                        .unwrap_or_else(|| chosen_list[0].0.clone());
+                    let choices: Vec<(String, String)> = chosen_list
+                        .iter()
+                        .map(|(id, name)| {
+                            let mark = if id.eq_ignore_ascii_case(&current) {
+                                "✓ "
+                            } else {
+                                ""
+                            };
+                            (format!("{mark}{name} ({id})"), id.clone())
+                        })
+                        .collect();
+                    let dialog = DialogState::prompt(
+                        "Choose a port",
+                        "The mod is installed into that port's own mods folder.",
+                        &["Port id"],
+                        &[&current],
+                        "Use port",
+                        DialogAction::PickModPort,
+                    )
+                    .with_choices(choices);
+                    this.open_dialog(dialog, window, cx);
                 }))
                 .child(widgets::field_box(chosen_name, 316.0, true, p)),
         );

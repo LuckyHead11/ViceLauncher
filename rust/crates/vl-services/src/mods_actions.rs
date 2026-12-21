@@ -17,6 +17,8 @@ use std::time::{Duration, Instant};
 use vl_core::settings::Settings;
 
 const CATALOGUE_URL: &str = "https://portwatch-vi.xyz/data/mods.json";
+/// How long a cached catalogue stays fresh for callers that do not force a refresh.
+const CATALOGUE_TTL_SECS: i64 = 3 * 3600;
 /// shortcut: refresh caches at most this many missing banners, the rest load lazily; raise if the Mods page feels slow
 const MAX_BANNER_DOWNLOADS: usize = 12;
 
@@ -27,13 +29,23 @@ pub fn refresh_catalogue(
     progress: &Reporter,
 ) -> Result<String, String> {
     progress.progress(None, "Reading PortWatch's mod catalogue…");
-    let text = net::get_text(CATALOGUE_URL, Some(settings))
-        .map_err(|error| format!("the catalogue could not be read: {error}"))?;
+    let cache = local_root.join("cache").join("mods.json");
+    // The Refresh button always asks the network, but with the stored ETag so an unchanged
+    // catalogue is a 304 and the cached copy is kept when the network is down.
+    let (text, info) = net::get_text_cached_with(
+        CATALOGUE_URL,
+        Some(settings),
+        &cache,
+        CATALOGUE_TTL_SECS,
+        true,
+        &|body| parse_catalogue(body.trim_start_matches('\u{feff}')).is_ok(),
+    )
+    .map_err(|error| format!("the catalogue could not be read: {error}"))?;
+    if let Some(error) = &info.stale_error {
+        progress.log(format!("kept the previous catalogue ({error})"));
+    }
     let clean = text.trim_start_matches('\u{feff}');
     let (root, listed) = parse_catalogue(clean)?;
-    let cache = local_root.join("cache").join("mods.json");
-    store::atomic_write(&cache, clean.as_bytes())
-        .map_err(|error| format!("{}: {error}", cache.display()))?;
 
     let urls = banner_urls(&root);
     let image_dir = local_root.join("cache").join("mod-images");

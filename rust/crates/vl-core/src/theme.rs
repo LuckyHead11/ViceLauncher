@@ -1,5 +1,5 @@
 /// Built-in appearance themes, in menu order.
-pub const THEME_IDS: [&str; 8] = [
+pub const THEME_IDS: [&str; 14] = [
     "dark",
     "light",
     "system",
@@ -8,6 +8,12 @@ pub const THEME_IDS: [&str; 8] = [
     "catppuccin",
     "gruvbox",
     "rosepine",
+    "dracula",
+    "onedark",
+    "monokai",
+    "solarized",
+    "everforest",
+    "kanagawa",
 ];
 
 /// Unknown saved theme names fall back to dark, like the current clients.

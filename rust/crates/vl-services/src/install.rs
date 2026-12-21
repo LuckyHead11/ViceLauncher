@@ -2544,6 +2544,20 @@ pub fn launch(
 
     let game_dir = crate::store::game_dir(local_root, settings, id);
     let mut game_exe = find_game_exe(&game_dir);
+    if game_exe.is_none() && recipe.run.args.contains("{gameExe}") {
+        // The port's game folder can still be empty before an install has linked it; fall back to
+        // the folder the player chose so the game executable resolves.
+        if let Some(folder) = settings
+            .game_folder()
+            .map(str::trim)
+            .filter(|folder| !folder.is_empty())
+            .map(crate::store::expand_env)
+        {
+            let folder = Path::new(&folder);
+            game_exe = find_real_game_exe(&folder.to_string_lossy(), MIN_GAME_EXE_BYTES)
+                .or_else(|| find_game_exe(folder));
+        }
+    }
     if let Some(found) = &game_exe
         && is_64bit_pe(found) == Some(false)
     {
@@ -2622,7 +2636,6 @@ pub fn launch(
     let mut log_file = OpenOptions::new()
         .create(true)
         .append(true)
-        .read(true)
         .open(&log_path)
         .map_err(|error| format!("{}: {error}", log_path.display()))?;
     let (program, launch_args) = script_host(&exe.to_string_lossy(), &args);
@@ -2647,21 +2660,52 @@ pub fn launch(
         }
     }
 
+    // Always live while a port runs: the console reads it even when reports are off.
+    let rig = crate::score::detect_rig(settings.string("gpuAdapter"));
+    let console_build = get_text(&state, "installedRef")
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| phase.clone());
+    let machine_gpu = if rig.gpu_name.trim().is_empty() {
+        "Unknown GPU".to_owned()
+    } else {
+        rig.gpu_name.clone()
+    };
+    let port_name = catalog
+        .runners
+        .iter()
+        .find(|runner| runner.id.eq_ignore_ascii_case(id))
+        .map(|runner| runner.name.trim().to_owned())
+        .filter(|name| !name.is_empty())
+        .or_else(|| {
+            let display = recipe.display.trim();
+            (!display.is_empty()).then(|| display.to_owned())
+        })
+        .unwrap_or_else(|| id.to_owned());
+    crate::console::begin(
+        local_root,
+        settings,
+        id,
+        &port_name,
+        &console_build,
+        &machine_gpu,
+        &cpu_display_name(),
+        f64::from(rig.ram_gb),
+        f64::from(rig.vram_gb),
+    );
+
     let mut command = command_for(&program, &launch_args);
-    command.current_dir(&work).envs(&env).stdin(Stdio::null());
-    let stdout = log_file
-        .try_clone()
-        .map_err(|error| format!("{}: {error}", log_path.display()))?;
-    let stderr = log_file
-        .try_clone()
-        .map_err(|error| format!("{}: {error}", log_path.display()))?;
     command
-        .stdout(Stdio::from(stdout))
-        .stderr(Stdio::from(stderr));
+        .current_dir(&work)
+        .envs(&env)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
 
     let mut child = match command.spawn() {
         Ok(child) => child,
         Err(error) => {
+            crate::console::finish(-1);
             if without_mods {
                 crate::mods_actions::unpark_mods(local_root, settings, id);
             }
@@ -2671,6 +2715,26 @@ pub fn launch(
         }
     };
     let pid = child.id();
+    // Ports ask first-run questions on stdin ("Download DLSS now? [Y/n]"); hand them the recipe's
+    // answer if it has one, then close the pipe so a prompt nobody sees gets EOF instead of hanging.
+    if let Some(mut stdin) = child.stdin.take() {
+        if let Some(answer) = recipe.run.extra.get("stdin").and_then(Value::as_str)
+            && !answer.is_empty()
+        {
+            let _ = writeln!(stdin, "{answer}");
+        }
+        drop(stdin);
+    }
+    let log_file = Arc::new(Mutex::new(log_file));
+    let mut readers = Vec::new();
+    if let Some(stdout) = child.stdout.take() {
+        readers.push(spawn_console_reader(stdout, log_file.clone()));
+    }
+    if let Some(stderr) = child.stderr.take() {
+        readers.push(spawn_console_reader(stderr, log_file.clone()));
+    }
+    crate::console::attach(pid);
+
     let alive = Arc::new(AtomicBool::new(true));
     if let Ok(mut map) = registry().lock() {
         map.insert(
@@ -2702,6 +2766,10 @@ pub fn launch(
     ) {
         let _ = vl_platform::stop_process_tree(pid);
         let _ = child.wait();
+        for reader in readers {
+            let _ = reader.join();
+        }
+        crate::console::finish(-1);
         alive.store(false, Ordering::SeqCst);
         if let Ok(mut map) = registry().lock()
             && map
@@ -2727,10 +2795,30 @@ pub fn launch(
         alive,
         without_mods,
         progress: progress.clone(),
+        readers,
     };
     thread::spawn(move || waiter.wait_for(child));
 
     Ok(format!("{id} started (pid {pid})."))
+}
+
+fn cpu_display_name() -> String {
+    #[cfg(target_os = "windows")]
+    {
+        std::env::var("PROCESSOR_IDENTIFIER").unwrap_or_default()
+    }
+    #[cfg(target_os = "linux")]
+    {
+        fs::read_to_string("/proc/cpuinfo")
+            .ok()
+            .and_then(|raw| {
+                raw.lines()
+                    .find(|line| line.starts_with("model name"))
+                    .and_then(|line| line.split_once(':'))
+                    .map(|(_, value)| value.trim().to_owned())
+            })
+            .unwrap_or_default()
+    }
 }
 
 struct Waiter {
@@ -2744,11 +2832,17 @@ struct Waiter {
     alive: Arc<AtomicBool>,
     without_mods: bool,
     progress: Reporter,
+    readers: Vec<thread::JoinHandle<()>>,
 }
 
 impl Waiter {
     fn wait_for(self, mut child: Child) {
-        let _ = child.wait();
+        let status = child.wait();
+        // Drain the piped output so the last lines and frame readings land before the session closes.
+        for reader in self.readers {
+            let _ = reader.join();
+        }
+        let exit_code = status.ok().and_then(|status| status.code()).unwrap_or(-1);
         let elapsed = self.started.elapsed();
 
         let current = crate::store::load_state(&self.local_root, &self.settings, &self.port_id);
@@ -2766,6 +2860,7 @@ impl Waiter {
                 &[
                     ("phase", Value::String("Stopped".to_owned())),
                     ("playtimeSeconds", json!(previous + played)),
+                    ("lastExitCode", json!(exit_code)),
                     ("pid", Value::Null),
                 ],
             ) {
@@ -2782,6 +2877,7 @@ impl Waiter {
         {
             map.remove(&self.key);
         }
+        crate::console::finish(exit_code);
 
         sync_shared_saves(
             &self.local_root,
@@ -2828,7 +2924,11 @@ pub fn stop(port_id: &str) -> Result<String, String> {
         map.get(&key).cloned()
     };
     if let Some(entry) = entry {
-        vl_platform::stop_process_tree(entry.pid)?;
+        crate::console::mark_stopping(id);
+        if let Err(error) = vl_platform::stop_process_tree(entry.pid) {
+            crate::console::clear_stopping(id);
+            return Err(error);
+        }
         entry.alive.store(false, Ordering::SeqCst);
         if let Ok(mut map) = registry().lock()
             && map
@@ -2857,7 +2957,11 @@ pub fn stop(port_id: &str) -> Result<String, String> {
         .and_then(Value::as_u64)
         .filter(|pid| *pid > 0 && *pid <= u32::MAX as u64)
         .ok_or_else(|| format!("{id} is not running."))? as u32;
-    vl_platform::stop_process_tree(pid)?;
+    crate::console::mark_stopping(id);
+    if let Err(error) = vl_platform::stop_process_tree(pid) {
+        crate::console::clear_stopping(id);
+        return Err(error);
+    }
     let _ = update_state(
         &local_root,
         &settings,
@@ -3058,6 +3162,48 @@ pub fn open_port_folder(
     fs::create_dir_all(&dir).map_err(|error| format!("{}: {error}", dir.display()))?;
     vl_platform::open_path(&dir)?;
     Ok(dir.to_string_lossy().into_owned())
+}
+
+/// Pipes one child stream into `launch.log` and the live console/session recorder.
+fn spawn_console_reader<R: Read + Send + 'static>(
+    mut reader: R,
+    log: Arc<Mutex<File>>,
+) -> thread::JoinHandle<()> {
+    thread::spawn(move || {
+        let mut buf = [0u8; 4096];
+        let mut pending: Vec<u8> = Vec::new();
+        let handle_line = |line: &str| {
+            if let Ok(mut file) = log.lock() {
+                let _ = writeln!(file, "{line}");
+            }
+            crate::console::feed_line(line);
+        };
+        loop {
+            match reader.read(&mut buf) {
+                Ok(0) => break,
+                Ok(read) => {
+                    pending.extend_from_slice(&buf[..read]);
+                    while let Some(pos) = pending.iter().position(|byte| *byte == b'\n') {
+                        let mut line: Vec<u8> = pending.drain(..=pos).collect();
+                        line.pop();
+                        if line.last() == Some(&b'\r') {
+                            line.pop();
+                        }
+                        handle_line(&String::from_utf8_lossy(&line));
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+        if !pending.is_empty() {
+            let text = String::from_utf8_lossy(&pending)
+                .trim_end_matches(['\r', '\n'])
+                .to_owned();
+            if !text.is_empty() {
+                handle_line(&text);
+            }
+        }
+    })
 }
 
 fn spawn_reader<R: Read + Send + 'static>(mut reader: R, tx: mpsc::Sender<String>) {
@@ -3351,5 +3497,159 @@ mod tests {
         );
         assert_eq!(safe_zip_rel("../evil"), None);
         assert!(is_junk_zip_entry(Path::new(".DS_Store"), ".DS_Store"));
+    }
+
+    #[test]
+    fn launch_runs_a_script_streams_console_and_keeps_a_session_report() {
+        use std::time::SystemTime;
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("vl-launch-{}-{unique}", std::process::id()));
+        let workspace = root.join("ports");
+        let port_id = "console-test";
+        let app_dir = workspace.join(port_id).join("app");
+        fs::create_dir_all(&app_dir).unwrap();
+
+        let mut settings = Settings::empty();
+        settings.set("workspaceRoot", json!(workspace.to_string_lossy()));
+        settings.set("sessionReports", json!(true));
+        settings.set("sessionSystem", json!(true));
+        settings.set("gameFolder", json!(root.join("games").to_string_lossy()));
+
+        #[cfg(target_os = "windows")]
+        let (script_name, script) = (
+            "run-test.cmd",
+            "@echo off\r\necho 75 fps, 13.3 ms/frame\r\necho hello warning here\r\nping -n 3 127.0.0.1 >nul\r\necho 75 fps, 13.3 ms/frame\r\nexit /b 0\r\n",
+        );
+        #[cfg(target_os = "linux")]
+        let (script_name, script) = (
+            "run-test.sh",
+            "#!/bin/sh\necho '75 fps, 13.3 ms/frame'\necho 'hello warning here'\nsleep 2\necho '75 fps, 13.3 ms/frame'\nexit 0\n",
+        );
+        let script_path = app_dir.join(script_name);
+        fs::write(&script_path, script).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut permissions = fs::metadata(&script_path).unwrap().permissions();
+            permissions.set_mode(0o755);
+            fs::set_permissions(&script_path, permissions).unwrap();
+        }
+
+        let recipe = Recipe {
+            id: port_id.to_owned(),
+            display: "Console Test".to_owned(),
+            run: RunSpec {
+                exe: format!("app/{script_name}"),
+                args: String::new(),
+                working_dir: "app".to_owned(),
+                ..RunSpec::default()
+            },
+            ..Recipe::default()
+        };
+        let catalog = Catalog {
+            recipes: vec![recipe],
+            runners: Vec::new(),
+        };
+        update_state(
+            &root,
+            &settings,
+            port_id,
+            &[
+                ("phase", Value::String("Ready".to_owned())),
+                (
+                    "exe",
+                    Value::String(script_path.to_string_lossy().into_owned()),
+                ),
+            ],
+        )
+        .unwrap();
+
+        let (tx, _rx) = mpsc::channel();
+        let reporter = Reporter::new(tx, "launch", Some(port_id.to_owned()));
+        let message = launch(&root, &settings, &catalog, port_id, false, &reporter)
+            .expect("launch should start the script");
+        assert!(message.contains("started (pid"), "{message}");
+
+        let snap = crate::console::snapshot().expect("console session exists");
+        assert_eq!(snap.port_id, port_id);
+        assert_eq!(snap.port_name, "Console Test");
+        assert!(crate::console::active());
+
+        let deadline = Instant::now() + Duration::from_secs(15);
+        let mut finished = None;
+        while Instant::now() < deadline {
+            let snap = crate::console::snapshot().expect("console session");
+            if snap.finished {
+                finished = Some(snap);
+                break;
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        let snap = finished.expect("console session should finish");
+        assert!(!snap.running);
+        assert!(!snap.stopped);
+        assert_eq!(snap.exit_code, 0, "exit code");
+        assert_eq!(snap.status, "Process exited.");
+        assert!(
+            snap.elapsed_seconds >= 1.5,
+            "elapsed {}",
+            snap.elapsed_seconds
+        );
+        assert!(snap.line_count >= 2, "lines {}", snap.line_count);
+        assert!(snap.warn_count >= 1, "warnings {}", snap.warn_count);
+        assert!(
+            snap.lines
+                .iter()
+                .any(|line| line.contains("75 fps, 13.3 ms/frame"))
+        );
+        assert_eq!(snap.fps_current, 75.0);
+        assert!((snap.fps_avg - 75.0).abs() < 1e-6, "avg {}", snap.fps_avg);
+        assert_eq!(snap.fps_median, 75.0);
+        assert_eq!(snap.fps_low1, 75.0);
+        assert_eq!(snap.fps_low5, 75.0);
+        assert!(snap.frames > 0, "estimated frames");
+        assert!(
+            snap.bands
+                .iter()
+                .any(|(label, percent)| label == "60+" && *percent == 100.0)
+        );
+
+        // state.json: the waiter moved Running -> Stopped and kept playtime and the exit code.
+        let state = crate::store::load_state(&root, &settings, port_id);
+        assert_eq!(get_text(&state, "phase").as_deref(), Some("Stopped"));
+        assert_eq!(state.get("runs").and_then(Value::as_i64), Some(1));
+        assert!(state.get("pid").is_none(), "pid cleared: {state}");
+        assert_eq!(state.get("lastExitCode").and_then(Value::as_i64), Some(0));
+        assert!(
+            state
+                .get("playtimeSeconds")
+                .and_then(Value::as_i64)
+                .unwrap_or(0)
+                >= 1
+        );
+
+        // The report is in the schema sessions.rs loads.
+        let loaded = crate::sessions::SessionsSnapshot::load(&root);
+        assert_eq!(loaded.reports.len(), 1, "one kept session");
+        let report = &loaded.reports[0];
+        assert_eq!(report.port_id, port_id);
+        assert_eq!(report.port_name, "Console Test");
+        assert_eq!(report.exit_code, 0);
+        assert_eq!(report.avg_fps, 75.0);
+        assert_eq!(report.low1_fps, 75.0);
+        assert_eq!(report.samples.len(), 2);
+        assert_eq!(report.samples[0].fps, 75.0);
+        assert!(report.whole_session);
+        assert!(report.seconds >= 1.5, "seconds {}", report.seconds);
+        assert!(report.has_frames());
+        assert_eq!(report.bands[6].label, "60+");
+        assert_eq!(report.bands[6].percent, 100.0);
+        assert!(report.shots.is_empty());
+        assert_eq!(report.frame_source, "build");
+
+        let _ = fs::remove_dir_all(&root);
     }
 }

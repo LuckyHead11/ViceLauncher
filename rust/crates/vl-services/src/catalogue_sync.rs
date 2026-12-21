@@ -1,6 +1,7 @@
 //! Live PortWatch/tracker catalogue refresh and notice dismissal.
 
 use crate::assets::AssetLayout;
+use crate::catalog::Catalog;
 use crate::net;
 use crate::ports::{
     IntelClaims, Notice, PortsSnapshot, RECIPE_NOTICE_KIND, default_intel_claims, notice_key,
@@ -9,12 +10,17 @@ use crate::ports::{
 use crate::progress::Reporter;
 use crate::store;
 use serde_json::Value;
+use std::fs;
 use std::path::Path;
+use std::time::{Duration, SystemTime};
 use vl_core::settings::Settings;
 
 const TRACKER_URL: &str = "https://portwatch-vi.xyz/data/tracker.json";
 const COMMUNITY_URL: &str = "https://portwatch-vi.xyz/data/community.json";
 const CLAIMS_URL: &str = "https://portwatch-vi.xyz/assets/js/lab-engine.js";
+
+/// WPF PortWatchClient.Fresh: cached tracker/community stay fresh for three hours.
+const FRESH_SECONDS: u64 = 3 * 3600;
 
 /// Fetches one PortWatch file. WPF retries with TLS 1.2 when the handshake breaks; ureq's
 /// rustls client cannot pin a version, so a TLS-looking failure falls back to plain HTTP.
@@ -42,48 +48,39 @@ fn parse_json(label: &str, text: &str) -> Result<Value, String> {
         .map_err(|error| format!("PortWatch {label} is not valid JSON: {error}"))
 }
 
-pub fn refresh_ports(
+fn cache_fresh(local_root: &Path) -> bool {
+    let dir = local_root.join("cache");
+    let now = SystemTime::now();
+    ["portwatch-tracker.json", "portwatch-community.json"]
+        .iter()
+        .all(|name| {
+            let Ok(modified) = fs::metadata(dir.join(name)).and_then(|meta| meta.modified()) else {
+                return false;
+            };
+            match now.duration_since(modified) {
+                Ok(age) => age < Duration::from_secs(FRESH_SECONDS),
+                // A future timestamp is not stale.
+                Err(_) => true,
+            }
+        })
+}
+
+fn load_catalog(assets: Option<&AssetLayout>) -> Catalog {
+    assets
+        .and_then(|layout| crate::catalog::load_catalog(layout).ok())
+        .unwrap_or_default()
+}
+
+fn finish_refresh(
     local_root: &Path,
     settings: &Settings,
     assets: Option<&AssetLayout>,
+    catalog: &Catalog,
     progress: &Reporter,
+    detail: &str,
+    verb: &str,
 ) -> Result<String, String> {
-    progress.progress(None, "Checking PortWatch\u{2026}");
-    progress.progress(None, "Reading the tracker\u{2026}");
-    let tracker_text = fetch_text(TRACKER_URL, settings)
-        .map_err(|error| format!("Could not reach PortWatch: {error}"))?;
-    progress.progress(None, "Reading the community list\u{2026}");
-    let community_text = fetch_text(COMMUNITY_URL, settings)
-        .map_err(|error| format!("Could not reach PortWatch: {error}"))?;
-    progress.progress(None, "Reading Intel claims\u{2026}");
-    let claims: IntelClaims = match fetch_text(CLAIMS_URL, settings) {
-        Ok(text) => parse_intel_claims(&text),
-        // Claims are an enhancement; the fallback table still labels Intel builds.
-        Err(_) => default_intel_claims(),
-    };
-    let tracker = parse_json("tracker", &tracker_text)?;
-    let community = parse_json("community data", &community_text)?;
-    let catalog = assets
-        .and_then(|layout| crate::catalog::load_catalog(layout).ok())
-        .unwrap_or_default();
-    if parse_portwatch(&tracker, &community, &claims, &catalog).is_empty() {
-        return Err("PortWatch returned no usable ports".to_owned());
-    }
-
-    // Only touch the caches after every fetch and the parse succeeded.
-    let cache_dir = local_root.join("cache");
-    let claims_text = serde_json::to_string(&claims).unwrap_or_else(|_| "{}".to_owned());
-    for (name, text) in [
-        ("portwatch-tracker.json", tracker_text.as_str()),
-        ("portwatch-community.json", community_text.as_str()),
-        ("portwatch-claims.json", claims_text.as_str()),
-    ] {
-        let path = cache_dir.join(name);
-        store::atomic_write(&path, text.as_bytes())
-            .map_err(|error| format!("{}: {error}", path.display()))?;
-    }
-
-    let snapshot = PortsSnapshot::load(local_root, settings, &catalog, assets);
+    let snapshot = PortsSnapshot::load(local_root, settings, catalog, assets);
     let mut updated = store::load_settings(local_root);
     let mut known: Vec<String> = updated
         .raw("knownPorts")
@@ -110,8 +107,88 @@ pub fn refresh_ports(
     updated.set("knownPorts", serde_json::json!(known));
     updated.set("lastCheckUtc", Value::String(store::now_iso()));
     store::save_settings(local_root, &updated).map_err(|error| error.to_string())?;
-    progress.progress(Some(100.0), "Ports refreshed");
-    Ok(format!("{} ports refreshed", snapshot.rows.len()))
+    progress.progress(Some(100.0), detail);
+    Ok(format!("{} ports {}", snapshot.rows.len(), verb))
+}
+
+/// Always fetches PortWatch and rewrites the cache files.
+pub fn refresh_ports(
+    local_root: &Path,
+    settings: &Settings,
+    assets: Option<&AssetLayout>,
+    progress: &Reporter,
+) -> Result<String, String> {
+    refresh_ports_cached(local_root, settings, assets, progress, true)
+}
+
+/// Refreshes PortWatch, reusing cache files younger than three hours unless `force` is set.
+pub fn refresh_ports_cached(
+    local_root: &Path,
+    settings: &Settings,
+    assets: Option<&AssetLayout>,
+    progress: &Reporter,
+    force: bool,
+) -> Result<String, String> {
+    let catalog = load_catalog(assets);
+    if !force && cache_fresh(local_root) {
+        let cache = crate::ports::read_watch_cache(local_root);
+        if let (Some(tracker), Some(community)) = (cache.tracker, cache.community) {
+            let claims = crate::ports::read_claims(local_root);
+            if !parse_portwatch(&tracker, &community, &claims, &catalog).is_empty() {
+                return finish_refresh(
+                    local_root,
+                    settings,
+                    assets,
+                    &catalog,
+                    progress,
+                    "Ports loaded from cache",
+                    "loaded from cache",
+                );
+            }
+        }
+    }
+
+    progress.progress(None, "Checking PortWatch\u{2026}");
+    progress.progress(None, "Reading the tracker\u{2026}");
+    let tracker_text = fetch_text(TRACKER_URL, settings)
+        .map_err(|error| format!("Could not reach PortWatch: {error}"))?;
+    progress.progress(None, "Reading the community list\u{2026}");
+    let community_text = fetch_text(COMMUNITY_URL, settings)
+        .map_err(|error| format!("Could not reach PortWatch: {error}"))?;
+    progress.progress(None, "Reading Intel claims\u{2026}");
+    let claims: IntelClaims = match fetch_text(CLAIMS_URL, settings) {
+        Ok(text) => parse_intel_claims(&text),
+        // Claims are an enhancement; the fallback table still labels Intel builds.
+        Err(_) => default_intel_claims(),
+    };
+    let tracker = parse_json("tracker", &tracker_text)?;
+    let community = parse_json("community data", &community_text)?;
+    if parse_portwatch(&tracker, &community, &claims, &catalog).is_empty() {
+        return Err("PortWatch returned no usable ports".to_owned());
+    }
+
+    // Only touch the caches after every fetch and the parse succeeded.
+    let cache_dir = local_root.join("cache");
+    let claims_text = serde_json::to_string(&claims).unwrap_or_else(|_| "{}".to_owned());
+    for (name, text) in [
+        ("portwatch-tracker.json", tracker_text.as_str()),
+        ("portwatch-community.json", community_text.as_str()),
+        ("portwatch-claims.json", claims_text.as_str()),
+    ] {
+        let path = cache_dir.join(name);
+        store::atomic_write(&path, text.as_bytes())
+            .map_err(|error| format!("{}: {error}", path.display()))?;
+    }
+
+    finish_refresh(
+        local_root,
+        settings,
+        assets,
+        &catalog,
+        progress,
+        "Ports refreshed",
+        "refreshed",
+    )
 }
 
 pub fn dismiss_notice(
@@ -236,6 +313,36 @@ mod tests {
         assert_eq!(
             updated.raw("dismissedNotices").unwrap()["cnf"][0],
             json!(notice_key(RECIPE_NOTICE_KIND, "Title", "Text"))
+        );
+        let _ = fs::remove_dir_all(temp);
+    }
+
+    #[test]
+    fn refresh_ports_cached_uses_fresh_cache_without_network() {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let layout = AssetLayout::from_root(repo);
+        let temp = temp_dir("cached");
+        let cache = temp.join("cache");
+        fs::create_dir_all(&cache).unwrap();
+        fs::write(cache.join("portwatch-tracker.json"), r#"{"efforts":[]}"#).unwrap();
+        fs::write(
+            cache.join("portwatch-community.json"),
+            r#"{"builds":{"larp-more-better":{"name":"larp-more-better","repo":"larp-more-better/larp-more-better","status":"testing","rt":"on","testers":40,"lab":{"score":92.4,"playable":true},"byVendor":{"NVIDIA":{}},"gta":{"loads":1,"boots":1,"menu":1,"world":1,"playable":1,"render":0.87,"fps":28.5,"vramGb":11,"ramGb":14},"modes":{"on":{"testers":40,"lab":{"score":92.4,"playable":true},"gta":{"loads":1,"boots":1,"menu":1,"world":1,"playable":1,"render":0.87,"fps":28.5,"vramGb":11,"ramGb":14}}}}}}"#,
+        )
+        .unwrap();
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let reporter = Reporter::new(tx, "refresh", None);
+        let message =
+            refresh_ports_cached(&temp, &Settings::empty(), Some(&layout), &reporter, false)
+                .unwrap();
+        assert!(message.ends_with(" ports loaded from cache"), "{message}");
+        let saved = store::load_settings(&temp);
+        let known = saved.raw("knownPorts").unwrap().as_array().unwrap();
+        assert!(known.iter().any(|id| id == "larp-more-better"));
+        assert!(
+            saved
+                .string("lastCheckUtc")
+                .is_some_and(|text| !text.trim().is_empty())
         );
         let _ = fs::remove_dir_all(temp);
     }

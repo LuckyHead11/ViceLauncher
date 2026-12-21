@@ -1,6 +1,7 @@
 pub mod actions;
 pub mod app;
 pub mod assets;
+pub mod console_window;
 pub mod dialogs;
 pub mod festive;
 pub mod fonts;

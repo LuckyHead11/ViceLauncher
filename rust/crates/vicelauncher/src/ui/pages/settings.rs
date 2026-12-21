@@ -815,7 +815,7 @@ fn page_appearance(
     let theme = card(p).child(card_title("Theme", p)).child(cards).child(
         div().mt(px(10.0)).child(help(
             format!(
-                "{current_name}. Dark, Light and System follow the desktop; five extra palettes are built in: Nord, Tokyo Night, Catppuccin Mocha, Gruvbox Dark and Ros\u{00e9} Pine Dawn."
+                "{current_name}. Dark, Light and System follow the desktop; eleven extra palettes are built in: Nord, Tokyo Night, Catppuccin Mocha, Gruvbox Dark, Ros\u{00e9} Pine Dawn, Dracula, One Dark, Monokai, Solarized Dark, Everforest and Kanagawa."
             ),
             p,
         )),
@@ -1036,52 +1036,98 @@ fn page_runtime(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -
             )),
         );
 
-    let dependencies = card(p)
+    let mut deps_card = card(p)
         .child(card_title("Dependencies", p))
         .child(div().h(px(8.0)))
         .child(help(
-            "An install can ask for Git, Rust or the Microsoft Visual C++ runtime. The launcher checks them when an install starts, and can fetch the ones it is allowed to install.",
+            "An install can ask for Git, Rust, the Microsoft Visual C++ runtime or DXC. Missing pieces can be installed here in one click, or are fetched automatically when an install asks for them.",
             p,
-        ))
-        .child(
-            div()
-                .mt(px(12.0))
-                .flex()
-                .items_center()
-                .gap(px(8.0))
-                .child(
-                    widgets::secondary_icon_button_sized(
-                        "runtime-check-again",
-                        "icons/check.svg",
-                        "Check again",
+        ));
+    for dep in &app.deps {
+        let tone = if dep.ok {
+            widgets::Tone::Success
+        } else {
+            widgets::Tone::Danger
+        };
+        let mut row = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(10.0))
+            .py(px(5.0))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .child(widgets::status_chip(
+                        if dep.ok { "READY" } else { "MISSING" },
+                        tone,
                         p,
-                        12.5,
-                        12.0,
-                        6.0,
-                    )
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        let report = dependency_report();
-                        this.show_info("Dependencies on this PC", report);
-                        cx.notify();
+                    ))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .text_size(px(12.5))
+                                    .text_color(rgb(p.text))
+                                    .child(dep.name.clone()),
+                            )
+                            .child(help(dep.detail.clone(), p)),
+                    ),
+            );
+        if !dep.ok && dep.installable {
+            let id = dep.id.clone();
+            let name = dep.name.clone();
+            row = row.child(
+                widgets::secondary_button_sized("runtime-install", "Install", p, 11.5, 10.0, 5.0)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.install_dep(&id, &name, cx);
                     })),
+            );
+        }
+        deps_card = deps_card.child(row);
+    }
+    let dependencies = deps_card.child(
+        div()
+            .mt(px(10.0))
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .child(
+                widgets::secondary_icon_button_sized(
+                    "runtime-check-again",
+                    "icons/check.svg",
+                    "Check again",
+                    p,
+                    12.5,
+                    12.0,
+                    6.0,
                 )
-                .child(
-                    widgets::ghost_icon_button(
-                        "runtime-packs",
-                        "icons/package.svg",
-                        "Runtime packs",
-                        p,
-                    )
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        let report = dependency_report();
-                        let text = format!(
-                            "{report}\n\nGit is installed from git-scm.com/download/win; Rust from rustup.rs; the Microsoft Visual C++ runtime from aka.ms/vs/17/release/vc_redist.x64.exe.\nMissing pieces are fetched automatically when an install asks for them."
-                        );
-                        this.show_info("Runtime packs", text);
-                        cx.notify();
-                    })),
-                ),
-        );
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.refresh_deps(cx);
+                })),
+            )
+            .child(
+                widgets::ghost_icon_button(
+                    "runtime-packs",
+                    "icons/package.svg",
+                    "Runtime packs",
+                    p,
+                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.refresh_deps(cx);
+                    let report = dependency_report();
+                    let text = format!(
+                        "{report}\n\nGit is installed from git-scm.com/download/win; Rust from rustup.rs; the Microsoft Visual C++ runtime from aka.ms/vs/17/release/vc_redist.x64.exe.\nUse Install above on Windows for a one-click winget/setup."
+                    );
+                    this.show_info("Runtime packs", text);
+                    cx.notify();
+                })),
+            ),
+    );
 
     div()
         .flex()

@@ -84,6 +84,8 @@ pub struct LauncherApp {
     pub(super) last_auto_check: u128,
     pub(super) last_running_check: u128,
     pub(super) running_cache: std::collections::HashSet<String>,
+    pub(super) deps: Vec<vl_services::deps::DepItem>,
+    pub(super) last_system_dark: std::cell::Cell<bool>,
     pub(super) started_background: bool,
 }
 
@@ -164,6 +166,8 @@ impl LauncherApp {
             last_auto_check: vl_services::store::now_unix().max(0) as u128,
             last_running_check: 0,
             running_cache: std::collections::HashSet::new(),
+            deps: vl_services::deps::check(),
+            last_system_dark: std::cell::Cell::new(true),
             started_background: false,
         }
     }
@@ -204,6 +208,15 @@ impl LauncherApp {
                     SearchTarget::Mods => self.mods_search.push(' '),
                 }
                 cx.notify();
+            }
+            "v" if event.keystroke.modifiers.control => {
+                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                    match target {
+                        SearchTarget::Ports => self.ports_search.push_str(text.trim()),
+                        SearchTarget::Mods => self.mods_search.push_str(text.trim()),
+                    }
+                    cx.notify();
+                }
             }
             _ => {
                 let typed = event
@@ -927,6 +940,7 @@ fn ease_out_back(t: f32) -> f32 {
 impl Render for LauncherApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = self.palette_for(window);
+        self.last_system_dark.set(Self::system_dark(window));
         let sm_open = self.save_manager.is_some();
         let tab_changed = self.last_tab.get() != Some(self.shell.active_tab);
         if sm_open != self.was_save_manager.get() || tab_changed {
@@ -993,7 +1007,7 @@ impl Render for LauncherApp {
             self.started_background = true;
             self.start_pump(cx);
             if self.snapshot.settings.boolean("checkOnStart", true) {
-                self.refresh_ports_live(cx);
+                self.refresh_ports_live(false, cx);
             }
             self.refresh_play_live(cx);
         }
@@ -1044,11 +1058,15 @@ impl Render for LauncherApp {
         if festive {
             root = root.child(super::festive::overlay(p, reduce_motion));
         }
-        root.track_focus(&self.input_focus).on_key_down(cx.listener(
-            |this, event: &KeyDownEvent, window, cx| {
+        root.track_focus(&self.input_focus)
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 this.handle_key(event, window, cx);
-            },
-        ))
+            }))
+            .on_drop(
+                cx.listener(|this, paths: &gpui::ExternalPaths, window, cx| {
+                    this.handle_dropped_files(paths, window, cx);
+                }),
+            )
     }
 }
 

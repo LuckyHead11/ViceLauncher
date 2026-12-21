@@ -5,7 +5,10 @@ use crate::net;
 use crate::progress::Reporter;
 use crate::store;
 use serde_json::{Map, Value};
+use sha2::{Digest, Sha256};
+use std::fmt::Write as _;
 use std::fs;
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use vl_core::recipe::{Recipe, SourceSpec};
 use vl_core::settings::Settings;
@@ -23,6 +26,17 @@ pub struct AppUpdateInfo {
     pub asset_name: String,
     pub asset_url: String,
     pub size: u64,
+    /// GitHub release asset `digest`, e.g. `sha256:<hex>`.
+    pub digest: Option<String>,
+}
+
+/// One file carried by a release, for the release/asset picker.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct UpdateAssetInfo {
+    pub name: String,
+    pub url: String,
+    pub size: u64,
+    pub digest: Option<String>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -44,6 +58,7 @@ pub struct PortReleaseInfo {
     pub published: String,
     pub notes: String,
     pub url: String,
+    pub assets: Vec<UpdateAssetInfo>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -51,6 +66,7 @@ struct AssetChoice {
     name: String,
     url: String,
     size: u64,
+    digest: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -115,6 +131,7 @@ pub fn check_app_update(settings: &Settings) -> Result<AppUpdateInfo, String> {
         asset_name: picked.name,
         asset_url: picked.url,
         size: picked.size,
+        digest: picked.digest,
     })
 }
 
@@ -144,7 +161,7 @@ pub fn download_app_update(
     progress.progress(Some(0.0), "Starting the download…");
     let expected = info.size;
     let mut last_percent = -1_i64;
-    let result = net::download_to(
+    let result = net::download_to_resume(
         &info.asset_url,
         &dest,
         Some(settings),
@@ -179,8 +196,96 @@ pub fn download_app_update(
             return Err("The download was incomplete.".to_owned());
         }
     }
+    if let Some(digest) = info.digest.as_deref()
+        && let Err(error) = verify_digest(&dest, digest)
+    {
+        let _ = fs::remove_file(&dest);
+        return Err(error);
+    }
     progress.progress(Some(100.0), format!("Downloaded {label}"));
     Ok(dest)
+}
+
+/// Lower-case hex SHA-256 of a file.
+pub fn sha256_file(path: &Path) -> Result<String, String> {
+    let mut file = fs::File::open(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    let mut hasher = Sha256::new();
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let read = file
+            .read(&mut buffer)
+            .map_err(|error| format!("{}: {error}", path.display()))?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    let mut out = String::with_capacity(64);
+    for byte in hasher.finalize() {
+        let _ = write!(out, "{byte:02x}");
+    }
+    Ok(out)
+}
+
+/// Verifies a file against a GitHub asset digest (`sha256:<hex>`). Other algorithms are not
+/// published by GitHub yet, so they pass through unchecked.
+pub fn verify_digest(path: &Path, digest: &str) -> Result<(), String> {
+    let digest = digest.trim();
+    let lower = digest.to_ascii_lowercase();
+    let Some(hex) = lower.strip_prefix("sha256:") else {
+        return Ok(());
+    };
+    verify_sha256_file(path, hex)
+}
+
+/// Verifies a file's SHA-256 against a 64-character hex digest.
+pub fn verify_sha256_file(path: &Path, expected_hex: &str) -> Result<(), String> {
+    let expected = expected_hex.trim().to_ascii_lowercase();
+    if expected.is_empty() {
+        return Ok(());
+    }
+    let actual = sha256_file(path)?;
+    if actual == expected {
+        Ok(())
+    } else {
+        Err(format!(
+            "{} did not match its SHA-256 digest (expected {expected}, got {actual})",
+            path.display()
+        ))
+    }
+}
+
+/// True when a periodic check whose last run is stored in `key` (ISO time or unix seconds)
+/// is due. The interval comes from `minutes_key` in settings, or `default_minutes`.
+pub fn interval_due(
+    settings: &Settings,
+    now_unix: i64,
+    key: &str,
+    minutes_key: &str,
+    default_minutes: i64,
+) -> bool {
+    let minutes = settings
+        .raw(minutes_key)
+        .and_then(|value| match value {
+            Value::Number(number) => number.as_f64(),
+            Value::String(text) => text.trim().parse::<f64>().ok(),
+            _ => None,
+        })
+        .filter(|minutes| minutes.is_finite() && *minutes > 0.0)
+        .map(|minutes| minutes as i64)
+        .unwrap_or(default_minutes);
+    if minutes <= 0 {
+        return true;
+    }
+    let Some(last) = settings.string(key).and_then(|raw| {
+        let raw = raw.trim();
+        raw.parse::<i64>()
+            .ok()
+            .or_else(|| store::parse_iso_unix(raw))
+    }) else {
+        return true;
+    };
+    now_unix < last || now_unix.saturating_sub(last) >= minutes.saturating_mul(60)
 }
 
 pub fn apply_and_restart(setup_path: &Path) -> Result<String, String> {
@@ -269,12 +374,11 @@ fn apply_platform(_setup: &Path) -> Result<String, String> {
     Err("updating is not supported on this system".to_owned())
 }
 
-pub fn check_port_update(
+fn resolve_port_repo(
     settings: &Settings,
     catalog: &Catalog,
     port_id: &str,
-    installed_ref: &str,
-) -> Result<PortUpdateInfo, String> {
+) -> Result<(Recipe, String), String> {
     let id = port_id.trim();
     let recipe =
         store::recipe_for_id(catalog, id).ok_or_else(|| format!("no recipe for port {id}"))?;
@@ -290,6 +394,38 @@ pub fn check_port_update(
     if let Some(chosen) = repo_override(settings, id) {
         repo = chosen;
     }
+    Ok((recipe, repo))
+}
+
+/// Every release a release-based port offers, with its assets, for a version/asset picker.
+pub fn releases_for_port(
+    settings: &Settings,
+    catalog: &Catalog,
+    port_id: &str,
+) -> Result<Vec<PortReleaseInfo>, String> {
+    let (recipe, repo) = resolve_port_repo(settings, catalog, port_id)?;
+    let source = effective_source(&recipe, cfg!(target_os = "linux"));
+    if !source.kind.eq_ignore_ascii_case("release") || repo.is_empty() {
+        return Ok(Vec::new());
+    }
+    let api = api_url(&repo);
+    if api.is_empty() {
+        return Ok(Vec::new());
+    }
+    let json = net::get_json(&api, Some(settings))?;
+    Ok(parse_releases_value(&json)
+        .into_iter()
+        .map(|item| item.info)
+        .collect())
+}
+
+pub fn check_port_update(
+    settings: &Settings,
+    catalog: &Catalog,
+    port_id: &str,
+    installed_ref: &str,
+) -> Result<PortUpdateInfo, String> {
+    let (recipe, repo) = resolve_port_repo(settings, catalog, port_id)?;
     let source = effective_source(&recipe, cfg!(target_os = "linux"));
     let kind = source.kind.to_ascii_lowercase();
     let installed = installed_ref.trim();
@@ -465,13 +601,23 @@ fn parse_app_assets(root: &Value) -> Vec<AssetChoice> {
                 return None;
             }
             let size = item.get("size").and_then(Value::as_u64).unwrap_or(0);
+            let digest = asset_digest(item);
             Some(AssetChoice {
                 name: name.to_owned(),
                 url: url.to_owned(),
                 size,
+                digest,
             })
         })
         .collect()
+}
+
+fn asset_digest(item: &Value) -> Option<String> {
+    item.get("digest")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|digest| !digest.is_empty())
+        .map(str::to_owned)
 }
 
 fn select_app_asset(assets: &[AssetChoice], linux: bool, in_appimage: bool) -> Option<AssetChoice> {
@@ -655,17 +801,31 @@ fn parse_releases_value(root: &Value) -> Vec<ReleaseItem> {
             .trim()
             .to_owned();
         let mut assets = Vec::new();
+        let mut asset_info = Vec::new();
         if let Some(list) = object.get("assets").and_then(Value::as_array) {
             for asset in list {
-                let asset_name = match asset {
-                    Value::String(text) => Some(text.as_str()),
-                    Value::Object(map) => map.get("name").and_then(Value::as_str),
-                    _ => None,
+                let (asset_name, asset_url, asset_size) = match asset {
+                    Value::String(text) => (Some(text.as_str()), "", 0),
+                    Value::Object(map) => (
+                        map.get("name").and_then(Value::as_str),
+                        map.get("browser_download_url")
+                            .and_then(Value::as_str)
+                            .unwrap_or("")
+                            .trim(),
+                        map.get("size").and_then(Value::as_u64).unwrap_or(0),
+                    ),
+                    _ => (None, "", 0),
                 };
                 if let Some(asset_name) = asset_name.map(str::trim)
                     && !asset_name.is_empty()
                 {
                     assets.push(asset_name.to_owned());
+                    asset_info.push(UpdateAssetInfo {
+                        name: asset_name.to_owned(),
+                        url: asset_url.to_owned(),
+                        size: asset_size,
+                        digest: asset_digest(asset),
+                    });
                 }
             }
         }
@@ -677,6 +837,7 @@ fn parse_releases_value(root: &Value) -> Vec<ReleaseItem> {
                 published,
                 notes,
                 url,
+                assets: asset_info,
             },
             assets,
         });
@@ -949,7 +1110,118 @@ mod tests {
             name: name.to_owned(),
             url: url.to_owned(),
             size,
+            digest: None,
         }
+    }
+
+    #[test]
+    fn sha256_verification_matches_a_known_file_digest() {
+        let root = temp_root("sha");
+        let path = root.join("abc.txt");
+        fs::write(&path, b"abc").unwrap();
+        let known = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        assert_eq!(sha256_file(&path).unwrap(), known);
+        assert!(verify_sha256_file(&path, known).is_ok());
+        assert!(verify_sha256_file(&path, &known.to_ascii_uppercase()).is_ok());
+        assert!(verify_digest(&path, &format!("sha256:{known}")).is_ok());
+        assert!(verify_digest(&path, "sha256:0000").is_err());
+        assert!(
+            verify_digest(&path, "md5:whatever").is_ok(),
+            "other algorithms pass through"
+        );
+        assert!(verify_sha256_file(&path, "  ").is_ok());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn release_assets_carry_url_size_and_digest() {
+        let parsed = releases(
+            r#"[{"tag_name":"v1","assets":[
+                {"name":"a.zip","browser_download_url":"https://x/a.zip","size":42,
+                 "digest":"sha256:abc123"},
+                {"name":"b.zip"}]}]"#,
+        );
+        let assets = &parsed[0].info.assets;
+        assert_eq!(assets.len(), 2);
+        assert_eq!(assets[0].name, "a.zip");
+        assert_eq!(assets[0].url, "https://x/a.zip");
+        assert_eq!(assets[0].size, 42);
+        assert_eq!(assets[0].digest.as_deref(), Some("sha256:abc123"));
+        assert_eq!(assets[1].name, "b.zip");
+        assert_eq!(assets[1].digest, None);
+        assert_eq!(
+            parsed[0].assets,
+            vec!["a.zip".to_owned(), "b.zip".to_owned()]
+        );
+    }
+
+    #[test]
+    fn interval_due_reads_the_last_check_and_interval() {
+        let settings =
+            Settings::parse(r#"{"lastAppCheckUtc":"2026-12-20T00:00:00Z","checkMinutes":60}"#)
+                .unwrap();
+        let base = store::parse_iso_unix("2026-12-20T00:00:00Z").unwrap();
+        assert!(!interval_due(
+            &settings,
+            base + 30 * 60,
+            "lastAppCheckUtc",
+            "checkMinutes",
+            30
+        ));
+        assert!(interval_due(
+            &settings,
+            base + 60 * 60,
+            "lastAppCheckUtc",
+            "checkMinutes",
+            30
+        ));
+        // Missing key is always due.
+        assert!(interval_due(
+            &settings,
+            base,
+            "missingKey",
+            "checkMinutes",
+            60
+        ));
+        // Default interval when minutes_key is absent or invalid.
+        assert!(!interval_due(
+            &settings,
+            base + 20 * 60,
+            "lastAppCheckUtc",
+            "absentKey",
+            30
+        ));
+        assert!(interval_due(
+            &settings,
+            base + 30 * 60,
+            "lastAppCheckUtc",
+            "absentKey",
+            30
+        ));
+        // Unix seconds in settings work too.
+        let numeric = Settings::parse(r#"{"lastAppCheckUtc":"1000"}"#).unwrap();
+        assert!(interval_due(
+            &numeric,
+            1000 + 120,
+            "lastAppCheckUtc",
+            "x",
+            2
+        ));
+        assert!(!interval_due(
+            &numeric,
+            1000 + 60,
+            "lastAppCheckUtc",
+            "x",
+            2
+        ));
+        // Clock moved backwards: do not stay blocked forever.
+        assert!(interval_due(
+            &settings,
+            base - 1,
+            "lastAppCheckUtc",
+            "checkMinutes",
+            60
+        ));
     }
 
     fn releases(raw: &str) -> Vec<ReleaseItem> {

@@ -24,6 +24,9 @@ const HISTORY_HOURS: i64 = 48;
 const HISTORY_CACHE: &str = "board-history.json";
 const BOARD_CACHE: &str = "board.json";
 const RELEASES_CACHE: &str = "releases.json";
+/// Board counts and history refresh quickly; release notes can stay an hour.
+const BOARD_TTL_SECS: i64 = 60;
+const RELEASES_TTL_SECS: i64 = 3600;
 /// At most five screenshots go with one share (`SessionShots.UploadMax`).
 pub const UPLOAD_MAX: usize = 5;
 /// The board refuses a decoded screenshot over 3 MB (`_decode_session_shot`).
@@ -262,28 +265,34 @@ pub fn refresh_play(
     let mut board_readable = false;
 
     progress.progress(Some(10.0), "Reading the Vice Board\u{2026}");
-    match net::get_text(
+    match net::get_text_cached_with(
         &format!("{base}/api/history?hours={HISTORY_HOURS}"),
         Some(settings),
+        &cache.join(HISTORY_CACHE),
+        BOARD_TTL_SECS,
+        false,
+        &|body| parse_json(body).is_some(),
     ) {
-        Ok(body) => match parse_json(&body) {
+        Ok((body, info)) => match parse_json(&body) {
             Some(value) => {
                 let history = parse_history(&value);
-                match save_cache(&cache.join(HISTORY_CACHE), &body) {
-                    Ok(()) => {
-                        board_readable = true;
-                        let mut note = format!(
-                            "{} online \u{b7} {} playing \u{b7} peak {}",
-                            history.last_online, history.last_playing, history.peak_online
-                        );
-                        if !history.trending.is_empty() {
-                            note.push_str(&format!(" \u{b7} {} trending", history.trending.len()));
-                        }
-                        history_note = Some(note);
-                        refreshed.push("board chart".to_owned());
-                    }
-                    Err(error) => failed.push(format!("board chart cache ({error})")),
+                board_readable = true;
+                let mut note = format!(
+                    "{} online \u{b7} {} playing \u{b7} peak {}",
+                    history.last_online, history.last_playing, history.peak_online
+                );
+                if !history.trending.is_empty() {
+                    note.push_str(&format!(" \u{b7} {} trending", history.trending.len()));
                 }
+                history_note = Some(note);
+                if let Some(error) = info.stale_error {
+                    failed.push(format!("board chart refresh ({error})"));
+                }
+                refreshed.push(if info.from_cache {
+                    "board chart (cached)".to_owned()
+                } else {
+                    "board chart".to_owned()
+                });
             }
             None => failed.push("board chart (unreadable answer)".to_owned()),
         },
@@ -292,12 +301,23 @@ pub fn refresh_play(
 
     if board_readable {
         progress.progress(Some(45.0), "Reading the board counts\u{2026}");
-        match net::get_text(&format!("{base}/api/board"), Some(settings)) {
-            Ok(body) if parse_json(&body).is_some() => {
-                match save_cache(&cache.join(BOARD_CACHE), &body) {
-                    Ok(()) => refreshed.push("board counts".to_owned()),
-                    Err(error) => failed.push(format!("board counts cache ({error})")),
+        match net::get_text_cached_with(
+            &format!("{base}/api/board"),
+            Some(settings),
+            &cache.join(BOARD_CACHE),
+            BOARD_TTL_SECS,
+            false,
+            &|body| parse_json(body).is_some(),
+        ) {
+            Ok((body, info)) if parse_json(&body).is_some() => {
+                if let Some(error) = info.stale_error {
+                    failed.push(format!("board counts refresh ({error})"));
                 }
+                refreshed.push(if info.from_cache {
+                    "board counts (cached)".to_owned()
+                } else {
+                    "board counts".to_owned()
+                });
             }
             Ok(_) => failed.push("board counts (unreadable answer)".to_owned()),
             Err(error) => failed.push(format!("board counts ({error})")),
@@ -305,14 +325,19 @@ pub fn refresh_play(
     }
 
     progress.progress(Some(75.0), "Reading the release notes\u{2026}");
-    match fetch_releases(settings) {
-        Ok((body, count)) => match save_cache(&cache.join(RELEASES_CACHE), &body) {
+    match fetch_releases(settings, &cache) {
+        Ok((body, count, cached)) => match save_cache(&cache.join(RELEASES_CACHE), &body) {
             Ok(()) => {
-                release_note = Some(format!(
-                    "{count} release note{}",
-                    if count == 1 { "" } else { "s" }
-                ));
-                refreshed.push("release notes".to_owned());
+                let mut note = format!("{count} release note{}", if count == 1 { "" } else { "s" });
+                if cached {
+                    note.push_str(" (cached)");
+                }
+                release_note = Some(note);
+                refreshed.push(if cached {
+                    "release notes (cached)".to_owned()
+                } else {
+                    "release notes".to_owned()
+                });
             }
             Err(error) => failed.push(format!("release notes cache ({error})")),
         },
@@ -346,13 +371,21 @@ pub fn refresh_play(
 
 /// GitHub releases (raw API JSON, so `play.rs` can read them), or the Atom feed when the
 /// API is rate-limited or down (`ReleaseNotes.cs` `GetAsync`).
-fn fetch_releases(settings: &Settings) -> Result<(String, usize), String> {
-    let api_error = match net::get_text(RELEASES_URL, Some(settings)) {
-        Ok(body) => {
+fn fetch_releases(settings: &Settings, cache: &Path) -> Result<(String, usize, bool), String> {
+    let api = net::get_text_cached_with(
+        RELEASES_URL,
+        Some(settings),
+        &cache.join(RELEASES_CACHE),
+        RELEASES_TTL_SECS,
+        false,
+        &|body| parse_json(body).is_some_and(|value| !stable_releases(&value).is_empty()),
+    );
+    let api_error = match api {
+        Ok((body, info)) => {
             if let Some(value) = parse_json(&body) {
                 let count = stable_releases(&value).len();
                 if count > 0 {
-                    return Ok((body, count));
+                    return Ok((body, count, info.from_cache || info.stale_error.is_some()));
                 }
             }
             "the GitHub API returned no stable releases".to_owned()
@@ -367,7 +400,7 @@ fn fetch_releases(settings: &Settings) -> Result<(String, usize), String> {
                 return Err(format!("{api_error}; the release feed was empty"));
             }
             let count = notes.len();
-            Ok((Value::Array(notes).to_string(), count))
+            Ok((Value::Array(notes).to_string(), count, false))
         }
         Err(error) => Err(format!("{api_error}; {error}")),
     }

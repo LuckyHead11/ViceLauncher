@@ -1,6 +1,16 @@
 //! Generated radial glow overlays from `src/Theme/*.xaml` (stretch to the page bounds).
 
 pub fn glow_bytes(path: &str) -> Option<&'static [u8]> {
+    if let Some(rest) = path.strip_prefix("glow/")
+        && let Some((theme, file)) = rest.split_once('/')
+        && !matches!(
+            theme,
+            "dark" | "light" | "nord" | "tokyo" | "catppuccin" | "gruvbox" | "rosepine"
+        )
+    {
+        let fallback = format!("glow/dark/{file}");
+        return glow_bytes(&fallback);
+    }
     match path {
         "glow/dark/sessions_glow.png" => {
             Some(include_bytes!("../../assets/glows/dark/sessions_glow.png"))

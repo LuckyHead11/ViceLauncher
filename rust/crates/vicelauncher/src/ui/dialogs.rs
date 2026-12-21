@@ -13,8 +13,10 @@ fn field_box(
     label: &str,
     value: &str,
     active: bool,
+    multiline: bool,
     p: &Palette,
 ) -> gpui::Stateful<Div> {
+    let height = if multiline { 110.0 } else { 32.0 };
     div()
         .id(id)
         .w_full()
@@ -33,7 +35,7 @@ fn field_box(
         .child(
             div()
                 .w_full()
-                .min_h(px(32.0))
+                .min_h(px(height))
                 .px(px(9.0))
                 .py(px(6.0))
                 .rounded(px(6.0))
@@ -42,6 +44,7 @@ fn field_box(
                 .border_color(if active { rgb(p.accent) } else { rgb(p.line) })
                 .text_size(px(12.5))
                 .text_color(rgb(if value.is_empty() { p.muted } else { p.text }))
+                .whitespace_normal()
                 .child(value.to_owned()),
         )
 }
@@ -100,16 +103,51 @@ pub fn render(app: &mut LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>)
         }
         card = card.child(stars);
     }
+    if !dialog.choices.is_empty() {
+        let mut choices = div().flex().flex_col().gap(px(4.0)).mb(px(10.0));
+        for (label, value) in &dialog.choices {
+            let value = value.clone();
+            choices = choices.child(
+                div()
+                    .id(SharedString::from(format!("dialog-choice-{label}")))
+                    .role(Role::Button)
+                    .aria_label(label.clone())
+                    .cursor_pointer()
+                    .px(px(10.0))
+                    .py(px(6.0))
+                    .rounded(px(6.0))
+                    .bg(rgb(p.panel2))
+                    .border_1()
+                    .border_color(rgb(p.line))
+                    .text_size(px(12.0))
+                    .text_color(rgb(p.text))
+                    .hover(|style| style.border_color(rgb(p.accent)))
+                    .child(label.clone())
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.choose_dialog_option(value.clone(), window, cx);
+                    })),
+            );
+        }
+        card = card.child(choices);
+    }
     for (index, field) in dialog.fields.iter().enumerate() {
         let active = dialog.active_field == index && dialog.action.is_some();
+        let multiline = dialog.multiline.get(index).copied().unwrap_or(false);
+        let shown = if active {
+            let mut text: String = field.value.chars().take(dialog.cursor).collect();
+            text.push('▌');
+            text.extend(field.value.chars().skip(dialog.cursor));
+            text
+        } else {
+            field.value.clone()
+        };
         let id = SharedString::from(format!("dialog-field-{index}"));
-        card = card.child(
-            field_box(id, &field.label, &field.value, active, p).on_click(cx.listener(
-                move |this, _, _, cx| {
-                    this.dialog_pick_field(index, cx);
-                },
-            )),
+        let box_el = field_box(id, &field.label, &shown, active, multiline, p).on_click(
+            cx.listener(move |this, _, _, cx| {
+                this.dialog_pick_field(index, cx);
+            }),
         );
+        card = card.child(box_el);
     }
     if !dialog.fields.is_empty() && dialog.action.is_some() {
         card = card.child(

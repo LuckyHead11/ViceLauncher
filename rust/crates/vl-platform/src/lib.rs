@@ -206,6 +206,90 @@ pub fn stop_process_tree(pid: u32) -> Result<(), String> {
     }
 }
 
+/// Freezes a process and its threads without killing it.
+pub fn suspend_process(pid: u32) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        win_suspend::call(pid, true)
+    }
+    #[cfg(target_os = "linux")]
+    {
+        signal_process(pid, "STOP")
+    }
+}
+
+/// Resumes a process frozen with [`suspend_process`].
+pub fn resume_process(pid: u32) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        win_suspend::call(pid, false)
+    }
+    #[cfg(target_os = "linux")]
+    {
+        signal_process(pid, "CONT")
+    }
+}
+
+#[cfg(target_os = "windows")]
+#[allow(unsafe_code)]
+mod win_suspend {
+    use core::ffi::c_void;
+
+    const PROCESS_SUSPEND_RESUME: u32 = 0x0800;
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn OpenProcess(desired_access: u32, inherit_handle: i32, process_id: u32) -> *mut c_void;
+        fn CloseHandle(handle: *mut c_void) -> i32;
+    }
+
+    #[link(name = "ntdll")]
+    unsafe extern "system" {
+        fn NtSuspendProcess(process_handle: *mut c_void) -> i32;
+        fn NtResumeProcess(process_handle: *mut c_void) -> i32;
+    }
+
+    // SAFETY: OpenProcess gives a handle owned by this call and closed before returning; the
+    // ntdll calls only use that live handle.
+    #[allow(unsafe_code)]
+    pub fn call(pid: u32, suspend: bool) -> Result<(), String> {
+        let handle = unsafe { OpenProcess(PROCESS_SUSPEND_RESUME, 0, pid) };
+        if handle.is_null() {
+            return Err(format!("could not open process {pid}"));
+        }
+        let status = unsafe {
+            if suspend {
+                NtSuspendProcess(handle)
+            } else {
+                NtResumeProcess(handle)
+            }
+        };
+        unsafe { CloseHandle(handle) };
+        if status >= 0 {
+            Ok(())
+        } else {
+            Err(format!(
+                "could not {} process {pid} (status 0x{:08X})",
+                if suspend { "suspend" } else { "resume" },
+                status as u32
+            ))
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn signal_process(pid: u32, signal: &str) -> Result<(), String> {
+    let status = std::process::Command::new("kill")
+        .args(["-s", signal, &pid.to_string()])
+        .status()
+        .map_err(|error| format!("could not signal process {pid}: {error}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("process {pid} could not be signalled"))
+    }
+}
+
 fn desktop_dir() -> Option<PathBuf> {
     #[cfg(target_os = "windows")]
     {
@@ -236,4 +320,33 @@ pub fn app_local_root() -> PathBuf {
         candidates.push(dir.to_path_buf());
     }
     resolve_local_root(&candidates, &data_home())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn suspend_and_resume_a_child_process() {
+        #[cfg(target_os = "windows")]
+        let mut child = std::process::Command::new("cmd")
+            .args(["/C", "ping -n 6 127.0.0.1 > nul"])
+            .spawn()
+            .expect("spawn child");
+        #[cfg(target_os = "linux")]
+        let mut child = std::process::Command::new("sleep")
+            .arg("5")
+            .spawn()
+            .expect("spawn child");
+
+        std::thread::sleep(Duration::from_millis(150));
+        let pid = child.id();
+        assert_eq!(suspend_process(pid), Ok(()));
+        assert_eq!(resume_process(pid), Ok(()));
+        assert!(suspend_process(u32::MAX).is_err());
+
+        let _ = child.kill();
+        let _ = child.wait();
+    }
 }
