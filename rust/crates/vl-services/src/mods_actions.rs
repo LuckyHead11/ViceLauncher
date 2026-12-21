@@ -2085,9 +2085,14 @@ fn resolve_release(settings: &Settings, repo: &str) -> Result<Release, String> {
     let response = match request.call() {
         Ok(response) => response,
         Err(ureq::Error::Status(code, response)) => {
-            let remaining = response.header("X-RateLimit-Remaining").unwrap_or("");
-            if code == 429 || remaining.trim() == "0" {
-                return Err(rate_limit_message(&response));
+            if let Some(message) = net::github_rate_limit_message(
+                &url,
+                code,
+                response.header("X-RateLimit-Remaining"),
+                response.header("X-RateLimit-Reset"),
+                response.header("Retry-After"),
+            ) {
+                return Err(message);
             }
             if code == 404 {
                 return Err(format!("{repo} has no published GitHub release."));
@@ -2131,29 +2136,6 @@ fn resolve_release(settings: &Settings, repo: &str) -> Result<Release, String> {
         return Err("That release has no files to install.".to_owned());
     }
     Ok(Release { tag, assets })
-}
-
-fn rate_limit_message(response: &ureq::Response) -> String {
-    let mut when = String::new();
-    if let Some(epoch) = response
-        .header("X-RateLimit-Reset")
-        .and_then(|value| value.trim().parse::<i64>().ok())
-    {
-        let rem = epoch.rem_euclid(86400);
-        when = format!(
-            " It resets at {:02}:{:02} UTC.",
-            rem / 3600,
-            (rem % 3600) / 60
-        );
-    } else if let Some(seconds) = response
-        .header("Retry-After")
-        .and_then(|value| value.trim().parse::<i64>().ok())
-    {
-        when = format!(" Try again in {} min.", ((seconds + 59) / 60).max(1));
-    }
-    format!(
-        "GitHub's hourly request limit is used up (60 requests an hour, shared by the whole connection).{when} Try again then."
-    )
 }
 
 fn download_with_progress(

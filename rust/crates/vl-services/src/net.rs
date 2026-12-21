@@ -15,6 +15,114 @@ pub const USER_AGENT: &str = concat!("ViceLauncher/", env!("CARGO_PKG_VERSION"))
 /// One agent (and its connection pool) per proxy configuration.
 static AGENTS: OnceLock<Mutex<HashMap<String, ureq::Agent>>> = OnceLock::new();
 
+/// Set when GitHub's API says the shared hourly limit is used up: (reset unix, message).
+/// While active, other GitHub API calls report the same error without sending more requests.
+static GITHUB_LIMIT: OnceLock<Mutex<Option<(i64, String)>>> = OnceLock::new();
+
+fn github_limit_slot() -> &'static Mutex<Option<(i64, String)>> {
+    GITHUB_LIMIT.get_or_init(|| Mutex::new(None))
+}
+
+fn github_limit_gate(url: &str) -> Option<String> {
+    if !url.contains("api.github.com") {
+        return None;
+    }
+    let now = store::now_unix();
+    let mut slot = github_limit_slot().lock().ok()?;
+    if let Some((until, message)) = slot.as_ref() {
+        if now < *until {
+            return Some(message.clone());
+        }
+        *slot = None;
+    }
+    None
+}
+
+pub fn github_rate_limit_reset_unix() -> Option<i64> {
+    let now = store::now_unix();
+    let slot = github_limit_slot().lock().ok()?;
+    slot.as_ref()
+        .filter(|(until, _)| *until > now)
+        .map(|(until, _)| *until)
+}
+
+pub fn is_rate_limit_error(error: &str) -> bool {
+    error.to_ascii_lowercase().contains("rate limit")
+}
+
+fn github_rate_limit_detail(
+    url: &str,
+    code: u16,
+    remaining: Option<&str>,
+    reset: Option<&str>,
+    retry_after: Option<&str>,
+) -> Option<(String, Option<i64>)> {
+    let github = url.contains("api.github.com") || url.contains("github.com");
+    let exhausted = remaining.is_some_and(|value| value.trim() == "0");
+    let reset_epoch = reset
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .and_then(|value| value.parse::<i64>().ok());
+    let retry_seconds = retry_after
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .and_then(|value| value.parse::<i64>().ok());
+    let limited = code == 429
+        || exhausted
+        || (github && code == 403)
+        || (github && code == 401 && (reset_epoch.is_some() || retry_seconds.is_some()));
+    if !limited {
+        return None;
+    }
+    let mut message = "GitHub rate limit reached (60 requests an hour per connection).".to_owned();
+    if let Some(epoch) = reset_epoch {
+        let rem = epoch.rem_euclid(86400);
+        message.push_str(&format!(
+            " It resets at {:02}:{:02} UTC.",
+            rem / 3600,
+            (rem % 3600) / 60
+        ));
+    } else if let Some(seconds) = retry_seconds {
+        message.push_str(&format!(
+            " Try again in {} min.",
+            ((seconds + 59) / 60).max(1)
+        ));
+    } else {
+        message.push_str(" Wait a few minutes and try again.");
+    }
+    Some((message, reset_epoch))
+}
+
+/// The user-facing GitHub limit message when a response is a rate-limit error.
+pub fn github_rate_limit_message(
+    url: &str,
+    code: u16,
+    remaining: Option<&str>,
+    reset: Option<&str>,
+    retry_after: Option<&str>,
+) -> Option<String> {
+    github_rate_limit_detail(url, code, remaining, reset, retry_after).map(|(message, _)| message)
+}
+
+fn status_error(url: &str, code: u16, response: &ureq::Response) -> String {
+    let remaining = response.header("X-RateLimit-Remaining");
+    let reset = response.header("X-RateLimit-Reset");
+    let retry_after = response.header("Retry-After");
+    if let Some((message, until)) =
+        github_rate_limit_detail(url, code, remaining, reset, retry_after)
+    {
+        if url.contains("api.github.com") {
+            let now = store::now_unix();
+            let until = until.unwrap_or(now + 300).max(now + 30);
+            if let Ok(mut slot) = github_limit_slot().lock() {
+                *slot = Some((until, message.clone()));
+            }
+        }
+        return message;
+    }
+    format!("{url}: HTTP {code}")
+}
+
 pub fn agent(settings: Option<&Settings>) -> ureq::Agent {
     // Settings → proxy: http://[user:pass@]host:port.
     let enabled = settings.is_some_and(|s| {
@@ -74,6 +182,9 @@ fn fetch_text(
     settings: Option<&Settings>,
     etag: Option<&str>,
 ) -> Result<Fetched, String> {
+    if let Some(error) = github_limit_gate(url) {
+        return Err(error);
+    }
     let agent = agent(settings);
     let mut request = agent
         .get(url)
@@ -90,7 +201,7 @@ fn fetch_text(
             Ok(Fetched::Body(text, etag))
         }
         Err(ureq::Error::Status(304, _)) => Ok(Fetched::NotModified(etag.map(str::to_owned))),
-        Err(ureq::Error::Status(code, _)) => Err(format!("{url}: HTTP {code}")),
+        Err(ureq::Error::Status(code, response)) => Err(status_error(url, code, &response)),
         Err(error) => Err(format!("{url}: {error}")),
     }
 }
@@ -123,6 +234,9 @@ pub fn get_text_short(
     settings: Option<&Settings>,
     timeout: Duration,
 ) -> Result<String, String> {
+    if let Some(error) = github_limit_gate(url) {
+        return Err(error);
+    }
     let agent = agent(settings);
     let request = agent
         .get(url)
@@ -133,7 +247,7 @@ pub fn get_text_short(
         Ok(response) => response
             .into_string()
             .map_err(|error| format!("reading {url}: {error}")),
-        Err(ureq::Error::Status(code, _)) => Err(format!("{url}: HTTP {code}")),
+        Err(ureq::Error::Status(code, response)) => Err(status_error(url, code, &response)),
         Err(error) => Err(format!("{url}: {error}")),
     }
 }
@@ -280,6 +394,9 @@ pub fn download_to(
     settings: Option<&Settings>,
     progress: &mut dyn FnMut(u64, Option<u64>),
 ) -> Result<(), String> {
+    if let Some(error) = github_limit_gate(url) {
+        return Err(error);
+    }
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", parent.display()))?;
     }
@@ -289,7 +406,9 @@ pub fn download_to(
     ));
     let response = match agent(settings).get(url).call() {
         Ok(response) => response,
-        Err(ureq::Error::Status(code, _)) => return Err(format!("{url}: HTTP {code}")),
+        Err(ureq::Error::Status(code, response)) => {
+            return Err(status_error(url, code, &response));
+        }
         Err(error) => return Err(format!("{url}: {error}")),
     };
     let total = response
@@ -361,6 +480,9 @@ fn resumable_attempt(
     progress: &mut dyn FnMut(u64, Option<u64>),
     retry_after_416: bool,
 ) -> Result<(), String> {
+    if let Some(error) = github_limit_gate(url) {
+        return Err(error);
+    }
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", parent.display()))?;
     }
@@ -377,7 +499,9 @@ fn resumable_attempt(
             let _ = fs::remove_file(&part);
             return resumable_attempt(url, dest, settings, progress, false);
         }
-        Err(ureq::Error::Status(code, _)) => return Err(format!("{url}: HTTP {code}")),
+        Err(ureq::Error::Status(code, response)) => {
+            return Err(status_error(url, code, &response));
+        }
         Err(error) => return Err(format!("{url}: {error}")),
     };
     let status = response.status();
@@ -443,6 +567,37 @@ fn resumable_attempt(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn github_rate_limit_message_carries_reset_or_retry_time() {
+        let url = "https://api.github.com/repos/owner/name/releases/latest";
+        let msg = github_rate_limit_message(url, 403, Some("0"), Some("1700000000"), None)
+            .expect("403 from GitHub is a limit error");
+        assert!(msg.contains("rate limit reached"));
+        assert!(msg.contains("resets at"));
+        assert!(msg.contains("UTC"));
+
+        let msg = github_rate_limit_message(url, 429, None, None, Some("120"))
+            .expect("429 is a limit error");
+        assert!(msg.contains("Try again in 2 min"));
+
+        let msg = github_rate_limit_message(url, 403, Some("0"), None, None)
+            .expect("remaining 0 is a limit error");
+        assert!(msg.contains("Wait a few minutes"));
+
+        assert!(github_rate_limit_message(url, 404, None, None, None).is_none());
+        assert!(
+            github_rate_limit_message("https://example.test/x", 403, Some("0"), None, None)
+                .is_some()
+        );
+        assert!(
+            github_rate_limit_message("https://example.test/x", 403, Some("12"), None, None)
+                .is_none()
+        );
+        assert!(is_rate_limit_error(
+            "GitHub rate limit reached (60 requests an hour)."
+        ));
+    }
 
     #[test]
     fn parses_proxy_with_and_without_auth() {

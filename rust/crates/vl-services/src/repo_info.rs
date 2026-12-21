@@ -23,6 +23,8 @@ const MAX_ABOUT_CHARS: usize = 720;
 pub struct RepoInfo {
     pub about: String,
     pub checked_at: i64,
+    /// Unix second before which a rate-limited lookup is not retried.
+    pub retry_at: i64,
 }
 
 fn cache_path(local_root: &Path) -> PathBuf {
@@ -327,25 +329,25 @@ fn readme_url(target: &Target, branch: &str) -> String {
     }
 }
 
-fn lookup(settings: &Settings, repo: &str, now: i64) -> RepoInfo {
+fn lookup(settings: &Settings, repo: &str, now: i64) -> (RepoInfo, bool) {
+    let empty = |now| RepoInfo {
+        about: String::new(),
+        checked_at: now,
+        retry_at: 0,
+    };
     let Some(target) = parse_target(repo) else {
-        return RepoInfo {
-            about: String::new(),
-            checked_at: now,
-        };
+        return (empty(now), false);
     };
     let url = metadata_url(&target);
-    let Ok(text) = net::get_text_short(&url, Some(settings), FETCH_TIMEOUT) else {
-        return RepoInfo {
-            about: String::new(),
-            checked_at: now,
-        };
+    let text = match net::get_text_short(&url, Some(settings), FETCH_TIMEOUT) {
+        Ok(text) => text,
+        Err(error) => {
+            let limited = net::is_rate_limit_error(&error);
+            return (empty(now), limited);
+        }
     };
     let Ok(json) = serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}')) else {
-        return RepoInfo {
-            about: String::new(),
-            checked_at: now,
-        };
+        return (empty(now), false);
     };
     let description = json
         .get("description")
@@ -376,10 +378,14 @@ fn lookup(settings: &Settings, repo: &str, now: i64) -> RepoInfo {
             }
         }
     }
-    RepoInfo {
-        about: compose_about(&description, &readme),
-        checked_at: now,
-    }
+    (
+        RepoInfo {
+            about: compose_about(&description, &readme),
+            checked_at: now,
+            retry_at: 0,
+        },
+        false,
+    )
 }
 
 fn needs_repo_about(row: &PortRow) -> bool {
@@ -413,16 +419,32 @@ pub fn refresh_missing(local_root: &Path, settings: &Settings, rows: &[PortRow])
             continue;
         }
         if let Some(entry) = cache.get(&key) {
-            let ttl = if entry.about.trim().is_empty() {
-                MISS_SECONDS
-            } else {
-                FRESH_SECONDS
-            };
-            if now.saturating_sub(entry.checked_at) < ttl {
+            if entry.retry_at > now {
                 continue;
             }
+            if entry.retry_at == 0 {
+                let ttl = if entry.about.trim().is_empty() {
+                    MISS_SECONDS
+                } else {
+                    FRESH_SECONDS
+                };
+                if now.saturating_sub(entry.checked_at) < ttl {
+                    continue;
+                }
+            }
         }
-        let info = lookup(settings, repo, now);
+        let (info, rate_limited) = lookup(settings, repo, now);
+        if rate_limited {
+            let mut kept = cache.remove(&key).unwrap_or_default();
+            kept.checked_at = now;
+            kept.retry_at = net::github_rate_limit_reset_unix()
+                .unwrap_or(now + 900)
+                .max(now + 60);
+            cache.insert(key, kept);
+            dirty = true;
+            // GitHub's limit is shared by every request from this connection: stop here.
+            break;
+        }
         cache.insert(key, info);
         dirty = true;
     }
@@ -494,6 +516,7 @@ mod tests {
             RepoInfo {
                 about: "An example port.".to_owned(),
                 checked_at: 42,
+                retry_at: 0,
             },
         );
         save_cache(&root, &cache);

@@ -82,6 +82,15 @@ struct EffectiveSource {
     tag: String,
 }
 
+/// Short status line for a failed update check (`GitHubApi.UnavailableMessage`).
+pub fn unavailable_message(error: &str) -> String {
+    if net::is_rate_limit_error(error) {
+        format!("Could not check · {error}")
+    } else {
+        format!("Could not check just now · {error}")
+    }
+}
+
 pub fn check_app_update(settings: &Settings) -> Result<AppUpdateInfo, String> {
     let url = format!("https://api.github.com/repos/{APP_REPO}/releases/latest");
     let root = match net::get_json(&url, Some(settings)) {
@@ -1237,6 +1246,17 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn rate_limit_errors_use_the_could_not_check_line() {
+        let error = "GitHub rate limit reached (60 requests an hour per connection). It resets at 13:00 UTC.";
+        let line = unavailable_message(error);
+        assert_eq!(line, format!("Could not check · {error}"));
+        assert_eq!(
+            unavailable_message("HTTP 500"),
+            "Could not check just now · HTTP 500"
+        );
     }
 
     #[test]

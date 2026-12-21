@@ -568,7 +568,15 @@ impl LauncherApp {
                         }
                     }
                     if !ok && !quiet && !message.trim().is_empty() && !handled {
-                        if !self.handle_task_failure(&task, port.as_deref(), &message, cx) {
+                        if task.starts_with("update-check:") {
+                            let title = if vl_services::net::is_rate_limit_error(&message) {
+                                "GitHub limit reached"
+                            } else {
+                                "Could not check for an update"
+                            };
+                            self.dialog = Some(DialogState::info(title, message));
+                            self.dialog_needs_focus = true;
+                        } else if !self.handle_task_failure(&task, port.as_deref(), &message, cx) {
                             self.dialog = Some(DialogState::info("Could not finish that", message));
                             self.dialog_needs_focus = true;
                         }
@@ -741,7 +749,7 @@ impl LauncherApp {
                         format!("ViceLauncher {} is available.", info.version)
                     }
                     Ok(_) => "ViceLauncher is up to date.".to_owned(),
-                    Err(error) => format!("App update check failed: {error}"),
+                    Err(error) => vl_services::updater::unavailable_message(&error),
                 };
                 reporter.done(Ok(message), RefreshKind::None);
             })
@@ -1089,34 +1097,84 @@ impl LauncherApp {
                     let results = results.clone();
                     handles.push(std::thread::spawn(move || {
                         let mut updates = 0usize;
+                        let mut failed = 0usize;
+                        let mut rate_error: Option<String> = None;
                         for (id, _name, installed_ref) in part {
-                            if let Ok(info) = vl_services::updater::check_port_update(
+                            match vl_services::updater::check_port_update(
                                 &settings,
                                 &catalog,
                                 &id,
                                 &installed_ref,
                             ) {
-                                if info.update_available {
-                                    updates += 1;
+                                Ok(info) => {
+                                    if info.update_available {
+                                        updates += 1;
+                                    }
+                                    if let Ok(mut guard) = results.lock() {
+                                        guard.insert(id.clone(), info);
+                                    }
                                 }
-                                if let Ok(mut guard) = results.lock() {
-                                    guard.insert(id.clone(), info);
+                                Err(error) => {
+                                    failed += 1;
+                                    if rate_error.is_none()
+                                        && vl_services::net::is_rate_limit_error(&error)
+                                    {
+                                        rate_error = Some(error);
+                                    }
                                 }
                             }
                         }
-                        updates
+                        (updates, failed, rate_error)
                     }));
                 }
-                let updates: usize = handles
-                    .into_iter()
-                    .map(|handle| handle.join().unwrap_or(0))
-                    .sum();
-                let message = if updates == 0 {
-                    "Installed ports are up to date.".to_owned()
+                let mut updates = 0usize;
+                let mut failed = 0usize;
+                let mut rate_error: Option<String> = None;
+                for handle in handles {
+                    let (u, f, r) = handle.join().unwrap_or((0, 0, None));
+                    updates += u;
+                    failed += f;
+                    if rate_error.is_none() {
+                        rate_error = r;
+                    }
+                }
+                let (ok, message) = if let Some(rate) = rate_error {
+                    if updates > 0 {
+                        (
+                            true,
+                            format!(
+                                "{updates} port update(s) available. {failed} could not be checked · {rate}"
+                            ),
+                        )
+                    } else {
+                        (
+                            false,
+                            format!("Could not check installed ports · {rate}"),
+                        )
+                    }
+                } else if failed > 0 {
+                    if updates > 0 {
+                        (
+                            true,
+                            format!(
+                                "{updates} port update(s) available. {failed} port(s) could not be checked."
+                            ),
+                        )
+                    } else {
+                        (
+                            false,
+                            format!("Could not check installed ports — {failed} port(s) failed."),
+                        )
+                    }
+                } else if updates == 0 {
+                    (true, "Installed ports are up to date.".to_owned())
                 } else {
-                    format!("{updates} port update(s) available.")
+                    (true, format!("{updates} port update(s) available."))
                 };
-                reporter.done(Ok(message), RefreshKind::None);
+                reporter.done(
+                    if ok { Ok(message) } else { Err(message) },
+                    RefreshKind::None,
+                );
             })
             .detach();
     }
@@ -2885,22 +2943,43 @@ impl LauncherApp {
                     Ok(_) => {
                         lines.push("ViceLauncher is up to date.".to_owned());
                     }
-                    Err(error) => lines.push(format!("App update check failed: {error}")),
+                    Err(error) => lines.push(format!(
+                        "App updates: {}",
+                        vl_services::updater::unavailable_message(&error)
+                    )),
                 }
                 let mut updates = 0;
+                let mut failed = 0;
+                let mut rate_error: Option<String> = None;
                 for row in rows.iter().filter(|row| row.installed) {
-                    if let Ok(info) = vl_services::updater::check_port_update(
+                    match vl_services::updater::check_port_update(
                         &settings,
                         &catalog,
                         &row.id,
                         &row.installed_ref,
-                    ) && info.update_available
-                    {
-                        updates += 1;
-                        lines.push(format!("{}: {} is available.", row.name, info.latest));
+                    ) {
+                        Ok(info) => {
+                            if info.update_available {
+                                updates += 1;
+                                lines.push(format!("{}: {} is available.", row.name, info.latest));
+                            }
+                        }
+                        Err(error) => {
+                            failed += 1;
+                            if rate_error.is_none() && vl_services::net::is_rate_limit_error(&error)
+                            {
+                                rate_error = Some(error);
+                            }
+                        }
                     }
                 }
-                if updates == 0 {
+                if let Some(rate) = rate_error {
+                    lines.push(format!(
+                        "Could not check {failed} installed port(s) · {rate}"
+                    ));
+                } else if failed > 0 {
+                    lines.push(format!("Could not check {failed} installed port(s)."));
+                } else if updates == 0 {
                     lines.push("Installed ports are up to date.".to_owned());
                 }
                 reporter.done(Ok(lines.join("\n")), RefreshKind::Settings);
