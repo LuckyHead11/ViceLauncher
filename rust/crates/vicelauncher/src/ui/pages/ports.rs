@@ -287,24 +287,6 @@ fn port_row(
         .active(|style| style.opacity(0.85))
         .hover(|style| style.bg(rgb(p.panel)));
 
-    if best {
-        outer = outer.p(px(1.5)).child(
-            div()
-                .absolute()
-                .top(px(0.0))
-                .left(px(0.0))
-                .w_full()
-                .h_full()
-                .child(widgets::gradient_strip_corners(
-                    GOLD_RING,
-                    45.0,
-                    false,
-                    (4.0, 4.0, 4.0, 4.0),
-                    p,
-                )),
-        );
-    }
-
     let name_color = if row.installed { p.text } else { p.muted };
     let mut name_line = div().flex().items_center().child(
         div()
@@ -474,6 +456,66 @@ fn port_row(
         );
     }
     outer = outer.child(inner);
+    if best {
+        // Thin gold outline only (WPF: 1.5px gradient border + glow); fill stays transparent.
+        outer = outer
+            .child(
+                div()
+                    .absolute()
+                    .top(px(0.0))
+                    .left(px(0.0))
+                    .w_full()
+                    .h(px(2.0))
+                    .child(widgets::gradient_strip_corners(
+                        GOLD_RING,
+                        90.0,
+                        false,
+                        (4.0, 4.0, 0.0, 0.0),
+                        p,
+                    )),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .bottom(px(0.0))
+                    .left(px(0.0))
+                    .w_full()
+                    .h(px(2.0))
+                    .child(widgets::gradient_strip_corners(
+                        GOLD_RING,
+                        90.0,
+                        false,
+                        (0.0, 0.0, 4.0, 4.0),
+                        p,
+                    )),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .top(px(0.0))
+                    .left(px(0.0))
+                    .w(px(2.0))
+                    .h_full()
+                    .bg(linear_gradient(
+                        180.0,
+                        linear_color_stop(rgb(0xE9A93C), 0.0),
+                        linear_color_stop(rgb(0x7A4E0E), 1.0),
+                    )),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .top(px(0.0))
+                    .right(px(0.0))
+                    .w(px(2.0))
+                    .h_full()
+                    .bg(linear_gradient(
+                        180.0,
+                        linear_color_stop(rgb(0x7A4E0E), 0.0),
+                        linear_color_stop(rgb(0xE9A93C), 1.0),
+                    )),
+            );
+    }
     outer.on_click(cx.listener(move |this, _, _, cx| {
         this.shell.select_port(&click_id);
         cx.notify();
