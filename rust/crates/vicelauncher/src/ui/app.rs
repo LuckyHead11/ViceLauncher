@@ -12,8 +12,8 @@ use gpui::{
 };
 
 use super::actions::{
-    DialogState, PortsFilter, PortsSort, PrimaryAction, SearchTarget, StatusMessage, TaskView,
-    ToolsView,
+    Activity, DialogState, InstallQueueState, PortsFilter, PortsSort, PrimaryAction, SearchTarget,
+    StatusMessage, TaskView, ToolsView,
 };
 use super::palette::{Palette, palette};
 use super::palette_extra::extra;
@@ -86,6 +86,11 @@ pub struct LauncherApp {
     pub(super) running_cache: std::collections::HashSet<String>,
     pub(super) deps: Vec<vl_services::deps::DepItem>,
     pub(super) last_system_dark: std::cell::Cell<bool>,
+    pub(super) activities: Vec<Activity>,
+    pub(super) activity_keys: HashMap<String, u64>,
+    pub(super) next_activity_id: u64,
+    pub(super) activity_expanded: bool,
+    pub(super) install_queue: Option<InstallQueueState>,
     pub(super) started_background: bool,
 }
 
@@ -168,6 +173,11 @@ impl LauncherApp {
             running_cache: std::collections::HashSet::new(),
             deps: vl_services::deps::check(),
             last_system_dark: std::cell::Cell::new(true),
+            activities: Vec::new(),
+            activity_keys: HashMap::new(),
+            next_activity_id: 0,
+            activity_expanded: false,
+            install_queue: None,
             started_background: false,
         }
     }
@@ -745,20 +755,307 @@ impl LauncherApp {
             .child(right)
     }
 
+    fn activity_panel(&self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
+        if self.activities.is_empty() {
+            return div().into_any_element();
+        }
+        let mut visible: Vec<Activity> = self.activities.clone();
+        visible.sort_by(|a, b| {
+            a.started_at
+                .partial_cmp(&b.started_at)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| a.id.cmp(&b.id))
+        });
+        let active: Vec<&Activity> = visible
+            .iter()
+            .filter(|activity| activity.state == super::actions::ActivityState::Running)
+            .collect();
+        let summary = if !active.is_empty() {
+            if active.len() == 1 {
+                let title = active[0].title.trim();
+                if title.is_empty() {
+                    "1 TASK RUNNING".to_owned()
+                } else {
+                    title.to_uppercase()
+                }
+            } else {
+                format!("{} TASKS RUNNING", active.len())
+            }
+        } else if let Some(last) = visible.last() {
+            let prefix = match last.state {
+                super::actions::ActivityState::Done => "Done: ",
+                super::actions::ActivityState::Cancelled => "Cancelled: ",
+                super::actions::ActivityState::Failed => "Failed: ",
+                super::actions::ActivityState::Running => "",
+            };
+            format!("{prefix}{}", last.title).to_uppercase()
+        } else {
+            String::new()
+        };
+        let mut percent_text = String::new();
+        let mut overall: Option<f64> = None;
+        let mut indeterminate = false;
+        if !active.is_empty() {
+            if active.len() == 1 {
+                let only = active[0];
+                let position = match only.percent {
+                    Some(percent) => format!("{percent:.0}%"),
+                    None => "Working…".to_owned(),
+                };
+                let detail = only.detail.trim();
+                percent_text = if detail.is_empty() {
+                    position
+                } else {
+                    format!("{detail} · {position}")
+                };
+                match only.percent {
+                    Some(percent) => overall = Some(percent.clamp(0.0, 100.0)),
+                    None => indeterminate = true,
+                }
+            } else if active.iter().any(|activity| activity.percent.is_none()) {
+                indeterminate = true;
+                percent_text = "Working.".to_owned();
+            } else {
+                let avg = active
+                    .iter()
+                    .map(|activity| activity.percent.unwrap_or(0.0))
+                    .sum::<f64>()
+                    / active.len() as f64;
+                overall = Some(avg.clamp(0.0, 100.0));
+                percent_text = format!("{avg:.0}%");
+            }
+        }
+
+        let mut header_right = div().flex().items_center();
+        if let Some(queue) = &self.install_queue {
+            let paused = queue.paused.load(std::sync::atomic::Ordering::SeqCst);
+            header_right = header_right
+                .child(
+                    widgets::ghost_button_sized(
+                        "queue-pause",
+                        if paused { "Resume" } else { "Pause" },
+                        p,
+                        11.0,
+                        7.0,
+                        2.0,
+                    )
+                    .on_click(cx.listener({
+                        let paused = queue.paused.clone();
+                        move |this, _, _, cx| {
+                            let next = !paused.load(std::sync::atomic::Ordering::SeqCst);
+                            paused.store(next, std::sync::atomic::Ordering::SeqCst);
+                            this.set_status(
+                                if next {
+                                    "Queue paused. The install in flight is not interrupted."
+                                } else {
+                                    "Queue resumed."
+                                },
+                                true,
+                                cx,
+                            );
+                        }
+                    })),
+                )
+                .child(
+                    widgets::ghost_button_sized("queue-skip", "Skip", p, 11.0, 7.0, 2.0).on_click(
+                        cx.listener({
+                            let skip = queue.skip.clone();
+                            move |this, _, _, cx| {
+                                skip.store(true, std::sync::atomic::Ordering::SeqCst);
+                                this.set_status("Skipping the next port in the queue.", true, cx);
+                            }
+                        }),
+                    ),
+                )
+                .child(
+                    widgets::ghost_button_sized("queue-stop", "Stop", p, 11.0, 7.0, 2.0).on_click(
+                        cx.listener({
+                            let stop = queue.stop.clone();
+                            move |this, _, _, cx| {
+                                stop.store(true, std::sync::atomic::Ordering::SeqCst);
+                                this.set_status(
+                                    "Stopping the queue after the current port.",
+                                    true,
+                                    cx,
+                                );
+                            }
+                        }),
+                    ),
+                );
+        }
+        header_right = header_right
+            .when(!percent_text.is_empty(), |this| {
+                this.child(
+                    div()
+                        .mr(px(10.0))
+                        .font_family(super::fonts::mono())
+                        .text_size(px(11.0))
+                        .text_color(rgb(p.muted))
+                        .child(percent_text),
+                )
+            })
+            .child(
+                widgets::ghost_button_sized(
+                    "activity-toggle",
+                    if self.activity_expanded {
+                        "Collapse"
+                    } else {
+                        "Expand"
+                    },
+                    p,
+                    11.0,
+                    8.0,
+                    2.0,
+                )
+                .min_h(px(22.0))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.activity_expanded = !this.activity_expanded;
+                    cx.notify();
+                })),
+            );
+
+        let header = div()
+            .mb(px(5.0))
+            .flex()
+            .items_center()
+            .justify_between()
+            .child(
+                div()
+                    .font_family(super::fonts::mono())
+                    .text_size(px(11.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(p.muted))
+                    .child(summary),
+            )
+            .child(header_right);
+
+        let mut panel = div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .bg(rgb(p.panel))
+            .border_t_1()
+            .border_color(rgb(p.line))
+            .px(px(18.0))
+            .pt(px(8.0))
+            .pb(px(10.0))
+            .child(header);
+        if !active.is_empty() {
+            let bar_theme = extra(p.id).progress;
+            let mut track = div()
+                .relative()
+                .w_full()
+                .h(px(4.0))
+                .rounded(px(2.0))
+                .overflow_hidden()
+                .bg(rgb(p.panel2))
+                .mb(px(6.0))
+                .flex();
+            if indeterminate {
+                let fill = div().h_full().w_full().child(
+                    widgets::gradient_strip_rounded(bar_theme, 90.0, 2.0, false, p).with_animation(
+                        SharedString::from("activity-pulse"),
+                        Animation::new(Duration::from_millis(900))
+                            .repeat()
+                            .with_easing(|t| 0.5 - 0.5 * (std::f32::consts::PI * t).cos()),
+                        |el, t| el.opacity(0.3 + 0.55 * t),
+                    ),
+                );
+                track = track.child(fill);
+            } else {
+                let percent = overall.unwrap_or(0.0).clamp(0.0, 100.0) as f32;
+                let fill = div()
+                    .h_full()
+                    .rounded(px(2.0))
+                    .overflow_hidden()
+                    .flex_grow(percent.max(0.0001))
+                    .child(div().size_full().child(widgets::gradient_strip_corners(
+                        bar_theme,
+                        90.0,
+                        false,
+                        (2.0, 2.0, 2.0, 2.0),
+                        p,
+                    )));
+                track = track.child(fill);
+                let remainder = (100.0 - percent).max(0.0001);
+                track = track.child(div().h_full().flex_grow(remainder));
+            }
+            panel = panel.child(track);
+        }
+        if self.activity_expanded {
+            let mut rows = div()
+                .id("activity-scroll")
+                .max_h(px(132.0))
+                .overflow_y_scroll()
+                .flex()
+                .flex_col();
+            for activity in &visible {
+                let (status_text, status_color) = match activity.state {
+                    super::actions::ActivityState::Done => ("Done".to_owned(), p.muted),
+                    super::actions::ActivityState::Failed => ("Failed".to_owned(), p.danger),
+                    super::actions::ActivityState::Cancelled => ("Cancelled".to_owned(), p.muted),
+                    super::actions::ActivityState::Running => (
+                        match activity.percent {
+                            Some(percent) => format!("{percent:.0}%"),
+                            None => "Working…".to_owned(),
+                        },
+                        p.muted,
+                    ),
+                };
+                let detail_color = if activity.state == super::actions::ActivityState::Failed {
+                    p.danger
+                } else {
+                    p.muted
+                };
+                rows = rows.child(
+                    div()
+                        .border_t_1()
+                        .border_color(rgb(p.line))
+                        .pt(px(5.0))
+                        .pb(px(3.0))
+                        .flex()
+                        .flex_col()
+                        .child(
+                            div()
+                                .mb(px(2.0))
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w(px(0.0))
+                                        .truncate()
+                                        .text_size(px(12.0))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(rgb(p.text))
+                                        .child(activity.title.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .ml(px(8.0))
+                                        .font_family(super::fonts::mono())
+                                        .text_size(px(11.0))
+                                        .text_color(rgb(status_color))
+                                        .child(status_text),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .truncate()
+                                .text_size(px(11.0))
+                                .text_color(rgb(detail_color))
+                                .child(activity.detail.clone()),
+                        ),
+                );
+            }
+            panel = panel.child(rows);
+        }
+        panel.into_any_element()
+    }
+
     fn status_bar(&self, p: &Palette, cx: &mut Context<Self>) -> Div {
-        let (left, is_error) = if let Some(task) = self.tasks.values().next() {
-            let mut text = task.label.clone();
-            if let Some(percent) = task.percent {
-                text.push_str(&format!(" · {:.0}%", percent.clamp(0.0, 100.0)));
-            }
-            if !task.detail.trim().is_empty() {
-                text.push_str(&format!(" — {}", task.detail.trim()));
-            }
-            if self.tasks.len() > 1 {
-                text.push_str(&format!(" (+{} more)", self.tasks.len() - 1));
-            }
-            (text, false)
-        } else if let Some(message) = &self.status_message {
+        let (left, is_error) = if let Some(message) = &self.status_message {
             (message.text.clone(), !message.ok)
         } else if let Some(error) = &self.snapshot.catalog_error {
             (format!("Catalogue: {error}"), true)
@@ -767,8 +1064,8 @@ impl LauncherApp {
         } else {
             (
                 format!(
-                    "{} ports in the catalogue · checked {}",
-                    self.snapshot.catalog.runners.len(),
+                    "{} ports · checked {}",
+                    self.ports.rows.len(),
                     self.snapshot
                         .settings
                         .string("lastCheckUtc")
@@ -788,32 +1085,82 @@ impl LauncherApp {
             .flex()
             .items_center()
             .justify_between()
-            .px(px(14.0))
+            .px(px(18.0))
             .border_t_1()
             .border_color(rgb(p.line))
-            .bg(rgb(p.panel))
-            .text_size(px(11.0))
+            .bg(rgb(p.window))
+            .text_size(px(11.5))
             .text_color(rgb(color))
             .child(div().flex_1().min_w(px(0.0)).truncate().child(left))
             .child(
                 div()
-                    .id("status-star")
-                    .role(Role::Button)
-                    .aria_label("Star on GitHub")
-                    .cursor_pointer()
-                    .rounded(px(6.0))
-                    .px(px(6.0))
-                    .py(px(2.0))
-                    .text_color(rgb(p.muted))
-                    .hover(|style| style.bg(rgb(p.panel2)).text_color(rgb(p.accent)))
-                    .child("★ Star on GitHub")
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        if let Err(error) = vl_platform::open_url(super::actions::REPO_URL) {
-                            this.show_info("Could not open the link", error);
-                            cx.notify();
-                        }
-                    })),
+                    .flex()
+                    .items_center()
+                    .child(
+                        div()
+                            .id("status-suggest")
+                            .role(Role::Button)
+                            .aria_label("Suggest")
+                            .cursor_pointer()
+                            .rounded(px(6.0))
+                            .px(px(7.0))
+                            .py(px(2.0))
+                            .text_color(rgb(p.muted))
+                            .hover(|style| style.bg(rgb(p.panel2)).text_color(rgb(p.accent)))
+                            .child("Suggest")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let url = format!("{}/issues/new", super::actions::REPO_URL);
+                                if let Err(error) = vl_platform::open_url(&url) {
+                                    this.show_info("Could not open the link", error);
+                                    cx.notify();
+                                }
+                            })),
+                    )
+                    .child(
+                        div()
+                            .id("status-star")
+                            .role(Role::Button)
+                            .aria_label("Star on GitHub")
+                            .cursor_pointer()
+                            .rounded(px(6.0))
+                            .px(px(7.0))
+                            .py(px(2.0))
+                            .text_color(rgb(p.accent))
+                            .hover(|style| style.bg(rgb(p.panel2)))
+                            .child("★ Star on GitHub")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                if let Err(error) = vl_platform::open_url(super::actions::REPO_URL)
+                                {
+                                    this.show_info("Could not open the link", error);
+                                    cx.notify();
+                                }
+                            })),
+                    )
+                    .child(
+                        div()
+                            .ml(px(12.0))
+                            .font_family(super::fonts::mono())
+                            .text_size(px(11.0))
+                            .text_color(rgb(p.muted))
+                            .child(catalog_tracker_text(
+                                &self.snapshot.settings,
+                                self.ports.rows.len(),
+                            )),
+                    ),
             )
+    }
+}
+
+fn catalog_tracker_text(settings: &vl_core::settings::Settings, rows: usize) -> String {
+    let updated = settings
+        .string("lastCheckUtc")
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .map(vl_services::ports::ago_text)
+        .filter(|text| !text.is_empty());
+    match updated {
+        Some(ago) => format!("{rows} ports · {ago}"),
+        None => format!("{rows} ports"),
     }
 }
 
@@ -1051,6 +1398,7 @@ impl Render for LauncherApp {
             .text_color(rgb(p.text))
             .child(self.header(p, festive, cx, window.is_maximized()))
             .child(div().flex_1().min_h(px(0.0)).child(page))
+            .child(self.activity_panel(p, cx))
             .child(self.status_bar(p, cx));
         if self.dialog.is_some() {
             root = root.child(super::dialogs::render(self, p, cx));

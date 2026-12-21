@@ -28,6 +28,41 @@ pub struct TaskView {
     pub percent: Option<f64>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActivityState {
+    Running,
+    Done,
+    Failed,
+    Cancelled,
+}
+
+#[derive(Debug, Clone)]
+pub struct Activity {
+    pub id: u64,
+    pub key: String,
+    pub title: String,
+    pub detail: String,
+    pub percent: Option<f64>,
+    pub state: ActivityState,
+    pub started_at: f64,
+    pub ended_at: Option<f64>,
+}
+
+#[derive(Clone)]
+pub struct InstallQueueState {
+    pub paused: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    pub skip: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    pub stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    pub label: String,
+}
+
+pub fn now_secs() -> f64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|span| span.as_secs_f64())
+        .unwrap_or(0.0)
+}
+
 #[derive(Debug, Clone)]
 pub struct StatusMessage {
     pub text: String,
@@ -273,6 +308,123 @@ impl LauncherApp {
         .detach();
     }
 
+    pub fn activity_start(&mut self, key: &str, title: impl Into<String>) -> u64 {
+        if let Some(id) = self.activity_keys.get(key).copied()
+            && let Some(activity) = self.activities.iter_mut().find(|item| item.id == id)
+        {
+            activity.title = title.into();
+            activity.state = ActivityState::Running;
+            activity.ended_at = None;
+            activity.percent = None;
+            activity.detail = "Starting…".to_owned();
+            activity.started_at = now_secs();
+            return id;
+        }
+        self.next_activity_id += 1;
+        let id = self.next_activity_id;
+        self.activities.push(Activity {
+            id,
+            key: key.to_owned(),
+            title: title.into(),
+            detail: "Starting…".to_owned(),
+            percent: None,
+            state: ActivityState::Running,
+            started_at: now_secs(),
+            ended_at: None,
+        });
+        self.activity_keys.insert(key.to_owned(), id);
+        id
+    }
+
+    fn port_name_for_task(&self, task: &str, port: Option<&str>) -> String {
+        let id = port
+            .map(str::to_owned)
+            .or_else(|| {
+                task.split_once(':')
+                    .map(|(_, rest)| rest.split(':').next().unwrap_or("").to_owned())
+            })
+            .unwrap_or_default();
+        self.ports
+            .find(&id)
+            .map(|row| row.name.clone())
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or(id)
+    }
+
+    pub fn activity_for_task(&mut self, task: &str, port: Option<&str>) -> u64 {
+        if let Some(id) = self.activity_keys.get(task).copied() {
+            return id;
+        }
+        let (prefix, rest) = task.split_once(':').unwrap_or(("", task));
+        let title = match prefix {
+            "install" => format!("Installing {}", self.port_name_for_task(task, port)),
+            "update" => format!("Updating {}", self.port_name_for_task(task, port)),
+            "uninstall" => format!("Uninstalling {}", self.port_name_for_task(task, port)),
+            "mod-install" => {
+                let port_id = rest.split(':').nth(1).unwrap_or(rest);
+                format!(
+                    "Adding mod to {}",
+                    self.port_name_for_task(task, Some(port_id))
+                )
+            }
+            "mod-remove" => {
+                let port_id = rest.split(':').nth(1).unwrap_or(rest);
+                format!(
+                    "Removing mod from {}",
+                    self.port_name_for_task(task, Some(port_id))
+                )
+            }
+            "mod-custom" => format!(
+                "Adding custom mod to {}",
+                self.port_name_for_task(task, port)
+            ),
+            "save-apply" => "Restoring save".to_owned(),
+            "save-capture" => "Saving current save".to_owned(),
+            "save-import" => "Importing save".to_owned(),
+            "launch" => format!("Launching {}", self.port_name_for_task(task, port)),
+            "update-check" => format!("Checking {}", self.port_name_for_task(task, port)),
+            "review" => format!("Reviewing {}", self.port_name_for_task(task, port)),
+            "share" => "Sharing the session".to_owned(),
+            "scan" => format!("Scanning {}", self.port_name_for_task(task, port)),
+            "dep" => format!("Installing {rest}"),
+            _ if task == "updates" => "Checking for updates".to_owned(),
+            _ if task == "tools" => "Working on port tools".to_owned(),
+            _ if task == "mods-refresh" => "Refreshing mods".to_owned(),
+            _ if task == "bg:ports-refresh" => "Refreshing ports".to_owned(),
+            _ if task == "bg:play-refresh" => "Refreshing the board".to_owned(),
+            _ if task == "bg:update-check" => "Checking for port updates".to_owned(),
+            _ if task == "bg:app-update" => "Checking for app update".to_owned(),
+            _ if task == "app-update" => "Downloading ViceLauncher update".to_owned(),
+            _ => task.to_owned(),
+        };
+        self.activity_start(task, title)
+    }
+
+    fn activity_finish(&mut self, task: &str, port: Option<&str>, ok: bool, message: &str) {
+        if task == "bg:install-all" {
+            return;
+        }
+        let id = self.activity_for_task(task, port);
+        let now = now_secs();
+        if let Some(activity) = self.activities.iter_mut().find(|item| item.id == id) {
+            if activity.state != ActivityState::Running {
+                return;
+            }
+            activity.state = if ok {
+                ActivityState::Done
+            } else {
+                ActivityState::Failed
+            };
+            if ok {
+                activity.percent = Some(100.0);
+            }
+            if !message.trim().is_empty() {
+                activity.detail = message.trim().to_owned();
+            }
+            activity.ended_at = Some(now);
+        }
+    }
+
     pub fn pump_events(&mut self, cx: &mut Context<Self>) {
         let mut changed = false;
         while let Ok(event) = self.rx.try_recv() {
@@ -292,9 +444,22 @@ impl LauncherApp {
                     } else if task.starts_with("install:")
                         && let Some(view) = self.tasks.get_mut("bg:install-all")
                     {
-                        view.detail = detail;
+                        view.detail = detail.clone();
                         if percent.is_some() {
                             view.percent = percent;
+                        }
+                    }
+                    if task != "bg:install-all" {
+                        let id = self.activity_for_task(&task, port.as_deref());
+                        if let Some(activity) =
+                            self.activities.iter_mut().find(|item| item.id == id)
+                        {
+                            if !detail.trim().is_empty() {
+                                activity.detail = detail.clone();
+                            }
+                            if percent.is_some() {
+                                activity.percent = percent;
+                            }
                         }
                     }
                     if let Some(port) = port {
@@ -321,6 +486,10 @@ impl LauncherApp {
                     self.tasks.remove(&task);
                     if let Some(port) = &port {
                         self.port_progress.remove(port);
+                    }
+                    self.activity_finish(&task, port.as_deref(), ok, &message);
+                    if task == "bg:install-all" {
+                        self.install_queue = None;
                     }
                     if !message.trim().is_empty() {
                         self.status_seq += 1;
@@ -447,7 +616,13 @@ impl LauncherApp {
                         }
                         self.spawn_port_update_checks(cx);
                     }
-                    if (task.starts_with("install:") || task.starts_with("uninstall:")) && ok {
+                    if task == "bg:install-all" && ok {
+                        self.spawn_port_update_checks(cx);
+                    }
+                    if (task.starts_with("install:") || task.starts_with("uninstall:"))
+                        && ok
+                        && !self.tasks.contains_key("bg:install-all")
+                    {
                         self.spawn_port_update_checks(cx);
                     }
                 }
@@ -492,6 +667,21 @@ impl LauncherApp {
                 cx.notify();
             }
         }
+        let now_secs_value = now_secs();
+        let before = self.activities.len();
+        self.activities.retain(|activity| {
+            activity.state == ActivityState::Running
+                || activity.ended_at.unwrap_or(activity.started_at) > now_secs_value - 4.0
+        });
+        if self.activities.len() != before {
+            changed = true;
+            let keep: std::collections::HashSet<u64> =
+                self.activities.iter().map(|activity| activity.id).collect();
+            self.activity_keys.retain(|_, id| keep.contains(id));
+            if self.activities.is_empty() {
+                self.activity_expanded = false;
+            }
+        }
         if changed {
             cx.notify();
         }
@@ -508,11 +698,13 @@ impl LauncherApp {
             task.to_owned(),
             TaskView {
                 label: "Checking for launcher updates".to_owned(),
-                detail: String::new(),
+                detail: "Checking the latest release…".to_owned(),
                 percent: None,
             },
         );
+        self.activity_start(task, "Checking for app update");
         let reporter = Reporter::new(self.tx.clone(), task, None);
+        reporter.progress(None, "Checking the latest release…");
         cx.background_executor()
             .spawn(async move {
                 let result = vl_services::updater::check_app_update(&settings);
@@ -523,7 +715,7 @@ impl LauncherApp {
                         }
                         format!("ViceLauncher {} is available.", info.version)
                     }
-                    Ok(_) => String::new(),
+                    Ok(_) => "ViceLauncher is up to date.".to_owned(),
                     Err(error) => format!("App update check failed: {error}"),
                 };
                 reporter.done(Ok(message), RefreshKind::None);
@@ -802,10 +994,12 @@ impl LauncherApp {
         if self.tasks.contains_key(task) {
             return;
         }
+        let label = label.into();
+        self.activity_start(task, label.clone());
         self.tasks.insert(
             task.to_owned(),
             TaskView {
-                label: label.into(),
+                label,
                 detail: String::new(),
                 percent: None,
             },
@@ -848,7 +1042,17 @@ impl LauncherApp {
         let settings = self.snapshot.settings.clone();
         let catalog = self.snapshot.catalog.clone();
         let results = self.port_update_results.clone();
+        self.tasks.insert(
+            "bg:update-check".to_owned(),
+            TaskView {
+                label: "Checking for port updates".to_owned(),
+                detail: "Checking installed ports…".to_owned(),
+                percent: None,
+            },
+        );
+        self.activity_start("bg:update-check", "Checking for port updates");
         let reporter = Reporter::new(self.tx.clone(), "bg:update-check", None);
+        reporter.progress(None, "Checking installed ports…");
         cx.background_executor()
             .spawn(async move {
                 let chunk = rows.len().div_ceil(4).max(1);
@@ -962,7 +1166,13 @@ impl LauncherApp {
         let recipe = recipe.clone();
         let id = port_id.to_owned();
         let task = format!("install:{port_id}");
-        let label = format!("Installing {port_id}");
+        let name = self
+            .ports
+            .find(port_id)
+            .map(|row| row.name.clone())
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or_else(|| port_id.to_owned());
+        let label = format!("Installing {name}");
         self.start_task(
             &task,
             label,
@@ -988,10 +1198,16 @@ impl LauncherApp {
         let catalog = self.snapshot.catalog.clone();
         let id = port_id.to_owned();
         let task = format!("launch:{port_id}");
+        let name = self
+            .ports
+            .find(port_id)
+            .map(|row| row.name.clone())
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or_else(|| port_id.to_owned());
         let label = if without_mods {
-            format!("Launching {port_id} without mods")
+            format!("Launching {name} without mods")
         } else {
-            format!("Launching {port_id}")
+            format!("Launching {name}")
         };
         // A launch can block while it waits for the port; run it on a background thread but
         // report completion with a Play refresh so the last-played card updates.
@@ -1026,9 +1242,15 @@ impl LauncherApp {
         let settings = self.snapshot.settings.clone();
         let id = port_id.to_owned();
         let task = format!("uninstall:{port_id}");
+        let name = self
+            .ports
+            .find(port_id)
+            .map(|row| row.name.clone())
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or_else(|| port_id.to_owned());
         self.start_task(
             &task,
-            format!("Removing {port_id}"),
+            format!("Uninstalling {name}"),
             Some(port_id),
             RefreshKind::All,
             cx,
@@ -1258,23 +1480,36 @@ impl LauncherApp {
         let local_root = self.snapshot.local_root.clone();
         let assets = self.snapshot.assets.clone();
         let task = "bg:install-all";
+        let label = if update_only {
+            "Updating installed ports"
+        } else {
+            "Installing all ports"
+        };
+        let paused = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let skip = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.install_queue = Some(InstallQueueState {
+            paused: paused.clone(),
+            skip: skip.clone(),
+            stop: stop.clone(),
+            label: label.to_owned(),
+        });
         self.tasks.insert(
             task.to_owned(),
             TaskView {
-                label: if update_only {
-                    "Updating installed ports".to_owned()
-                } else {
-                    "Installing all ports".to_owned()
-                },
-                detail: String::new(),
+                label: label.to_owned(),
+                detail: "Preparing the queue…".to_owned(),
                 percent: None,
             },
         );
         let reporter = Reporter::new(self.tx.clone(), task, None);
+        reporter.progress(None, "Preparing the queue…");
         cx.background_executor()
             .spawn(async move {
+                use std::sync::atomic::Ordering;
                 let mut done_count = 0usize;
                 let mut failed = 0usize;
+                let mut skipped = 0usize;
                 for row in rows {
                     let Some(recipe) = vl_services::store::recipe_for_id(&catalog, &row.id) else {
                         continue;
@@ -1297,7 +1532,24 @@ impl LauncherApp {
                     } else if row.installed {
                         continue;
                     }
-                    let child = reporter.child(format!("install:{}", row.id), Some(row.id.clone()));
+                    loop {
+                        if stop.load(Ordering::SeqCst) {
+                            break;
+                        }
+                        if !paused.load(Ordering::SeqCst) {
+                            break;
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(150));
+                    }
+                    if stop.load(Ordering::SeqCst) {
+                        break;
+                    }
+                    if skip.swap(false, Ordering::SeqCst) {
+                        skipped += 1;
+                        continue;
+                    }
+                    let verb = if update_only { "update" } else { "install" };
+                    let child = reporter.child(format!("{verb}:{}", row.id), Some(row.id.clone()));
                     let result = vl_services::install::install(
                         &local_root,
                         assets.as_ref(),
@@ -1313,15 +1565,20 @@ impl LauncherApp {
                     } else {
                         failed += 1;
                     }
+                    if stop.load(Ordering::SeqCst) {
+                        break;
+                    }
                 }
-                let message = if failed > 0 {
-                    format!("{done_count} done, {failed} failed")
-                } else if done_count == 0 {
+                let message = if stop.load(Ordering::SeqCst) {
+                    format!("Queue stopped: {done_count} done, {failed} failed, {skipped} skipped")
+                } else if failed > 0 {
+                    format!("{done_count} done, {failed} failed, {skipped} skipped")
+                } else if done_count == 0 && skipped == 0 {
                     "Nothing to do".to_owned()
                 } else {
                     format!("{done_count} port(s) finished")
                 };
-                reporter.clone().done(Ok(message), RefreshKind::All);
+                reporter.done(Ok(message), RefreshKind::All);
             })
             .detach();
         cx.notify();
@@ -2334,11 +2591,13 @@ impl LauncherApp {
             "updates".to_owned(),
             TaskView {
                 label: "Checking for updates".to_owned(),
-                detail: String::new(),
+                detail: "Checking launcher and ports…".to_owned(),
                 percent: None,
             },
         );
+        self.activity_start("updates", "Checking for updates");
         let reporter = Reporter::new(self.tx.clone(), "updates", None);
+        reporter.progress(None, "Checking launcher and ports…");
         let settings = self.snapshot.settings.clone();
         let catalog = self.snapshot.catalog.clone();
         let rows = self.ports.rows.clone();
