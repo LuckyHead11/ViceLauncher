@@ -470,6 +470,9 @@ impl LauncherApp {
         root = root.on_click(cx.listener(move |this, _, window, cx| {
             match &action {
                 PrimaryAction::None => {}
+                PrimaryAction::CloseTools => {
+                    this.tools = None;
+                }
                 PrimaryAction::OpenPort(port) => {
                     this.shell.open_port(port);
                 }

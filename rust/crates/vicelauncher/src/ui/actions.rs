@@ -3404,6 +3404,7 @@ pub enum PrimaryAction {
     CaptureSave(String),
     ImportSaveZip(String),
     ImportSaveFolder(String),
+    CloseTools,
 }
 
 /// Styles the modal overlay so every dialog looks the same.
