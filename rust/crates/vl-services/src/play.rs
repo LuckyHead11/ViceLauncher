@@ -64,9 +64,7 @@ fn read_json(path: &Path) -> Option<Value> {
 
 pub fn load(local_root: &Path) -> PlaySnapshot {
     let cache = local_root.join("cache");
-    let Some(cached) = read_json(&cache.join("play.json")) else {
-        return PlaySnapshot::default();
-    };
+    let cached = read_json(&cache.join("play.json")).unwrap_or(Value::Null);
     let port_id = text(&cached, "PortId");
     let mut snapshot = PlaySnapshot {
         port_id: (!port_id.is_empty()).then_some(port_id),
@@ -85,10 +83,63 @@ pub fn load(local_root: &Path) -> PlaySnapshot {
             .unwrap_or(true),
         ..Default::default()
     };
-    snapshot.trending = trending(&cache);
-    snapshot.activity = activity(&cache, &snapshot.trending);
+    let history = crate::board::cached_history(&cache);
+    snapshot.trending = match &history {
+        Some(history) => history
+            .trending
+            .iter()
+            .map(|trend| TrendItem {
+                id: trend.id.clone(),
+                name: if trend.name.is_empty() {
+                    trend.id.clone()
+                } else {
+                    trend.name.clone()
+                },
+                delta: trend.delta,
+                playing: trend.playing,
+            })
+            .collect(),
+        None => trending(&cache),
+    };
+    snapshot.activity = match history {
+        Some(history) => activity_from_history(&history),
+        None => activity(&cache, &snapshot.trending),
+    };
     snapshot.releases = releases(&cache);
     snapshot
+}
+
+/// The live board chart (`cache/board-history.json`), with `None` slots carried forward
+/// because the Rust chart draws one continuous line.
+fn activity_from_history(history: &crate::board::BoardHistory) -> Option<BoardActivity> {
+    let online = dense(&history.online);
+    let playing = dense(&history.playing);
+    if online.is_empty() && playing.is_empty() {
+        return None;
+    }
+    Some(BoardActivity {
+        online_now: history.last_online,
+        playing_now: history.last_playing,
+        peak: history.peak_online,
+        online,
+        playing,
+    })
+}
+
+fn dense(values: &[Option<i64>]) -> Vec<f64> {
+    let Some(first) = values.iter().flatten().next().copied() else {
+        return Vec::new();
+    };
+    let mut last = first;
+    values
+        .iter()
+        .map(|value| {
+            if let Some(value) = value {
+                last = *value;
+            }
+            last as f64
+        })
+        .collect()
 }
 
 fn trending(cache: &Path) -> Vec<TrendItem> {
@@ -194,18 +245,18 @@ fn activity(cache: &Path, trends: &[TrendItem]) -> Option<BoardActivity> {
 }
 
 fn releases(cache: &Path) -> Vec<ReleaseItem> {
-    let Some(Value::Array(items)) = read_json(&cache.join("releases.json")) else {
+    let Some(value) = read_json(&cache.join("releases.json")) else {
         return Vec::new();
     };
-    items
-        .iter()
+    crate::board::stable_releases(&value)
+        .into_iter()
         .take(4)
-        .map(|item| ReleaseItem {
-            tag: text(item, "tag_name"),
-            name: text(item, "name"),
-            date: short_date(&text(item, "published_at")),
-            body: text(item, "body"),
-            url: text(item, "html_url"),
+        .map(|note| ReleaseItem {
+            tag: note.tag,
+            name: note.name,
+            date: short_date(&note.published_at),
+            body: note.body,
+            url: note.url,
         })
         .collect()
 }
@@ -243,6 +294,67 @@ mod tests {
         let snapshot = load(&empty);
         assert!(snapshot.title.is_empty());
         assert!(snapshot.releases.is_empty());
+    }
+
+    #[test]
+    fn live_board_history_and_releases_feed_the_play_snapshot() {
+        let root = std::env::temp_dir().join(format!("vl-play-live-{}", std::process::id()));
+        let cache = root.join("cache");
+        std::fs::create_dir_all(&cache).unwrap();
+        std::fs::write(
+            cache.join("board-history.json"),
+            r#"{
+                "step": 3600,
+                "online": [10, null, 12],
+                "playing": [4, null, 6],
+                "ports": [{"id":"vodka","name":"Vodka","playing":[1, null, 5]}]
+            }"#,
+        )
+        .unwrap();
+        std::fs::write(
+            cache.join("releases.json"),
+            r#"[
+                {"tag_name":"v2.2.0","name":"Older","published_at":"2026-12-01T10:00:00Z","body":"old"},
+                {"tag_name":"v2.3.0-rc","name":"Preview","published_at":"2026-12-21T10:00:00Z","prerelease":true},
+                {"tag_name":"v2.3.0","name":"Newest","published_at":"2026-12-20T04:21:48Z","body":"new","html_url":"https://x/release"}
+            ]"#,
+        )
+        .unwrap();
+
+        let snapshot = load(&root);
+        assert_eq!(
+            snapshot.port_id, None,
+            "board data shows without a cached card"
+        );
+        assert_eq!(snapshot.trending.len(), 1);
+        assert_eq!(snapshot.trending[0].id, "vodka");
+        assert_eq!(snapshot.trending[0].name, "Vodka");
+        assert_eq!(snapshot.trending[0].delta, 4);
+        assert_eq!(snapshot.trending[0].playing, 5);
+
+        let activity = snapshot.activity.expect("live board chart");
+        assert_eq!(activity.online_now, 12);
+        assert_eq!(activity.playing_now, 6);
+        assert_eq!(activity.peak, 12);
+        assert_eq!(
+            activity.online,
+            vec![10.0, 10.0, 12.0],
+            "a gap carries the last value"
+        );
+        assert_eq!(activity.playing, vec![4.0, 4.0, 6.0]);
+
+        let tags: Vec<&str> = snapshot.releases.iter().map(|r| r.tag.as_str()).collect();
+        assert_eq!(
+            tags,
+            vec!["v2.3.0", "v2.2.0"],
+            "stable releases, newest first"
+        );
+        assert_eq!(snapshot.releases[0].date, "20 Dec 2026");
+        assert_eq!(snapshot.releases[0].name, "Newest");
+        assert_eq!(snapshot.releases[0].url, "https://x/release");
+        assert_eq!(snapshot.releases[1].name, "Older");
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

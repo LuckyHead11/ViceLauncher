@@ -6,6 +6,7 @@ use gpui::{
     point, px, rgb,
 };
 
+use super::super::actions::{BOARD_SITE, PrimaryAction, REPO_URL};
 use super::super::app::LauncherApp;
 use super::super::palette::Palette;
 use super::super::state::quick_runners;
@@ -407,7 +408,11 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
     } else {
         "icons/download.svg"
     };
-    let play_button = app.primary_button(
+    let action = match &click_port {
+        Some(port) => PrimaryAction::Play(port.clone()),
+        None => PrimaryAction::None,
+    };
+    let play_button = app.primary_button_ext(
         "play-now",
         button_label,
         Some(play_icon),
@@ -416,18 +421,23 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
         28.0,
         11.0,
         Some(190.0),
-        click_port,
+        action,
         cx,
     );
 
     let mut button_row = div().mt(px(20.0)).flex().items_center().child(play_button);
     if repo_visible {
-        button_row = button_row.child(div().ml(px(10.0)).child(widgets::secondary_icon_button(
-            "play-github",
-            "icons/github.svg",
-            "GitHub",
-            p,
-        )));
+        let repo_port = click_port.clone();
+        button_row = button_row.child(
+            div().ml(px(10.0)).child(
+                widgets::secondary_icon_button("play-github", "icons/github.svg", "GitHub", p)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if let Some(port) = &repo_port {
+                            this.open_repo(port, cx);
+                        }
+                    })),
+            ),
+        );
     }
 
     let mut eyebrow_row = div()
@@ -619,12 +629,16 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                 .flex()
                 .items_center()
                 .child(meta(activity_line, 11.0, p))
-                .child(div().ml(px(8.0)).child(small_ghost(
-                    "play-board-link",
-                    "Vice Board ↗",
-                    11.0,
-                    p,
-                ))),
+                .child(div().ml(px(8.0)).child(
+                    small_ghost("play-board-link", "Vice Board ↗", 11.0, p).on_click(cx.listener(
+                        |this, _, _, cx| {
+                            if let Err(error) = vl_platform::open_url(BOARD_SITE) {
+                                this.show_info("Could not open the link", error);
+                                cx.notify();
+                            }
+                        },
+                    )),
+                )),
         );
     let legend = div()
         .mt(px(8.0))
@@ -770,7 +784,14 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(p.muted))
                         .hover(|style| style.bg(rgb(p.panel2)).opacity(0.86))
-                        .child("All releases ↗"),
+                        .child("All releases ↗")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            let url = format!("{REPO_URL}/releases");
+                            if let Err(error) = vl_platform::open_url(&url) {
+                                this.show_info("Could not open the releases page", error);
+                                cx.notify();
+                            }
+                        })),
                 ),
         );
         let mut list = div().flex().flex_col();
@@ -781,7 +802,7 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                 name,
                 date,
                 body,
-                url: _,
+                url,
             },
         ) in app.play.releases.iter().enumerate()
         {
@@ -853,14 +874,30 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                             .child(body_text),
                     );
                 }
+                let release_url = if url.trim().is_empty() {
+                    format!("{REPO_URL}/releases")
+                } else {
+                    url.clone()
+                };
                 note_row = note_row.child(
                     div()
+                        .id(SharedString::from(format!("release-open-{index}")))
+                        .role(Role::Button)
+                        .aria_label("Open release on GitHub")
+                        .cursor_pointer()
                         .mx(px(2.0))
                         .mb(px(4.0))
                         .text_size(px(11.0))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(p.muted))
-                        .child("Open on GitHub ↗"),
+                        .text_color(rgb(p.accent))
+                        .hover(|style| style.opacity(0.8))
+                        .child("Open on GitHub ↗")
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if let Err(error) = vl_platform::open_url(&release_url) {
+                                this.show_info("Could not open the release", error);
+                                cx.notify();
+                            }
+                        })),
                 );
             }
             list = list.child(note_row);

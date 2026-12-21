@@ -1,0 +1,2673 @@
+//! Runtime actions and app-level UI state: background tasks, dialogs, search and settings writes.
+#![allow(clippy::type_complexity)]
+
+use std::path::PathBuf;
+use std::time::Duration;
+
+use gpui::prelude::*;
+use gpui::{Context, Div, KeyDownEvent, Window, div, px};
+use serde_json::{Value, json};
+
+use super::app::LauncherApp;
+use super::palette::Palette;
+use super::widgets;
+use vl_services::progress::{AppEvent, RefreshKind, Reporter};
+
+pub const BOARD_URL: &str = "https://vice.kirbybirdies.com";
+pub const BOARD_SITE: &str = "https://luckyhead11.github.io/ViceLauncher/";
+pub const REPO_URL: &str = "https://github.com/LuckyHead11/ViceLauncher";
+pub const REPO_SLUG: &str = "LuckyHead11/ViceLauncher";
+
+#[derive(Debug, Clone)]
+pub struct TaskView {
+    pub label: String,
+    pub detail: String,
+    pub percent: Option<f64>,
+}
+
+#[derive(Debug, Clone)]
+pub struct StatusMessage {
+    pub text: String,
+    pub ok: bool,
+    pub seq: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PortsFilter {
+    All,
+    Installed,
+    Update,
+    Custom,
+}
+
+impl PortsFilter {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::All => "All",
+            Self::Installed => "Installed",
+            Self::Update => "Update",
+            Self::Custom => "Custom",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PortsSort {
+    Fit,
+    Speed,
+    Graphics,
+    Progress,
+    Reviews,
+}
+
+impl PortsSort {
+    pub const ALL: [PortsSort; 5] = [
+        PortsSort::Fit,
+        PortsSort::Speed,
+        PortsSort::Graphics,
+        PortsSort::Progress,
+        PortsSort::Reviews,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Fit => "FIT",
+            Self::Speed => "SPEED",
+            Self::Graphics => "GRAPHICS",
+            Self::Progress => "PROGRESS",
+            Self::Reviews => "REVIEWS",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SearchTarget {
+    Ports,
+    Mods,
+}
+
+#[derive(Debug, Clone)]
+pub struct DialogField {
+    pub label: String,
+    pub value: String,
+}
+
+#[derive(Debug, Clone)]
+pub enum DialogAction {
+    CaptureSave { port_id: String },
+    ImportSave { port_id: String, source: PathBuf },
+    RenameSlot { port_id: String, slot: String },
+    DeleteSlot { port_id: String, slot: String },
+    DeleteAuto { port_id: String, archive: String },
+    Review { port_id: String, stars: i64 },
+    CustomMod { port_id: String, source: PathBuf },
+    CustomModPick { source: PathBuf },
+    Uninstall { port_id: String },
+    ProxyAddress,
+    ShotMinutes,
+    SaveKeep,
+    GpuAdapter,
+    LaunchArgs { port_id: String },
+    SavePreset { port_id: String },
+    RepoOverride { port_id: String },
+    AddRunner,
+    PinVersion { port_id: String, tag: String },
+    OptionValue { port_id: String, key: String },
+    InstallAppUpdate,
+    EnvVars { port_id: String },
+    ShaderCommand { port_id: String },
+}
+
+#[derive(Debug, Clone)]
+pub struct DialogState {
+    pub title: String,
+    pub body: String,
+    pub fields: Vec<DialogField>,
+    pub confirm_label: String,
+    pub danger: bool,
+    pub action: Option<DialogAction>,
+    pub active_field: usize,
+    pub select_stars: Option<i64>,
+    pub choice_field: bool,
+}
+
+impl DialogState {
+    pub fn info(title: impl Into<String>, body: impl Into<String>) -> Self {
+        Self {
+            title: title.into(),
+            body: body.into(),
+            fields: Vec::new(),
+            confirm_label: "Close".to_owned(),
+            danger: false,
+            action: None,
+            active_field: 0,
+            select_stars: None,
+            choice_field: false,
+        }
+    }
+
+    pub fn prompt(
+        title: impl Into<String>,
+        body: impl Into<String>,
+        labels: &[&str],
+        values: &[&str],
+        confirm: impl Into<String>,
+        action: DialogAction,
+    ) -> Self {
+        Self {
+            title: title.into(),
+            body: body.into(),
+            fields: labels
+                .iter()
+                .enumerate()
+                .map(|(index, label)| DialogField {
+                    label: (*label).to_owned(),
+                    value: values.get(index).copied().unwrap_or("").to_owned(),
+                })
+                .collect(),
+            confirm_label: confirm.into(),
+            danger: false,
+            action: Some(action),
+            active_field: 0,
+            select_stars: None,
+            choice_field: false,
+        }
+    }
+
+    pub fn confirm(
+        title: impl Into<String>,
+        body: impl Into<String>,
+        confirm: impl Into<String>,
+        danger: bool,
+        action: DialogAction,
+    ) -> Self {
+        Self {
+            title: title.into(),
+            body: body.into(),
+            fields: Vec::new(),
+            confirm_label: confirm.into(),
+            danger,
+            action: Some(action),
+            active_field: 0,
+            select_stars: None,
+            choice_field: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ToolsView {
+    pub port_id: String,
+    pub port_name: String,
+    pub prefs: vl_services::store::PortPrefs,
+    pub available: bool,
+    pub logs: Vec<String>,
+    pub repo_override: String,
+    pub releases: Vec<vl_services::updater::PortReleaseInfo>,
+    pub update_available: bool,
+    pub latest: String,
+    pub installed_ref: String,
+    pub shaders_prepared: bool,
+    pub running: bool,
+}
+
+impl LauncherApp {
+    pub fn start_pump(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(90))
+                    .await;
+                let Ok(()) = this.update(cx, |app, cx| app.pump_events(cx)) else {
+                    break;
+                };
+            }
+        })
+        .detach();
+    }
+
+    pub fn pump_events(&mut self, cx: &mut Context<Self>) {
+        let mut changed = false;
+        while let Ok(event) = self.rx.try_recv() {
+            changed = true;
+            match event {
+                AppEvent::Progress {
+                    task,
+                    port,
+                    percent,
+                    detail,
+                } => {
+                    if let Some(view) = self.tasks.get_mut(&task) {
+                        view.detail = detail.clone();
+                        if percent.is_some() {
+                            view.percent = percent;
+                        }
+                    } else if task.starts_with("install:")
+                        && let Some(view) = self.tasks.get_mut("bg:install-all")
+                    {
+                        view.detail = detail;
+                        if percent.is_some() {
+                            view.percent = percent;
+                        }
+                    }
+                    if let Some(port) = port {
+                        if let Some(value) = percent {
+                            self.port_progress.insert(port, value);
+                        } else {
+                            self.port_progress.entry(port).or_insert(0.0);
+                        }
+                    }
+                }
+                AppEvent::Log { task, line } => {
+                    self.log_lines.push(format!("[{task}] {line}"));
+                    if self.log_lines.len() > 400 {
+                        self.log_lines.drain(0..100);
+                    }
+                }
+                AppEvent::Done {
+                    task,
+                    port,
+                    ok,
+                    message,
+                    refresh,
+                } => {
+                    self.tasks.remove(&task);
+                    if let Some(port) = &port {
+                        self.port_progress.remove(port);
+                    }
+                    if !message.trim().is_empty() {
+                        self.status_seq += 1;
+                        self.status_message = Some(StatusMessage {
+                            text: message.clone(),
+                            ok,
+                            seq: self.status_seq,
+                        });
+                    }
+                    let quiet = task.starts_with("bg:");
+                    let mut handled = false;
+                    if task == "updates" && ok {
+                        let info = self
+                            .update_result
+                            .lock()
+                            .ok()
+                            .and_then(|guard| guard.clone())
+                            .filter(|info| info.available);
+                        if let Some(info) = info {
+                            self.app_update = Some(info.clone());
+                            let body = format!(
+                                "{}\n\n{}",
+                                if info.notes.trim().is_empty() {
+                                    "A newer ViceLauncher is ready to download."
+                                } else {
+                                    info.notes.trim()
+                                },
+                                if info.asset_name.is_empty() {
+                                    "No installer asset was listed for this platform."
+                                } else {
+                                    &info.asset_name
+                                }
+                            );
+                            if self.snapshot.settings.boolean("autoUpdateApp", false)
+                                && !info.asset_url.is_empty()
+                            {
+                                self.start_app_update_download(info, cx);
+                            } else {
+                                self.dialog = Some(DialogState::confirm(
+                                    format!("ViceLauncher {} is available", info.version),
+                                    body,
+                                    "Download & install",
+                                    false,
+                                    DialogAction::InstallAppUpdate,
+                                ));
+                                self.dialog_needs_focus = true;
+                            }
+                            handled = true;
+                        } else if !message.trim().is_empty() {
+                            self.dialog = Some(DialogState::info("Updates", message.clone()));
+                            self.dialog_needs_focus = true;
+                            handled = true;
+                        }
+                    }
+                    if !ok && !quiet && !message.trim().is_empty() {
+                        self.dialog = Some(DialogState::info("Could not finish that", message));
+                        self.dialog_needs_focus = true;
+                    } else if !handled && task == "app-update" && ok && !message.trim().is_empty() {
+                        self.dialog = Some(DialogState::info("Update", message));
+                        self.dialog_needs_focus = true;
+                    }
+                    if (task.starts_with("bg:update-check") || task.starts_with("update-check:"))
+                        && let Ok(map) = self.port_update_results.lock()
+                    {
+                        for (id, info) in map.iter() {
+                            self.port_updates.insert(id.clone(), info.clone());
+                        }
+                    }
+                    self.apply_refresh(refresh);
+                    if task == "bg:ports-refresh" && ok {
+                        if self.snapshot.settings.boolean("autoUpdatePorts", false)
+                            && !self.tasks.contains_key("bg:install-all")
+                            && self.ports.rows.iter().any(|row| row.installed)
+                        {
+                            self.install_all_ports(true, cx);
+                        }
+                        self.spawn_port_update_checks(cx);
+                    }
+                    if (task.starts_with("install:") || task.starts_with("uninstall:")) && ok {
+                        self.spawn_port_update_checks(cx);
+                    }
+                }
+            }
+        }
+        let now = vl_services::store::now_unix().max(0) as u128;
+        if now.saturating_sub(self.last_auto_check) >= 60 {
+            self.last_auto_check = now;
+            let minutes = self.snapshot.settings.integer("checkIntervalMinutes", 60);
+            if minutes > 0 {
+                let last = self
+                    .snapshot
+                    .settings
+                    .string("lastCheckUtc")
+                    .and_then(vl_services::store::parse_iso_unix)
+                    .unwrap_or(0);
+                let due = now as i64 - last >= minutes.saturating_mul(60);
+                if due
+                    && !self.tasks.contains_key("bg:ports-refresh")
+                    && !self.tasks.contains_key("updates")
+                {
+                    self.refresh_ports_live(cx);
+                }
+            }
+        }
+        let now = vl_services::store::now_unix().max(0) as u128;
+        if now.saturating_sub(self.last_running_check) >= 2 {
+            self.last_running_check = now;
+            let now_running: std::collections::HashSet<String> = self
+                .ports
+                .rows
+                .iter()
+                .filter(|row| row.installed && vl_services::install::is_running(&row.id))
+                .map(|row| row.id.to_lowercase())
+                .collect();
+            if now_running != self.running_cache {
+                self.running_cache = now_running;
+                self.reload_ports();
+                self.reload_play();
+                self.reload_tools();
+                cx.notify();
+            }
+        }
+        if changed {
+            cx.notify();
+        }
+    }
+
+    pub fn start_app_update_download(
+        &mut self,
+        info: vl_services::updater::AppUpdateInfo,
+        cx: &mut Context<Self>,
+    ) {
+        if self.tasks.contains_key("app-update") {
+            return;
+        }
+        let settings = self.snapshot.settings.clone();
+        let file_name = if info.asset_name.trim().is_empty() {
+            "ViceLauncher-Setup.exe".to_owned()
+        } else {
+            info.asset_name.trim().to_owned()
+        };
+        let target = std::env::temp_dir().join(file_name);
+        self.start_task(
+            "app-update",
+            format!("Downloading ViceLauncher {}", info.version),
+            None,
+            RefreshKind::Settings,
+            cx,
+            move |reporter| {
+                let downloaded =
+                    vl_services::updater::download_app_update(&info, &target, &settings, reporter)?;
+                vl_services::updater::apply_and_restart(&downloaded)
+            },
+        );
+    }
+
+    pub fn apply_refresh(&mut self, refresh: RefreshKind) {
+        match refresh {
+            RefreshKind::None => {}
+            RefreshKind::Ports => self.reload_ports(),
+            RefreshKind::Mods => self.reload_mods(),
+            RefreshKind::Saves => self.reload_save_manager(),
+            RefreshKind::Sessions => self.reload_sessions(),
+            RefreshKind::Play => {
+                self.reload_play();
+                self.reload_ports();
+            }
+            RefreshKind::Settings => {
+                self.reload_settings();
+                self.reload_ports();
+                self.reload_tools();
+            }
+            RefreshKind::All => {
+                self.reload_everything();
+                self.reload_tools();
+            }
+        }
+        if self.tasks.is_empty() && self.dialog.is_some() && self.dialog_needs_focus {
+            // rendered next frame; focus is applied there
+        }
+    }
+
+    pub fn reload_settings(&mut self) {
+        let root = self.snapshot.local_root.clone();
+        self.snapshot.settings = vl_services::store::load_settings(&root);
+        self.snapshot.settings_error = None;
+        self.shell.theme_pref = {
+            let theme = self.snapshot.settings.theme().trim();
+            if theme.is_empty() {
+                "dark".to_owned()
+            } else {
+                theme.to_owned()
+            }
+        };
+        self.sync_settings_state();
+    }
+
+    pub fn reload_settings_and_all(&mut self) {
+        self.reload_settings();
+        self.reload_ports();
+        self.reload_mods();
+        self.reload_sessions();
+        self.reload_play();
+        self.reload_save_manager();
+    }
+
+    pub fn reload_everything(&mut self) {
+        self.reload_settings_and_all();
+    }
+
+    pub fn reload_ports(&mut self) {
+        self.ports = vl_services::ports::PortsSnapshot::load(
+            &self.snapshot.local_root,
+            &self.snapshot.settings,
+            &self.snapshot.catalog,
+            self.snapshot.assets.as_ref(),
+        );
+    }
+
+    pub fn reload_mods(&mut self) {
+        self.mods = vl_services::mods::ModsSnapshot::load(
+            &self.snapshot.local_root,
+            self.snapshot.assets.as_ref(),
+        );
+    }
+
+    pub fn reload_sessions(&mut self) {
+        self.sessions = vl_services::sessions::SessionsSnapshot::load(&self.snapshot.local_root);
+    }
+
+    pub fn reload_play(&mut self) {
+        self.play = vl_services::play::load(&self.snapshot.local_root);
+    }
+
+    pub fn reload_save_manager(&mut self) {
+        if let Some(view) = &self.save_manager {
+            let port_id = view.data.port_id.clone();
+            self.open_save_manager(&port_id);
+        }
+    }
+
+    pub fn reload_tools(&mut self) {
+        let Some(tools) = &self.tools else { return };
+        let port_id = tools.port_id.clone();
+        let catalog = self.snapshot.catalog.clone();
+        let Some(recipe) = vl_services::store::recipe_for_id(&catalog, &port_id) else {
+            return;
+        };
+        let root = &self.snapshot.local_root;
+        let settings = &self.snapshot.settings;
+        let prefs = vl_services::store::load_prefs(root, settings, &port_id);
+        let state = vl_services::store::load_state(root, settings, &port_id);
+        let logs_dir = vl_services::store::logs_dir(root, settings, &port_id);
+        let mut logs: Vec<String> = std::fs::read_dir(&logs_dir)
+            .map(|entries| {
+                entries
+                    .filter_map(Result::ok)
+                    .filter(|entry| entry.path().is_file())
+                    .filter_map(|entry| {
+                        let modified = entry.metadata().ok()?.modified().ok()?;
+                        Some((modified, entry.file_name().to_string_lossy().to_string()))
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(time, name)| {
+                let _ = time;
+                name
+            })
+            .collect();
+        logs.sort();
+        let repo_override = settings
+            .raw("repoOverrides")
+            .and_then(|value| value.as_object())
+            .and_then(|map| {
+                map.iter()
+                    .find(|(key, _)| key.eq_ignore_ascii_case(&port_id))
+                    .and_then(|(_, value)| value.as_str())
+            })
+            .unwrap_or("")
+            .to_owned();
+        let planted = state.get("shadersPreparedFor").and_then(Value::as_str);
+        let installed_ref = state
+            .get("installedRef")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned();
+        let shaders_prepared = planted.is_some_and(|value| {
+            !value.trim().is_empty() && value.eq_ignore_ascii_case(&installed_ref)
+        });
+        let name = self
+            .ports
+            .find(&port_id)
+            .map(|row| row.name.clone())
+            .unwrap_or_else(|| port_id.clone());
+        let _ = recipe;
+        if let Some(tools) = self.tools.as_mut() {
+            tools.port_name = name;
+            tools.prefs = prefs;
+            tools.logs = logs;
+            tools.repo_override = repo_override;
+            tools.installed_ref = installed_ref;
+            tools.shaders_prepared = shaders_prepared;
+            tools.running = vl_services::install::is_running(&port_id);
+        }
+    }
+
+    pub fn set_setting(&mut self, key: &str, value: Value, cx: &mut Context<Self>) {
+        let root = self.snapshot.local_root.clone();
+        match vl_services::store::set_setting(&root, key, value) {
+            Ok(settings) => {
+                self.snapshot.settings = settings;
+                self.snapshot.settings_error = None;
+                self.sync_settings_state();
+                cx.notify();
+            }
+            Err(error) => {
+                self.show_info("Could not save the setting", error.to_string());
+                cx.notify();
+            }
+        }
+    }
+
+    pub fn toggle_setting(&mut self, key: &str, cx: &mut Context<Self>) {
+        let current = self.snapshot.settings.boolean(key, false);
+        self.set_setting(key, Value::Bool(!current), cx);
+    }
+
+    /// Keeps derived shell fields in step when settings change.
+    pub fn sync_settings_state(&mut self) {
+        self.shell.set_theme_pref(self.snapshot.settings.theme());
+        if let Some(id) = self.snapshot.settings.favorite_port() {
+            let _ = id;
+        }
+    }
+
+    pub fn status_seq_next(&mut self) -> u64 {
+        self.status_seq += 1;
+        self.status_seq
+    }
+
+    pub fn set_status(&mut self, text: impl Into<String>, ok: bool, cx: &mut Context<Self>) {
+        self.status_seq += 1;
+        self.status_message = Some(StatusMessage {
+            text: text.into(),
+            ok,
+            seq: self.status_seq,
+        });
+        cx.notify();
+    }
+
+    pub fn show_info(&mut self, title: impl Into<String>, body: impl Into<String>) {
+        self.dialog = Some(DialogState::info(title, body));
+        self.dialog_needs_focus = true;
+    }
+
+    pub fn open_dialog(
+        &mut self,
+        dialog: DialogState,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.dialog = Some(dialog);
+        self.dialog_needs_focus = true;
+        window.focus(&self.input_focus, cx);
+        cx.notify();
+    }
+
+    pub fn close_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.dialog = None;
+        window.focus(&self.input_focus, cx);
+        cx.notify();
+    }
+
+    /// Starts a background task; the closure runs off the UI thread with a progress reporter.
+    pub fn start_task<F>(
+        &mut self,
+        task: &str,
+        label: impl Into<String>,
+        port: Option<&str>,
+        refresh: RefreshKind,
+        cx: &mut Context<Self>,
+        work: F,
+    ) where
+        F: FnOnce(&Reporter) -> Result<String, String> + Send + 'static,
+    {
+        if self.tasks.contains_key(task) {
+            return;
+        }
+        self.tasks.insert(
+            task.to_owned(),
+            TaskView {
+                label: label.into(),
+                detail: String::new(),
+                percent: None,
+            },
+        );
+        if let Some(port) = port {
+            self.port_progress.insert(port.to_owned(), 0.0);
+        }
+        let reporter = Reporter::new(self.tx.clone(), task, port.map(str::to_owned));
+        cx.background_executor()
+            .spawn(async move {
+                let done = reporter.clone();
+                let result = work(&reporter);
+                done.done(result, refresh);
+            })
+            .detach();
+        cx.notify();
+    }
+
+    pub fn task_running(&self, task: &str) -> bool {
+        self.tasks.contains_key(task)
+    }
+
+    pub fn spawn_port_update_checks(&mut self, cx: &mut Context<Self>) {
+        if self.tasks.contains_key("bg:update-check") {
+            return;
+        }
+        let rows: Vec<(String, String, String)> = self
+            .ports
+            .rows
+            .iter()
+            .filter(|row| row.installed)
+            .filter(|row| {
+                vl_services::store::recipe_for_id(&self.snapshot.catalog, &row.id).is_some()
+            })
+            .map(|row| (row.id.clone(), row.name.clone(), row.installed_ref.clone()))
+            .collect();
+        if rows.is_empty() {
+            return;
+        }
+        let settings = self.snapshot.settings.clone();
+        let catalog = self.snapshot.catalog.clone();
+        let results = self.port_update_results.clone();
+        let reporter = Reporter::new(self.tx.clone(), "bg:update-check", None);
+        cx.background_executor()
+            .spawn(async move {
+                let mut updates = 0usize;
+                for (id, name, installed_ref) in rows {
+                    if let Ok(info) = vl_services::updater::check_port_update(
+                        &settings,
+                        &catalog,
+                        &id,
+                        &installed_ref,
+                    ) {
+                        if info.update_available {
+                            updates += 1;
+                        }
+                        if let Ok(mut guard) = results.lock() {
+                            guard.insert(id.clone(), info);
+                        }
+                    }
+                    let _ = name;
+                }
+                let message = if updates == 0 {
+                    "Installed ports are up to date.".to_owned()
+                } else {
+                    format!("{updates} port update(s) available.")
+                };
+                reporter.done(Ok(message), RefreshKind::None);
+            })
+            .detach();
+    }
+
+    pub fn port_progress(&self, port_id: &str) -> Option<f64> {
+        self.port_progress
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(port_id))
+            .map(|(_, value)| *value)
+    }
+
+    // ---- settings helpers that need a window/cx -------------------------------------------------
+
+    pub fn pick_folder(&self, title: &str, start: Option<&str>) -> Option<PathBuf> {
+        let mut dialog = rfd::FileDialog::new().set_title(title);
+        if let Some(start) = start.filter(|text| !text.trim().is_empty()) {
+            let path = std::path::Path::new(start);
+            if path.is_dir() {
+                dialog = dialog.set_directory(path);
+            }
+        }
+        dialog.pick_folder()
+    }
+
+    pub fn pick_file(&self, title: &str, filters: &[(&str, &[&str])]) -> Option<PathBuf> {
+        let mut dialog = rfd::FileDialog::new().set_title(title);
+        for (name, extensions) in filters {
+            dialog = dialog.add_filter((*name).to_owned(), extensions);
+        }
+        dialog.pick_file()
+    }
+
+    pub fn pick_save_file(&self, title: &str, default_name: &str) -> Option<PathBuf> {
+        rfd::FileDialog::new()
+            .set_title(title)
+            .set_file_name(default_name)
+            .save_file()
+    }
+
+    // ---- ports actions ---------------------------------------------------------------------------
+
+    pub fn port_primary(&mut self, port_id: &str, cx: &mut Context<Self>) {
+        if vl_services::install::is_running(port_id) {
+            self.stop_port(port_id, cx);
+            return;
+        }
+        let Some(row) = self.ports.find(port_id).cloned() else {
+            return;
+        };
+        if row.installed {
+            self.launch_port(port_id, false, cx);
+        } else if let Some(recipe) = row.recipe.clone() {
+            self.install_port(port_id, &recipe, cx);
+        } else {
+            self.show_info(
+                "No install recipe",
+                format!("{} has no install recipe in this build.", row.name),
+            );
+            cx.notify();
+        }
+    }
+
+    pub fn install_port(
+        &mut self,
+        port_id: &str,
+        recipe: &vl_core::recipe::Recipe,
+        cx: &mut Context<Self>,
+    ) {
+        let local_root = self.snapshot.local_root.clone();
+        let assets = self.snapshot.assets.clone();
+        let settings = self.snapshot.settings.clone();
+        let recipe = recipe.clone();
+        let id = port_id.to_owned();
+        let task = format!("install:{port_id}");
+        let label = format!("Installing {port_id}");
+        self.start_task(
+            &task,
+            label,
+            Some(port_id),
+            RefreshKind::All,
+            cx,
+            move |reporter| {
+                vl_services::install::install(
+                    &local_root,
+                    assets.as_ref(),
+                    &settings,
+                    &id,
+                    &recipe,
+                    reporter,
+                )
+            },
+        );
+    }
+
+    pub fn launch_port(&mut self, port_id: &str, without_mods: bool, cx: &mut Context<Self>) {
+        let local_root = self.snapshot.local_root.clone();
+        let settings = self.snapshot.settings.clone();
+        let catalog = self.snapshot.catalog.clone();
+        let id = port_id.to_owned();
+        let task = format!("launch:{port_id}");
+        let label = if without_mods {
+            format!("Launching {port_id} without mods")
+        } else {
+            format!("Launching {port_id}")
+        };
+        // A launch can block while it waits for the port; run it on a background thread but
+        // report completion with a Play refresh so the last-played card updates.
+        self.start_task(&task, label, None, RefreshKind::All, cx, move |reporter| {
+            vl_services::install::launch(
+                &local_root,
+                &settings,
+                &catalog,
+                &id,
+                without_mods,
+                reporter,
+            )
+        });
+    }
+
+    pub fn stop_port(&mut self, port_id: &str, cx: &mut Context<Self>) {
+        match vl_services::install::stop(port_id) {
+            Ok(message) => {
+                self.set_status(message, true, cx);
+                self.reload_ports();
+                self.reload_tools();
+            }
+            Err(error) => {
+                self.show_info("Could not stop the port", error);
+                cx.notify();
+            }
+        }
+    }
+
+    pub fn uninstall_port(&mut self, port_id: &str, cx: &mut Context<Self>) {
+        let local_root = self.snapshot.local_root.clone();
+        let settings = self.snapshot.settings.clone();
+        let id = port_id.to_owned();
+        let task = format!("uninstall:{port_id}");
+        self.start_task(
+            &task,
+            format!("Removing {port_id}"),
+            Some(port_id),
+            RefreshKind::All,
+            cx,
+            move |_reporter| vl_services::install::uninstall(&local_root, &settings, &id),
+        );
+    }
+
+    pub fn refresh_ports_live(&mut self, cx: &mut Context<Self>) {
+        let local_root = self.snapshot.local_root.clone();
+        let settings = self.snapshot.settings.clone();
+        let assets = self.snapshot.assets.clone();
+        self.start_task(
+            "bg:ports-refresh",
+            "Refreshing ports",
+            None,
+            RefreshKind::All,
+            cx,
+            move |reporter| {
+                vl_services::catalogue_sync::refresh_ports(
+                    &local_root,
+                    &settings,
+                    assets.as_ref(),
+                    reporter,
+                )
+            },
+        );
+    }
+
+    pub fn refresh_play_live(&mut self, cx: &mut Context<Self>) {
+        let local_root = self.snapshot.local_root.clone();
+        let settings = self.snapshot.settings.clone();
+        if self.tasks.contains_key("bg:play-refresh") {
+            return;
+        }
+        self.start_task(
+            "bg:play-refresh",
+            "Refreshing the board",
+            None,
+            RefreshKind::Play,
+            cx,
+            move |reporter| vl_services::board::refresh_play(&local_root, &settings, reporter),
+        );
+    }
+
+    pub fn install_all_ports(&mut self, update_only: bool, cx: &mut Context<Self>) {
+        if self.tasks.contains_key("bg:install-all") {
+            return;
+        }
+        let catalog = self.snapshot.catalog.clone();
+        let rows = self.ports.rows.clone();
+        let settings = self.snapshot.settings.clone();
+        let local_root = self.snapshot.local_root.clone();
+        let assets = self.snapshot.assets.clone();
+        let task = "bg:install-all";
+        self.tasks.insert(
+            task.to_owned(),
+            TaskView {
+                label: if update_only {
+                    "Updating installed ports".to_owned()
+                } else {
+                    "Installing all ports".to_owned()
+                },
+                detail: String::new(),
+                percent: None,
+            },
+        );
+        let reporter = Reporter::new(self.tx.clone(), task, None);
+        cx.background_executor()
+            .spawn(async move {
+                let mut done_count = 0usize;
+                let mut failed = 0usize;
+                for row in rows {
+                    let Some(recipe) = vl_services::store::recipe_for_id(&catalog, &row.id) else {
+                        continue;
+                    };
+                    if update_only {
+                        if !row.installed {
+                            continue;
+                        }
+                        let info = vl_services::updater::check_port_update(
+                            &settings,
+                            &catalog,
+                            &row.id,
+                            &row.installed_ref,
+                        );
+                        match info {
+                            Ok(info) if info.update_available => {}
+                            Ok(_) => continue,
+                            Err(_) => continue,
+                        }
+                    } else if row.installed {
+                        continue;
+                    }
+                    let child = reporter.child(format!("install:{}", row.id), Some(row.id.clone()));
+                    let result = vl_services::install::install(
+                        &local_root,
+                        assets.as_ref(),
+                        &settings,
+                        &row.id,
+                        &recipe,
+                        &child,
+                    );
+                    let ok = result.is_ok();
+                    child.clone().done(result, RefreshKind::Ports);
+                    if ok {
+                        done_count += 1;
+                    } else {
+                        failed += 1;
+                    }
+                }
+                let message = if failed > 0 {
+                    format!("{done_count} done, {failed} failed")
+                } else if done_count == 0 {
+                    "Nothing to do".to_owned()
+                } else {
+                    format!("{done_count} port(s) finished")
+                };
+                reporter.clone().done(Ok(message), RefreshKind::All);
+            })
+            .detach();
+        cx.notify();
+    }
+
+    pub fn dismiss_notice(
+        &mut self,
+        port_id: &str,
+        notice: &vl_services::ports::Notice,
+        cx: &mut Context<Self>,
+    ) {
+        let local_root = self.snapshot.local_root.clone();
+        let port_id = port_id.to_owned();
+        let notice = notice.clone();
+        match vl_services::catalogue_sync::dismiss_notice(&local_root, &port_id, &notice) {
+            Ok(settings) => {
+                self.snapshot.settings = settings;
+                self.reload_ports();
+                cx.notify();
+            }
+            Err(error) => {
+                self.show_info("Could not dismiss the notice", error);
+                cx.notify();
+            }
+        }
+    }
+
+    pub fn visible_ports(&self) -> Vec<&vl_services::ports::PortRow> {
+        let query = self.ports_search.trim().to_lowercase();
+        let windows = cfg!(target_os = "windows");
+        let mut rows: Vec<&vl_services::ports::PortRow> = self
+            .ports
+            .rows
+            .iter()
+            .filter(|row| {
+                if !self.ports_show_incompatible
+                    && !row.installed
+                    && !vl_services::score::supported_here(row, &self.ports.rig, windows)
+                {
+                    return false;
+                }
+                match self.ports_filter {
+                    PortsFilter::All => true,
+                    PortsFilter::Installed => row.installed,
+                    PortsFilter::Update => self
+                        .port_updates
+                        .get(&row.id)
+                        .is_some_and(|info| info.update_available),
+                    PortsFilter::Custom => row.recipe.is_none(),
+                }
+            })
+            .filter(|row| {
+                query.is_empty()
+                    || row.name.to_lowercase().contains(&query)
+                    || row.id.to_lowercase().contains(&query)
+                    || row.repo.to_lowercase().contains(&query)
+                    || row.approach.to_lowercase().contains(&query)
+            })
+            .collect();
+        match self.ports_sort {
+            PortsSort::Fit => rows.sort_by(|a, b| {
+                b.score
+                    .unwrap_or(-1)
+                    .cmp(&a.score.unwrap_or(-1))
+                    .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+            }),
+            PortsSort::Speed => rows.sort_by(|a, b| {
+                b.fps
+                    .partial_cmp(&a.fps)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+                    .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+            }),
+            PortsSort::Graphics => rows.sort_by(|a, b| {
+                b.render
+                    .partial_cmp(&a.render)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+                    .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+            }),
+            PortsSort::Progress => rows.sort_by(|a, b| {
+                b.percent
+                    .partial_cmp(&a.percent)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+                    .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+            }),
+            PortsSort::Reviews => rows.sort_by(|a, b| {
+                b.verified
+                    .cmp(&a.verified)
+                    .then_with(|| {
+                        b.manual_score
+                            .unwrap_or(0.0)
+                            .partial_cmp(&a.manual_score.unwrap_or(0.0))
+                            .unwrap_or(std::cmp::Ordering::Equal)
+                    })
+                    .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+            }),
+        }
+        rows
+    }
+
+    pub fn option_value(&self, port_id: &str, key: &str, default: &str) -> String {
+        let options = vl_services::store::load_options(
+            &self.snapshot.local_root,
+            &self.snapshot.settings,
+            port_id,
+        );
+        if let Some(value) = options
+            .iter()
+            .find(|(name, _)| name.eq_ignore_ascii_case(key))
+            .and_then(|(_, value)| value.as_str())
+        {
+            return value.to_owned();
+        }
+        let _ = port_id;
+        default.to_owned()
+    }
+
+    pub fn set_port_option(
+        &mut self,
+        port_id: &str,
+        key: &str,
+        value: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let root = self.snapshot.local_root.clone();
+        let settings = self.snapshot.settings.clone();
+        let mut options = vl_services::store::load_options(&root, &settings, port_id);
+        options.retain(|name, _| !name.eq_ignore_ascii_case(key));
+        options.insert(key.to_owned(), Value::String(value.to_owned()));
+        match vl_services::store::save_options(&root, &settings, port_id, &options) {
+            Ok(()) => {
+                self.set_status(format!("Option {key} saved"), true, cx);
+                cx.notify();
+            }
+            Err(error) => {
+                self.show_info("Could not save the option", error.to_string());
+                cx.notify();
+            }
+        }
+    }
+
+    pub fn copy_port_log(&mut self, port_id: &str, cx: &mut Context<Self>) {
+        let dir = vl_services::store::logs_dir(
+            &self.snapshot.local_root,
+            &self.snapshot.settings,
+            port_id,
+        );
+        let latest = std::fs::read_dir(&dir).ok().and_then(|entries| {
+            entries
+                .filter_map(Result::ok)
+                .filter(|entry| entry.path().is_file())
+                .filter_map(|entry| {
+                    let modified = entry.metadata().ok()?.modified().ok()?;
+                    Some((modified, entry.path()))
+                })
+                .max_by_key(|(time, _)| *time)
+                .map(|(_, path)| path)
+        });
+        let Some(path) = latest else {
+            self.show_info("No log yet", "This port has no log file yet.");
+            cx.notify();
+            return;
+        };
+        match std::fs::read_to_string(&path) {
+            Ok(text) => {
+                let tail: String = {
+                    let mut start = text.len().saturating_sub(8000);
+                    while start < text.len() && !text.is_char_boundary(start) {
+                        start += 1;
+                    }
+                    text[start..].to_owned()
+                };
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(tail));
+                self.set_status(
+                    format!(
+                        "Copied the latest log to the clipboard ({})",
+                        path.display()
+                    ),
+                    true,
+                    cx,
+                );
+                cx.notify();
+            }
+            Err(error) => {
+                self.show_info("Could not read the log", error.to_string());
+                cx.notify();
+            }
+        }
+    }
+
+    pub fn toggle_pin(&mut self, port_id: &str, cx: &mut Context<Self>) {
+        let pinned = self
+            .snapshot
+            .settings
+            .favorite_port()
+            .is_some_and(|id| id.eq_ignore_ascii_case(port_id));
+        let value = if pinned {
+            Value::Null
+        } else {
+            Value::String(port_id.to_owned())
+        };
+        self.set_setting("favoritePort", value, cx);
+        let msg = if pinned {
+            format!("{port_id} unpinned")
+        } else {
+            format!("{port_id} pinned to Play")
+        };
+        self.set_status(msg, true, cx);
+    }
+
+    pub fn open_repo(&mut self, port_id: &str, cx: &mut Context<Self>) {
+        let Some(row) = self.ports.find(port_id) else {
+            return;
+        };
+        let overridden = self
+            .snapshot
+            .settings
+            .raw("repoOverrides")
+            .and_then(|value| value.as_object())
+            .and_then(|map| {
+                map.iter()
+                    .find(|(key, _)| key.eq_ignore_ascii_case(port_id))
+                    .and_then(|(_, value)| value.as_str())
+                    .map(str::to_owned)
+            })
+            .filter(|text| !text.trim().is_empty());
+        let repo = overridden
+            .unwrap_or_else(|| row.repo.clone())
+            .trim()
+            .to_owned();
+        let recipe_home = row
+            .recipe
+            .as_ref()
+            .map(|recipe| recipe.homepage.trim().to_owned())
+            .unwrap_or_default();
+        let url = if repo.starts_with("http://") || repo.starts_with("https://") {
+            repo
+        } else if !repo.is_empty() {
+            format!("https://github.com/{repo}")
+        } else if !recipe_home.is_empty() {
+            recipe_home
+        } else {
+            self.show_info(
+                "No repository link",
+                "This port has no repository link yet.",
+            );
+            cx.notify();
+            return;
+        };
+        match vl_platform::open_url(&url) {
+            Ok(()) => self.set_status(format!("Opened {url}"), true, cx),
+            Err(error) => {
+                self.show_info("Could not open the link", error);
+                cx.notify();
+            }
+        }
+    }
+
+    pub fn open_desktop_shortcut(&mut self, port_id: &str, cx: &mut Context<Self>) {
+        let local_root = self.snapshot.local_root.clone();
+        let settings = self.snapshot.settings.clone();
+        let Some(row) = self.ports.find(port_id).cloned() else {
+            return;
+        };
+        let state = vl_services::store::load_state(&local_root, &settings, port_id);
+        let exe = state
+            .get("exe")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|text| !text.is_empty())
+            .map(PathBuf::from);
+        let Some(exe) = exe else {
+            self.show_info(
+                "Not installed yet",
+                "Install the port first; the shortcut points at the installed program.",
+            );
+            cx.notify();
+            return;
+        };
+        let work_dir = state
+            .get("workDir")
+            .and_then(Value::as_str)
+            .map(PathBuf::from)
+            .filter(|path| path.is_dir())
+            .unwrap_or_else(|| vl_services::store::port_dir(&local_root, &settings, port_id));
+        match vl_platform::create_desktop_shortcut(&row.name, &exe, "", &work_dir) {
+            Ok(path) => self.set_status(format!("Shortcut saved to {}", path.display()), true, cx),
+            Err(error) => {
+                self.show_info("Could not create the shortcut", error);
+                cx.notify();
+            }
+        }
+    }
+
+    pub fn open_port_folder(&mut self, port_id: &str, cx: &mut Context<Self>) {
+        let local_root = self.snapshot.local_root.clone();
+        let settings = self.snapshot.settings.clone();
+        match vl_services::install::open_port_folder(&local_root, &settings, port_id) {
+            Ok(path) => self.set_status(format!("Opened {path}"), true, cx),
+            Err(error) => {
+                self.show_info("Could not open the folder", error);
+                cx.notify();
+            }
+        }
+    }
+
+    pub fn scan_port(&mut self, port_id: &str, cx: &mut Context<Self>) {
+        let local_root = self.snapshot.local_root.clone();
+        let settings = self.snapshot.settings.clone();
+        let id = port_id.to_owned();
+        let task = format!("scan:{port_id}");
+        self.start_task(&task, format!("Scanning {port_id}"), None, RefreshKind::None, cx, move |reporter| {
+            let dir = vl_services::store::port_dir(&local_root, &settings, &id);
+            if !dir.exists() {
+                return Err("Install the port first.".to_owned());
+            }
+            reporter.progress(None, "Running Microsoft Defender scan");
+            #[cfg(target_os = "windows")]
+            {
+                let script = "$ErrorActionPreference='Stop'; Start-MpScan -ScanType CustomScan -ScanPath $env:VL_SCAN_PATH; 'Scan finished'";
+                let output = std::process::Command::new("powershell")
+                    .args(["-NoProfile", "-NonInteractive", "-Command", script])
+                    .env("VL_SCAN_PATH", &dir)
+                    .output()
+                    .map_err(|error| format!("could not start Windows Defender: {error}"))?;
+                if output.status.success() {
+                    Ok("Windows Defender scan finished with no threats found.".to_owned())
+                } else {
+                    let text = String::from_utf8_lossy(&output.stderr);
+                    Err(format!("Defender scan failed: {}", text.trim()))
+                }
+            }
+            #[cfg(not(target_os = "windows"))]
+            {
+                let _ = dir;
+                Err("Windows Defender is only available on Windows.".to_owned())
+            }
+        });
+    }
+
+    pub fn check_port_update_action(&mut self, port_id: &str, cx: &mut Context<Self>) {
+        let settings = self.snapshot.settings.clone();
+        let catalog = self.snapshot.catalog.clone();
+        let installed_ref = self
+            .ports
+            .find(port_id)
+            .map(|row| row.installed_ref.clone())
+            .unwrap_or_default();
+        let id = port_id.to_owned();
+        let task = format!("update-check:{port_id}");
+        let results = self.port_update_results.clone();
+        self.start_task(
+            &task,
+            format!("Checking releases for {port_id}"),
+            None,
+            RefreshKind::None,
+            cx,
+            move |reporter| {
+                reporter.progress(None, "Reading releases");
+                let info = vl_services::updater::check_port_update(
+                    &settings,
+                    &catalog,
+                    &id,
+                    &installed_ref,
+                )?;
+                let text = if info.update_available {
+                    format!("New release available: {}", info.latest)
+                } else if !info.latest.is_empty() {
+                    format!(
+                        "Up to date ({}). Latest release: {}",
+                        installed_ref, info.latest
+                    )
+                } else {
+                    "No release information for this port.".to_owned()
+                };
+                if let Ok(mut guard) = results.lock() {
+                    guard.insert(id.clone(), info);
+                }
+                Ok(text)
+            },
+        );
+    }
+
+    // ---- mods actions ----------------------------------------------------------------------------
+
+    pub fn refresh_mods_live(&mut self, cx: &mut Context<Self>) {
+        let local_root = self.snapshot.local_root.clone();
+        let settings = self.snapshot.settings.clone();
+        let assets = self.snapshot.assets.clone();
+        self.start_task(
+            "mods-refresh",
+            "Refreshing mods",
+            None,
+            RefreshKind::Mods,
+            cx,
+            move |reporter| {
+                vl_services::mods_actions::refresh_catalogue(
+                    &local_root,
+                    assets.as_ref(),
+                    &settings,
+                    reporter,
+                )
+            },
+        );
+    }
+
+    pub fn install_mod_action(&mut self, mod_id: &str, port_id: &str, cx: &mut Context<Self>) {
+        let local_root = self.snapshot.local_root.clone();
+        let settings = self.snapshot.settings.clone();
+        let assets = self.snapshot.assets.clone();
+        let mod_id = mod_id.to_owned();
+        let port_id = port_id.to_owned();
+        let task = format!("mod-install:{mod_id}:{port_id}");
+        self.start_task(
+            &task,
+            format!("Adding mod to {port_id}"),
+            None,
+            RefreshKind::All,
+            cx,
+            move |reporter| {
+                vl_services::mods_actions::install(
+                    &local_root,
+                    &settings,
+                    assets.as_ref(),
+                    &port_id,
+                    &mod_id,
+                    reporter,
+                )
+            },
+        );
+    }
+
+    pub fn remove_mod_action(&mut self, mod_id: &str, port_id: &str, cx: &mut Context<Self>) {
+        let local_root = self.snapshot.local_root.clone();
+        let settings = self.snapshot.settings.clone();
+        let mod_id = mod_id.to_owned();
+        let port_id = port_id.to_owned();
+        let task = format!("mod-remove:{mod_id}:{port_id}");
+        self.start_task(
+            &task,
+            format!("Removing mod from {port_id}"),
+            None,
+            RefreshKind::All,
+            cx,
+            move |reporter| {
+                vl_services::mods_actions::remove(
+                    &local_root,
+                    &settings,
+                    &port_id,
+                    &mod_id,
+                    reporter,
+                )
+            },
+        );
+    }
+
+    pub fn verify_mod_action(&mut self, mod_id: &str, port_id: &str, cx: &mut Context<Self>) {
+        let root = self.snapshot.local_root.clone();
+        let settings = self.snapshot.settings.clone();
+        let mod_id = mod_id.to_owned();
+        let port_id = port_id.to_owned();
+        match vl_services::mods_actions::verify(&root, &settings, &port_id, &mod_id) {
+            Ok(message) => {
+                self.set_status(message.clone(), true, cx);
+                self.show_info(format!("Verify {mod_id} on {port_id}"), message);
+                cx.notify();
+            }
+            Err(error) => {
+                self.show_info("Mod check failed", error);
+                cx.notify();
+            }
+        }
+    }
+
+    pub fn install_custom_mod_action(
+        &mut self,
+        port_id: &str,
+        source: PathBuf,
+        name: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let local_root = self.snapshot.local_root.clone();
+        let settings = self.snapshot.settings.clone();
+        let assets = self.snapshot.assets.clone();
+        let port_id = port_id.to_owned();
+        let name = name.to_owned();
+        let task = format!("mod-custom:{port_id}");
+        self.start_task(
+            &task,
+            format!("Adding custom mod to {port_id}"),
+            None,
+            RefreshKind::All,
+            cx,
+            move |reporter| {
+                vl_services::mods_actions::install_custom(
+                    &local_root,
+                    &settings,
+                    assets.as_ref(),
+                    &port_id,
+                    &source,
+                    &name,
+                    reporter,
+                )
+            },
+        );
+    }
+
+    // ---- save manager actions --------------------------------------------------------------------
+
+    pub fn with_save_manager_port<F>(&self, f: F)
+    where
+        F: FnOnce(&str),
+    {
+        if let Some(view) = &self.save_manager {
+            f(&view.data.port_id);
+        }
+    }
+
+    pub fn capture_save_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(view) = &self.save_manager else {
+            return;
+        };
+        let port_id = view.data.port_id.clone();
+        let default_name = format!("Save {}", view.data.slots.len() + 1);
+        self.open_dialog(
+            DialogState::prompt(
+                "Save current",
+                "Give this save a name and an optional note. The port's save folder is zipped into your saves library.",
+                &["Name", "Note"],
+                &[&default_name, ""],
+                "Save",
+                DialogAction::CaptureSave { port_id },
+            ),
+            window,
+            cx,
+        );
+    }
+
+    pub fn import_save_zip_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(view) = &self.save_manager else {
+            return;
+        };
+        let port_id = view.data.port_id.clone();
+        let Some(source) = self.pick_file("Import a save zip", &[("Save zip", &["zip"])]) else {
+            return;
+        };
+        if source.is_file() {
+            self.open_dialog(
+                DialogState::prompt(
+                    "Import save",
+                    format!(
+                        "Import {}",
+                        source.file_name().unwrap_or_default().to_string_lossy()
+                    ),
+                    &["Name", "Note"],
+                    &["Imported save", ""],
+                    "Import",
+                    DialogAction::ImportSave { port_id, source },
+                ),
+                window,
+                cx,
+            );
+        }
+    }
+
+    pub fn import_save_folder_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(view) = &self.save_manager else {
+            return;
+        };
+        let port_id = view.data.port_id.clone();
+        let Some(source) = self.pick_folder("Import a save folder", None) else {
+            return;
+        };
+        self.open_dialog(
+            DialogState::prompt(
+                "Import save folder",
+                format!("Import {}", source.display()),
+                &["Name", "Note"],
+                &["Imported save", ""],
+                "Import",
+                DialogAction::ImportSave { port_id, source },
+            ),
+            window,
+            cx,
+        );
+    }
+
+    pub fn change_save_folder_dialog(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        let Some(view) = &self.save_manager else {
+            return;
+        };
+        let port_id = view.data.port_id.clone();
+        let catalog = self.snapshot.catalog.clone();
+        let current = vl_services::saves_ops::save_dir(
+            &self.snapshot.local_root,
+            &self.snapshot.settings,
+            &catalog,
+            &port_id,
+        );
+        let start = current.to_string_lossy().to_string();
+        let Some(folder) = self.pick_folder("Choose the port's save folder", Some(&start)) else {
+            return;
+        };
+        let root = self.snapshot.local_root.clone();
+        match vl_services::saves_ops::set_save_folder(
+            &root,
+            &catalog,
+            &port_id,
+            Some(&folder.to_string_lossy()),
+        ) {
+            Ok(settings) => {
+                self.snapshot.settings = settings;
+                self.reload_save_manager();
+                self.set_status(format!("Save folder set to {}", folder.display()), true, cx);
+            }
+            Err(error) => {
+                self.show_info("Could not change the save folder", error);
+                cx.notify();
+            }
+        }
+    }
+
+    pub fn use_recipe_save_folder(&mut self, cx: &mut Context<Self>) {
+        let Some(view) = &self.save_manager else {
+            return;
+        };
+        let port_id = view.data.port_id.clone();
+        let catalog = self.snapshot.catalog.clone();
+        let root = self.snapshot.local_root.clone();
+        match vl_services::saves_ops::set_save_folder(&root, &catalog, &port_id, None) {
+            Ok(settings) => {
+                self.snapshot.settings = settings;
+                self.reload_save_manager();
+                self.set_status("Using the recipe's save folder", true, cx);
+            }
+            Err(error) => {
+                self.show_info("Could not reset the save folder", error);
+                cx.notify();
+            }
+        }
+    }
+
+    pub fn apply_save_slot(
+        &mut self,
+        port_id: &str,
+        slot: &str,
+        auto: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let local_root = self.snapshot.local_root.clone();
+        let settings = self.snapshot.settings.clone();
+        let catalog = self.snapshot.catalog.clone();
+        let assets = self.snapshot.assets.clone();
+        let port_id = port_id.to_owned();
+        let slot = slot.to_owned();
+        let task = format!("save-apply:{port_id}");
+        self.start_task(
+            &task,
+            "Restoring save",
+            None,
+            RefreshKind::Saves,
+            cx,
+            move |reporter| {
+                if auto {
+                    vl_services::saves_ops::apply_auto(
+                        &local_root,
+                        &settings,
+                        &catalog,
+                        &port_id,
+                        &slot,
+                        reporter,
+                    )
+                } else {
+                    let _ = &assets;
+                    vl_services::saves_ops::apply_slot(
+                        &local_root,
+                        &settings,
+                        &catalog,
+                        &port_id,
+                        &slot,
+                        reporter,
+                    )
+                }
+            },
+        );
+    }
+
+    pub fn export_save_slot(
+        &mut self,
+        port_id: &str,
+        slot: &str,
+        auto: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(target) = self.pick_save_file("Export save", &format!("{slot}.zip")) else {
+            return;
+        };
+        let root = self.snapshot.local_root.clone();
+        let settings = self.snapshot.settings.clone();
+        let catalog = self.snapshot.catalog.clone();
+        let result = if auto {
+            vl_services::saves_ops::export_auto(&root, &settings, port_id, slot, &target)
+        } else {
+            vl_services::saves_ops::export_slot(&root, &settings, &catalog, port_id, slot, &target)
+        };
+        match result {
+            Ok(message) => self.set_status(message, true, cx),
+            Err(error) => {
+                self.show_info("Could not export the save", error);
+                cx.notify();
+            }
+        }
+    }
+
+    pub fn delete_save_slot_action(
+        &mut self,
+        port_id: &str,
+        slot: &str,
+        auto: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let root = self.snapshot.local_root.clone();
+        let settings = self.snapshot.settings.clone();
+        let catalog = self.snapshot.catalog.clone();
+        let result = if auto {
+            vl_services::saves_ops::delete_auto(&root, &settings, port_id, slot)
+        } else {
+            vl_services::saves_ops::delete_slot(&root, &settings, &catalog, port_id, slot)
+        };
+        match result {
+            Ok(message) => {
+                self.reload_save_manager();
+                self.set_status(message, true, cx);
+            }
+            Err(error) => {
+                self.show_info("Could not delete the save", error);
+                cx.notify();
+            }
+        }
+    }
+
+    pub fn add_premade_slot(&mut self, port_id: &str, name: &str, cx: &mut Context<Self>) {
+        let root = self.snapshot.local_root.clone();
+        let settings = self.snapshot.settings.clone();
+        let catalog = self.snapshot.catalog.clone();
+        let assets = self.snapshot.assets.clone();
+        match vl_services::saves_ops::add_premade(
+            &root,
+            &settings,
+            &catalog,
+            assets.as_ref(),
+            port_id,
+            name,
+        ) {
+            Ok(message) => {
+                self.reload_save_manager();
+                self.set_status(message, true, cx);
+            }
+            Err(error) => {
+                self.show_info("Could not add the save", error);
+                cx.notify();
+            }
+        }
+    }
+
+    pub fn add_other_slot(
+        &mut self,
+        port_id: &str,
+        other_port: &str,
+        slot: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let root = self.snapshot.local_root.clone();
+        let settings = self.snapshot.settings.clone();
+        let catalog = self.snapshot.catalog.clone();
+        match vl_services::saves_ops::add_other(
+            &root, &settings, &catalog, port_id, other_port, slot,
+        ) {
+            Ok(message) => {
+                self.reload_save_manager();
+                self.set_status(message, true, cx);
+            }
+            Err(error) => {
+                self.show_info("Could not copy the save", error);
+                cx.notify();
+            }
+        }
+    }
+
+    // ---- tools -----------------------------------------------------------------------------------
+
+    pub fn open_tools(&mut self, port_id: &str, cx: &mut Context<Self>) {
+        let name = self
+            .ports
+            .find(port_id)
+            .map(|row| row.name.clone())
+            .unwrap_or_else(|| port_id.to_owned());
+        let Some(recipe) = vl_services::store::recipe_for_id(&self.snapshot.catalog, port_id)
+        else {
+            self.show_info(
+                "No install recipe",
+                "This port has no tools without a recipe.",
+            );
+            cx.notify();
+            return;
+        };
+        let _ = recipe;
+        self.tools = Some(ToolsView {
+            port_id: port_id.to_owned(),
+            port_name: name,
+            ..Default::default()
+        });
+        self.reload_tools();
+        cx.notify();
+    }
+
+    pub fn tools_action<F>(
+        &mut self,
+        label: &str,
+        refresh: RefreshKind,
+        cx: &mut Context<Self>,
+        work: F,
+    ) where
+        F: FnOnce(&Reporter) -> Result<String, String> + Send + 'static,
+    {
+        self.start_task("tools", label, None, refresh, cx, work);
+    }
+
+    // ---- play / sessions / updates ---------------------------------------------------------------
+
+    pub fn session_ports(&self) -> Vec<(String, String)> {
+        let mut ports: Vec<(String, String)> = Vec::new();
+        for report in &self.sessions.reports {
+            let id = if report.port_id.trim().is_empty() {
+                report.port_name.trim().to_owned()
+            } else {
+                report.port_id.trim().to_owned()
+            };
+            if id.is_empty()
+                || ports
+                    .iter()
+                    .any(|(known, _)| known.eq_ignore_ascii_case(&id))
+            {
+                continue;
+            }
+            let name = if report.port_name.trim().is_empty() {
+                id.clone()
+            } else {
+                report.port_name.trim().to_owned()
+            };
+            ports.push((id, name));
+        }
+        ports.sort_by_key(|(_, name)| name.to_lowercase());
+        ports
+    }
+
+    pub fn visible_sessions(&self) -> Vec<vl_services::sessions::SessionReport> {
+        let now = vl_services::store::now_unix() as f64;
+        let window = match self.sessions_filter_range {
+            1 => Some(7.0 * 86400.0),
+            2 => Some(30.0 * 86400.0),
+            _ => None,
+        };
+        let mut reports: Vec<vl_services::sessions::SessionReport> = self
+            .sessions
+            .reports
+            .iter()
+            .filter(|report| match self.sessions_filter_port.as_deref() {
+                Some(port) => {
+                    report.port_id.eq_ignore_ascii_case(port)
+                        || report.port_name.eq_ignore_ascii_case(port)
+                }
+                None => true,
+            })
+            .filter(|report| match window {
+                Some(seconds) if report.started > 0.0 => now - report.started <= seconds,
+                _ => true,
+            })
+            .cloned()
+            .collect();
+        match self.sessions_sort {
+            1 => reports.sort_by(|a, b| {
+                a.started
+                    .partial_cmp(&b.started)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            }),
+            2 => reports.sort_by(|a, b| {
+                b.avg_fps
+                    .partial_cmp(&a.avg_fps)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            }),
+            3 => reports.sort_by(|a, b| {
+                b.seconds
+                    .partial_cmp(&a.seconds)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            }),
+            _ => reports.sort_by(|a, b| {
+                b.started
+                    .partial_cmp(&a.started)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            }),
+        }
+        reports
+    }
+
+    pub fn share_session_action(
+        &mut self,
+        report: &vl_services::sessions::SessionReport,
+        cx: &mut Context<Self>,
+    ) {
+        let share_on = self
+            .snapshot
+            .settings
+            .raw("shareData")
+            .and_then(Value::as_bool)
+            == Some(true);
+        if !share_on {
+            self.show_info(
+                "Sharing is off",
+                "Turn on “Share anonymous counts and reviews with the Vice Board” in Settings → General before sharing a session.",
+            );
+            cx.notify();
+            return;
+        }
+        let local_root = self.snapshot.local_root.clone();
+        let settings = self.snapshot.settings.clone();
+        let report = report.clone();
+        let task = format!("share:{}", report.key);
+        self.start_task(
+            &task,
+            "Sharing the session",
+            None,
+            RefreshKind::None,
+            cx,
+            move |reporter| {
+                reporter.progress(None, "Sending the report");
+                let shots: Vec<vl_services::board::SessionShot> = report
+                    .shots
+                    .iter()
+                    .take(5)
+                    .enumerate()
+                    .map(|(index, path)| {
+                        let resolved = if std::path::Path::new(path).is_absolute() {
+                            PathBuf::from(path)
+                        } else {
+                            local_root.join(path)
+                        };
+                        vl_services::board::SessionShot {
+                            path: resolved.to_string_lossy().to_string(),
+                            at: report.shot_seconds.get(index).copied().unwrap_or(0.0),
+                        }
+                    })
+                    .filter(|shot| std::path::Path::new(&shot.path).is_file())
+                    .collect();
+                vl_services::board::share_session(&local_root, &settings, &report, &shots)
+            },
+        );
+    }
+
+    pub fn submit_review_action(
+        &mut self,
+        port_id: &str,
+        stars: i64,
+        build: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let share_on = self
+            .snapshot
+            .settings
+            .raw("shareData")
+            .and_then(Value::as_bool)
+            == Some(true);
+        if !share_on {
+            self.show_info(
+                "Sharing is off",
+                "Turn on sharing in Settings → General before sending a review to the Vice Board.",
+            );
+            cx.notify();
+            return;
+        }
+        let local_root = self.snapshot.local_root.clone();
+        let settings = self.snapshot.settings.clone();
+        let port_id = port_id.to_owned();
+        let build = build.to_owned();
+        let task = format!("review:{port_id}");
+        self.start_task(
+            &task,
+            format!("Sending review for {port_id}"),
+            None,
+            RefreshKind::None,
+            cx,
+            move |reporter| {
+                reporter.progress(None, "Sending the review");
+                let request = vl_services::board::ReviewRequest {
+                    port: port_id.clone(),
+                    verdict: stars,
+                    build: (!build.trim().is_empty()).then_some(build.clone()),
+                    ..Default::default()
+                };
+                vl_services::board::submit_review(&local_root, &settings, &request)
+            },
+        );
+    }
+
+    pub fn check_updates_action(&mut self, cx: &mut Context<Self>) {
+        if self.tasks.contains_key("updates") {
+            return;
+        }
+        let local_root = self.snapshot.local_root.clone();
+        self.tasks.insert(
+            "updates".to_owned(),
+            TaskView {
+                label: "Checking for updates".to_owned(),
+                detail: String::new(),
+                percent: None,
+            },
+        );
+        let reporter = Reporter::new(self.tx.clone(), "updates", None);
+        let settings = self.snapshot.settings.clone();
+        let catalog = self.snapshot.catalog.clone();
+        let rows = self.ports.rows.clone();
+        let update_result = self.update_result.clone();
+        cx.background_executor()
+            .spawn(async move {
+                let app = vl_services::updater::check_app_update(&settings);
+                let now = vl_services::store::now_iso();
+                let _ = vl_services::store::set_setting(
+                    &local_root,
+                    "lastCheckUtc",
+                    Value::String(now),
+                );
+                let mut lines = Vec::new();
+                match app {
+                    Ok(info) if info.available => {
+                        lines.push(format!("ViceLauncher {} is available.", info.version));
+                        if let Ok(mut guard) = update_result.lock() {
+                            *guard = Some(info);
+                        }
+                    }
+                    Ok(_) => {
+                        lines.push("ViceLauncher is up to date.".to_owned());
+                    }
+                    Err(error) => lines.push(format!("App update check failed: {error}")),
+                }
+                let mut updates = 0;
+                for row in rows.iter().filter(|row| row.installed) {
+                    if let Ok(info) = vl_services::updater::check_port_update(
+                        &settings,
+                        &catalog,
+                        &row.id,
+                        &row.installed_ref,
+                    ) && info.update_available
+                    {
+                        updates += 1;
+                        lines.push(format!("{}: {} is available.", row.name, info.latest));
+                    }
+                }
+                if updates == 0 {
+                    lines.push("Installed ports are up to date.".to_owned());
+                }
+                reporter.done(Ok(lines.join("\n")), RefreshKind::Settings);
+            })
+            .detach();
+        cx.notify();
+    }
+
+    // ---- dialog handling -------------------------------------------------------------------------
+
+    pub fn dialog_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let key = event.keystroke.key.as_str();
+        let Some(dialog) = self.dialog.as_mut() else {
+            return;
+        };
+        match key {
+            "escape" => {
+                self.dialog = None;
+                window.focus(&self.input_focus, cx);
+                cx.notify();
+            }
+            "enter" => {
+                if dialog.action.is_some() {
+                    self.submit_dialog(window, cx);
+                } else {
+                    self.dialog = None;
+                    window.focus(&self.input_focus, cx);
+                    cx.notify();
+                }
+            }
+            "backspace" => {
+                if let Some(field) = dialog.fields.get_mut(dialog.active_field) {
+                    field.value.pop();
+                }
+                cx.notify();
+            }
+            "space" => {
+                if let Some(field) = dialog.fields.get_mut(dialog.active_field) {
+                    field.value.push(' ');
+                }
+                cx.notify();
+            }
+            "tab" => {
+                let count = dialog.fields.len();
+                if count > 1 {
+                    dialog.active_field = (dialog.active_field + 1) % count;
+                }
+                cx.notify();
+            }
+            _ => {
+                let typed = event
+                    .keystroke
+                    .key_char
+                    .as_deref()
+                    .or_else(|| (key.chars().count() == 1).then_some(key));
+                if let Some(text) = typed
+                    && !event.keystroke.modifiers.control
+                    && !event.keystroke.modifiers.alt
+                    && let Some(field) = dialog.fields.get_mut(dialog.active_field)
+                {
+                    field.value.push_str(text);
+                    cx.notify();
+                }
+            }
+        }
+    }
+
+    pub fn submit_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(dialog) = self.dialog.take() else {
+            return;
+        };
+        window.focus(&self.input_focus, cx);
+        let Some(action) = dialog.action else {
+            cx.notify();
+            return;
+        };
+        let value = |index: usize| -> String {
+            dialog
+                .fields
+                .get(index)
+                .map(|field| field.value.trim().to_owned())
+                .unwrap_or_default()
+        };
+        match action {
+            DialogAction::CaptureSave { port_id } => {
+                let name = value(0);
+                let note = value(1);
+                let name = if name.is_empty() {
+                    "Save".to_owned()
+                } else {
+                    name
+                };
+                let root = self.snapshot.local_root.clone();
+                let settings = self.snapshot.settings.clone();
+                let catalog = self.snapshot.catalog.clone();
+                let task = format!("save-capture:{port_id}");
+                self.start_task(
+                    &task,
+                    "Saving current save",
+                    None,
+                    RefreshKind::Saves,
+                    cx,
+                    move |reporter| {
+                        vl_services::saves_ops::capture(
+                            &root, &settings, &catalog, &port_id, &name, &note, reporter,
+                        )
+                    },
+                );
+            }
+            DialogAction::ImportSave { port_id, source } => {
+                let name = value(0);
+                let note = value(1);
+                let name = if name.is_empty() {
+                    "Imported save".to_owned()
+                } else {
+                    name
+                };
+                let root = self.snapshot.local_root.clone();
+                let settings = self.snapshot.settings.clone();
+                let catalog = self.snapshot.catalog.clone();
+                let task = format!("save-import:{port_id}");
+                self.start_task(
+                    &task,
+                    "Importing save",
+                    None,
+                    RefreshKind::Saves,
+                    cx,
+                    move |reporter| {
+                        vl_services::saves_ops::import(
+                            &root, &settings, &catalog, &port_id, &source, &name, &note, reporter,
+                        )
+                    },
+                );
+            }
+            DialogAction::RenameSlot { port_id, slot } => {
+                let new_name = value(0);
+                let note = value(1);
+                let root = self.snapshot.local_root.clone();
+                let settings = self.snapshot.settings.clone();
+                let catalog = self.snapshot.catalog.clone();
+                match vl_services::saves_ops::rename_slot(
+                    &root, &settings, &catalog, &port_id, &slot, &new_name, &note,
+                ) {
+                    Ok(message) => {
+                        self.reload_save_manager();
+                        self.set_status(message, true, cx);
+                    }
+                    Err(error) => {
+                        self.show_info("Could not rename the save", error);
+                        cx.notify();
+                    }
+                }
+            }
+            DialogAction::DeleteSlot { port_id, slot } => {
+                self.delete_save_slot_action(&port_id, &slot, false, cx);
+            }
+            DialogAction::DeleteAuto { port_id, archive } => {
+                self.delete_save_slot_action(&port_id, &archive, true, cx);
+            }
+            DialogAction::Review { port_id, stars } => {
+                let build = value(0);
+                let stars = dialog.select_stars.unwrap_or(stars);
+                self.submit_review_action(&port_id, stars, &build, cx);
+            }
+            DialogAction::CustomMod { port_id, source } => {
+                let name = value(0);
+                let name = if name.is_empty() {
+                    "Custom mod".to_owned()
+                } else {
+                    name
+                };
+                self.install_custom_mod_action(&port_id, source, &name, cx);
+            }
+            DialogAction::CustomModPick { source } => {
+                let port_id = value(0);
+                let name = value(1);
+                if port_id.is_empty() {
+                    self.show_info(
+                        "Pick a port",
+                        "Enter the id of an installed port for this mod.",
+                    );
+                    cx.notify();
+                    return;
+                }
+                let name = if name.is_empty() {
+                    source
+                        .file_stem()
+                        .map(|stem| stem.to_string_lossy().to_string())
+                        .unwrap_or_else(|| "Custom mod".to_owned())
+                } else {
+                    name
+                };
+                self.install_custom_mod_action(&port_id, source, &name, cx);
+            }
+            DialogAction::Uninstall { port_id } => {
+                self.uninstall_port(&port_id, cx);
+            }
+            DialogAction::ProxyAddress => {
+                let url = value(0);
+                let valid =
+                    url.starts_with("http://") && url.len() > 7 && !url[7..].starts_with('/');
+                if !valid {
+                    self.dialog = Some(DialogState::info(
+                        "That address is not supported",
+                        "Use http://host:port (for example http://127.0.0.1:8080). One HTTP proxy carries HTTPS sites too.",
+                    ));
+                    self.dialog_needs_focus = true;
+                    cx.notify();
+                    return;
+                }
+                self.set_setting("proxyUrl", Value::String(url), cx);
+                self.set_status("Proxy address saved", true, cx);
+            }
+            DialogAction::ShotMinutes => {
+                let raw = value(0);
+                match raw.parse::<f64>() {
+                    Ok(minutes) if minutes > 0.0 && minutes <= 1440.0 => {
+                        self.set_setting("sessionShotMinutes", json!(minutes), cx);
+                        self.set_status("Screenshot interval saved", true, cx);
+                    }
+                    _ => {
+                        self.show_info(
+                            "Use a positive number",
+                            "Enter the minutes between screenshots, for example 12 or 0.5.",
+                        );
+                        cx.notify();
+                    }
+                }
+            }
+            DialogAction::SaveKeep => {
+                let raw = value(0);
+                match raw.parse::<i64>() {
+                    Ok(keep) if (1..=50).contains(&keep) => {
+                        self.set_setting("autoSaveKeep", json!(keep), cx);
+                        self.set_status("Backup limit saved", true, cx);
+                    }
+                    _ => {
+                        self.show_info(
+                            "Use a whole number",
+                            "Enter how many automatic backups to keep per port (1 to 50).",
+                        );
+                        cx.notify();
+                    }
+                }
+            }
+            DialogAction::GpuAdapter => {
+                let raw = value(0);
+                let value = if raw.is_empty() {
+                    Value::Null
+                } else {
+                    Value::String(raw)
+                };
+                self.set_setting("gpuAdapter", value, cx);
+                self.reload_ports();
+                self.set_status("Graphics card preference saved", true, cx);
+            }
+            DialogAction::LaunchArgs { port_id } => {
+                let root = self.snapshot.local_root.clone();
+                let settings = self.snapshot.settings.clone();
+                let mut prefs = vl_services::store::load_prefs(&root, &settings, &port_id);
+                prefs.args = value(0);
+                match vl_services::store::save_prefs(&root, &settings, &port_id, &prefs) {
+                    Ok(()) => {
+                        self.reload_tools();
+                        self.set_status("Launch arguments saved", true, cx);
+                    }
+                    Err(error) => {
+                        self.show_info("Could not save the arguments", error.to_string());
+                        cx.notify();
+                    }
+                }
+            }
+            DialogAction::SavePreset { port_id } => {
+                let name = value(0);
+                if name.is_empty() {
+                    self.show_info("A preset needs a name", "Enter a name for this preset.");
+                    cx.notify();
+                    return;
+                }
+                let root = self.snapshot.local_root.clone();
+                let settings = self.snapshot.settings.clone();
+                let mut prefs = vl_services::store::load_prefs(&root, &settings, &port_id);
+                let entry = json!({
+                    "name": prefs.active_preset.clone(),
+                    "args": prefs.args.clone(),
+                    "env": prefs.env.clone(),
+                });
+                let mut entry = entry;
+                entry["name"] = Value::String(name.clone());
+                prefs.presets.retain(|preset| {
+                    preset
+                        .get("name")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_lowercase()
+                        != name.to_lowercase()
+                });
+                prefs.presets.push(entry);
+                prefs.active_preset = name.clone();
+                match vl_services::store::save_prefs(&root, &settings, &port_id, &prefs) {
+                    Ok(()) => {
+                        self.reload_tools();
+                        self.set_status(format!("Preset {name} saved"), true, cx);
+                    }
+                    Err(error) => {
+                        self.show_info("Could not save the preset", error.to_string());
+                        cx.notify();
+                    }
+                }
+            }
+            DialogAction::RepoOverride { port_id } => {
+                let raw = value(0);
+                let mut settings = self.snapshot.settings.clone();
+                let mut map = settings
+                    .raw("repoOverrides")
+                    .and_then(Value::as_object)
+                    .cloned()
+                    .unwrap_or_default();
+                map.retain(|key, _| !key.eq_ignore_ascii_case(&port_id));
+                if !raw.is_empty() {
+                    map.insert(port_id.clone(), Value::String(raw));
+                }
+                settings.set("repoOverrides", Value::Object(map));
+                match vl_services::store::save_settings(&self.snapshot.local_root, &settings) {
+                    Ok(()) => {
+                        self.snapshot.settings = settings;
+                        self.reload_tools();
+                        self.reload_ports();
+                        self.set_status("Repository link saved", true, cx);
+                    }
+                    Err(error) => {
+                        self.show_info("Could not save the repository link", error.to_string());
+                        cx.notify();
+                    }
+                }
+            }
+            DialogAction::AddRunner => {
+                let name = value(0);
+                let repo = value(1);
+                let exe = value(2);
+                match crate::ui::actions::save_user_runner(
+                    &self.snapshot.local_root,
+                    &name,
+                    &repo,
+                    &exe,
+                ) {
+                    Ok(message) => {
+                        if let Some(assets) = &self.snapshot.assets
+                            && let Ok(catalog) = vl_services::catalog::load_catalog_with_local(
+                                assets,
+                                &self.snapshot.local_root,
+                            )
+                        {
+                            self.snapshot.catalog = catalog;
+                        }
+                        self.reload_ports();
+                        self.set_status(message, true, cx);
+                    }
+                    Err(error) => {
+                        self.show_info("Could not save the runner", error);
+                        cx.notify();
+                    }
+                }
+            }
+            DialogAction::PinVersion { port_id, tag } => {
+                let root = self.snapshot.local_root.clone();
+                let new_tag = value(0);
+                let _ = tag;
+                let tag = if new_tag.is_empty() {
+                    None
+                } else {
+                    Some(new_tag)
+                };
+                match vl_services::updater::set_port_version(&root, &port_id, tag.as_deref()) {
+                    Ok(settings) => {
+                        self.snapshot.settings = settings;
+                        self.reload_ports();
+                        self.set_status("Port version saved", true, cx);
+                    }
+                    Err(error) => {
+                        self.show_info("Could not pin the version", error);
+                        cx.notify();
+                    }
+                }
+            }
+            DialogAction::OptionValue { port_id, key } => {
+                let raw = value(0);
+                self.set_port_option(&port_id, &key, &raw, cx);
+            }
+            DialogAction::InstallAppUpdate => {
+                if let Some(info) = self.app_update.clone() {
+                    if info.asset_url.trim().is_empty() {
+                        self.show_info(
+                            "No installer available",
+                            "This release does not include an installer for this platform. Open the release page instead.",
+                        );
+                    } else {
+                        self.start_app_update_download(info, cx);
+                    }
+                }
+            }
+            DialogAction::EnvVars { port_id } => {
+                let raw = dialog
+                    .fields
+                    .first()
+                    .map(|field| field.value.clone())
+                    .unwrap_or_default();
+                let root = self.snapshot.local_root.clone();
+                let settings = self.snapshot.settings.clone();
+                let mut prefs = vl_services::store::load_prefs(&root, &settings, &port_id);
+                prefs.env.clear();
+                for line in raw.lines() {
+                    if let Some((key, value)) = line.split_once('=') {
+                        let key = key.trim();
+                        if !key.is_empty() {
+                            prefs.env.insert(key.to_owned(), value.trim().to_owned());
+                        }
+                    }
+                }
+                match vl_services::store::save_prefs(&root, &settings, &port_id, &prefs) {
+                    Ok(()) => {
+                        self.reload_tools();
+                        self.set_status("Environment variables saved", true, cx);
+                    }
+                    Err(error) => {
+                        self.show_info("Could not save the environment", error.to_string());
+                        cx.notify();
+                    }
+                }
+            }
+            DialogAction::ShaderCommand { port_id } => {
+                let exe = value(0);
+                let args = dialog
+                    .fields
+                    .get(1)
+                    .map(|field| field.value.trim().to_owned())
+                    .unwrap_or_default();
+                let root = self.snapshot.local_root.clone();
+                let settings = self.snapshot.settings.clone();
+                let mut prefs = vl_services::store::load_prefs(&root, &settings, &port_id);
+                prefs.shader_exe = exe;
+                prefs.shader_args = args;
+                match vl_services::store::save_prefs(&root, &settings, &port_id, &prefs) {
+                    Ok(()) => {
+                        self.reload_tools();
+                        self.set_status("Shader warm-up command saved", true, cx);
+                    }
+                    Err(error) => {
+                        self.show_info("Could not save the shader command", error.to_string());
+                        cx.notify();
+                    }
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn dialog_pick_field(&mut self, index: usize, cx: &mut Context<Self>) {
+        if let Some(dialog) = self.dialog.as_mut() {
+            dialog.active_field = index;
+        }
+        cx.notify();
+    }
+}
+
+/// Saves a simple user runner under `<local_root>/runners/<id>.json`.
+pub fn save_user_runner(
+    local_root: &std::path::Path,
+    name: &str,
+    repo: &str,
+    exe: &str,
+) -> Result<String, String> {
+    let name = name.trim();
+    let repo = repo.trim();
+    let exe = exe.trim();
+    if name.is_empty() || repo.is_empty() || exe.is_empty() {
+        return Err("A name, a repository and an executable are required.".to_owned());
+    }
+    let slug: String = {
+        let mut slug = String::new();
+        let mut last_dash = false;
+        for ch in name.to_lowercase().chars() {
+            if ch.is_ascii_alphanumeric() {
+                slug.push(ch);
+                last_dash = false;
+            } else if !last_dash {
+                slug.push('-');
+                last_dash = true;
+            }
+        }
+        slug.trim_matches('-').to_owned()
+    };
+    if slug.is_empty() {
+        return Err("That name has no letters or digits to make an id from.".to_owned());
+    }
+    let dir = local_root.join("runners");
+    std::fs::create_dir_all(&dir).map_err(|error| format!("{}: {error}", dir.display()))?;
+    let entry = json!({
+        "id": slug,
+        "name": name,
+        "repo": repo,
+        "branch": "main",
+        "approach": "Custom runner",
+        "gpu": [],
+        "notes": "",
+        "recipe": {
+            "id": slug,
+            "repo": repo,
+            "branch": "main",
+            "source": { "type": "release", "asset": "*.zip", "dest": "app" },
+            "run": { "exe": exe, "args": "", "workingDir": "" }
+        }
+    });
+    let path = dir.join(format!("{slug}.json"));
+    vl_services::store::atomic_write(
+        &path,
+        serde_json::to_string_pretty(&entry)
+            .unwrap_or_default()
+            .as_bytes(),
+    )
+    .map_err(|error| error.to_string())?;
+    Ok(format!("Runner {slug} saved"))
+}
+
+#[derive(Debug, Clone)]
+pub enum PrimaryAction {
+    None,
+    OpenPort(String),
+    PortPrimary(String),
+    Play(String),
+    CaptureSave(String),
+    ImportSaveZip(String),
+    ImportSaveFolder(String),
+}
+
+/// Styles the modal overlay so every dialog looks the same.
+pub fn modal_backdrop(p: &Palette, card: impl IntoElement) -> gpui::Stateful<Div> {
+    div()
+        .id("modal-backdrop")
+        .absolute()
+        .top(px(0.0))
+        .left(px(0.0))
+        .size_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(gpui::rgba(0x00000080))
+        .child(
+            div()
+                .w(px(480.0))
+                .max_w(gpui::relative(0.92))
+                .max_h(gpui::relative(0.88))
+                .id("modal-scroll")
+                .overflow_y_scroll()
+                .child(
+                    widgets::panel_card(p, 14.0)
+                        .p(px(20.0))
+                        .flex()
+                        .flex_col()
+                        .child(card),
+                ),
+        )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn user_runner_is_saved_with_slugged_id_and_recipe() {
+        let dir = std::env::temp_dir().join(format!(
+            "vl-runner-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|span| span.as_nanos())
+                .unwrap_or(0)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(save_user_runner(&dir, "", "owner/repo", "game.exe").is_err());
+        assert!(save_user_runner(&dir, "My Port!", "owner/repo", "game.exe").is_ok());
+        let path = dir.join("runners").join("my-port.json");
+        let raw = std::fs::read_to_string(&path).unwrap();
+        let value: Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(value["id"], "my-port");
+        assert_eq!(value["recipe"]["run"]["exe"], "game.exe");
+        let mut catalog = vl_services::catalog::Catalog::default();
+        let runner: vl_core::runner::Runner = serde_json::from_value(value).unwrap();
+        catalog.runners.push(runner);
+        assert_eq!(catalog.runners.len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn dialog_prompt_and_confirm_shapes() {
+        let confirm = DialogState::confirm("Title", "Body", "Do it", true, DialogAction::AddRunner);
+        assert_eq!(confirm.fields.len(), 0);
+        assert!(confirm.danger);
+        assert!(confirm.action.is_some());
+        let prompt = DialogState::prompt(
+            "Title",
+            "Body",
+            &["Name", "Note"],
+            &["a", ""],
+            "Save",
+            DialogAction::AddRunner,
+        );
+        assert_eq!(prompt.fields.len(), 2);
+        assert_eq!(prompt.fields[0].value, "a");
+        assert_eq!(prompt.fields[1].value, "");
+        let info = DialogState::info("Title", "Body");
+        assert!(info.action.is_none());
+    }
+}

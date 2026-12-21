@@ -62,6 +62,7 @@ fn collect(layout: &AssetLayout) -> (Vec<String>, u32) {
         check_workspace(),
     );
     check("port ids reject traversal and separators", check_port_ids());
+    check("runtime store keeps settings and state", check_store());
     check("platform capabilities match this OS", check_platform());
     check(
         "asset lookup covers dev and packaged layouts",
@@ -174,6 +175,42 @@ fn check_port_ids() -> Result<(), String> {
     } else {
         Err("port id validation accepted a traversal id or rejected a normal one".to_owned())
     }
+}
+
+fn check_store() -> Result<(), String> {
+    let root = env::temp_dir().join(format!(
+        "vl-selftest-store-{}-{}",
+        std::process::id(),
+        crate::store::now_unix()
+    ));
+    let _ = fs::remove_dir_all(&root);
+    let result = (|| -> Result<(), String> {
+        let mut settings = Settings::empty();
+        settings.set_theme("nord");
+        settings.set("futureKnob", serde_json::json!({"keep": [1, 2, 3]}));
+        crate::store::save_settings(&root, &settings).map_err(|error| error.to_string())?;
+        let loaded = crate::store::load_settings(&root);
+        if loaded.theme() != "nord" || loaded.raw("futureKnob").is_none() {
+            return Err("settings round-trip lost data".to_owned());
+        }
+        let state_root = root.clone();
+        let state_settings = Settings::parse(r#"{"workspaceRoot":"/tmp/vl-selftest-ws"}"#)
+            .map_err(|error| error.to_string())?;
+        crate::store::update_state(
+            &state_root,
+            &state_settings,
+            "selftest",
+            &[("phase", serde_json::json!("Ready"))],
+        )
+        .map_err(|error| error.to_string())?;
+        let state = crate::store::load_state(&state_root, &state_settings, "selftest");
+        if state.get("phase").and_then(|value| value.as_str()) != Some("Ready") {
+            return Err("state.json update did not persist".to_owned());
+        }
+        Ok(())
+    })();
+    let _ = fs::remove_dir_all(&root);
+    result
 }
 
 fn check_platform() -> Result<(), String> {

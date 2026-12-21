@@ -154,17 +154,86 @@ fn title_with_badge(name: String, badge_text: Option<String>, p: &Palette) -> Di
 }
 
 fn slot_list_row(
+    app: &LauncherApp,
     section: &'static str,
     index: usize,
     row: &SaveSlotRow,
     p: &Palette,
+    cx: &mut Context<LauncherApp>,
 ) -> AnyElement {
-    let buttons = vec![
-        small_button(format!("save-{section}-{index}-restore"), "Restore", 0, p).into_any_element(),
-        small_button(format!("save-{section}-{index}-export"), "Export…", 1, p).into_any_element(),
-        small_button(format!("save-{section}-{index}-rename"), "Rename…", 1, p).into_any_element(),
-        small_button(format!("save-{section}-{index}-delete"), "Delete", 2, p).into_any_element(),
-    ];
+    let port_id = app
+        .save_manager
+        .as_ref()
+        .map(|view| view.data.port_id.clone())
+        .unwrap_or_default();
+    let archive = if row.archive.is_empty() {
+        row.name.clone()
+    } else {
+        row.archive.clone()
+    };
+    let slot = archive.clone();
+    let restore = small_button(format!("save-{section}-{index}-restore"), "Restore", 0, p)
+        .on_click(cx.listener({
+            let port_id = port_id.clone();
+            let slot = slot.clone();
+            move |this, _, _, cx| this.apply_save_slot(&port_id, &slot, false, cx)
+        }))
+        .into_any_element();
+    let export = small_button(format!("save-{section}-{index}-export"), "Export…", 1, p)
+        .on_click(cx.listener({
+            let port_id = port_id.clone();
+            let slot = slot.clone();
+            move |this, _, _, cx| this.export_save_slot(&port_id, &slot, false, cx)
+        }))
+        .into_any_element();
+    let rename = small_button(format!("save-{section}-{index}-rename"), "Rename…", 1, p)
+        .on_click(cx.listener({
+            let port_id = port_id.clone();
+            let slot = slot.clone();
+            let name = row.name.clone();
+            let note = row.note.clone();
+            move |this, _, window, cx| {
+                this.open_dialog(
+                    super::actions::DialogState::prompt(
+                        format!("Rename {name}"),
+                        "Changes the name and note shown for this save.",
+                        &["Name", "Note"],
+                        &[&name, &note],
+                        "Save",
+                        super::actions::DialogAction::RenameSlot {
+                            port_id: port_id.clone(),
+                            slot: slot.clone(),
+                        },
+                    ),
+                    window,
+                    cx,
+                );
+            }
+        }))
+        .into_any_element();
+    let delete = small_button(format!("save-{section}-{index}-delete"), "Delete", 2, p)
+        .on_click(cx.listener({
+            let port_id = port_id.clone();
+            let slot = slot.clone();
+            let name = row.name.clone();
+            move |this, _, window, cx| {
+                this.open_dialog(
+                    super::actions::DialogState::confirm(
+                        format!("Delete {name}?"),
+                        "This removes the zip from your saves library. The current save folder is not changed.",
+                        "Delete",
+                        true,
+                        super::actions::DialogAction::DeleteSlot {
+                            port_id: port_id.clone(),
+                            slot: slot.clone(),
+                        },
+                    ),
+                    window,
+                    cx,
+                );
+            }
+        }))
+        .into_any_element();
     let title = div()
         .text_size(px(13.0))
         .font_weight(FontWeight::SEMIBOLD)
@@ -175,48 +244,120 @@ fn slot_list_row(
         format!("save-{section}-row-{index}"),
         title,
         row.detail.clone(),
-        buttons,
+        vec![restore, export, rename, delete],
         p,
     )
 }
 
 fn add_row(
+    app: &LauncherApp,
     section: &'static str,
     index: usize,
     port_badge: Option<String>,
     row: &SaveSlotRow,
     p: &Palette,
+    cx: &mut Context<LauncherApp>,
 ) -> AnyElement {
+    let port_id = app
+        .save_manager
+        .as_ref()
+        .map(|view| view.data.port_id.clone())
+        .unwrap_or_default();
     let title = title_with_badge(row.name.clone(), port_badge, p);
-    let buttons = vec![
-        small_button(
-            format!("save-{section}-{index}-add"),
-            "Add to my saves",
-            0,
-            p,
-        )
-        .into_any_element(),
-    ];
+    let add = small_button(
+        format!("save-{section}-{index}-add"),
+        "Add to my saves",
+        0,
+        p,
+    )
+    .on_click(cx.listener({
+        let port_id = port_id.clone();
+        let row = row.clone();
+        move |this, _, _, cx| {
+            if section == "premades" {
+                this.add_premade_slot(&port_id, &row.name, cx);
+            } else {
+                let other = row.other_port.clone();
+                let slot = if row.archive.is_empty() {
+                    row.name.clone()
+                } else {
+                    row.archive.clone()
+                };
+                this.add_other_slot(&port_id, &other, &slot, cx);
+            }
+        }
+    }))
+    .into_any_element();
     row_shell(
         format!("save-{section}-row-{index}"),
         title,
         row.detail.clone(),
-        buttons,
+        vec![add],
         p,
     )
 }
 
-fn auto_row(section: &'static str, index: usize, row: &SaveSlotRow, p: &Palette) -> AnyElement {
-    let buttons = vec![
-        small_button(format!("save-{section}-{index}-restore"), "Restore", 0, p).into_any_element(),
-        small_button(format!("save-{section}-{index}-export"), "Export…", 1, p).into_any_element(),
-        small_button(format!("save-{section}-{index}-delete"), "Delete", 2, p).into_any_element(),
-    ];
+fn auto_row(
+    app: &LauncherApp,
+    section: &'static str,
+    index: usize,
+    row: &SaveSlotRow,
+    p: &Palette,
+    cx: &mut Context<LauncherApp>,
+) -> AnyElement {
+    let port_id = app
+        .save_manager
+        .as_ref()
+        .map(|view| view.data.port_id.clone())
+        .unwrap_or_default();
+    let archive = if row.archive.is_empty() {
+        row.name.clone()
+    } else {
+        row.archive.clone()
+    };
+    let slot = archive.clone();
+    let restore = small_button(format!("save-{section}-{index}-restore"), "Restore", 0, p)
+        .on_click(cx.listener({
+            let port_id = port_id.clone();
+            let slot = slot.clone();
+            move |this, _, _, cx| this.apply_save_slot(&port_id, &slot, true, cx)
+        }))
+        .into_any_element();
+    let export = small_button(format!("save-{section}-{index}-export"), "Export…", 1, p)
+        .on_click(cx.listener({
+            let port_id = port_id.clone();
+            let slot = slot.clone();
+            move |this, _, _, cx| this.export_save_slot(&port_id, &slot, true, cx)
+        }))
+        .into_any_element();
+    let delete = small_button(format!("save-{section}-{index}-delete"), "Delete", 2, p)
+        .on_click(cx.listener({
+            let port_id = port_id.clone();
+            let slot = slot.clone();
+            let name = row.name.clone();
+            move |this, _, window, cx| {
+                this.open_dialog(
+                    super::actions::DialogState::confirm(
+                        format!("Delete {name}?"),
+                        "This removes the automatic backup zip from disk.",
+                        "Delete",
+                        true,
+                        super::actions::DialogAction::DeleteAuto {
+                            port_id: port_id.clone(),
+                            archive: slot.clone(),
+                        },
+                    ),
+                    window,
+                    cx,
+                );
+            }
+        }))
+        .into_any_element();
     row_shell(
         format!("save-{section}-row-{index}"),
         title_with_badge(row.name.clone(), Some("AUTO".to_owned()), p),
         row.detail.clone(),
-        buttons,
+        vec![restore, export, delete],
         p,
     )
 }
@@ -226,6 +367,24 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
         return div().size_full().into_any_element();
     };
     let data = &view.data;
+    let port_id = data.port_id.clone();
+    let save_dir = vl_services::saves_ops::save_dir(
+        &app.snapshot.local_root,
+        &app.snapshot.settings,
+        &app.snapshot.catalog,
+        &port_id,
+    );
+    let my_saves_dir = app.snapshot.local_root.join("saves").join(&port_id);
+    let status_text = app
+        .status_message
+        .as_ref()
+        .map(|message| message.text.clone())
+        .unwrap_or_default();
+    let status_color = app
+        .status_message
+        .as_ref()
+        .map(|message| if message.ok { p.muted } else { p.danger })
+        .unwrap_or(p.muted);
 
     let header = div()
         .flex()
@@ -283,7 +442,12 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                                     8.0,
                                     3.0,
                                 )
-                                .mr(px(6.0)),
+                                .mr(px(6.0))
+                                .on_click(cx.listener(
+                                    |this, _, _, cx| {
+                                        this.use_recipe_save_folder(cx);
+                                    },
+                                )),
                             )
                         })
                         .child(
@@ -293,7 +457,12 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                                 "Change",
                                 p,
                             )
-                            .text_size(px(11.5)),
+                            .text_size(px(11.5))
+                            .on_click(cx.listener(
+                                |this, _, window, cx| {
+                                    this.change_save_folder_dialog(window, cx);
+                                },
+                            )),
                         ),
                 ),
         );
@@ -311,7 +480,7 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                 .flex()
                 .items_center()
                 .gap(px(8.0))
-                .child(app.primary_button(
+                .child(app.primary_button_ext(
                     "save-current",
                     "Save current",
                     Some("icons/save.svg"),
@@ -320,45 +489,89 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                     16.0,
                     7.0,
                     None,
-                    None,
+                    super::actions::PrimaryAction::CaptureSave(port_id.clone()),
                     cx,
                 ))
-                .child(widgets::secondary_icon_button_sized(
-                    "save-import-zip",
-                    "icons/package.svg",
-                    "Import zip",
-                    p,
-                    13.0,
-                    12.0,
-                    6.0,
-                ))
-                .child(widgets::secondary_icon_button_sized(
-                    "save-import-folder",
-                    "icons/folder.svg",
-                    "Import folder",
-                    p,
-                    13.0,
-                    12.0,
-                    6.0,
-                )),
+                .child(
+                    widgets::secondary_icon_button_sized(
+                        "save-import-zip",
+                        "icons/package.svg",
+                        "Import zip",
+                        p,
+                        13.0,
+                        12.0,
+                        6.0,
+                    )
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.import_save_zip_dialog(window, cx);
+                    })),
+                )
+                .child(
+                    widgets::secondary_icon_button_sized(
+                        "save-import-folder",
+                        "icons/folder.svg",
+                        "Import folder",
+                        p,
+                        13.0,
+                        12.0,
+                        6.0,
+                    )
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.import_save_folder_dialog(window, cx);
+                    })),
+                ),
         )
         .child(
             div()
                 .flex()
                 .items_center()
                 .gap(px(8.0))
-                .child(widgets::ghost_icon_button(
-                    "save-my-folder",
-                    "icons/folder.svg",
-                    "My saves folder",
-                    p,
-                ))
-                .child(widgets::ghost_icon_button(
-                    "save-open-folder",
-                    "icons/folder.svg",
-                    "Open save folder",
-                    p,
-                )),
+                .child(
+                    widgets::ghost_icon_button(
+                        "save-my-folder",
+                        "icons/folder.svg",
+                        "My saves folder",
+                        p,
+                    )
+                    .on_click(cx.listener({
+                        let dir = my_saves_dir.clone();
+                        move |this, _, _, cx| {
+                            let _ = std::fs::create_dir_all(&dir);
+                            match vl_platform::open_path(&dir) {
+                                Ok(()) => {
+                                    this.set_status(format!("Opened {}", dir.display()), true, cx)
+                                }
+                                Err(error) => {
+                                    this.show_info("Could not open the saves folder", error);
+                                    cx.notify();
+                                }
+                            }
+                        }
+                    })),
+                )
+                .child(
+                    widgets::ghost_icon_button(
+                        "save-open-folder",
+                        "icons/folder.svg",
+                        "Open save folder",
+                        p,
+                    )
+                    .on_click(cx.listener({
+                        let dir = save_dir.clone();
+                        move |this, _, _, cx| {
+                            let _ = std::fs::create_dir_all(&dir);
+                            match vl_platform::open_path(&dir) {
+                                Ok(()) => {
+                                    this.set_status(format!("Opened {}", dir.display()), true, cx)
+                                }
+                                Err(error) => {
+                                    this.show_info("Could not open the save folder", error);
+                                    cx.notify();
+                                }
+                            }
+                        }
+                    })),
+                ),
         );
 
     let mut library = div()
@@ -387,7 +600,7 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
         ));
     } else {
         for (index, row) in data.slots.iter().enumerate() {
-            library = library.child(slot_list_row("slots", index, row, p));
+            library = library.child(slot_list_row(app, "slots", index, row, p, cx));
         }
     }
 
@@ -404,7 +617,7 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
             p,
         ));
         for (index, row) in data.autos.iter().enumerate() {
-            library = library.child(auto_row("autos", index, row, p));
+            library = library.child(auto_row(app, "autos", index, row, p, cx));
         }
     }
 
@@ -427,7 +640,15 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
         ));
     } else {
         for (index, row) in data.premades.iter().enumerate() {
-            library = library.child(add_row("premades", index, Some("READY".to_owned()), row, p));
+            library = library.child(add_row(
+                app,
+                "premades",
+                index,
+                Some("READY".to_owned()),
+                row,
+                p,
+                cx,
+            ));
         }
     }
 
@@ -444,7 +665,15 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
             p,
         ));
         for (index, (other_name, row)) in data.others.iter().enumerate() {
-            library = library.child(add_row("others", index, Some(other_name.clone()), row, p));
+            library = library.child(add_row(
+                app,
+                "others",
+                index,
+                Some(other_name.clone()),
+                row,
+                p,
+                cx,
+            ));
         }
     }
 
@@ -461,8 +690,9 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                 .flex_1()
                 .min_w(px(0.0))
                 .text_size(px(11.5))
-                .text_color(rgb(p.muted))
-                .child(""),
+                .text_color(rgb(status_color))
+                .truncate()
+                .child(status_text),
         )
         .child(
             widgets::ghost_button_sized("save-close", "Close", p, 13.0, 12.0, 5.0).on_click(

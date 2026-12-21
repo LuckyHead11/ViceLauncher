@@ -1,11 +1,33 @@
 use gpui::prelude::*;
-use gpui::{AnyElement, Context, Div, FontWeight, Role, SharedString, div, px, rgb, svg};
+use gpui::{
+    AnyElement, Context, Div, FontWeight, Role, SharedString, Stateful, Window, div, px, rgb, svg,
+};
+use serde_json::{Value, json};
 
+use super::super::actions::{DialogAction, DialogState};
 use super::super::app::LauncherApp;
 use super::super::palette::{Palette, THEME_OPTIONS, palette};
 use super::super::state::SettingsPage;
 use super::super::widgets;
 use vl_core::theme::normalize_theme;
+
+fn clickable(
+    id: &'static str,
+    child: impl gpui::IntoElement,
+    cx: &mut Context<LauncherApp>,
+    f: impl Fn(&mut LauncherApp, &mut Window, &mut Context<LauncherApp>) + 'static,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .role(Role::Button)
+        .cursor_pointer()
+        .hover(|style| style.opacity(0.88))
+        .child(child)
+        .on_click(cx.listener(move |this, _, window, cx| {
+            f(this, window, cx);
+            cx.notify();
+        }))
+}
 
 fn help(text: impl Into<SharedString>, p: &Palette) -> Div {
     div()
@@ -27,7 +49,14 @@ fn card_title(title: &'static str, p: &Palette) -> Div {
         .child(title)
 }
 
-fn toggle_row(label: impl Into<SharedString>, desc: &'static str, on: bool, p: &Palette) -> Div {
+fn toggle_row(
+    key: &'static str,
+    label: impl Into<SharedString>,
+    desc: &'static str,
+    on: bool,
+    p: &Palette,
+    cx: &mut Context<LauncherApp>,
+) -> gpui::Stateful<Div> {
     let mut text_col = div().flex_1().min_w(px(0.0)).flex().flex_col().child(
         div()
             .text_size(px(13.0))
@@ -54,6 +83,38 @@ fn toggle_row(label: impl Into<SharedString>, desc: &'static str, on: bool, p: &
         .py(px(6.0))
         .child(text_col)
         .child(widgets::switch(on, p))
+        .id(SharedString::from(format!("toggle-{key}")))
+        .role(Role::Button)
+        .aria_label(match key {
+            "minimiseOnLaunch" => "Minimise the launcher when a port starts",
+            "showConsole" => "Show the console window while a port runs",
+            "notifyNewPorts" => "Notify me when a new port looks strong on this PC",
+            "keepInTray" => "Keep running in the tray when I close the window",
+            "shareData" => "Share anonymous counts and reviews with the Vice Board",
+            "reduceMotion" => "Reduce motion",
+            "christmasDecorations" => "Christmas decorations",
+            "checkOnStart" => "Check when the launcher starts",
+            "autoUpdatePorts" => "Update installed ports automatically",
+            "autoUpdateApp" => "Install ViceLauncher updates automatically",
+            "autoSaveBackups" => "Back up saves automatically",
+            "autoSaveBefore" => "Before each Play",
+            "autoSaveAfter" => "After each session",
+            "sessionReports" => "Keep a report of every play session",
+            "sessionSystem" => "Sample CPU, RAM and VRAM during a session",
+            "sessionScreenshots" => "Take screenshots while a port runs",
+            "proxyEnabled" => "Use a proxy for the launcher's HTTP and HTTPS traffic",
+            "mcpEnabled" => {
+                "Allow Claude / OpenCode to control ViceLauncher over a local MCP server"
+            }
+            "legacyPortsEnabled" => "Show old PortWatch / legacy ports",
+            "hideBuildwatchPorts" => "Remove all outdated Build Watch ports",
+            other => other,
+        })
+        .cursor_pointer()
+        .hover(|style| style.opacity(0.9))
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.toggle_setting(key, cx);
+        }))
 }
 
 fn segment(label: &'static str, active: bool, p: &Palette) -> Div {
@@ -78,6 +139,7 @@ fn segment(label: &'static str, active: bool, p: &Palette) -> Div {
         .child(label)
 }
 
+#[allow(dead_code)]
 fn segment_row(labels: &[(&'static str, bool)], p: &Palette) -> Div {
     let mut row = div()
         .flex()
@@ -141,6 +203,26 @@ fn folder_row(
         )
         .child(row)
         .child(div().mt(px(4.0)).child(help(note, p)))
+}
+
+fn dependency_report() -> String {
+    let mut lines = Vec::new();
+    for (name, program, args) in [
+        ("Git", "git", ["--version"].as_slice()),
+        ("Rust", "rustc", ["--version"].as_slice()),
+        ("Cargo", "cargo", ["--version"].as_slice()),
+    ] {
+        let output = std::process::Command::new(program).args(args).output();
+        match output {
+            Ok(output) if output.status.success() => {
+                let text = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+                lines.push(format!("✓ {name}: {text}"));
+            }
+            _ => lines.push(format!("✗ {name}: not found on PATH")),
+        }
+    }
+    lines.push("Visual C++ runtime: checked automatically when an install needs it.".to_owned());
+    lines.join("\n")
 }
 
 fn hw_row(label: &'static str, value: String, p: &Palette) -> Div {
@@ -313,12 +395,13 @@ fn theme_card(
         );
     }
     card.on_click(cx.listener(move |this, _, _, cx| {
-        this.shell.set_theme_pref(&pref);
+        let theme = normalize_theme(&pref);
+        this.set_setting("theme", Value::String(theme.to_owned()), cx);
         cx.notify();
     }))
 }
 
-fn page_general(app: &LauncherApp, p: &Palette) -> Div {
+fn page_general(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> Div {
     let settings = &app.snapshot.settings;
     let local_root = &app.snapshot.local_root;
     let game = settings.game_folder().unwrap_or("not set").to_owned();
@@ -349,14 +432,29 @@ fn page_general(app: &LauncherApp, p: &Palette) -> Div {
             "GTA VI's folder is only ever read; the launcher never changes game files.",
             Some(
                 div()
-                    .child(widgets::secondary_button_sized(
-                        "set-game-folder",
-                        "Change",
-                        p,
-                        11.5,
-                        12.0,
-                        5.0,
-                    ))
+                    .child(
+                        widgets::secondary_button_sized(
+                            "set-game-folder",
+                            "Change",
+                            p,
+                            11.5,
+                            12.0,
+                            5.0,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            let start = this.snapshot.settings.game_folder().map(str::to_owned);
+                            let Some(folder) = this.pick_folder("Choose the GTA VI game folder", start.as_deref()) else {
+                                return;
+                            };
+                            this.set_setting(
+                                "gameFolder",
+                                Value::String(folder.to_string_lossy().to_string()),
+                                cx,
+                            );
+                            this.reload_ports();
+                            this.set_status(format!("Game folder set to {}", folder.display()), true, cx);
+                        })),
+                    )
                     .into_any_element(),
             ),
             p,
@@ -370,22 +468,67 @@ fn page_general(app: &LauncherApp, p: &Palette) -> Div {
                     .flex()
                     .items_center()
                     .gap(px(6.0))
-                    .child(widgets::secondary_button_sized(
-                        "set-ports-folder",
-                        "Change",
-                        p,
-                        11.5,
-                        12.0,
-                        5.0,
-                    ))
-                    .child(widgets::ghost_button_sized(
-                        "open-ports-folder",
-                        "Open",
-                        p,
-                        11.5,
-                        10.0,
-                        5.0,
-                    ))
+                    .child(
+                        widgets::secondary_button_sized(
+                            "set-ports-folder",
+                            "Change",
+                            p,
+                            11.5,
+                            12.0,
+                            5.0,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            let start = Some(this.ports.workspace.to_string_lossy().to_string());
+                            let Some(folder) = this.pick_folder("Choose the ports folder", start.as_deref()) else {
+                                return;
+                            };
+                            let mut next = this.snapshot.settings.clone();
+                            next.set(
+                                "workspaceRoot",
+                                Value::String(folder.to_string_lossy().to_string()),
+                            );
+                            match vl_core::paths::validate_workspace(
+                                &folder,
+                                next.game_folder().map(std::path::Path::new),
+                                std::path::Path::new("volume"),
+                            ) {
+                                Ok(()) => {
+                                    this.set_setting(
+                                        "workspaceRoot",
+                                        Value::String(folder.to_string_lossy().to_string()),
+                                        cx,
+                                    );
+                                    this.reload_ports();
+                                    this.set_status(format!("Ports folder set to {}", folder.display()), true, cx);
+                                }
+                                Err(error) => {
+                                    this.show_info("That folder cannot hold ports", error.to_string());
+                                    cx.notify();
+                                }
+                            }
+                        })),
+                    )
+                    .child(
+                        widgets::ghost_button_sized(
+                            "open-ports-folder",
+                            "Open",
+                            p,
+                            11.5,
+                            10.0,
+                            5.0,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            let dir = this.ports.workspace.clone();
+                            let _ = std::fs::create_dir_all(&dir);
+                            match vl_platform::open_path(&dir) {
+                                Ok(()) => this.set_status(format!("Opened {}", dir.display()), true, cx),
+                                Err(error) => {
+                                    this.show_info("Could not open the ports folder", error);
+                                    cx.notify();
+                                }
+                            }
+                        })),
+                    )
                     .into_any_element(),
             ),
             p,
@@ -399,22 +542,67 @@ fn page_general(app: &LauncherApp, p: &Palette) -> Div {
                     .flex()
                     .items_center()
                     .gap(px(6.0))
-                    .child(widgets::secondary_button_sized(
-                        "set-output-folder",
-                        "Change",
-                        p,
-                        11.5,
-                        12.0,
-                        5.0,
-                    ))
-                    .child(widgets::ghost_button_sized(
-                        "open-output-folder",
-                        "Open",
-                        p,
-                        11.5,
-                        10.0,
-                        5.0,
-                    ))
+                    .child(
+                        widgets::secondary_button_sized(
+                            "set-output-folder",
+                            "Change",
+                            p,
+                            11.5,
+                            12.0,
+                            5.0,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            let start = Some(vl_services::store::output_root(
+                                &this.snapshot.local_root,
+                                &this.snapshot.settings,
+                            )
+                            .to_string_lossy()
+                            .to_string());
+                            let Some(folder) = this.pick_folder("Choose the output folder", start.as_deref()) else {
+                                return;
+                            };
+                            let old_root = vl_services::store::output_root(
+                                &this.snapshot.local_root,
+                                &this.snapshot.settings,
+                            );
+                            let old_shared = old_root.join("shared-saves");
+                            let new_shared = folder.join("shared-saves");
+                            if old_shared.is_dir() && !new_shared.exists() {
+                                let _ = std::fs::create_dir_all(&folder);
+                                let _ = std::fs::rename(&old_shared, &new_shared);
+                            }
+                            this.set_setting(
+                                "outputFolder",
+                                Value::String(folder.to_string_lossy().to_string()),
+                                cx,
+                            );
+                            this.set_status(format!("Output folder set to {}", folder.display()), true, cx);
+                        })),
+                    )
+                    .child(
+                        widgets::ghost_button_sized(
+                            "open-output-folder",
+                            "Open",
+                            p,
+                            11.5,
+                            10.0,
+                            5.0,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            let dir = vl_services::store::output_root(
+                                &this.snapshot.local_root,
+                                &this.snapshot.settings,
+                            );
+                            let _ = std::fs::create_dir_all(&dir);
+                            match vl_platform::open_path(&dir) {
+                                Ok(()) => this.set_status(format!("Opened {}", dir.display()), true, cx),
+                                Err(error) => {
+                                    this.show_info("Could not open the output folder", error);
+                                    cx.notify();
+                                }
+                            }
+                        })),
+                    )
                     .into_any_element(),
             ),
             p,
@@ -428,30 +616,81 @@ fn page_general(app: &LauncherApp, p: &Palette) -> Div {
                     .flex()
                     .items_center()
                     .gap(px(6.0))
-                    .child(widgets::secondary_button_sized(
-                        "set-cache-folder",
-                        "Change",
-                        p,
-                        11.5,
-                        12.0,
-                        5.0,
-                    ))
-                    .child(widgets::ghost_button_sized(
-                        "reset-cache-folder",
-                        "Default",
-                        p,
-                        11.5,
-                        10.0,
-                        5.0,
-                    ))
-                    .child(widgets::ghost_button_sized(
-                        "open-cache-folder",
-                        "Open",
-                        p,
-                        11.5,
-                        10.0,
-                        5.0,
-                    ))
+                    .child(
+                        widgets::secondary_button_sized(
+                            "set-cache-folder",
+                            "Change",
+                            p,
+                            11.5,
+                            12.0,
+                            5.0,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            let start = this
+                                .snapshot
+                                .settings
+                                .string("cacheFolder")
+                                .map(str::to_owned);
+                            let Some(folder) = this.pick_folder("Choose the port cache folder", start.as_deref()) else {
+                                return;
+                            };
+                            this.set_setting(
+                                "cacheFolder",
+                                Value::String(folder.to_string_lossy().to_string()),
+                                cx,
+                            );
+                            this.set_status(format!("Cache folder set to {}", folder.display()), true, cx);
+                        })),
+                    )
+                    .child(
+                        widgets::ghost_button_sized(
+                            "reset-cache-folder",
+                            "Default",
+                            p,
+                            11.5,
+                            10.0,
+                            5.0,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.set_setting("cacheFolder", Value::Null, cx);
+                            this.set_status("Cache folder reset to the port default", true, cx);
+                        })),
+                    )
+                    .child(
+                        widgets::ghost_button_sized(
+                            "open-cache-folder",
+                            "Open",
+                            p,
+                            11.5,
+                            10.0,
+                            5.0,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            let dir = this
+                                .snapshot
+                                .settings
+                                .string("cacheFolder")
+                                .map(str::trim)
+                                .filter(|text| !text.is_empty())
+                                .map(std::path::PathBuf::from);
+                            match dir {
+                                Some(dir) => {
+                                    let _ = std::fs::create_dir_all(&dir);
+                                    match vl_platform::open_path(&dir) {
+                                        Ok(()) => this.set_status(format!("Opened {}", dir.display()), true, cx),
+                                        Err(error) => {
+                                            this.show_info("Could not open the cache folder", error);
+                                            cx.notify();
+                                        }
+                                    }
+                                }
+                                None => {
+                                    this.show_info("Cache folder is the port default", "Set a cache folder first if you want one shared place for shaders and pipelines.");
+                                    cx.notify();
+                                }
+                            }
+                        })),
+                    )
                     .into_any_element(),
             ),
             p,
@@ -460,10 +699,40 @@ fn page_general(app: &LauncherApp, p: &Palette) -> Div {
     let opens_on = card(p)
         .child(card_title("Opens on", p))
         .child(div().h(px(10.0)))
-        .child(segment_row(
-            &[("Play", !start_ports), ("Ports", start_ports)],
-            p,
-        ))
+        .child(
+            div()
+                .self_start()
+                .flex()
+                .items_center()
+                .gap(px(2.0))
+                .p(px(2.0))
+                .rounded(px(7.0))
+                .border_1()
+                .border_color(rgb(p.line))
+                .bg(rgb(p.play_card))
+                .child(
+                    div()
+                        .id("start-tab-play")
+                        .role(Role::Button)
+                        .aria_label("Open Play on start")
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.set_setting("startTab", Value::String("play".to_owned()), cx);
+                        }))
+                        .child(segment("Play", !start_ports, p)),
+                )
+                .child(
+                    div()
+                        .id("start-tab-ports")
+                        .role(Role::Button)
+                        .aria_label("Open Ports on start")
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.set_setting("startTab", Value::String("ports".to_owned()), cx);
+                        }))
+                        .child(segment("Ports", start_ports, p)),
+                ),
+        )
         .child(div().mt(px(10.0)).child(help(
             "Play opens with the last port or a recommendation. Ports opens on the list.",
             p,
@@ -473,38 +742,47 @@ fn page_general(app: &LauncherApp, p: &Palette) -> Div {
         .child(card_title("When a port starts", p))
         .child(div().h(px(4.0)))
         .child(toggle_row(
+            "minimiseOnLaunch",
             "Minimise the launcher when a port starts",
             "",
             settings.boolean("minimiseOnLaunch", false),
             p,
+            cx,
         ))
         .child(toggle_row(
+            "showConsole",
             "Show the console window while a port runs",
             "",
             settings.boolean("showConsole", true),
             p,
+            cx,
         ))
         .child(toggle_row(
+            "notifyNewPorts",
             "Notify me when a new port looks strong on this PC",
             "Only for ports that fit your graphics card and run at a usable frame rate.",
             settings.boolean("notifyNewPorts", true),
             p,
+            cx,
         ))
         .child(toggle_row(
+            "keepInTray",
             "Keep running in the tray when I close the window",
             "Updates keep checking while it is closed. Open it from the tray icon, or Exit there.",
             settings.boolean("keepInTray", false),
             p,
+            cx,
         ));
 
     let privacy = card(p)
         .child(card_title("Privacy", p))
         .child(div().h(px(4.0)))
         .child(toggle_row(
-            "Share anonymous counts and reviews with the Vice Board",
+            "shareData",
+                    "Share anonymous counts and reviews with the Vice Board",
             "CPU, RAM and GPU, the port, and how it ran. No name, no account, no address. Details on the board's privacy page.",
             share,
-            p,
+            p, cx,
         ));
 
     div()
@@ -547,20 +825,23 @@ fn page_appearance(
         .child(card_title("Motion", p))
         .child(div().h(px(4.0)))
         .child(toggle_row(
+            "reduceMotion",
             "Reduce motion",
             "Turns off tab and page transition animations.",
             app.snapshot.settings.reduce_motion(),
             p,
+            cx,
         ));
 
     let winter = card(p)
         .child(card_title("Winter", p))
         .child(div().h(px(4.0)))
         .child(toggle_row(
-            "Christmas decorations",
+            "christmasDecorations",
+                    "Christmas decorations",
             "Santa hat, lights and snowflakes. Automatically off from January 2; this setting returns on November 15.",
             app.snapshot.settings.christmas_decorations(),
-            p,
+            p, cx,
         ));
 
     div()
@@ -572,7 +853,7 @@ fn page_appearance(
         .child(winter)
 }
 
-fn page_updates(app: &LauncherApp, p: &Palette) -> Div {
+fn page_updates(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> Div {
     let settings = &app.snapshot.settings;
     let interval = settings.integer("checkIntervalMinutes", 60);
     let intervals = [
@@ -583,10 +864,32 @@ fn page_updates(app: &LauncherApp, p: &Palette) -> Div {
         ("3 h", 180),
         ("6 h", 360),
     ];
-    let labels: Vec<(&'static str, bool)> = intervals
-        .iter()
-        .map(|(label, minutes)| (*label, *minutes == interval))
-        .collect();
+    let mut interval_row = div()
+        .self_start()
+        .flex()
+        .items_center()
+        .gap(px(2.0))
+        .p(px(2.0))
+        .rounded(px(7.0))
+        .border_1()
+        .border_color(rgb(p.line))
+        .bg(rgb(p.play_card));
+    for (label, minutes) in intervals {
+        let active = minutes == interval;
+        let id = SharedString::from(format!("updates-interval-{minutes}"));
+        interval_row = interval_row.child(
+            div()
+                .id(id)
+                .role(Role::Button)
+                .aria_label(label)
+                .cursor_pointer()
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.set_setting("checkIntervalMinutes", json!(minutes), cx);
+                    this.set_status(format!("Checks set to {label}"), true, cx);
+                }))
+                .child(segment(label, active, p)),
+        );
+    }
     let last_checked = settings
         .string("lastCheckUtc")
         .map(str::trim)
@@ -603,25 +906,28 @@ fn page_updates(app: &LauncherApp, p: &Palette) -> Div {
                 .text_color(rgb(p.muted))
                 .child("CHECK FOR UPDATES"),
         )
-        .child(segment_row(&labels, p))
+        .child(interval_row)
         .child(div().h(px(10.0)))
         .child(toggle_row(
-            "Check when the launcher starts",
+            "checkOnStart",
+                    "Check when the launcher starts",
             "",
             settings.boolean("checkOnStart", true),
-            p,
+            p, cx,
         ))
         .child(toggle_row(
-            "Update installed ports automatically",
+            "autoUpdatePorts",
+                    "Update installed ports automatically",
             "",
             settings.boolean("autoUpdatePorts", false),
-            p,
+            p, cx,
         ))
         .child(toggle_row(
-            "Install ViceLauncher updates automatically",
+            "autoUpdateApp",
+                    "Install ViceLauncher updates automatically",
             "Automatic app updates download, install and restart in one step. Both are off by default.",
             settings.boolean("autoUpdateApp", false),
-            p,
+            p, cx,
         ))
         .child(
             div()
@@ -629,20 +935,25 @@ fn page_updates(app: &LauncherApp, p: &Palette) -> Div {
                 .flex()
                 .items_center()
                 .gap(px(12.0))
-                .child(widgets::secondary_icon_button_sized(
-                    "updates-check-now",
-                    "icons/refresh.svg",
-                    "Check now",
-                    p,
-                    12.5,
-                    12.0,
-                    6.0,
-                ))
+                .child(
+                    widgets::secondary_icon_button_sized(
+                        "updates-check-now",
+                        "icons/refresh.svg",
+                        "Check now",
+                        p,
+                        12.5,
+                        12.0,
+                        6.0,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.check_updates_action(cx);
+                    })),
+                )
                 .child(help(format!("Last checked: {last_checked}"), p)),
         )
 }
 
-fn page_runtime(app: &LauncherApp, p: &Palette) -> Div {
+fn page_runtime(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> Div {
     let settings = &app.snapshot.settings;
     let gpu_choice = settings
         .string("gpuAdapter")
@@ -680,12 +991,35 @@ fn page_runtime(app: &LauncherApp, p: &Palette) -> Div {
                 .text_color(rgb(p.muted))
                 .child("GRAPHICS CARD"),
         )
-        .child(div().self_start().child(widgets::field_box(
-            gpu_choice,
-            420.0,
-            true,
-            p,
-        )))
+        .child(clickable(
+            "runtime-gpu",
+            widgets::field_box(gpu_choice.clone(), 420.0, true, p),
+            cx,
+            move |this, window, cx| {
+                let current = this
+                    .snapshot
+                    .settings
+                    .string("gpuAdapter")
+                    .unwrap_or("")
+                    .to_owned();
+                let detected = this.ports.rig.gpu_name.clone();
+                this.open_dialog(
+                    DialogState::prompt(
+                        "Graphics card",
+                        format!(
+                            "Leave empty for Automatic (currently detected: {}). Or type the adapter name the fit score should be worked out for.",
+                            if detected.trim().is_empty() { "unknown" } else { &detected }
+                        ),
+                        &["Graphics card"],
+                        &[&current],
+                        "Save",
+                        DialogAction::GpuAdapter,
+                    ),
+                    window,
+                    cx,
+                );
+            },
+        ))
         .child(
             div().mt(px(8.0)).child(help(
                 "The fit score is worked out for this card, and a port that can choose its own adapter is told to use it. Automatic takes the card this PC is most likely to run the game on.",
@@ -715,21 +1049,38 @@ fn page_runtime(app: &LauncherApp, p: &Palette) -> Div {
                 .flex()
                 .items_center()
                 .gap(px(8.0))
-                .child(widgets::secondary_icon_button_sized(
-                    "runtime-check-again",
-                    "icons/check.svg",
-                    "Check again",
-                    p,
-                    12.5,
-                    12.0,
-                    6.0,
-                ))
-                .child(widgets::ghost_icon_button(
-                    "runtime-packs",
-                    "icons/package.svg",
-                    "Runtime packs",
-                    p,
-                )),
+                .child(
+                    widgets::secondary_icon_button_sized(
+                        "runtime-check-again",
+                        "icons/check.svg",
+                        "Check again",
+                        p,
+                        12.5,
+                        12.0,
+                        6.0,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let report = dependency_report();
+                        this.show_info("Dependencies on this PC", report);
+                        cx.notify();
+                    })),
+                )
+                .child(
+                    widgets::ghost_icon_button(
+                        "runtime-packs",
+                        "icons/package.svg",
+                        "Runtime packs",
+                        p,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let report = dependency_report();
+                        let text = format!(
+                            "{report}\n\nGit is installed from git-scm.com/download/win; Rust from rustup.rs; the Microsoft Visual C++ runtime from aka.ms/vs/17/release/vc_redist.x64.exe.\nMissing pieces are fetched automatically when an install asks for them."
+                        );
+                        this.show_info("Runtime packs", text);
+                        cx.notify();
+                    })),
+                ),
         );
 
     div()
@@ -740,7 +1091,7 @@ fn page_runtime(app: &LauncherApp, p: &Palette) -> Div {
         .child(dependencies)
 }
 
-fn page_saves(app: &LauncherApp, p: &Palette) -> Div {
+fn page_saves(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> Div {
     let settings = &app.snapshot.settings;
     let keep = settings.integer("autoSaveKeep", 5);
 
@@ -748,25 +1099,28 @@ fn page_saves(app: &LauncherApp, p: &Palette) -> Div {
         .child(card_title("Automatic backups", p))
         .child(div().h(px(6.0)))
         .child(toggle_row(
-            "Back up saves automatically",
+            "autoSaveBackups",
+                    "Back up saves automatically",
             "A zip of the port's saves folder, made without asking. It appears in the port's save manager, where you can restore, export or delete it.",
             settings.boolean("autoSaveBackups", true),
-            p,
+            p, cx,
         ))
         .child(
             div().ml(px(22.0)).child(toggle_row(
-                "Before each Play",
+                "autoSaveBefore",
+                    "Before each Play",
                 "The state you started from, so a crash or a bad save cannot lose it.",
                 settings.boolean("autoSaveBefore", true),
-                p,
+                p, cx,
             )),
         )
         .child(
             div().ml(px(22.0)).child(toggle_row(
-                "After each session",
+                "autoSaveAfter",
+                    "After each session",
                 "The state you finished with. Off by default, because a session that corrupts its own saves would replace a good backup after a while.",
                 settings.boolean("autoSaveAfter", false),
-                p,
+                p, cx,
             )),
         )
         .child(
@@ -788,7 +1142,25 @@ fn page_saves(app: &LauncherApp, p: &Palette) -> Div {
                         .flex()
                         .items_center()
                         .gap(px(8.0))
-                        .child(widgets::field_box(keep.to_string(), 90.0, true, p))
+                        .child(clickable(
+                            "saves-keep",
+                            widgets::field_box(keep.to_string(), 90.0, true, p),
+                            cx,
+                            move |this, window, cx| {
+                                this.open_dialog(
+                                    DialogState::prompt(
+                                        "Automatic backups to keep",
+                                        "How many automatic backup zips stay in each port's save manager (1 to 50).",
+                                        &["Keep the last"],
+                                        &[&keep.to_string()],
+                                        "Save",
+                                        DialogAction::SaveKeep,
+                                    ),
+                                    window,
+                                    cx,
+                                );
+                            },
+                        ))
                         .child(help("backups per port", p)),
                 ),
         )
@@ -800,7 +1172,7 @@ fn page_saves(app: &LauncherApp, p: &Palette) -> Div {
         )
 }
 
-fn page_statistics(app: &LauncherApp, p: &Palette) -> Div {
+fn page_statistics(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> Div {
     let settings = &app.snapshot.settings;
     let minutes = settings
         .raw("sessionShotMinutes")
@@ -820,22 +1192,25 @@ fn page_statistics(app: &LauncherApp, p: &Palette) -> Div {
         .child(card_title("Recording", p))
         .child(div().h(px(6.0)))
         .child(toggle_row(
-            "Keep a report of every play session",
+            "sessionReports",
+                    "Keep a report of every play session",
             "The average, median, 5% and 1% lows, the time in each frame-rate band, peak memory and what the build itself reported. The first two minutes are left out of the figures. The last 20 sessions per port stay on this PC.",
             settings.boolean("sessionReports", true),
-            p,
+            p, cx,
         ))
         .child(toggle_row(
-            "Sample CPU, RAM and VRAM during a session",
+            "sessionSystem",
+                    "Sample CPU, RAM and VRAM during a session",
             "Every five seconds, without a package. Their peaks and the CPU average go in the report.",
             settings.boolean("sessionSystem", true),
-            p,
+            p, cx,
         ))
         .child(toggle_row(
-            "Take screenshots while a port runs",
+            "sessionScreenshots",
+                    "Take screenshots while a port runs",
             "At 960 pixels wide, kept on this PC with the report. When you share a report you pick which of them go with it, up to five.",
             settings.boolean("sessionScreenshots", true),
-            p,
+            p, cx,
         ))
         .child(
             div()
@@ -844,7 +1219,25 @@ fn page_statistics(app: &LauncherApp, p: &Palette) -> Div {
                 .items_center()
                 .gap(px(8.0))
                 .child(help("One every", p))
-                .child(widgets::field_box(minutes_text, 70.0, false, p))
+                .child(clickable(
+                    "stats-shot-minutes",
+                    widgets::field_box(minutes_text.clone(), 70.0, false, p),
+                    cx,
+                    move |this, window, cx| {
+                        this.open_dialog(
+                            DialogState::prompt(
+                                "Screenshot interval",
+                                "How often a screenshot is taken while a port runs, in minutes. Decimals work: 0.5 is every 30 seconds.",
+                                &["Minutes"],
+                                &[&minutes_text],
+                                "Save",
+                                DialogAction::ShotMinutes,
+                            ),
+                            window,
+                            cx,
+                        );
+                    },
+                ))
                 .child(help("minutes", p)),
         )
         .child(
@@ -870,7 +1263,7 @@ fn page_statistics(app: &LauncherApp, p: &Palette) -> Div {
         .child(sharing)
 }
 
-fn page_advanced(app: &LauncherApp, p: &Palette) -> Div {
+fn page_advanced(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> Div {
     let settings = &app.snapshot.settings;
     let local_root = &app.snapshot.local_root;
     let proxy_on = settings.boolean("proxyEnabled", false);
@@ -893,7 +1286,7 @@ fn page_advanced(app: &LauncherApp, p: &Palette) -> Div {
     let proxy_field = if proxy_url.is_empty() {
         "System proxy".to_owned()
     } else {
-        proxy_url
+        proxy_url.clone()
     };
     let mcp_on = settings.boolean("mcpEnabled", false);
     let raw_port = settings.integer("mcpPort", 8765);
@@ -914,10 +1307,11 @@ fn page_advanced(app: &LauncherApp, p: &Palette) -> Div {
         .child(card_title("Network proxy", p))
         .child(div().h(px(4.0)))
         .child(toggle_row(
-            "Use a proxy for the launcher's HTTP and HTTPS traffic",
+            "proxyEnabled",
+                    "Use a proxy for the launcher's HTTP and HTTPS traffic",
             "",
             proxy_on,
-            p,
+            p, cx,
         ))
         .child(
             div()
@@ -927,7 +1321,25 @@ fn page_advanced(app: &LauncherApp, p: &Palette) -> Div {
                 .items_center()
                 .gap(px(8.0))
                 .child(help("Address", p))
-                .child(widgets::field_box(proxy_field, 320.0, false, p)),
+                .child(clickable(
+                    "proxy-address",
+                    widgets::field_box(proxy_field.clone(), 320.0, false, p),
+                    cx,
+                    move |this, window, cx| {
+                        this.open_dialog(
+                            DialogState::prompt(
+                                "Proxy address",
+                                "Use http://host:port (an HTTP proxy carries HTTPS sites too). Credentials can be in the address: http://user:pass@host:port.",
+                                &["Address"],
+                                &[&proxy_url],
+                                "Save",
+                                DialogAction::ProxyAddress,
+                            ),
+                            window,
+                            cx,
+                        );
+                    },
+                )),
         )
         .child(div().ml(px(22.0)).mt(px(6.0)).child(help(proxy_hint, p)))
         .child(
@@ -941,10 +1353,11 @@ fn page_advanced(app: &LauncherApp, p: &Palette) -> Div {
         .child(card_title("MCP control (Claude, OpenCode)", p))
         .child(div().h(px(4.0)))
         .child(toggle_row(
-            "Allow Claude / OpenCode to control ViceLauncher over a local MCP server",
+            "mcpEnabled",
+                    "Allow Claude / OpenCode to control ViceLauncher over a local MCP server",
             "",
             mcp_on,
-            p,
+            p, cx,
         ))
         .child(
             div()
@@ -959,12 +1372,26 @@ fn page_advanced(app: &LauncherApp, p: &Palette) -> Div {
                         .min_w(px(0.0))
                         .child(path_box(mcp_url, p)),
                 )
-                .child(widgets::ghost_icon_button(
-                    "mcp-copy-prompt",
-                    "icons/star.svg",
-                    "Copy prompt",
-                    p,
-                )),
+                .child(
+                    widgets::ghost_icon_button(
+                        "mcp-copy-prompt",
+                        "icons/star.svg",
+                        "Copy prompt",
+                        p,
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let port = this
+                            .snapshot
+                            .settings
+                            .integer("mcpPort", 8765)
+                            .clamp(1024, 65535);
+                        let prompt = format!(
+                            "Connect to ViceLauncher's local MCP server.\n\nEndpoint: http://127.0.0.1:{port}/mcp\n\nExample OpenCode MCP config:\n{{\n  \"mcp\": {{\n    \"vicelauncher\": {{\n      \"type\": \"remote\",\n      \"url\": \"http://127.0.0.1:{port}/mcp\"\n    }}\n  }}\n}}\n\nIt exposes tools for ports, console, logs, installs, repairs and settings while ViceLauncher is open and MCP control is switched on."
+                        );
+                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(prompt));
+                        this.set_status(format!("MCP prompt copied (http://127.0.0.1:{port}/mcp)"), true, cx);
+                    })),
+                ),
         )
         .child(div().ml(px(22.0)).mt(px(6.0)).child(help(mcp_hint, p)))
         .child(
@@ -983,16 +1410,18 @@ fn page_advanced(app: &LauncherApp, p: &Palette) -> Div {
         ))
         .child(div().h(px(4.0)))
         .child(toggle_row(
-            "Show old PortWatch / legacy ports",
+            "legacyPortsEnabled",
+                    "Show old PortWatch / legacy ports",
             "Old ports from before the PortWatch switch. Installed ports always stay in the list, even with this off.",
             settings.boolean("legacyPortsEnabled", false),
-            p,
+            p, cx,
         ))
         .child(toggle_row(
-            "Remove all outdated Build Watch ports",
+            "hideBuildwatchPorts",
+                    "Remove all outdated Build Watch ports",
             "Hides every Build Watch-only port, including old runner entries not on PortWatch. Installed ports always stay in the list. When PortWatch and Build Watch list the same port, PortWatch wins.",
             settings.boolean("hideBuildwatchPorts", false),
-            p,
+            p, cx,
         ));
 
     let logs_card = card(p)
@@ -1003,13 +1432,27 @@ fn page_advanced(app: &LauncherApp, p: &Palette) -> Div {
                 .flex()
                 .items_center()
                 .gap(px(8.0))
-                .child(path_box(logs, p))
-                .child(widgets::ghost_icon_button(
-                    "open-logs-folder",
-                    "icons/folder.svg",
-                    "Open",
-                    p,
-                )),
+                .child(path_box(logs.clone(), p))
+                .child(
+                    widgets::ghost_icon_button("open-logs-folder", "icons/folder.svg", "Open", p)
+                        .on_click(cx.listener({
+                            let dir = local_root.join("logs");
+                            move |this, _, _, cx| {
+                                let _ = std::fs::create_dir_all(&dir);
+                                match vl_platform::open_path(&dir) {
+                                    Ok(()) => this.set_status(
+                                        format!("Opened {}", dir.display()),
+                                        true,
+                                        cx,
+                                    ),
+                                    Err(error) => {
+                                        this.show_info("Could not open the logs folder", error);
+                                        cx.notify();
+                                    }
+                                }
+                            }
+                        })),
+                ),
         )
         .child(div().mt(px(6.0)).child(help(
             "One file per launch with app, system, port and error output. The last five are kept.",
@@ -1126,13 +1569,13 @@ pub fn render(
     }
 
     let body = match current {
-        SettingsPage::General => page_general(app, p),
+        SettingsPage::General => page_general(app, p, cx),
         SettingsPage::Appearance => page_appearance(app, p, cx, system_dark),
-        SettingsPage::Updates => page_updates(app, p),
-        SettingsPage::Runtime => page_runtime(app, p),
-        SettingsPage::Saves => page_saves(app, p),
-        SettingsPage::Statistics => page_statistics(app, p),
-        SettingsPage::Advanced => page_advanced(app, p),
+        SettingsPage::Updates => page_updates(app, p, cx),
+        SettingsPage::Runtime => page_runtime(app, p, cx),
+        SettingsPage::Saves => page_saves(app, p, cx),
+        SettingsPage::Statistics => page_statistics(app, p, cx),
+        SettingsPage::Advanced => page_advanced(app, p, cx),
     };
     let (title, subtitle) = page_heading(current);
 

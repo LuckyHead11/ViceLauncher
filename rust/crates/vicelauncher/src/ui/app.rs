@@ -1,21 +1,30 @@
+use std::collections::HashMap;
 use std::env;
 use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, Sender};
 
 use gpui::prelude::*;
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, App, AppContext, Bounds, Context, Div, FontWeight,
-    IntoElement, MouseButton, MouseDownEvent, MouseUpEvent, QuitMode, Render, Role, ScrollHandle,
-    SharedString, TaskExt, TitlebarOptions, Window, WindowAppearance, WindowBounds, WindowOptions,
-    div, img, px, rgb, size, svg,
+    Animation, AnimationExt as _, AnyElement, App, AppContext, Bounds, Context, Div, FocusHandle,
+    FontWeight, KeyDownEvent, MouseButton, MouseDownEvent, MouseUpEvent, QuitMode, Render, Role,
+    ScrollHandle, SharedString, TaskExt, TitlebarOptions, Window, WindowAppearance, WindowBounds,
+    WindowOptions, div, img, px, rgb, size, svg,
 };
 
+use super::actions::{
+    DialogState, PortsFilter, PortsSort, PrimaryAction, SearchTarget, StatusMessage, TaskView,
+    ToolsView,
+};
 use super::palette::{Palette, palette};
 use super::palette_extra::extra;
 use super::save_manager::SaveManagerView;
 use super::state::{ShellState, Tab};
 use super::{assets::AppAssets, pages, widgets};
 use std::time::Duration;
+use vl_services::mods::ModSort;
+use vl_services::progress::AppEvent;
 use vl_services::startup::{StartupSnapshot, load_startup};
+use vl_services::updater::PortUpdateInfo;
 
 pub struct LauncherApp {
     pub(super) snapshot: StartupSnapshot,
@@ -42,6 +51,40 @@ pub struct LauncherApp {
         std::cell::RefCell<std::collections::HashMap<&'static str, PrimaryAnim>>,
     last_tab: std::cell::Cell<Option<Tab>>,
     was_save_manager: std::cell::Cell<bool>,
+    pub(super) tx: Sender<AppEvent>,
+    pub(super) rx: Receiver<AppEvent>,
+    pub(super) tasks: HashMap<String, TaskView>,
+    pub(super) port_progress: HashMap<String, f64>,
+    pub(super) log_lines: Vec<String>,
+    pub(super) status_message: Option<StatusMessage>,
+    pub(super) status_seq: u64,
+    pub(super) dialog: Option<DialogState>,
+    pub(super) dialog_needs_focus: bool,
+    pub(super) input_focus: FocusHandle,
+    pub(super) tools: Option<ToolsView>,
+    pub(super) ports_filter: PortsFilter,
+    pub(super) ports_sort: PortsSort,
+    pub(super) ports_show_incompatible: bool,
+    pub(super) ports_search: String,
+    pub(super) mods_search: String,
+    pub(super) mods_sort: ModSort,
+    pub(super) mods_show_installed: bool,
+    pub(super) mods_show_works: bool,
+    pub(super) mods_chosen_port: Option<String>,
+    pub(super) search_target: Option<SearchTarget>,
+    pub(super) port_updates: HashMap<String, PortUpdateInfo>,
+    pub(super) port_update_results:
+        std::sync::Arc<std::sync::Mutex<HashMap<String, PortUpdateInfo>>>,
+    pub(super) sessions_filter_port: Option<String>,
+    pub(super) sessions_filter_range: u8,
+    pub(super) sessions_sort: u8,
+    pub(super) app_update: Option<vl_services::updater::AppUpdateInfo>,
+    pub(super) update_result:
+        std::sync::Arc<std::sync::Mutex<Option<vl_services::updater::AppUpdateInfo>>>,
+    pub(super) last_auto_check: u128,
+    pub(super) last_running_check: u128,
+    pub(super) running_cache: std::collections::HashSet<String>,
+    pub(super) started_background: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -52,7 +95,7 @@ pub(super) struct PrimaryAnim {
 }
 
 impl LauncherApp {
-    pub fn new(snapshot: StartupSnapshot) -> Self {
+    pub fn new(snapshot: StartupSnapshot, cx: &mut Context<Self>) -> Self {
         let shell = ShellState::initial(&snapshot.settings);
         let ports = vl_services::ports::PortsSnapshot::load(
             &snapshot.local_root,
@@ -64,6 +107,8 @@ impl LauncherApp {
             vl_services::mods::ModsSnapshot::load(&snapshot.local_root, snapshot.assets.as_ref());
         let sessions = vl_services::sessions::SessionsSnapshot::load(&snapshot.local_root);
         let play = vl_services::play::load(&snapshot.local_root);
+        let input_focus = cx.focus_handle();
+        let (tx, rx) = std::sync::mpsc::channel();
         Self {
             snapshot,
             shell,
@@ -88,6 +133,95 @@ impl LauncherApp {
             primary_motion: std::cell::RefCell::new(std::collections::HashMap::new()),
             last_tab: std::cell::Cell::new(None),
             was_save_manager: std::cell::Cell::new(false),
+            tx,
+            rx,
+            tasks: HashMap::new(),
+            port_progress: HashMap::new(),
+            log_lines: Vec::new(),
+            status_message: None,
+            status_seq: 0,
+            dialog: None,
+            dialog_needs_focus: false,
+            input_focus,
+            tools: None,
+            ports_filter: PortsFilter::All,
+            ports_sort: PortsSort::Fit,
+            ports_show_incompatible: false,
+            ports_search: String::new(),
+            mods_search: String::new(),
+            mods_sort: ModSort::MostUsed,
+            mods_show_installed: false,
+            mods_show_works: false,
+            mods_chosen_port: None,
+            search_target: None,
+            port_updates: HashMap::new(),
+            port_update_results: std::sync::Arc::new(std::sync::Mutex::new(HashMap::new())),
+            sessions_filter_port: None,
+            sessions_filter_range: 0,
+            sessions_sort: 0,
+            app_update: None,
+            update_result: std::sync::Arc::new(std::sync::Mutex::new(None)),
+            last_auto_check: vl_services::store::now_unix().max(0) as u128,
+            last_running_check: 0,
+            running_cache: std::collections::HashSet::new(),
+            started_background: false,
+        }
+    }
+
+    pub fn handle_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.dialog.is_some() {
+            self.dialog_key(event, window, cx);
+            return;
+        }
+        let Some(target) = self.search_target else {
+            return;
+        };
+        let key = event.keystroke.key.as_str();
+        match key {
+            "escape" | "enter" => {
+                self.search_target = None;
+                cx.notify();
+            }
+            "backspace" => {
+                match target {
+                    SearchTarget::Ports => {
+                        self.ports_search.pop();
+                    }
+                    SearchTarget::Mods => {
+                        self.mods_search.pop();
+                    }
+                }
+                cx.notify();
+            }
+            "space" => {
+                match target {
+                    SearchTarget::Ports => self.ports_search.push(' '),
+                    SearchTarget::Mods => self.mods_search.push(' '),
+                }
+                cx.notify();
+            }
+            _ => {
+                let typed = event
+                    .keystroke
+                    .key_char
+                    .as_deref()
+                    .or_else(|| (key.chars().count() == 1).then_some(key));
+                if let Some(text) = typed
+                    && !event.keystroke.modifiers.control
+                    && !event.keystroke.modifiers.alt
+                {
+                    match target {
+                        SearchTarget::Ports => self.ports_search.push_str(text),
+                        SearchTarget::Mods => self.mods_search.push_str(text),
+                    }
+                    cx.notify();
+                }
+            }
         }
     }
 
@@ -96,6 +230,7 @@ impl LauncherApp {
     /// squash (0.98, 80 ms). GPUI 0.3 has no div transform, so the scale is
     /// emulated by growing padding while negative margins keep layout stable.
     #[allow(clippy::too_many_arguments)]
+    #[allow(dead_code)]
     pub(super) fn primary_button(
         &self,
         id: &'static str,
@@ -107,6 +242,29 @@ impl LauncherApp {
         pad_y: f32,
         min_width: Option<f32>,
         click_port: Option<String>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let action = match click_port {
+            Some(port) => PrimaryAction::OpenPort(port),
+            None => PrimaryAction::None,
+        };
+        self.primary_button_ext(
+            id, label, icon, p, font_size, pad_x, pad_y, min_width, action, cx,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn primary_button_ext(
+        &self,
+        id: &'static str,
+        label: impl Into<SharedString>,
+        icon: Option<&'static str>,
+        p: &Palette,
+        font_size: f32,
+        pad_x: f32,
+        pad_y: f32,
+        min_width: Option<f32>,
+        action: PrimaryAction,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let label: SharedString = label.into();
@@ -286,12 +444,36 @@ impl LauncherApp {
                     }
                 }),
             );
-        if let Some(port) = click_port {
-            root = root.on_click(cx.listener(move |this, _, _, cx| {
-                this.shell.open_port(&port);
-                cx.notify();
-            }));
-        }
+        root = root.on_click(cx.listener(move |this, _, window, cx| {
+            match &action {
+                PrimaryAction::None => {}
+                PrimaryAction::OpenPort(port) => {
+                    this.shell.open_port(port);
+                }
+                PrimaryAction::PortPrimary(port) | PrimaryAction::Play(port) => {
+                    this.port_primary(port, cx);
+                }
+                PrimaryAction::CaptureSave(port) => {
+                    if this.save_manager.is_none() {
+                        this.open_save_manager(port);
+                    }
+                    this.capture_save_dialog(window, cx);
+                }
+                PrimaryAction::ImportSaveZip(port) => {
+                    if this.save_manager.is_none() {
+                        this.open_save_manager(port);
+                    }
+                    this.import_save_zip_dialog(window, cx);
+                }
+                PrimaryAction::ImportSaveFolder(port) => {
+                    if this.save_manager.is_none() {
+                        this.open_save_manager(port);
+                    }
+                    this.import_save_folder_dialog(window, cx);
+                }
+            }
+            cx.notify();
+        }));
         root.into_any_element()
     }
 
@@ -479,6 +661,15 @@ impl LauncherApp {
                 }))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.shell.select_tab(tab);
+                    if tab == Tab::Play {
+                        this.refresh_play_live(cx);
+                    }
+                    if tab == Tab::Statistics {
+                        this.reload_sessions();
+                    }
+                    if tab == Tab::Mods {
+                        this.reload_mods();
+                    }
                     cx.notify();
                 }));
             tabs = tabs.child(item);
@@ -541,16 +732,38 @@ impl LauncherApp {
             .child(right)
     }
 
-    fn status_bar(&self, p: &Palette) -> Div {
-        let (left, is_error) = if let Some(error) = &self.snapshot.catalog_error {
+    fn status_bar(&self, p: &Palette, cx: &mut Context<Self>) -> Div {
+        let (left, is_error) = if let Some(task) = self.tasks.values().next() {
+            let mut text = task.label.clone();
+            if let Some(percent) = task.percent {
+                text.push_str(&format!(" · {:.0}%", percent.clamp(0.0, 100.0)));
+            }
+            if !task.detail.trim().is_empty() {
+                text.push_str(&format!(" — {}", task.detail.trim()));
+            }
+            if self.tasks.len() > 1 {
+                text.push_str(&format!(" (+{} more)", self.tasks.len() - 1));
+            }
+            (text, false)
+        } else if let Some(message) = &self.status_message {
+            (message.text.clone(), !message.ok)
+        } else if let Some(error) = &self.snapshot.catalog_error {
             (format!("Catalogue: {error}"), true)
         } else if let Some(error) = &self.snapshot.settings_error {
             (format!("Settings: {error}"), true)
         } else {
             (
                 format!(
-                    "{} ports in the catalogue · checked just now",
-                    self.snapshot.catalog.runners.len()
+                    "{} ports in the catalogue · checked {}",
+                    self.snapshot.catalog.runners.len(),
+                    self.snapshot
+                        .settings
+                        .string("lastCheckUtc")
+                        .map(str::trim)
+                        .filter(|text| !text.is_empty())
+                        .map(vl_services::ports::ago_text)
+                        .filter(|text| !text.is_empty())
+                        .unwrap_or_else(|| "just now".to_owned()),
                 ),
                 false,
             )
@@ -568,8 +781,26 @@ impl LauncherApp {
             .bg(rgb(p.panel))
             .text_size(px(11.0))
             .text_color(rgb(color))
-            .child(left)
-            .child("Suggest   ★ Star on GitHub   checked just now")
+            .child(div().flex_1().min_w(px(0.0)).truncate().child(left))
+            .child(
+                div()
+                    .id("status-star")
+                    .role(Role::Button)
+                    .aria_label("Star on GitHub")
+                    .cursor_pointer()
+                    .rounded(px(6.0))
+                    .px(px(6.0))
+                    .py(px(2.0))
+                    .text_color(rgb(p.muted))
+                    .hover(|style| style.bg(rgb(p.panel2)).text_color(rgb(p.accent)))
+                    .child("★ Star on GitHub")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        if let Err(error) = vl_platform::open_url(super::actions::REPO_URL) {
+                            this.show_info("Could not open the link", error);
+                            cx.notify();
+                        }
+                    })),
+            )
     }
 }
 
@@ -716,10 +947,22 @@ impl Render for LauncherApp {
                 |el, t| el.opacity(t),
             );
             let mut root = div().relative().size_full().child(body);
+            if self.dialog.is_some() {
+                if self.dialog_needs_focus {
+                    self.dialog_needs_focus = false;
+                    window.focus(&self.input_focus, cx);
+                }
+                root = root.child(super::dialogs::render(self, p, cx));
+            }
             #[cfg(target_os = "windows")]
             {
                 root = root.child(window_overlay(p, window.is_maximized()));
             }
+            let root = root.track_focus(&self.input_focus).on_key_down(cx.listener(
+                |this, event: &KeyDownEvent, window, cx| {
+                    this.handle_key(event, window, cx);
+                },
+            ));
             return root
                 .font_family(super::fonts::ui())
                 .line_height(gpui::relative(1.333))
@@ -746,12 +989,32 @@ impl Render for LauncherApp {
             self.page_anim_seq.get()
         };
         let system_dark = Self::system_dark(window);
-        let body: AnyElement = match self.shell.active_tab {
-            Tab::Play => pages::play::render(self, p, cx),
-            Tab::Ports => pages::ports::render(self, p, cx),
-            Tab::Mods => pages::mods::render(self, p, cx),
-            Tab::Statistics => pages::sessions::render(self, p, cx),
-            Tab::Settings => pages::settings::render(self, p, cx, system_dark),
+        if !self.started_background {
+            self.started_background = true;
+            self.start_pump(cx);
+            if self.snapshot.settings.boolean("checkOnStart", true) {
+                self.refresh_ports_live(cx);
+            }
+            self.refresh_play_live(cx);
+        }
+        if self.dialog.is_some() {
+            if self.dialog_needs_focus {
+                self.dialog_needs_focus = false;
+                window.focus(&self.input_focus, cx);
+            }
+        } else if self.search_target.is_some() && !self.input_focus.is_focused(window) {
+            window.focus(&self.input_focus, cx);
+        }
+        let body: AnyElement = if self.tools.is_some() {
+            super::tools::render(self, p, cx)
+        } else {
+            match self.shell.active_tab {
+                Tab::Play => pages::play::render(self, p, cx),
+                Tab::Ports => pages::ports::render(self, p, cx),
+                Tab::Mods => pages::mods::render(self, p, cx),
+                Tab::Statistics => pages::sessions::render(self, p, cx),
+                Tab::Settings => pages::settings::render(self, p, cx, system_dark),
+            }
         };
         let page = div().size_full().child(body).with_animation(
             SharedString::from(format!("page-{}-{page_seq}", page_key)),
@@ -774,11 +1037,18 @@ impl Render for LauncherApp {
             .text_color(rgb(p.text))
             .child(self.header(p, festive, cx, window.is_maximized()))
             .child(div().flex_1().min_h(px(0.0)).child(page))
-            .child(self.status_bar(p));
+            .child(self.status_bar(p, cx));
+        if self.dialog.is_some() {
+            root = root.child(super::dialogs::render(self, p, cx));
+        }
         if festive {
             root = root.child(super::festive::overlay(p, reduce_motion));
         }
-        root
+        root.track_focus(&self.input_focus).on_key_down(cx.listener(
+            |this, event: &KeyDownEvent, window, cx| {
+                this.handle_key(event, window, cx);
+            },
+        ))
     }
 }
 
@@ -815,7 +1085,7 @@ pub fn run() {
                     }),
                     ..Default::default()
                 },
-                move |_, cx| cx.new(|_| LauncherApp::new(snapshot)),
+                move |_, cx| cx.new(|cx| LauncherApp::new(snapshot, cx)),
             )
             .detach_and_log_err(cx);
             cx.activate(true);

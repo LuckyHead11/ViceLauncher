@@ -5,11 +5,56 @@ use gpui::{
 };
 use std::time::Duration;
 
+use super::super::actions::{
+    DialogAction, DialogState, PortsFilter, PortsSort, PrimaryAction, SearchTarget,
+};
 use super::super::app::LauncherApp;
 use super::super::palette::Palette;
 use super::super::palette_extra::{ThemeExtra, extra};
+use super::super::state::Tab;
 use super::super::widgets;
 use vl_services::ports::PortRow;
+
+fn mini_action(
+    id: &'static str,
+    label: &'static str,
+    p: &Palette,
+    cx: &mut Context<LauncherApp>,
+    f: impl Fn(&mut LauncherApp, &mut gpui::Window, &mut Context<LauncherApp>) + 'static,
+) -> Stateful<Div> {
+    mini_ghost(label, p)
+        .id(id)
+        .role(Role::Button)
+        .aria_label(label)
+        .on_click(cx.listener(move |this, _, window, cx| {
+            f(this, window, cx);
+            cx.notify();
+        }))
+}
+
+fn install_bar(progress: f64, p: &Palette, theme: &ThemeExtra) -> Div {
+    let width = 120.0 * (progress / 100.0).clamp(0.0, 1.0) as f32;
+    div()
+        .w_full()
+        .h(px(3.0))
+        .mt(px(4.0))
+        .rounded(px(1.5))
+        .bg(rgb(p.panel2))
+        .child(
+            div()
+                .h_full()
+                .w(px(width))
+                .rounded(px(1.5))
+                .overflow_hidden()
+                .child(widgets::gradient_strip_rounded(
+                    theme.progress,
+                    90.0,
+                    1.5,
+                    false,
+                    p,
+                )),
+        )
+}
 
 const GOLD_RING: &[(u32, f32)] = &[
     (0x7A4E0E, 0.0),
@@ -137,12 +182,14 @@ fn row_chip(label: &str, color: u32, p: &Palette) -> Div {
         .child(SharedString::from(label.to_owned()))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn port_row(
     row: &PortRow,
     index: usize,
     anim_seq: u64,
     selected: bool,
     best: bool,
+    progress: Option<f64>,
     p: &Palette,
     cx: &mut Context<LauncherApp>,
 ) -> Stateful<Div> {
@@ -250,6 +297,16 @@ fn port_row(
             .text_color(rgb(p.muted))
             .child(vl_services::score::percent_text(row.percent)),
     );
+    if let Some(progress) = progress {
+        chips = chips.child(
+            div()
+                .ml(px(6.0))
+                .font_family(super::super::fonts::mono())
+                .text_size(px(10.5))
+                .text_color(rgb(p.accent))
+                .child(format!("{}%", progress.round() as i64)),
+        );
+    }
 
     let rank = div()
         .w(px(26.0))
@@ -308,16 +365,18 @@ fn port_row(
                 ),
         );
     }
-    inner = inner.child(rank).child(
-        div()
-            .flex_1()
-            .min_w(px(0.0))
-            .flex()
-            .flex_col()
-            .py(px(4.0))
-            .child(name_line)
-            .child(chips),
-    );
+    let mut info_col = div()
+        .flex_1()
+        .min_w(px(0.0))
+        .flex()
+        .flex_col()
+        .py(px(4.0))
+        .child(name_line)
+        .child(chips);
+    if let Some(progress) = progress {
+        info_col = info_col.child(install_bar(progress, p, theme));
+    }
+    inner = inner.child(rank).child(info_col);
     if selected {
         inner = inner.child(
             div()
@@ -604,23 +663,31 @@ fn render_detail(
                         )
                     }),
             )
-            .child(
-                div()
-                    .flex_none()
-                    .ml(px(10.0))
-                    .child(mini_ghost("Dismiss", p)),
-            );
+            .child(div().flex_none().ml(px(10.0)).child(mini_action(
+                "port-notice-dismiss",
+                "Dismiss",
+                p,
+                cx,
+                {
+                    let id = row.id.clone();
+                    let notice = notice.clone();
+                    move |this, _, cx| this.dismiss_notice(&id, &notice, cx)
+                },
+            )));
         content = content.child(warning);
     }
 
     // ---- actions (BuildActions) ----
+    let running = vl_services::install::is_running(&row.id) || row.phase == "Running";
     let mut installed_mods = 0usize;
     for installed in &app.mods.installed {
         if installed.port_id.eq_ignore_ascii_case(&row.id) {
             installed_mods += 1;
         }
     }
-    let primary_label = if row.installed {
+    let primary_label = if running {
+        "Stop".to_owned()
+    } else if row.installed {
         if installed_mods > 0 {
             format!(
                 "Launch ({} {})",
@@ -643,10 +710,10 @@ fn render_detail(
         .flex()
         .flex_wrap()
         .items_center()
-        .child(app.primary_button(
+        .child(app.primary_button_ext(
             "port-launch",
             primary_label,
-            Some(if row.installed {
+            Some(if row.installed && !running {
                 "icons/play.svg"
             } else {
                 "icons/download.svg"
@@ -656,16 +723,34 @@ fn render_detail(
             24.0,
             10.0,
             Some(138.0),
-            None,
+            PrimaryAction::PortPrimary(row.id.clone()),
             cx,
         ))
         .child(
-            widgets::secondary_icon_button("port-mods", "icons/mods.svg", "Mods", p).ml(px(8.0)),
+            widgets::secondary_icon_button("port-mods", "icons/mods.svg", "Mods", p)
+                .ml(px(8.0))
+                .on_click({
+                    let id = row.id.clone();
+                    cx.listener(move |this, _, _, cx| {
+                        this.mods_chosen_port = Some(id.clone());
+                        this.mods_detail = None;
+                        this.shell.select_tab(Tab::Mods);
+                        this.reload_mods();
+                        cx.notify();
+                    })
+                }),
         );
     if row.installed {
         primary_row = primary_row
             .child(
-                widgets::secondary_button("port-launch-bare", "Launch without mods", p).ml(px(8.0)),
+                widgets::secondary_button("port-launch-bare", "Launch without mods", p)
+                    .ml(px(8.0))
+                    .on_click({
+                        let id = row.id.clone();
+                        cx.listener(move |this, _, _, cx| {
+                            this.launch_port(&id, true, cx);
+                        })
+                    }),
             )
             .child(
                 widgets::secondary_icon_button("port-saves", "icons/save.svg", "Save manager", p)
@@ -690,12 +775,46 @@ fn render_detail(
                 },
                 p,
             )
-            .ml(px(8.0)),
+            .ml(px(8.0))
+            .on_click({
+                let id = row.id.clone();
+                cx.listener(move |this, _, _, cx| {
+                    this.toggle_pin(&id, cx);
+                })
+            }),
         )
         .child(
-            widgets::ghost_icon_button("port-tools", "icons/wrench.svg", "Tools", p).ml(px(16.0)),
+            widgets::ghost_icon_button("port-tools", "icons/wrench.svg", "Tools", p)
+                .ml(px(16.0))
+                .on_click({
+                    let id = row.id.clone();
+                    cx.listener(move |this, _, _, cx| {
+                        this.open_tools(&id, cx);
+                    })
+                }),
         );
     content = content.child(primary_row);
+    if let Some(progress) = app.port_progress(&row.id) {
+        let detail = app
+            .tasks
+            .iter()
+            .find(|(task, _)| task.ends_with(&format!(":{}", row.id)))
+            .map(|(_, task)| format!("{} · {}", task.label, task.detail))
+            .unwrap_or_else(|| "Working…".to_owned());
+        content = content.child(
+            div()
+                .mb(px(8.0))
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .text_size(px(11.5))
+                        .text_color(rgb(p.accent))
+                        .child(format!("{}% — {detail}", progress.round() as i64)),
+                )
+                .child(install_bar(progress, p, theme)),
+        );
+    }
     content = content.child(
         div()
             .mb(px(10.0))
@@ -709,15 +828,20 @@ fn render_detail(
         .flex()
         .flex_wrap()
         .items_center()
-        .child(widgets::ghost_icon_button(
-            "port-open-folder",
-            "icons/folder.svg",
-            "Open folder",
-            p,
-        ))
+        .child(
+            widgets::ghost_icon_button("port-open-folder", "icons/folder.svg", "Open folder", p)
+                .on_click({
+                    let id = row.id.clone();
+                    cx.listener(move |this, _, _, cx| this.open_port_folder(&id, cx))
+                }),
+        )
         .child(
             widgets::ghost_icon_button("port-shortcut", "icons/monitor.svg", "Desktop shortcut", p)
-                .ml(px(8.0)),
+                .ml(px(8.0))
+                .on_click({
+                    let id = row.id.clone();
+                    cx.listener(move |this, _, _, cx| this.open_desktop_shortcut(&id, cx))
+                }),
         );
     if !row.repo.trim().is_empty()
         || row
@@ -727,7 +851,11 @@ fn render_detail(
     {
         secondary_row = secondary_row.child(
             widgets::secondary_icon_button("port-github", "icons/github.svg", "GitHub", p)
-                .ml(px(8.0)),
+                .ml(px(8.0))
+                .on_click({
+                    let id = row.id.clone();
+                    cx.listener(move |this, _, _, cx| this.open_repo(&id, cx))
+                }),
         );
     }
     let share = app
@@ -738,13 +866,50 @@ fn render_detail(
         .unwrap_or(false);
     if share && row.installed {
         secondary_row = secondary_row.child(
-            widgets::ghost_icon_button("port-review", "icons/star.svg", "Review", p).ml(px(8.0)),
+            widgets::ghost_icon_button("port-review", "icons/star.svg", "Review", p)
+                .ml(px(8.0))
+                .on_click({
+                    let id = row.id.clone();
+                    let name = row.name.clone();
+                    cx.listener(move |this, _, window, cx| {
+                        let mut dialog = DialogState::prompt(
+                            format!("Review {name}"),
+                            "Rate how this port ran for the Vice Board. Optionally add the build you tested.",
+                            &["Build (optional)"],
+                            &[""],
+                            "Send review",
+                            DialogAction::Review {
+                                port_id: id.clone(),
+                                stars: 5,
+                            },
+                        );
+                        dialog.select_stars = Some(5);
+                        this.open_dialog(dialog, window, cx);
+                    })
+                }),
         );
     }
     if row.installed {
         secondary_row = secondary_row.child(
             widgets::danger_icon_button("port-uninstall", "icons/trash.svg", "Uninstall", p)
-                .ml(px(8.0)),
+                .ml(px(8.0))
+                .on_click({
+                    let id = row.id.clone();
+                    let name = row.name.clone();
+                    cx.listener(move |this, _, window, cx| {
+                        this.open_dialog(
+                            DialogState::confirm(
+                                format!("Uninstall {name}?"),
+                                "This removes the port's installed files and links. Your GTA VI folder and keepsakes stay untouched.",
+                                "Uninstall",
+                                true,
+                                DialogAction::Uninstall { port_id: id.clone() },
+                            ),
+                            window,
+                            cx,
+                        );
+                    })
+                }),
         );
     }
     content = content.child(secondary_row);
@@ -976,6 +1141,30 @@ fn render_detail(
     );
 
     // ---- about this build (BuildBody / BuildAbout / BuildSideCard) ----
+    let update_info = app
+        .port_updates
+        .iter()
+        .find(|(id, _)| id.eq_ignore_ascii_case(&row.id))
+        .map(|(_, info)| info.clone());
+    let latest_text = update_info
+        .as_ref()
+        .map(|info| {
+            if info.latest.trim().is_empty() {
+                "no releases".to_owned()
+            } else {
+                info.latest.clone()
+            }
+        })
+        .unwrap_or_else(|| "not checked yet".to_owned());
+    let update_text = match &update_info {
+        Some(info) if info.update_available => format!(
+            "Update available: {} · Latest follows releases",
+            info.latest
+        ),
+        Some(info) => format!("Up to date (latest {})", info.latest),
+        None if pinned => "Pinned · Latest follows releases".to_owned(),
+        None => "Not checked yet. Click Latest to check.".to_owned(),
+    };
     let side = {
         let mut side = widgets::panel_card(p, 10.0)
             .flex_none()
@@ -998,7 +1187,7 @@ fn render_detail(
                 },
                 p,
             ))
-            .child(version_line("Latest", "not checked yet", p));
+            .child(version_line("Latest", latest_text.clone(), p));
         let pinned = app
             .snapshot
             .settings
@@ -1015,8 +1204,30 @@ fn render_detail(
             .as_ref()
             .is_some_and(|recipe| recipe.source.kind.eq_ignore_ascii_case("release"))
         {
+            let id = row.id.clone();
             side = side
-                .child(div().mt(px(8.0)).child(widgets::field_box("Latest", 268.0, true, p)))
+                .child(
+                    div()
+                        .id("port-check-update")
+                        .role(Role::Button)
+                        .aria_label("Check for a newer release")
+                        .cursor_pointer()
+                        .mt(px(8.0))
+                        .hover(|style| style.opacity(0.85))
+                        .child(widgets::field_box(
+                            if update_info.is_some() {
+                                format!("Latest ({latest_text})")
+                            } else {
+                                "Check for releases".to_owned()
+                            },
+                            268.0,
+                            true,
+                            p,
+                        ))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.check_port_update_action(&id, cx);
+                        })),
+                )
                 .child(
                     div()
                         .mt(px(6.0))
@@ -1060,13 +1271,49 @@ fn render_detail(
             )
             .child(side_divider(p))
             .child(field_label("UPDATES", p))
-            .child(div().text_size(px(11.5)).text_color(rgb(p.muted)).child(
-                if let Some(pinned) = pinned {
-                    format!("Pinned to {pinned} · Latest follows releases")
-                } else {
-                    "Not checked yet.".to_owned()
-                },
-            ))
+            .child(
+                div()
+                    .text_size(px(11.5))
+                    .text_color(rgb(p.muted))
+                    .child(update_text),
+            )
+            .child(
+                widgets::ghost_button_sized("port-pin-version", "Pin version…", p, 11.0, 2.0, 2.0)
+                    .mt(px(4.0))
+                    .self_start()
+                    .on_click(cx.listener({
+                        let id = row.id.clone();
+                        move |this, _, window, cx| {
+                            let current = this
+                                .snapshot
+                                .settings
+                                .raw("portVersions")
+                                .and_then(|value| value.as_object())
+                                .and_then(|map| {
+                                    map.iter()
+                                        .find(|(key, _)| key.eq_ignore_ascii_case(&id))
+                                        .and_then(|(_, value)| value.as_str())
+                                })
+                                .unwrap_or("")
+                                .to_owned();
+                            this.open_dialog(
+                                DialogState::prompt(
+                                    "Pin a release",
+                                    "Enter a release tag to pin this port to it, or leave empty to follow the recipe's newest stable release.",
+                                    &["Release tag"],
+                                    &[&current],
+                                    "Save",
+                                    DialogAction::PinVersion {
+                                        port_id: id.clone(),
+                                        tag: current.clone(),
+                                    },
+                                ),
+                                window,
+                                cx,
+                            );
+                        }
+                    })),
+            )
             .child(side_divider(p))
             .child(field_label("STATE", p))
             .child(
@@ -1086,7 +1333,11 @@ fn render_detail(
             .child(
                 widgets::secondary_button_sized("port-scan", "Scan now", p, 13.0, 12.0, 5.0)
                     .mt(px(10.0))
-                    .self_start(),
+                    .self_start()
+                    .on_click({
+                        let id = row.id.clone();
+                        cx.listener(move |this, _, _, cx| this.scan_port(&id, cx))
+                    }),
             );
         side
     };
@@ -1134,22 +1385,35 @@ fn render_detail(
             .items_center()
             .justify_between()
             .child(widgets::eyebrow("OPTIONS · APPLIED AT LAUNCH", p))
-            .child(mini_ghost("Copy log", p)),
+            .child(mini_action("port-copy-log", "Copy log", p, cx, {
+                let id = row.id.clone();
+                move |this, _, cx| this.copy_port_log(&id, cx)
+            })),
     );
     let mut rendered_flags = 0;
     if let Some(recipe) = &row.recipe {
         for flag in &recipe.flags {
+            let key = if flag.key.trim().is_empty() {
+                flag.label.trim().to_owned()
+            } else {
+                flag.key.trim().to_owned()
+            };
             let is_switch = flag.kind.eq_ignore_ascii_case("switch") || flag.kind.is_empty();
-            let on = flag
-                .value
+            let default_str = flag
+                .default
                 .as_str()
-                .map(|v| !v.is_empty() && v != "0" && !v.eq_ignore_ascii_case("false"))
-                .unwrap_or(false)
-                || flag
-                    .default
-                    .as_str()
-                    .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
-                    .unwrap_or(false);
+                .or_else(|| flag.value.as_str())
+                .unwrap_or(if is_switch { "0" } else { "" })
+                .to_owned();
+            let current = if key.is_empty() {
+                default_str.clone()
+            } else {
+                app.option_value(&row.id, &key, &default_str)
+            };
+            let on = !current.is_empty()
+                && current != "0"
+                && !current.eq_ignore_ascii_case("false")
+                && !current.eq_ignore_ascii_case("off");
             let box_el = if is_switch {
                 if on {
                     div()
@@ -1173,39 +1437,52 @@ fn render_detail(
                         .bg(rgb(p.panel))
                 }
             } else {
-                widgets::field_box(
-                    flag.value
-                        .as_str()
-                        .or(flag.default.as_str())
-                        .unwrap_or("")
-                        .to_owned(),
-                    150.0,
-                    false,
-                    p,
-                )
-            };
-            let label = if flag.key.trim().is_empty() {
-                flag.label.trim().to_owned()
-            } else {
-                flag.key.trim().to_owned()
+                widgets::field_box(current.clone(), 150.0, false, p)
             };
             let desc = if !flag.desc.trim().is_empty() {
                 flag.desc.trim().to_owned()
             } else {
                 flag.label.trim().to_owned()
             };
+            let wid = SharedString::from(format!("flag-{}-{}", row.id, key));
+            let port_id = row.id.clone();
+            let key_owned = key.clone();
+            let on_value = if is_switch {
+                if on {
+                    flag.off_value
+                        .as_str()
+                        .filter(|v| !v.is_empty())
+                        .unwrap_or("0")
+                        .to_owned()
+                } else {
+                    flag.value
+                        .as_str()
+                        .filter(|v| !v.is_empty())
+                        .unwrap_or("1")
+                        .to_owned()
+                }
+            } else {
+                current.clone()
+            };
+            let is_switch_flag = is_switch;
+            let label_for_dialog = key.clone();
             content = content.child(
                 div()
+                    .id(wid)
+                    .role(Role::Button)
+                    .aria_label(key.clone())
+                    .cursor_pointer()
                     .mt(px(12.0))
                     .flex()
                     .flex_col()
+                    .hover(|style| style.opacity(0.85))
                     .child(
                         div().flex().items_center().gap_2().child(box_el).child(
                             div()
                                 .font_family(super::super::fonts::mono())
                                 .text_size(px(12.0))
                                 .text_color(rgb(p.text))
-                                .child(label),
+                                .child(key.clone()),
                         ),
                     )
                     .child(
@@ -1215,7 +1492,31 @@ fn render_detail(
                             .text_size(px(11.5))
                             .text_color(rgb(p.muted))
                             .child(desc),
-                    ),
+                    )
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        if key_owned.is_empty() {
+                            return;
+                        }
+                        if is_switch_flag {
+                            this.set_port_option(&port_id, &key_owned, &on_value, cx);
+                        } else {
+                            this.open_dialog(
+                                DialogState::prompt(
+                                    format!("Value for {label_for_dialog}"),
+                                    "Applied the next time this port launches.",
+                                    &["Value"],
+                                    &[&on_value],
+                                    "Save",
+                                    DialogAction::OptionValue {
+                                        port_id: port_id.clone(),
+                                        key: key_owned.clone(),
+                                    },
+                                ),
+                                window,
+                                cx,
+                            );
+                        }
+                    })),
             );
             rendered_flags += 1;
         }
@@ -1252,7 +1553,8 @@ fn render_detail(
 }
 
 pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> AnyElement {
-    let rows = &app.ports.rows;
+    let visible = app.visible_ports();
+    let rows_all = &app.ports.rows;
     let selected_id = app.shell.selected_port.clone();
     let selected_id_ref = selected_id.as_deref();
     let ports_anim_seq = {
@@ -1263,7 +1565,7 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
         }
         app.ports_anim_seq.get()
     };
-    let best_id = rows
+    let best_id = rows_all
         .iter()
         .filter(|row| {
             row.percent > 0.0
@@ -1296,7 +1598,7 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                 .items_center()
                 .justify_between()
                 .child(widgets::eyebrow("ALL PORTS", p))
-                .child(mono(format!("{} ports", rows.len()), 11.0, p.muted)),
+                .child(mono(format!("{} ports", rows_all.len()), 11.0, p.muted)),
         )
         .child(
             div()
@@ -1305,14 +1607,43 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                 .items_center()
                 .justify_end()
                 .gap(px(6.0))
-                .child(mini_ghost("Refresh", p))
-                .child(mini_ghost("Install all", p))
-                .child(mini_ghost("Update all", p))
-                .child(mini_ghost("+ Runner", p)),
+                .child(mini_action("ports-refresh", "Refresh", p, cx, |this, _, cx| {
+                    this.refresh_ports_live(cx);
+                }))
+                .child(mini_action("ports-install-all", "Install all", p, cx, |this, _, cx| {
+                    this.install_all_ports(false, cx);
+                }))
+                .child(mini_action("ports-update-all", "Update all", p, cx, |this, _, cx| {
+                    this.install_all_ports(true, cx);
+                }))
+                .child(mini_action("ports-add-runner", "+ Runner", p, cx, |this, window, cx| {
+                    this.open_dialog(
+                        DialogState::prompt(
+                            "Add a runner",
+                            "A custom runner joins the port list with the same actions. Name, repository (owner/name or URL) and the program to run are required.",
+                            &["Name", "Repository", "Executable"],
+                            &["", "", ""],
+                            "Save runner",
+                            DialogAction::AddRunner,
+                        ),
+                        window,
+                        cx,
+                    );
+                })),
         );
 
+    let search_active = app.search_target == Some(SearchTarget::Ports);
+    let search_text = if app.ports_search.is_empty() && !search_active {
+        "Search ports".to_owned()
+    } else {
+        app.ports_search.clone()
+    };
     let search = div().h(px(34.0)).px(px(14.0)).pb(px(4.0)).child(
         div()
+            .id("ports-search")
+            .role(Role::Button)
+            .aria_label("Search ports")
+            .cursor_pointer()
             .w_full()
             .h(px(26.0))
             .px(px(8.0))
@@ -1322,25 +1653,54 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
             .rounded(px(4.0))
             .bg(rgb(p.panel2))
             .border_1()
-            .border_color(rgb(p.line))
+            .border_color(if search_active {
+                rgb(p.accent)
+            } else {
+                rgb(p.line)
+            })
             .text_size(px(12.0))
-            .text_color(rgb(p.muted))
-            .child("Search ports"),
+            .text_color(rgb(if app.ports_search.is_empty() {
+                p.muted
+            } else {
+                p.text
+            }))
+            .child(search_text)
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.search_target = Some(SearchTarget::Ports);
+                window.focus(&this.input_focus, cx);
+                cx.notify();
+            })),
     );
 
-    let filters = div().h(px(36.0)).px(px(14.0)).pt(px(5.0)).child(
-        div()
-            .flex()
-            .items_center()
-            .rounded(px(4.0))
-            .border_1()
-            .border_color(rgb(p.line))
-            .p(px(2.0))
-            .child(segment("All", true, p))
-            .child(segment("Installed", false, p))
-            .child(segment("Update", false, p))
-            .child(segment("Custom", false, p)),
-    );
+    let mut filter_row = div()
+        .flex()
+        .items_center()
+        .rounded(px(4.0))
+        .border_1()
+        .border_color(rgb(p.line))
+        .p(px(2.0));
+    for filter in [
+        PortsFilter::All,
+        PortsFilter::Installed,
+        PortsFilter::Update,
+        PortsFilter::Custom,
+    ] {
+        let active = app.ports_filter == filter;
+        let id = SharedString::from(format!("ports-filter-{}", filter.label()));
+        filter_row = filter_row.child(
+            div()
+                .id(id)
+                .role(Role::Button)
+                .aria_label(filter.label())
+                .cursor_pointer()
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.ports_filter = filter;
+                    cx.notify();
+                }))
+                .child(segment(filter.label(), active, p)),
+        );
+    }
+    let filters = div().h(px(36.0)).px(px(14.0)).pt(px(5.0)).child(filter_row);
 
     let mut sort_row = div()
         .h(px(26.0))
@@ -1356,52 +1716,82 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                 .text_color(rgb(p.muted))
                 .child("SORT"),
         );
-    for (label, active) in [
-        ("FIT", true),
-        ("SPEED", false),
-        ("GRAPHICS", false),
-        ("PROGRESS", false),
-        ("REVIEWS", false),
-    ] {
+    for sort in PortsSort::ALL {
+        let active = app.ports_sort == sort;
         let text = if active {
-            format!("{label} ▾")
+            format!("{} ▾", sort.label())
         } else {
-            label.to_owned()
+            sort.label().to_owned()
         };
         sort_row = sort_row.child(
             div()
+                .id(SharedString::from(format!("ports-sort-{}", sort.label())))
+                .role(Role::Button)
+                .aria_label(sort.label())
+                .cursor_pointer()
                 .mr(px(7.0))
+                .px(px(3.0))
+                .rounded(px(4.0))
+                .hover(|style| style.bg(rgb(p.panel2)))
                 .text_size(px(11.0))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(if active { p.text } else { p.tab }))
-                .child(text),
+                .child(text)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.ports_sort = sort;
+                    cx.notify();
+                })),
         );
     }
 
+    let incompat_checked = app.ports_show_incompatible;
     let incompat = div()
+        .id("ports-show-incompatible")
+        .role(Role::Button)
+        .aria_label("Show incompatible")
+        .cursor_pointer()
         .h(px(30.0))
         .px(px(14.0))
         .flex()
         .items_center()
         .gap(px(9.0))
-        .child(
+        .child(if incompat_checked {
+            div()
+                .w(px(15.0))
+                .h(px(15.0))
+                .rounded(px(3.0))
+                .bg(rgb(p.accent))
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_size(px(10.0))
+                .text_color(rgb(p.accent_text))
+                .child("✓")
+        } else {
             div()
                 .w(px(15.0))
                 .h(px(15.0))
                 .rounded(px(3.0))
                 .border_1()
                 .border_color(rgb(p.line))
-                .bg(rgb(p.panel)),
-        )
+                .bg(rgb(p.panel))
+        })
         .child(
             div()
                 .text_size(px(11.0))
                 .text_color(rgb(p.text))
                 .child("Show incompatible"),
-        );
+        )
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.ports_show_incompatible = !this.ports_show_incompatible;
+            cx.notify();
+        }));
 
-    let selected_index =
-        selected_id_ref.and_then(|id| rows.iter().position(|row| row.id.eq_ignore_ascii_case(id)));
+    let selected_index = selected_id_ref.and_then(|id| {
+        visible
+            .iter()
+            .position(|row| row.id.eq_ignore_ascii_case(id))
+    });
     if let Some(index) = selected_index {
         let mut scrolled = app.ports_scrolled_for.borrow_mut();
         let id = selected_id_ref.unwrap_or_default();
@@ -1419,15 +1809,31 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
         .px(px(10.0))
         .py(px(2.0));
     let page_seq = app.page_anim_seq.get();
-    for (index, row) in rows.iter().enumerate() {
+    if visible.is_empty() {
+        list = list.child(
+            div()
+                .px(px(8.0))
+                .py(px(14.0))
+                .text_size(px(11.5))
+                .text_color(rgb(p.muted))
+                .child(if app.ports.rows.is_empty() {
+                    "Nothing to list — press Refresh once the trackers answer."
+                } else {
+                    "No ports match this filter."
+                }),
+        );
+    }
+    for (index, row) in visible.iter().enumerate() {
         let selected = selected_id_ref.is_some_and(|id| id.eq_ignore_ascii_case(&row.id));
         let best = best_id.is_some_and(|id| id.eq_ignore_ascii_case(&row.id))
             && cfg!(target_os = "windows");
-        let row_el = port_row(row, index, ports_anim_seq, selected, best, p, cx).with_animation(
-            SharedString::from(format!("port-row-in-{}-{}", row.id, page_seq)),
-            widgets::stagger_animation(index),
-            |el, v| el.opacity(v).top(px(6.0 * (1.0 - v))),
-        );
+        let progress = app.port_progress(&row.id);
+        let row_el = port_row(row, index, ports_anim_seq, selected, best, progress, p, cx)
+            .with_animation(
+                SharedString::from(format!("port-row-in-{}-{}", row.id, page_seq)),
+                widgets::stagger_animation(index),
+                |el, v| el.opacity(v).top(px(6.0 * (1.0 - v))),
+            );
         list = list.child(row_el);
     }
 
@@ -1447,7 +1853,7 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
         .child(list);
 
     let detail = if let Some(selected) = selected_id_ref
-        && let Some((index, row)) = rows
+        && let Some((index, row)) = rows_all
             .iter()
             .enumerate()
             .find(|(_, row)| row.id.eq_ignore_ascii_case(selected))
@@ -1495,7 +1901,7 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                     .flex_col()
                     .items_center()
                     .child(widgets::eyebrow(
-                        if rows.is_empty() {
+                        if rows_all.is_empty() {
                             "NO PORTS LISTED"
                         } else {
                             "NO PORT SELECTED"
@@ -1507,7 +1913,7 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                             .mt(px(6.0))
                             .text_size(px(13.0))
                             .text_color(rgb(p.text))
-                            .child(if rows.is_empty() {
+                            .child(if rows_all.is_empty() {
                                 "Nothing to list — the port catalogue could not be read."
                             } else {
                                 "Choose a port above."
@@ -1524,7 +1930,6 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
         .child(detail)
         .into_any_element()
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;

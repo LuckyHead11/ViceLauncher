@@ -1,5 +1,5 @@
 use crate::assets::AssetLayout;
-use crate::catalog::{Catalog, load_catalog};
+use crate::catalog::Catalog;
 use std::fs;
 use std::path::{Path, PathBuf};
 use vl_core::settings::Settings;
@@ -35,7 +35,7 @@ pub fn load_startup(local_root: &Path, asset_start: &Path) -> StartupSnapshot {
 
     let assets = AssetLayout::discover(asset_start);
     let (catalog, catalog_error) = match &assets {
-        Some(layout) => match load_catalog(layout) {
+        Some(layout) => match crate::catalog::load_catalog_with_local(layout, local_root) {
             Ok(catalog) => (catalog, None),
             Err(error) => (
                 Catalog::default(),

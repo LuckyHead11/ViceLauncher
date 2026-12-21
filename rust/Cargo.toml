@@ -20,6 +20,9 @@ gpui_platform = { version = "=0.3.0", features = ["font-kit", "wayland", "x11"] 
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 sha2 = "0.10"
+ureq = { version = "2.12", default-features = false, features = ["tls", "gzip"] }
+zip = { version = "0.6", default-features = false, features = ["deflate"] }
+rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "async-std"] }
 vl-core = { path = "crates/vl-core" }
 vl-platform = { path = "crates/vl-platform" }
 vl-services = { path = "crates/vl-services" }

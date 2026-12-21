@@ -15,6 +15,12 @@ pub struct SaveSlotRow {
     pub name: String,
     pub detail: String,
     pub created: String,
+    /// Archive file name in the port's library (`auto/` for automatic backups).
+    pub archive: String,
+    /// For saves kept by another port, that port's id; empty otherwise.
+    pub other_port: String,
+    /// The user's note kept with the slot, when there is one.
+    pub note: String,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -91,6 +97,9 @@ impl SaveManagerView {
                         },
                         detail,
                         created: created_raw,
+                        archive,
+                        other_port: String::new(),
+                        note,
                     })
                 })
                 .collect();
@@ -117,6 +126,9 @@ impl SaveManagerView {
                     name,
                     detail,
                     created: created_raw,
+                    archive,
+                    other_port: String::new(),
+                    note: reason,
                 })
             })
             .collect();
@@ -158,6 +170,13 @@ impl SaveManagerView {
                         name,
                         detail,
                         created: made,
+                        archive: path
+                            .file_name()
+                            .and_then(|name| name.to_str())
+                            .unwrap_or("")
+                            .to_owned(),
+                        other_port: String::new(),
+                        note: String::new(),
                     });
                 }
             }
@@ -211,6 +230,9 @@ impl SaveManagerView {
                             },
                             detail,
                             created: created_raw,
+                            archive,
+                            other_port: other_id.clone(),
+                            note: note.clone(),
                         },
                     ));
                 }
@@ -255,7 +277,7 @@ fn slot_detail(created_raw: &str, bytes: u64, note: &str) -> String {
     parts.join(" · ")
 }
 
-fn saves_dirs(root: &Path, port_id: &str) -> Vec<PathBuf> {
+pub(crate) fn saves_dirs(root: &Path, port_id: &str) -> Vec<PathBuf> {
     let mut dirs = Vec::new();
     let common = root.join("Saves").join("common");
     dirs.push(common);
@@ -372,7 +394,7 @@ fn expand_path(raw: &str) -> String {
     out
 }
 
-fn size_text(bytes: u64) -> String {
+pub(crate) fn size_text(bytes: u64) -> String {
     if bytes >= 1 << 30 {
         format!("{:.1} GB", bytes as f64 / (1u64 << 30) as f64)
     } else if bytes >= 1 << 20 {
@@ -405,7 +427,7 @@ const MONTHS: [&str; 12] = [
 ];
 
 /// Local calendar date from Unix seconds, e.g. "20 Dec 2026".
-fn date_text(seconds: i64) -> String {
+pub(crate) fn date_text(seconds: i64) -> String {
     let days = seconds.div_euclid(86400);
     // Howard Hinnant's civil_from_days.
     let z = days + 719468;
@@ -475,5 +497,46 @@ mod tests {
     fn capitalize_keeps_rest() {
         assert_eq!(capitalize("before play"), "Before play");
         assert_eq!(capitalize(""), "");
+    }
+
+    #[test]
+    fn load_exposes_archive_and_other_port_identifiers() {
+        let unique = std::time::SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let temp = std::env::temp_dir().join(format!("vl-svm-{}-{unique}", std::process::id()));
+        let demo = temp.join("saves").join("demo");
+        fs::create_dir_all(demo.join("auto")).unwrap();
+        fs::write(demo.join("20261220-120000.zip"), b"x").unwrap();
+        fs::write(
+            demo.join("slots.json"),
+            r#"{"slots":[{"id":"20261220-120000","name":"A","note":"n","created":"2026-12-20T12:00:00Z","archive":"20261220-120000.zip","bytes":3}]}"#,
+        )
+        .unwrap();
+        fs::write(demo.join("auto").join("20261220-130000.zip"), b"y").unwrap();
+        fs::write(
+            demo.join("auto").join("backups.json"),
+            r#"{"backups":[{"id":"20261220-130000","created":"2026-12-20T13:00:00Z","archive":"20261220-130000.zip","bytes":3,"reason":"before play"}]}"#,
+        )
+        .unwrap();
+        let other = temp.join("saves").join("other");
+        fs::create_dir_all(&other).unwrap();
+        fs::write(other.join("20261220-140000.zip"), b"z").unwrap();
+        fs::write(
+            other.join("slots.json"),
+            r#"{"slots":[{"id":"20261220-140000","name":"O","note":"","created":"2026-12-20T14:00:00Z","archive":"20261220-140000.zip","bytes":3}]}"#,
+        )
+        .unwrap();
+
+        let view =
+            SaveManagerView::load(&temp, &Settings::empty(), "demo", &Catalog::default(), None);
+        assert_eq!(view.data.slots[0].archive, "20261220-120000.zip");
+        assert_eq!(view.data.slots[0].other_port, "");
+        assert_eq!(view.data.autos[0].archive, "20261220-130000.zip");
+        assert_eq!(view.data.others.len(), 1);
+        assert_eq!(view.data.others[0].1.archive, "20261220-140000.zip");
+        assert_eq!(view.data.others[0].1.other_port, "other");
+        let _ = fs::remove_dir_all(temp);
     }
 }

@@ -1,5 +1,7 @@
+pub mod actions;
 pub mod app;
 pub mod assets;
+pub mod dialogs;
 pub mod festive;
 pub mod fonts;
 pub mod glow_assets;
@@ -9,6 +11,7 @@ pub mod palette;
 pub mod palette_extra;
 pub mod save_manager;
 pub mod state;
+pub mod tools;
 pub mod widgets;
 
 /// Opens the single ViceLauncher window.

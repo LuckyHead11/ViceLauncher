@@ -67,7 +67,7 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
 
 // ------------------------------------------------------------------------------------ statistics home
 
-fn filter_group(label: &'static str, field: Div, p: &Palette) -> Div {
+fn filter_group(label: &'static str, field: impl gpui::IntoElement, p: &Palette) -> Div {
     div()
         .flex()
         .flex_col()
@@ -399,9 +399,36 @@ fn session_card(
 }
 
 fn render_home(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> AnyElement {
-    let reports = &app.sessions.reports;
-    let hint = sessions::home_hint(reports);
+    let reports = app.visible_sessions();
+    let all_count = app.sessions.reports.len();
+    let hint = if reports.is_empty() && all_count > 0 {
+        "No session matches these filters.".to_owned()
+    } else {
+        sessions::home_hint(&reports)
+    };
     let ex = extra(p.id);
+    let session_ports = app.session_ports();
+    let port_label = app
+        .sessions_filter_port
+        .as_deref()
+        .and_then(|id| {
+            session_ports
+                .iter()
+                .find(|(port, _)| port.eq_ignore_ascii_case(id))
+                .map(|(_, name)| name.clone())
+        })
+        .unwrap_or_else(|| "All ports".to_owned());
+    let range_label = match app.sessions_filter_range {
+        1 => "Last 7 days",
+        2 => "Last 30 days",
+        _ => "All time",
+    };
+    let sort_label = match app.sessions_sort {
+        1 => "Oldest first",
+        2 => "Best average",
+        3 => "Longest",
+        _ => "Newest first",
+    };
 
     let mut content = div()
         .flex()
@@ -435,23 +462,62 @@ fn render_home(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) ->
                 .mt(px(12.0))
                 .child(filter_group(
                     "PORT",
-                    widgets::field_box("All ports", 190.0, true, p),
+                    div()
+                        .id("sessions-filter-port")
+                        .role(Role::Button)
+                        .aria_label("Filter by port")
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let ports = this.session_ports();
+                            let next = match this.sessions_filter_port.as_deref().and_then(|id| {
+                                ports
+                                    .iter()
+                                    .position(|(port, _)| port.eq_ignore_ascii_case(id))
+                            }) {
+                                None => ports.first().map(|(id, _)| id.clone()),
+                                Some(index) if index + 1 < ports.len() => {
+                                    Some(ports[index + 1].0.clone())
+                                }
+                                Some(_) => None,
+                            };
+                            this.sessions_filter_port = next;
+                            cx.notify();
+                        }))
+                        .child(widgets::field_box(port_label, 190.0, true, p)),
                     p,
                 ))
                 .child(filter_group(
                     "RANGE",
-                    widgets::field_box("All time", 130.0, true, p),
+                    div()
+                        .id("sessions-filter-range")
+                        .role(Role::Button)
+                        .aria_label("Filter by time range")
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.sessions_filter_range = (this.sessions_filter_range + 1) % 3;
+                            cx.notify();
+                        }))
+                        .child(widgets::field_box(range_label, 130.0, true, p)),
                     p,
                 ))
                 .child(filter_group(
                     "SORT",
-                    widgets::field_box("Newest first", 150.0, true, p),
+                    div()
+                        .id("sessions-sort")
+                        .role(Role::Button)
+                        .aria_label("Sort sessions")
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.sessions_sort = (this.sessions_sort + 1) % 4;
+                            cx.notify();
+                        }))
+                        .child(widgets::field_box(sort_label, 150.0, true, p)),
                     p,
                 )),
         );
 
     if !reports.is_empty() {
-        let totals = sessions::summary(reports);
+        let totals = sessions::summary(&reports);
         let avg = if totals.avg_fps > 0.0 {
             format!("{:.1} fps", totals.avg_fps)
         } else {
@@ -492,7 +558,7 @@ fn render_home(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) ->
         let strip = widgets::gradient_frame(ex.session_accent, 14.0, 1.0, p).child(inner);
         content = content.child(div().mt(px(2.0)).mb(px(10.0)).mr(px(12.0)).child(strip));
 
-        let groups = sessions::port_groups(reports);
+        let groups = sessions::port_groups(&reports);
         if groups.len() >= 2 {
             let mut rows = div().flex().flex_col().w_full().child(port_header_row(p));
             for group in &groups {
@@ -955,12 +1021,22 @@ fn render_detail(
                     .text_color(rgb(p.text))
                     .child(report.port_name.clone()),
             )
-            .child(div().ml(px(12.0)).child(widgets::secondary_icon_button(
-                "session-share",
-                "icons/arrow-up-right.svg",
-                "Share to the Vice Board",
-                p,
-            ))),
+            .child(
+                div().ml(px(12.0)).child(
+                    widgets::secondary_icon_button(
+                        "session-share",
+                        "icons/arrow-up-right.svg",
+                        "Share to the Vice Board",
+                        p,
+                    )
+                    .on_click(cx.listener({
+                        let report = report.clone();
+                        move |this, _, _, cx| {
+                            this.share_session_action(&report, cx);
+                        }
+                    })),
+                ),
+            ),
     );
     content = content.child(
         widgets::meta_text(
