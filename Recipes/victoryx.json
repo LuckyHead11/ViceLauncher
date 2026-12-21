@@ -5,15 +5,16 @@
   "branch": "main",
   "homepage": "https://github.com/VictoryX-dev/Revive/releases",
   "source": {
-    "type": "git",
+    "type": "release",
+    "asset": "ReVIve-AMD-dev-*.zip|ReVIve-AMD-[0-9]*.zip",
+    "tag": "*",
     "dest": "app"
   },
   "prep": {
-    "type": "cargo",
-    "args": ""
+    "type": "none"
   },
   "run": {
-    "exe": "app\\target\\release\\victoryx.exe",
+    "exe": "app\\revive-runtime.exe",
     "args": "run \"{gameExe}\" --execute",
     "workingDir": "app"
   },
@@ -26,6 +27,6 @@
     "state/**",
     "logs/**"
   ],
-  "notes": "PortWatch port. Recipe assembled from the project README; adjust install/run details in Tools if the project changes layout.",
+  "notes": "Project ReVIve (formerly VictoryX) installs from its prebuilt portable release: revive-runtime.exe, revive.exe and the compiled replacement shaders. The runtime is started directly with run \"{gameExe}\" --execute, the same way the launcher's Play button starts it. Saves, settings and the shader cache stay in %LOCALAPPDATA%\\VictoryX.",
   "saves": "%LOCALAPPDATA%/VictoryX/data/7952987A/saves"
 }

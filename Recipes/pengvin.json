@@ -48,6 +48,20 @@
     "flex",
     "bison"
   ],
+  "setupPkgConfig": [
+    "xcb",
+    "xcb-randr",
+    "x11-xcb",
+    "xcb-dri3",
+    "xcb-present",
+    "xcb-shm",
+    "xcb-sync",
+    "xshmfence",
+    "xcb-xfixes",
+    "xrandr",
+    "wayland-client",
+    "wayland-server"
+  ],
   "flags": [
     {
       "key": "--precompile {value}",

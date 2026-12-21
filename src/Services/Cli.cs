@@ -207,7 +207,7 @@ Exit codes: 0 ok, 1 failed, 2 usage.");
         }
 
         var game = PathService.GameDir(settings, id);
-        var flags = FlagScanner.Merge(recipe.Flags, PortStore.LoadFlagCache(settings, id));
+        var flags = FlagScanner.Merge(PortStore.LoadFlagCache(settings, id), recipe.Flags);
         var args = Runner.BuildArgs(recipe, flags, game, InstallEngine.FindGameExe(game));
         var preset = PortTools.ActivePreset(settings, recipe, id);
         if (preset is not null)

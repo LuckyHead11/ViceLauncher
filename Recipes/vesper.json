@@ -62,6 +62,12 @@
     "exe": "",
     "args": ""
   },
+  "notice": {
+    "title": "Vesper is a Windows AMD RDNA 2+ runtime",
+    "text": "It runs on Linux through Proton as an experimental path and expects a discrete Radeon card; integrated Radeon GPUs can crash inside the runtime. On Windows, run the project's Build Cache once after updating.",
+    "url": "https://github.com/monte-alt/vesper",
+    "link": "Vesper requirements"
+  },
   "notes": "Vesper's runtime, run directly. The project's VesperLauncher.exe is a Tauri window that needs the WebView2 runtime, which Proton does not provide, so the launcher starts vesper.exe instead (the same runtime the GUI's Play button starts). The release zip carries vesper.exe and the DirectX 12 Agility SDK beside it.",
   "saves": "game/vesper/data/7952987A/saves"
 }

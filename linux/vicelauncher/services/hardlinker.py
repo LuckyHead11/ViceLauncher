@@ -191,10 +191,20 @@ def _glob_rx(pattern: str):
 
 
 def glob_match(rel_path: str, pattern: str) -> bool:
-    """Case-insensitive glob with **, * and ?; matches the whole path or just the file name."""
+    """Case-insensitive glob with **, * and ?; matches the whole path or just the file name.
+
+    A pattern may hold several alternatives separated by `|` (e.g. a renamed release asset).
+    """
     rel = rel_path.replace("\\", "/")
-    pat = pattern.replace("\\", "/")
-    if pat.endswith("/**"):
-        return rel.lower().startswith(pat[:-3].lower() + "/")
-    rx = _glob_rx(pat)
-    return bool(rx.match(rel) or rx.match(rel.rsplit("/", 1)[-1]))
+    for alternative in (pattern or "").split("|"):
+        pat = alternative.replace("\\", "/")
+        if not pat:
+            continue
+        if pat.endswith("/**"):
+            if rel.lower().startswith(pat[:-3].lower() + "/"):
+                return True
+            continue
+        rx = _glob_rx(pat)
+        if rx.match(rel) or rx.match(rel.rsplit("/", 1)[-1]):
+            return True
+    return False

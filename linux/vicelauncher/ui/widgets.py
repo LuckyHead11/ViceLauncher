@@ -112,7 +112,11 @@ class WrapRow(Gtk.FlowBox):
         self.set_max_children_per_line(16)
         self.set_column_spacing(spacing)
         self.set_row_spacing(spacing)
-        self.set_halign(Gtk.Align.START)
+        # Fill the row: FlowBox measures its height at the width it is given. Aligning it to START
+        # let GTK 4.14 allocate it at one child's width while measuring for the full row, wrapping
+        # every button onto its own line and overflowing over the sections below (#314).
+        self.set_halign(Gtk.Align.FILL)
+        self.set_hexpand(True)
         self.set_valign(Gtk.Align.START)
 
     def add(self, child: Gtk.Widget, visible: bool = True) -> Gtk.Widget:

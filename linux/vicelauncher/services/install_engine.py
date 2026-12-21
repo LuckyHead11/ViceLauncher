@@ -10,6 +10,7 @@ import re
 import shlex
 import shutil
 import stat
+import tempfile
 import time
 import urllib.parse
 from dataclasses import dataclass
@@ -62,6 +63,69 @@ def megabytes(n: int) -> str:
     if n >= 1024 ** 3:
         return f"{n / 1024 ** 3:.1f} GB"
     return f"{n / 1024 ** 2:.1f} MB"
+
+
+# VODKA's linux/setup.sh pins the same Microsoft Windows SDK cabinet and d3dcompiler_47.dll.
+D3DCOMPILER_DLL_SHA256 = "3e56c1a0867aa04cbca948b3664fcac5d51275865cd044a45a3fd6ce636ee914"
+D3DCOMPILER_CAB_URL = (
+    "https://download.microsoft.com/download/38ab8f6d-3676-4860-ae84-3361308b9d7f/"
+    "KIT_BUNDLE_WINDOWSSDK_MEDIACREATION/Installers/61d57a7a82309cd161a854a6f4619e52.cab")
+D3DCOMPILER_CAB_SHA256 = "d951f1eefc051643ed28a0ba8bee804097bb9d6e7ee309d5c1be04f8272c0486"
+D3DCOMPILER_CAB_MEMBER = "fil3585cb2ea5db13cc0838f8d06b5c9679"
+
+
+def _d3dcompiler_target(app: str) -> str:
+    try:
+        for name in os.listdir(app):
+            if name.lower() == "d3dcompiler_47.dll":
+                return os.path.join(app, name)
+    except OSError:
+        pass
+    return os.path.join(app, "d3dcompiler_47.dll")
+
+
+def d3dcompiler_ready(app: str) -> bool:
+    path = _d3dcompiler_target(app)
+    return os.path.isfile(path) and fs_util.sha256_file(path) == D3DCOMPILER_DLL_SHA256
+
+
+def ensure_linux_d3dcompiler(app: str, log: Callable[[str], None],
+                             cancel: Optional[CancelToken] = None) -> None:
+    """Install Microsoft's verified x64 d3dcompiler_47.dll beside the port exe for ray tracing."""
+    if d3dcompiler_ready(app):
+        return
+    toolchain.ensure_setup_tools(["cabextract"], log, cancel)
+    cabextract = toolchain.which("cabextract")
+    if not cabextract:
+        raise RuntimeError("cabextract is needed to unpack Microsoft's d3dcompiler_47.dll for VODKA's "
+                           "ray tracing. Install it with your package manager (apt install cabextract, "
+                           "dnf install -y cabextract, or pacman -S cabextract), then launch again.")
+    temp = tempfile.mkdtemp(prefix="vl-d3dcompiler-")
+    try:
+        cab = os.path.join(temp, "sdk.cab")
+        log("Downloading Microsoft's Windows SDK cabinet for the shader compiler…")
+        http.download(D3DCOMPILER_CAB_URL, cab, 0, None, cancel, timeout=120)
+        if fs_util.sha256_file(cab) != D3DCOMPILER_CAB_SHA256:
+            raise RuntimeError("Microsoft's SDK cabinet did not match its pinned SHA-256. "
+                               "Nothing was installed.")
+        code = run([cabextract, "-q", "-L", "-F", D3DCOMPILER_CAB_MEMBER, "-d", temp, cab],
+                   temp, None, log, cancel)
+        member = os.path.join(temp, D3DCOMPILER_CAB_MEMBER)
+        if code != 0 or not os.path.isfile(member):
+            raise RuntimeError("cabextract could not unpack Microsoft's d3dcompiler_47.dll (exit "
+                               f"{code}). Nothing was installed.")
+        if fs_util.sha256_file(member) != D3DCOMPILER_DLL_SHA256:
+            raise RuntimeError("The unpacked d3dcompiler_47.dll did not match its pinned SHA-256. "
+                               "Nothing was installed.")
+        target = _d3dcompiler_target(app)
+        try:
+            os.remove(target)
+        except OSError:
+            pass
+        shutil.copy2(member, target)
+        log("Installed Microsoft's verified d3dcompiler_47.dll beside the port executable.")
+    finally:
+        fs_util.delete_tree(temp)
 
 
 def resolve_path(settings: Settings, pid: str, relative: str) -> Optional[str]:
@@ -234,7 +298,11 @@ def ensure_pengvin_runtime(recipe: Recipe, exe: str, workdir: str,
     if pengvin_runtime_ready() or not os.path.isfile(exe):
         return
     log("PengVIn's patched RADV is missing; running pengvin setup (builds Mesa once, can take a while)…")
+    error = toolchain.immutable_setup_error(recipe.setup_tools, recipe.setup_pkgconfig)
+    if error:
+        raise RuntimeError(error)
     toolchain.ensure_setup_tools(list(recipe.setup_tools or []), log, cancel)
+    toolchain.ensure_pkgconfig(list(recipe.setup_pkgconfig or []), log, cancel)
     code = run([exe, "setup"], workdir or os.path.dirname(exe), None, log, cancel)
     if code != 0:
         raise RuntimeError(f"pengvin setup exited with {code}. It names the missing tool or package in the log; "
@@ -488,7 +556,12 @@ def resolve_release(repo: str, pattern: str, tag_glob: str = "", preferred: str 
     candidates = [c for c in candidates if c.name and c.url]
     if not candidates:
         raise RuntimeError("This release has no downloadable files.")
-    match = next((c for c in candidates if hardlinker.glob_match(c.name, pattern)), None)
+    same = [c for c in candidates if hardlinker.glob_match(c.name, pattern)]
+    # A drop-in update patch beside the full package is never the build to install from scratch.
+    full = [c for c in same if "dropin" not in c.name.lower()]
+    if full:
+        same = full
+    match = same[0] if same else None
     if match is None:
         # The single zip is the renamed build; several zips stay ambiguous and still refuse, since
         # picking one could install a different build (CNF's Linux package, #114).
@@ -501,13 +574,11 @@ def resolve_release(repo: str, pattern: str, tag_glob: str = "", preferred: str 
     # A release can carry several builds (AMD/NVIDIA, Windows/Linux). Keep the user's variant: the
     # asset sharing the most words with it, ignoring version numbers.
     wanted_asset = (preferred or "").strip()
-    if wanted_asset:
-        same = [c for c in candidates if hardlinker.glob_match(c.name, pattern)]
-        if len(same) > 1:
-            kind = asset_kind(wanted_asset)
-            match = sorted(same, key=lambda c: (-(asset_kind(c.name) == kind),
-                                                -asset_affinity(c.name, wanted_asset),
-                                                c.name.lower()))[0]
+    if wanted_asset and len(same) > 1:
+        kind = asset_kind(wanted_asset)
+        match = sorted(same, key=lambda c: (-(asset_kind(c.name) == kind),
+                                            -asset_affinity(c.name, wanted_asset),
+                                            c.name.lower()))[0]
     return match
 
 
@@ -610,6 +681,9 @@ class InstallEngine:
 
         # 3. whatever the project needs before it runs
         self._prep(progress, log, cancel)
+        if getattr(self.recipe, "linux_compiler", False):
+            progress(InstallProgress("Preparing", None, "Installing the shader compiler"))
+            ensure_linux_d3dcompiler(paths.app_dir(self.settings, pid), log, cancel)
 
         # A port that rewrote one of the linked game files did so through the link: report it once, here.
         # Other programs write to the game folder too (mods keep .ini and .json state beside the game),
@@ -937,6 +1011,24 @@ class InstallEngine:
     def _prep(self, progress, log, cancel) -> None:
         app = paths.app_dir(self.settings, self.effort.id)
         game_dir = paths.game_dir(self.settings, self.effort.id)
+        game_exe = find_game_exe(game_dir)
+
+        # Small launcher-supplied files (run-vicelauncher.cmd, run.conf) are written for every
+        # prep type, matching the Windows client; the setup-cmd branch used to be the only one.
+        for item in (self.recipe.files or []):
+            if not isinstance(item, dict):
+                continue
+            rel = (item.get("path") or "").strip()
+            if not rel:
+                continue
+            text = (item.get("text") or "")
+            for key, value in (("{game}", game_dir), ("{gameExe}", game_exe or ""),
+                               ("{port}", self.port_dir)):
+                text = text.replace(key, value)
+            target = os.path.join(app, rel)
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            with open(target, "w", encoding="utf-8") as f:
+                f.write(text)
 
         self._fetch_prep_files(app, progress, log, cancel)
 
@@ -1063,24 +1155,6 @@ class InstallEngine:
 
         # setup-cmd: the Windows recipe runs Setup.cmd. On Linux a setup.sh wins; otherwise do what
         # Setup.cmd does for a Rust project: build the runtime and install it into <port>/runtime.
-        game_exe = find_game_exe(game_dir)
-
-        # Small files a project's setup reads (VIctory-xmem's run.conf), filled in first.
-        for item in (self.recipe.files or []):
-            if not isinstance(item, dict):
-                continue
-            rel = (item.get("path") or "").strip()
-            if not rel:
-                continue
-            text = (item.get("text") or "")
-            for key, value in (("{game}", game_dir), ("{gameExe}", game_exe or ""),
-                               ("{port}", self.port_dir)):
-                text = text.replace(key, value)
-            target = os.path.join(app, rel)
-            os.makedirs(os.path.dirname(target), exist_ok=True)
-            with open(target, "w", encoding="utf-8") as f:
-                f.write(text)
-
         setup_sh = next((p for p in (os.path.join(app, "setup.sh"), os.path.join(app, "Setup.sh"))
                          if os.path.isfile(p)), None)
         if setup_sh is not None:
@@ -1093,6 +1167,9 @@ class InstallEngine:
                 proton_bin = self._proton_wine_bin(log)
                 if proton_bin:
                     tools = [tool for tool in tools if str(tool).lower() != "wine"]
+            error = toolchain.immutable_setup_error(tools, self.recipe.setup_pkgconfig)
+            if error:
+                raise RuntimeError(error)
             toolchain.ensure_setup_tools(tools, log, cancel)
             toolchain.ensure_pkgconfig(self.recipe.setup_pkgconfig, log, cancel)
             # Rustup's cargo honours the project's rust-toolchain.toml (and installs the pinned

@@ -95,18 +95,20 @@ def install_command(tool: str) -> str:
             if os_release().get("ID", "").lower() == "steamos":
                 return "sudo steamos-readonly disable && sudo pacman -S mingw-w64-gcc"
             return "sudo rpm-ostree install mingw64-gcc"
+    # pkexec runs these with no terminal to answer a package manager's [Y/n] prompt, so every
+    # command has to be non-interactive (#313: `apt install git` exited 1 without installing).
     table = {
-        "git": {"fedora": "sudo dnf install git", "debian": "sudo apt install git",
-                "arch": "sudo pacman -S git", "suse": "sudo zypper install git"},
-        "mingw": {"fedora": "sudo dnf install mingw64-gcc",
-                  "debian": "sudo apt install gcc-mingw-w64-x86-64",
-                  "arch": "sudo pacman -S mingw-w64-gcc",
-                  "suse": "sudo zypper install cross-x86_64-w64-mingw32-gcc"},
-        "cc": {"fedora": "sudo dnf install gcc", "debian": "sudo apt install gcc",
-               "arch": "sudo pacman -S gcc", "suse": "sudo zypper install gcc"},
-        "rust": {"fedora": "sudo dnf install rustup && rustup-init -y",
+        "git": {"fedora": "sudo dnf install -y git", "debian": "sudo apt-get install -y git",
+                "arch": "sudo pacman -S --noconfirm git", "suse": "sudo zypper --non-interactive install git"},
+        "mingw": {"fedora": "sudo dnf install -y mingw64-gcc",
+                  "debian": "sudo apt-get install -y gcc-mingw-w64-x86-64",
+                  "arch": "sudo pacman -S --noconfirm mingw-w64-gcc",
+                  "suse": "sudo zypper --non-interactive install cross-x86_64-w64-mingw32-gcc"},
+        "cc": {"fedora": "sudo dnf install -y gcc", "debian": "sudo apt-get install -y gcc",
+               "arch": "sudo pacman -S --noconfirm gcc", "suse": "sudo zypper --non-interactive install gcc"},
+        "rust": {"fedora": "sudo dnf install -y rustup && rustup-init -y",
                  "debian": "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh",
-                 "arch": "sudo pacman -S rustup && rustup default stable"},
+                 "arch": "sudo pacman -S --noconfirm rustup && rustup default stable"},
     }
     choices = table.get(tool, {})
     if tool == "rust":
@@ -793,6 +795,8 @@ TOOL_PACKAGES = {
     "pkg-config": {"fedora": "pkgconf-pkg-config", "debian": "pkg-config", "arch": "pkgconf",
                    "suse": "pkgconf-pkg-config"},
     "wine": {"fedora": "wine", "debian": "wine", "arch": "wine", "suse": "wine"},
+    "cabextract": {"fedora": "cabextract", "debian": "cabextract", "arch": "cabextract",
+                   "suse": "cabextract"},
 }
 
 # pkg-config module -> the development package that provides it.
@@ -1028,6 +1032,46 @@ def _pkgconfig() -> Optional[str]:
         if found is not None:
             return found
     return None
+
+
+def immutable_setup_error(tools, modules) -> str:
+    """On an immutable image, one layering command for every missing setup tool and pkg module.
+
+    Checked together so a Bazzite/Silverblue user layers everything in one reboot instead of
+    hitting the setup tools first and the pkg-config packages on the next retry.
+    """
+    if not immutable_image():
+        return ""
+    _drop_broken_glslang(lambda _line: None)
+    family = _family()
+    packages = set()
+    for raw in tools or []:
+        tool = str(raw)
+        if tool in ("rustup", "cargo-xwin") or _find_tool(tool) is not None:
+            continue
+        if tool in ("cc", "gcc", "clang"):
+            packages.add("gcc")
+            continue
+        package = TOOL_PACKAGES.get(tool, {}).get(family, "")
+        if package:
+            packages.add(package)
+    cmd = _pkgconfig()
+    for raw in modules or []:
+        module = str(raw)
+        if cmd is not None and run_capture([cmd, "--exists", module]) is not None:
+            continue
+        if cmd is None and modules:
+            provider = PKG_CONFIG_PACKAGE.get(family)
+            if provider:
+                packages.add(provider)
+        package = PKG_PACKAGES.get(module, {}).get(family, "")
+        if package:
+            packages.add(package)
+    if not packages:
+        return ""
+    return ("This system is an immutable image, so the packages have to be layered into it and the "
+            "machine restarted. Run: " + immutable_install_hint(sorted(packages))
+            + " then reboot, and press Retry install.")
 
 
 def ensure_pkgconfig(modules, log: Callable[[str], None],

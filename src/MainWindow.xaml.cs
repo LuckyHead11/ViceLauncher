@@ -3591,14 +3591,16 @@ public partial class MainWindow : Window
 
         _flags.Clear();
         var cached = PortStore.LoadFlagCache(_settings, _effort.Id);
-        _flags.AddRange(FlagScanner.Merge(_recipe.Flags, cached));
+        // Cached/user edits come first so an entry added to flags.json (incl. an existing key) is kept.
+        _flags.AddRange(FlagScanner.Merge(cached, _recipe.Flags));
 
         _options = PortStore.LoadOptions(_settings, _effort.Id);
         foreach (var flag in _flags)
         {
             var on = _options.TryGetValue(flag.Key, out var stored)
                 ? stored == "1"
-                : string.Equals(flag.Default, "1", StringComparison.Ordinal);
+                : string.Equals(flag.Default, "1", StringComparison.Ordinal)
+                  || (flag.Kind == FlagKind.Env && !string.IsNullOrWhiteSpace(flag.Default));
             var value = _options.TryGetValue(flag.Key + ":value", out var storedValue)
                 ? storedValue
                 : !string.IsNullOrWhiteSpace(flag.Value) && string.IsNullOrWhiteSpace(flag.Default)
@@ -5099,6 +5101,8 @@ public partial class MainWindow : Window
                 var assets = release.Assets
                     .Where(a => Hardlinker.GlobMatch(a, pattern))
                     .ToList();
+                var full = assets.Where(a => !a.Contains("dropin", StringComparison.OrdinalIgnoreCase)).ToList();
+                if (full.Count > 0) assets = full;
                 if (assets.Count == 0)
                     assets = release.Assets.Where(a => a.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)).ToList();
                 if (assets.Count == 0) continue;
@@ -6279,7 +6283,8 @@ public partial class MainWindow : Window
             {
                 var on = _options.TryGetValue(flag.Key, out var stored)
                     ? stored == "1"
-                    : string.Equals(flag.Default, "1", StringComparison.Ordinal);
+                    : string.Equals(flag.Default, "1", StringComparison.Ordinal)
+                      || (flag.Kind == FlagKind.Env && !string.IsNullOrWhiteSpace(flag.Default));
                 flag.IsChecked = on;
                 if (flag.Kind != FlagKind.Switch && string.IsNullOrWhiteSpace(flag.Value))
                     flag.Value = flag.Default;

@@ -360,6 +360,9 @@ class Recipe(JsonModel):
     files: list = field(default_factory=list)   # [{path, text}] written before the build
     setup_tools: list = field(default_factory=list)  # commands the project's setup.sh needs
     setup_pkgconfig: list = field(default_factory=list)  # pkg-config modules its setup.sh checks
+    linux_compiler: bool = False  # Linux: install Microsoft's verified d3dcompiler_47.dll for ray tracing
+    linux_env: dict = field(default_factory=dict)  # Linux-only environment variables for every launch
+    gpu_env: str = ""  # env variable the launcher sets when the user picked a specific GPU adapter
 
     # A port that ships separate Windows and Linux packages: the Linux front end uses these instead
     # of source/run when they are present. The Windows build ignores them.

@@ -890,6 +890,8 @@ public sealed class InstallEngine
                 throw new InvalidOperationException("GitHub did not return a release list for " + repo + ".");
             var tags = new List<string>();
             var found = false;
+            JsonElement zipFallback = default;
+            var hasZipFallback = false;
             release = default;
             foreach (var item in doc.RootElement.EnumerateArray())
             {
@@ -903,13 +905,28 @@ public sealed class InstallEngine
                 // through to the newest release that does have one.
                 if (!item.TryGetProperty("assets", out var itemAssets)
                     || itemAssets.ValueKind != JsonValueKind.Array) continue;
-                var carries = itemAssets.EnumerateArray().Any(a =>
-                    a.TryGetProperty("name", out var an) && an.GetString() is { Length: > 0 } assetName
-                    && a.TryGetProperty("browser_download_url", out var au)
-                    && (au.GetString() ?? "").Length > 0
-                    && Hardlinker.GlobMatch(assetName, glob));
-                if (!carries) continue;
+                var usable = itemAssets.EnumerateArray()
+                    .Where(a => a.TryGetProperty("name", out var an) && an.GetString() is { Length: > 0 }
+                                && a.TryGetProperty("browser_download_url", out var au)
+                                && (au.GetString() ?? "").Length > 0)
+                    .ToList();
+                var carries = usable.Any(a => Hardlinker.GlobMatch(a.GetProperty("name").GetString()!, glob));
+                if (!carries)
+                {
+                    var zips = usable.Count(a => IsZip(a.GetProperty("name").GetString()!));
+                    if (zips == 1 && !hasZipFallback)
+                    {
+                        zipFallback = item;
+                        hasZipFallback = true;
+                    }
+                    continue;
+                }
                 release = item;
+                found = true;
+            }
+            if (!found && hasZipFallback)
+            {
+                release = zipFallback;
                 found = true;
             }
             if (!found)
@@ -939,7 +956,11 @@ public sealed class InstallEngine
 
         if (candidates.Count == 0) throw new InvalidOperationException("This release has no downloadable files.");
 
-        var match = candidates.FirstOrDefault(a => Hardlinker.GlobMatch(a.Name, glob));
+        var same = candidates.Where(a => Hardlinker.GlobMatch(a.Name, glob)).ToList();
+        // A drop-in update patch beside the full package is never the build to install from scratch.
+        var full = same.Where(a => !a.Name.Contains("dropin", StringComparison.OrdinalIgnoreCase)).ToList();
+        if (full.Count > 0) same = full;
+        ReleaseAsset? match = same.Count > 0 ? same[0] : null;
         if (match is null)
         {
             // A build that renames its zip (larp-dilih's Larp-dilih-*.zip became dilih-stable-*.zip)
@@ -955,17 +976,13 @@ public sealed class InstallEngine
         // A release can carry several builds (AMD/NVIDIA, Windows/Linux). Keep the one the user
         // picked: first the asset with the same variant kind (vendor + OS), then the one whose name
         // shares the most words, so a newer release with a changed version number still matches.
-        if (preferred.Length > 0)
+        if (preferred.Length > 0 && same.Count > 1)
         {
-            var same = candidates.Where(a => Hardlinker.GlobMatch(a.Name, glob)).ToList();
-            if (same.Count > 1)
-            {
-                var kind = AssetKind(preferred);
-                match = same.OrderByDescending(a => AssetKind(a.Name) == kind ? 1 : 0)
-                            .ThenByDescending(a => AssetAffinity(a.Name, preferred))
-                            .ThenBy(a => a.Name, StringComparer.OrdinalIgnoreCase)
-                            .First();
-            }
+            var kind = AssetKind(preferred);
+            match = same.OrderByDescending(a => AssetKind(a.Name) == kind ? 1 : 0)
+                        .ThenByDescending(a => AssetAffinity(a.Name, preferred))
+                        .ThenBy(a => a.Name, StringComparer.OrdinalIgnoreCase)
+                        .First();
         }
         return match;
     }
@@ -1040,7 +1057,7 @@ public sealed class InstallEngine
             var notes = item.TryGetProperty("body", out var rb) ? rb.GetString() ?? "" : "";
             var pageUrl = item.TryGetProperty("html_url", out var rh) ? rh.GetString() ?? "" : "";
             var zips = new List<ReleaseAsset>();
-            var matched = false;
+            var matches = new List<ReleaseAsset>();
             foreach (var asset in assets.EnumerateArray())
             {
                 var name = asset.TryGetProperty("name", out var an) ? an.GetString() ?? "" : "";
@@ -1049,12 +1066,17 @@ public sealed class InstallEngine
                 var found = new ReleaseAsset(name, address,
                     asset.TryGetProperty("size", out var s) ? s.GetInt64() : 0, tag, null, notes, pageUrl);
                 if (IsZip(name)) zips.Add(found);
-                if (!Hardlinker.GlobMatch(name, glob)) continue;
-                matched = true;
+                if (Hardlinker.GlobMatch(name, glob)) matches.Add(found);
+            }
+            var full = matches.Where(a => !a.Name.Contains("dropin", StringComparison.OrdinalIgnoreCase)).ToList();
+            if (full.Count > 0) matches = full;
+            var matched = matches.Count > 0;
+            if (matched)
+            {
+                var found = matches[0];
                 if (wanted.Length > 0) return found;
                 if (!pre && stable is null) stable = found;
                 fallback ??= found;
-                break;
             }
             // A renamed zip: one zip in the release is the build (#211), kept only if nothing
             // matches the recipe's pattern by name.

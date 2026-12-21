@@ -522,6 +522,10 @@ def run() -> int:
             check("PengVIn's installer sets up its patched RADV build tools",
                   {"glslangValidator", "rustup", "cc", "c++", "python3", "pkg-config",
                    "ninja", "make", "flex", "bison"} <= set(r.setup_tools), str(r.setup_tools))
+            check("PengVIn checks the mesa pkg-config packages before setup",
+                  {"xcb", "xcb-randr", "x11-xcb", "xcb-dri3", "xcb-present", "xcb-shm",
+                   "xcb-sync", "xshmfence", "xcb-xfixes", "xrandr", "wayland-client",
+                   "wayland-server"} <= set(r.setup_pkgconfig), str(r.setup_pkgconfig))
             if os.name != "nt":
                 pv_game = tempfile.mkdtemp(prefix="vl-pengvin-names-")
                 try:
@@ -679,6 +683,27 @@ def run() -> int:
                         if f.get("path") == "run-vicelauncher.cmd"), "")
         check("Larpcity AMD starts the package's bin/launch.ps1",
               "bin\\launch.ps1" in amd_run and "series-x.cmd" not in amd_run, amd_run[:60])
+        revive = recipe_store.load("victoryx")
+        check("ReVive installs its portable release and runs revive-runtime.exe",
+              revive.source.type == "release"
+              and hardlinker.glob_match("ReVIve-AMD-dev-2026.12.16-124-6372f99.zip", revive.source.asset)
+              and not hardlinker.glob_match("ReVIve-AMD-diagnostic-dev-2026.12.16-124-6372f99.zip",
+                                            revive.source.asset)
+              and revive.prep.type == "none"
+              and revive.run.exe == "app\\revive-runtime.exe"
+              and revive.run.args == "run \"{gameExe}\" --execute",
+              f"{revive.source.asset} {revive.run.exe}")
+        lmb = _runners.find("larp-more-better")
+        check("larp-more-better accepts the renamed release asset",
+              lmb is not None
+              and hardlinker.glob_match("LarpMoreBetter-0.8.1.zip", lmb.recipe.source.asset)
+              and hardlinker.glob_match("larp-more-better-v0.6.0-universal.zip", lmb.recipe.source.asset)
+              and not hardlinker.glob_match("LarpMoreBetter-0.8.1.SHA256SUMS.txt",
+                                            lmb.recipe.source.asset),
+              lmb.recipe.source.asset if lmb else "none")
+        check("a glob pattern with | alternates",
+              hardlinker.glob_match("b.zip", "a.zip|b.zip")
+              and not hardlinker.glob_match("c.zip", "a.zip|b.zip"))
         vodka = _runners.find("vodka")
         check("VODKA installs the release's own package",
               vodka is not None and vodka.recipe.source.type == "release"
@@ -692,6 +717,13 @@ def run() -> int:
         check("VODKA's switch picks the console profile",
               "series-s" in vodka_run and "series-x" in vodka_run and "--execute" in vodka_run,
               vodka_run[:60])
+        check("VODKA installs the Linux shader compiler and overrides it",
+              vodka is not None and vodka.recipe.linux_compiler
+              and (vodka.recipe.linux_env or {}).get("WINEDLLOVERRIDES") == "d3dcompiler_47=n",
+              str(vodka.recipe.linux_env if vodka else None))
+        check("a recipe's Linux env keeps the user's WINEDLLOVERRIDES",
+              "d3dcompiler_47=n" in launcher.recipe_env(vodka.recipe).get("WINEDLLOVERRIDES", "")
+              if vodka is not None else False)
         xmem = _runners.find("victory-xmem")
         check("VIctory xmem uses its Gitea mirror for its repo, link, clone and README",
               xmem is not None
@@ -1842,7 +1874,7 @@ def run() -> int:
 
     def install_hints():
         from . import toolchain as tc
-        saved = (tc.os_release, tc.which, tc.immutable_image)
+        saved = (tc.os_release, tc.which, tc.immutable_image, tc._find_tool, tc._drop_broken_glslang)
         try:
             tc.os_release = lambda: {"ID": "bazzite", "ID_LIKE": "fedora", "PRETTY_NAME": "Bazzite 43"}
             tc.immutable_image = lambda: True
@@ -1861,11 +1893,26 @@ def run() -> int:
 
             tc.immutable_image = lambda: False
             tc.os_release = lambda: {"ID": "fedora", "ID_LIKE": "fedora"}
-            check("a normal Fedora keeps dnf", tc.install_command("mingw") == "sudo dnf install mingw64-gcc",
+            check("a normal Fedora keeps dnf", tc.install_command("mingw") == "sudo dnf install -y mingw64-gcc",
                   tc.install_command("mingw"))
             check("and needs no reboot note", tc.install_note("mingw") == "", tc.install_note("mingw"))
+
+            # One layering command names the setup tools and the pkg-config dev packages together.
+            tc.os_release = lambda: {"ID": "bazzite", "ID_LIKE": "fedora"}
+            tc.immutable_image = lambda: True
+            tc.which = lambda name: None
+            tc._find_tool = lambda tool: None
+            tc._drop_broken_glslang = lambda _log: None
+            combined = tc.immutable_setup_error(
+                ["glslangValidator", "ninja", "rustup"], ["xcb", "wayland-client"])
+            check("an immutable image layers setup tools and pkg-config packages in one hint",
+                  "rpm-ostree install" in combined and "glslang" in combined
+                  and "ninja-build" in combined and "libxcb-devel" in combined
+                  and "wayland-devel" in combined and "pkgconf-pkg-config" in combined,
+                  combined)
         finally:
-            tc.os_release, tc.which, tc.immutable_image = saved
+            (tc.os_release, tc.which, tc.immutable_image, tc._find_tool,
+             tc._drop_broken_glslang) = saved
 
     guard("install hints", install_hints)
 

@@ -879,6 +879,26 @@ public static class SelfTest
         var amdRun = amdRecipe?.Files.FirstOrDefault(f => f.Path == "run-vicelauncher.cmd")?.Text ?? "";
         Check("Larpcity AMD starts the package's bin\\launch.ps1",
             amdRun.Contains("bin\\launch.ps1") && !amdRun.Contains("series-x.cmd"), amdRun);
+        var reviveRecipe = RecipeStore.Load("victoryx");
+        Check("ReVive installs its portable release and runs revive-runtime.exe",
+            reviveRecipe.Source.Type == "release"
+            && Hardlinker.GlobMatch("ReVIve-AMD-dev-2026.12.16-124-6372f99.zip", reviveRecipe.Source.Asset)
+            && !Hardlinker.GlobMatch("ReVIve-AMD-diagnostic-dev-2026.12.16-124-6372f99.zip",
+                                     reviveRecipe.Source.Asset)
+            && reviveRecipe.Prep.Type == "none"
+            && reviveRecipe.Run.Exe == "app\\revive-runtime.exe"
+            && reviveRecipe.Run.Args == "run \"{gameExe}\" --execute",
+            reviveRecipe.Source.Asset + " " + reviveRecipe.Run.Exe);
+        var lmbRecipe = RunnerCatalog.Find("larp-more-better")?.Recipe;
+        Check("larp-more-better accepts its renamed release asset",
+            lmbRecipe is not null
+            && Hardlinker.GlobMatch("LarpMoreBetter-0.8.1.zip", lmbRecipe.Source.Asset)
+            && Hardlinker.GlobMatch("larp-more-better-v0.6.0-universal.zip", lmbRecipe.Source.Asset)
+            && !Hardlinker.GlobMatch("LarpMoreBetter-0.8.1.SHA256SUMS.txt", lmbRecipe.Source.Asset),
+            lmbRecipe?.Source.Asset ?? "none");
+        Check("a glob pattern with | alternates",
+            Hardlinker.GlobMatch("b.zip", "a.zip|b.zip")
+            && !Hardlinker.GlobMatch("c.zip", "a.zip|b.zip"));
 
         // A build can rename its zip (larp-dilih 1.4: Larp-dilih-*.zip became dilih-stable-*.zip).
         // One zip in the release is that build; two stay ambiguous.

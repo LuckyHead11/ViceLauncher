@@ -4,6 +4,10 @@
   "repo": "VGLALALA/vodka-rdna",
   "branch": "main",
   "homepage": "https://github.com/VGLALALA/vodka-rdna/releases",
+  "linuxCompiler": true,
+  "linuxEnv": {
+    "WINEDLLOVERRIDES": "d3dcompiler_47=n"
+  },
   "source": {
     "type": "git",
     "dest": "app"

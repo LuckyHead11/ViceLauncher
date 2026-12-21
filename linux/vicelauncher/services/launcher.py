@@ -121,6 +121,20 @@ def build_env(flags: Iterable[FlagOption]) -> Dict[str, str]:
     return env
 
 
+def recipe_env(recipe: Recipe) -> Dict[str, str]:
+    """Linux-only environment a recipe sets (e.g. VODKA's d3dcompiler_47 override)."""
+    env: Dict[str, str] = {str(k): str(v) for k, v in (getattr(recipe, "linux_env", None) or {}).items()}
+    if "WINEDLLOVERRIDES" in env:
+        # Keep overrides the user exported before starting the launcher, and Proton's own ones.
+        current = os.environ.get("WINEDLLOVERRIDES", "")
+        parts = [p for p in current.split(";") if p]
+        for token in env["WINEDLLOVERRIDES"].split(";"):
+            if token and token not in parts:
+                parts.append(token)
+        env["WINEDLLOVERRIDES"] = ";".join(parts)
+    return env
+
+
 # ------------------------------------------------------------------------------- tools
 
 def tool_path(base: Optional[str] = None) -> str:

@@ -160,18 +160,28 @@ public static class Hardlinker
 
     public static bool GlobMatch(string relPath, string pattern)
     {
+        // A pattern may hold several alternatives separated by '|' (e.g. a renamed release asset).
         var rel = relPath.Replace('\\', '/');
-        var pat = pattern.Replace('\\', '/');
+        foreach (var alternative in (pattern ?? "").Split('|'))
+        {
+            var pat = alternative.Replace('\\', '/');
+            if (pat.Length == 0) continue;
 
-        if (pat.EndsWith("/**"))
-            return rel.StartsWith(pat[..^3] + "/", StringComparison.OrdinalIgnoreCase);
+            if (pat.EndsWith("/**"))
+            {
+                if (rel.StartsWith(pat[..^3] + "/", StringComparison.OrdinalIgnoreCase)) return true;
+                continue;
+            }
 
-        var rx = "^" + Regex.Escape(pat)
-            .Replace(@"\*\*", ".*")
-            .Replace(@"\*", @"[^/]*")
-            .Replace(@"\?", ".") + "$";
+            var rx = "^" + Regex.Escape(pat)
+                .Replace(@"\*\*", ".*")
+                .Replace(@"\*", @"[^/]*")
+                .Replace(@"\?", ".") + "$";
 
-        return Regex.IsMatch(rel, rx, RegexOptions.IgnoreCase)
-               || Regex.IsMatch(Path.GetFileName(rel), rx, RegexOptions.IgnoreCase);
+            if (Regex.IsMatch(rel, rx, RegexOptions.IgnoreCase)
+                || Regex.IsMatch(Path.GetFileName(rel), rx, RegexOptions.IgnoreCase))
+                return true;
+        }
+        return false;
     }
 }

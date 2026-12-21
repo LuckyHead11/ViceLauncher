@@ -2811,10 +2811,12 @@ class MainWindow(Gtk.ApplicationWindow):
         if self.effort is None or self.recipe is None:
             return
         cached = port_store.load_flag_cache(self.settings, self.effort.id)
-        self.flags = flag_scanner.merge(self.recipe.flags, cached)
+        # Cached/user edits come first so an entry added to flags.json (incl. an existing key) is kept.
+        self.flags = flag_scanner.merge(cached, self.recipe.flags)
         self.options = port_store.load_options(self.settings, self.effort.id)
         for f in self.flags:
-            on = self.options[f.key] == "1" if f.key in self.options else f.default == "1"
+            on = (self.options[f.key] == "1" if f.key in self.options
+                  else f.default == "1" or (f.kind == "Env" and bool((f.default or "").strip())))
             value = self.options.get(f.key + ":value")
             if value is None:
                 value = f.default
@@ -3499,6 +3501,9 @@ class MainWindow(Gtk.ApplicationWindow):
                         continue
                     names = [str(n) for n in item.get("assets") or []]
                     assets = [n for n in names if hardlinker.glob_match(n, pattern)]
+                    full = [n for n in assets if "dropin" not in n.lower()]
+                    if full:
+                        assets = full
                     if not assets:
                         # A single renamed zip is still the build (#211).
                         zips = [n for n in names if n.lower().endswith(".zip")]
@@ -3721,7 +3726,8 @@ class MainWindow(Gtk.ApplicationWindow):
             merged = flag_scanner.scan(recipe, readme)
             self.flags = merged
             for f in self.flags:
-                f.is_checked = self.options[f.key] == "1" if f.key in self.options else f.default == "1"
+                f.is_checked = (self.options[f.key] == "1" if f.key in self.options
+                                else f.default == "1" or (f.kind == "Env" and bool((f.default or "").strip())))
                 if f.kind != "Switch" and not (f.value or "").strip():
                     f.value = f.default
             port_store.save_flag_cache(self.settings, effort.id, self.flags)
@@ -4747,6 +4753,9 @@ class MainWindow(Gtk.ApplicationWindow):
             return
         flag_env = launcher.build_env(self.flags)
         flag_env.update(launcher.cache_env(self.settings))
+        flag_env.update(launcher.recipe_env(recipe))
+        if recipe.gpu_env and (self.settings.gpu_adapter or "").strip():
+            flag_env[recipe.gpu_env] = self.settings.gpu_adapter.strip()
         if no_mods:
             # The larp core's own switch: the port starts with its mods folder ignored.
             flag_env["LARP_NO_MODS"] = "1"
@@ -4873,6 +4882,10 @@ class MainWindow(Gtk.ApplicationWindow):
                                "Settings > Proton & compatibility. See the log.")
 
         def work_fn() -> LaunchAttempt:
+            if getattr(recipe, "linux_compiler", False):
+                ui(self._set_launch_status, "Checking the shader compiler…")
+                install_engine.ensure_linux_d3dcompiler(
+                    paths.app_dir(settings, effort.id), lambda line: self.enqueue(line, True), cancel)
             if (effort.id or "").lower() == "pengvin":
                 ui(self._set_launch_status, "Preparing PengVIn…")
                 install_engine.ensure_pengvin_runtime(

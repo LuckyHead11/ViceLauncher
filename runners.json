@@ -1651,6 +1651,10 @@
       "repo": "https://git.gtahub.st/github/skuza-oss--vodka",
       "branch": "main",
       "homepage": "https://git.gtahub.st/github/skuza-oss--vodka",
+      "linuxCompiler": true,
+      "linuxEnv": {
+        "WINEDLLOVERRIDES": "d3dcompiler_47=n"
+      },
       "source": {
         "type": "release",
         "asset": "vodka-win64.zip",
@@ -3389,7 +3393,7 @@
       "homepage": "https://github.com/larp-more-better/larp-more-better",
       "source": {
         "type": "release",
-        "asset": "larp-more-better-v*-universal.zip",
+        "asset": "larp-more-better-v*-universal.zip|LarpMoreBetter-*.zip",
         "dest": "app"
       },
       "prep": {
@@ -5360,6 +5364,20 @@
         "make",
         "flex",
         "bison"
+      ],
+      "setupPkgConfig": [
+        "xcb",
+        "xcb-randr",
+        "x11-xcb",
+        "xcb-dri3",
+        "xcb-present",
+        "xcb-shm",
+        "xcb-sync",
+        "xshmfence",
+        "xcb-xfixes",
+        "xrandr",
+        "wayland-client",
+        "wayland-server"
       ],
       "flags": [
         {

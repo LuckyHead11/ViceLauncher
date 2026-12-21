@@ -91,7 +91,7 @@ def _run(settings, pid: str) -> int:
         print(f"{pid} is not installed. Run --install {pid} first.", file=sys.stderr)
         return 1
     game = paths.game_dir(settings, pid)
-    flags = flag_scanner.merge(recipe.flags, port_store.load_flag_cache(settings, pid))
+    flags = flag_scanner.merge(port_store.load_flag_cache(settings, pid), recipe.flags)
     try:
         argv = launcher.build_argv(recipe, flags, game, install_engine.find_game_exe(game))
     except RuntimeError as ex:
@@ -100,8 +100,18 @@ def _run(settings, pid: str) -> int:
         return 1
     flag_env = launcher.build_env(flags)
     flag_env.update(launcher.cache_env(settings))
+    flag_env.update(launcher.recipe_env(recipe))
+    if recipe.gpu_env and (getattr(settings, "gpu_adapter", None) or "").strip():
+        flag_env[recipe.gpu_env] = settings.gpu_adapter.strip()
     work = (install_engine.resolve_path(settings, pid, recipe.run.working_dir)
             or state.work_dir or paths.port_dir(settings, pid))
+    if getattr(recipe, "linux_compiler", False):
+        try:
+            install_engine.ensure_linux_d3dcompiler(paths.app_dir(settings, pid), print)
+        except RuntimeError as ex:
+            _notify(f"{pid}: {ex}")
+            print(str(ex), file=sys.stderr)
+            return 1
 
     if proton.needs_proton(exe, "auto"):
         # The same plan the app uses: a private prefix, the port's flags, then the game.
