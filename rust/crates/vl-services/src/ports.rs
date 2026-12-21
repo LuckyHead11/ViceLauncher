@@ -171,6 +171,8 @@ pub struct PortsSnapshot {
     pub game_folder: Option<String>,
     pub rig: Rig,
     pub error: Option<String>,
+    /// Lowercase ids that are only listed because they are installed (not on PortWatch).
+    pub installed_only: HashSet<String>,
 }
 
 impl PortsSnapshot {
@@ -195,6 +197,17 @@ impl PortsSnapshot {
         };
         if rows.is_empty() {
             rows = fallback_portwatch(assets, &claims, catalog);
+        }
+
+        // Installed ports stay listed even when PortWatch does not list them.
+        let mut installed_only: HashSet<String> = HashSet::new();
+        for id in installed_port_ids(&workspace) {
+            let key = id.trim().to_lowercase();
+            if key.is_empty() || rows.iter().any(|row| row.id.eq_ignore_ascii_case(&id)) {
+                continue;
+            }
+            installed_only.insert(key);
+            rows.push(row_for_installed(catalog, &id));
         }
 
         for row in &mut rows {
@@ -270,6 +283,7 @@ impl PortsSnapshot {
             game_folder: settings.game_folder().map(str::to_owned),
             rig,
             error: None,
+            installed_only,
         }
     }
 
@@ -662,6 +676,91 @@ fn fallback_portwatch(
     // Older fallback snapshots carry only `efforts`; keep those rows instead of trimming them
     // against a race that is not there.
     parse_portwatch_inner(&tracker, &community, claims, catalog, has_builds)
+}
+
+fn row_for_installed(catalog: &Catalog, id: &str) -> PortRow {
+    if let Some(runner) = catalog
+        .runners
+        .iter()
+        .find(|runner| runner.id.eq_ignore_ascii_case(id))
+    {
+        return row_from_runner(runner);
+    }
+    let Some(recipe) = catalog
+        .recipes
+        .iter()
+        .find(|recipe| recipe.id.eq_ignore_ascii_case(id))
+    else {
+        return PortRow {
+            id: id.to_owned(),
+            name: id.to_owned(),
+            ..Default::default()
+        };
+    };
+    let display = recipe.display.trim();
+    let build_watch = recipe
+        .extra
+        .get("buildWatch")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .unwrap_or("");
+    let name = if !display.is_empty() {
+        display
+    } else if !build_watch.is_empty() {
+        build_watch
+    } else {
+        id
+    };
+    let repo = if !recipe.repo.trim().is_empty() {
+        recipe.repo.trim()
+    } else {
+        recipe.homepage.trim()
+    };
+    PortRow {
+        id: recipe.id.clone(),
+        name: name.to_owned(),
+        repo: repo.to_owned(),
+        summary: recipe.notes.trim().to_owned(),
+        platform: if recipe.linux_badge {
+            "linux".to_owned()
+        } else {
+            String::new()
+        },
+        recipe: Some(recipe.clone()),
+        ..Default::default()
+    }
+}
+
+fn row_from_runner(runner: &Runner) -> PortRow {
+    let platform = runner
+        .extra
+        .get("platform")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned();
+    let manual = (runner.percent > 0.0).then_some(runner.percent);
+    PortRow {
+        id: runner.id.clone(),
+        name: if runner.name.trim().is_empty() {
+            runner.id.clone()
+        } else {
+            runner.name.clone()
+        },
+        repo: runner.repo.clone(),
+        approach: runner.approach.clone(),
+        summary: runner.notes.trim().to_owned(),
+        gpu_labels: runner.gpu.clone(),
+        fps: runner.fps,
+        render: runner.render,
+        story: runner.story,
+        stability: runner.stability,
+        manual_score: manual,
+        percent: runner.percent.max(0.0),
+        verified: runner.verified,
+        platform,
+        recipe: Some(runner.recipe.clone()),
+        ..Default::default()
+    }
 }
 
 fn apply_repo_overrides(settings: &Settings, rows: &mut [PortRow]) {
@@ -1333,6 +1432,31 @@ fn state_installed(value: &Value) -> bool {
     )
 }
 
+fn port_installed(workspace: &Path, id: &str) -> bool {
+    let state_path = workspace.join(id).join("state.json");
+    let Ok(raw) = fs::read_to_string(state_path) else {
+        return false;
+    };
+    let Ok(value) = serde_json::from_str::<Value>(raw.trim_start_matches('\u{feff}')) else {
+        return false;
+    };
+    state_installed(&value)
+}
+
+fn installed_port_ids(workspace: &Path) -> Vec<String> {
+    let Ok(entries) = fs::read_dir(workspace) else {
+        return Vec::new();
+    };
+    let mut ids: Vec<String> = entries
+        .filter_map(Result::ok)
+        .filter(|entry| entry.path().is_dir())
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|id| is_safe_id(id) && port_installed(workspace, id))
+        .collect();
+    ids.sort();
+    ids
+}
+
 fn apply_state(row: &mut PortRow, workspace: &Path) {
     let state_path = workspace.join(&row.id).join("state.json");
     let Ok(raw) = fs::read_to_string(state_path) else {
@@ -1744,7 +1868,7 @@ mod tests {
     }
 
     #[test]
-    fn extra_runners_port_folders_and_legacy_settings_do_not_add_rows() {
+    fn installed_ports_are_listed_but_uninstalled_extra_runners_are_not() {
         let (layout, catalog) = repo_layout();
         let temp = temp_dir("onlywatch");
         write_top_ten_cache(&temp);
@@ -1757,16 +1881,24 @@ mod tests {
             )
             .unwrap();
         }
+        fs::create_dir_all(workspace.join("jaxe")).unwrap();
         let settings = Settings::parse(&format!(
             r#"{{"workspaceRoot":{},"legacyPortsEnabled":true,"hideBuildwatchPorts":false}}"#,
             serde_json::to_string(&workspace).unwrap()
         ))
         .unwrap();
         let snapshot = PortsSnapshot::load(&temp, &settings, &catalog, Some(&layout));
-        for id in ["whiplash-amd", "vesper", "whiskey", "shadder", "minixs"] {
+        for id in ["whiplash-amd", "vesper", "whiskey"] {
+            assert!(
+                snapshot.find(id).is_some(),
+                "{id} is installed and must stay"
+            );
+            assert!(snapshot.installed_only.contains(&id.to_lowercase()));
+        }
+        for id in ["shadder", "minixs", "jaxe"] {
             assert!(snapshot.find(id).is_none(), "{id} must not be listed");
         }
-        assert_eq!(snapshot.rows.len(), 10);
+        assert_eq!(snapshot.rows.len(), 13);
         let _ = fs::remove_dir_all(temp);
     }
 

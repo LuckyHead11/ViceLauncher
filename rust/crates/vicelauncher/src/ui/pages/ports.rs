@@ -1068,11 +1068,20 @@ fn render_detail(
                 .on_click({
                     let id = row.id.clone();
                     let name = row.name.clone();
+                    let installed_only = app
+                        .ports
+                        .installed_only
+                        .contains(&row.id.trim().to_lowercase());
                     cx.listener(move |this, _, window, cx| {
+                        let body = if installed_only {
+                            "This removes the port's installed files and links. Your GTA VI folder and keepsakes stay untouched. Warning: this port is not on PortWatch's list — once uninstalled, it disappears from the list and cannot be installed again from this launcher unless PortWatch lists it later."
+                        } else {
+                            "This removes the port's installed files and links. Your GTA VI folder and keepsakes stay untouched."
+                        };
                         this.open_dialog(
                             DialogState::confirm(
                                 format!("Uninstall {name}?"),
-                                "This removes the port's installed files and links. Your GTA VI folder and keepsakes stay untouched.",
+                                body,
                                 "Uninstall",
                                 true,
                                 DialogAction::Uninstall { port_id: id.clone() },
