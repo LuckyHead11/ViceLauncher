@@ -1365,12 +1365,18 @@ pub fn render(app: &mut LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>)
                                 p,
                             )
                             .on_click(cx.listener(|this, _, _, cx| {
-                                if vl_services::console::snapshot().is_some() {
+                                if !this.snapshot.settings.boolean("showConsole", true) {
+                                    this.show_info(
+                                        "Console is disabled",
+                                        "Turn on Enable the console window in Settings → General to use it.",
+                                    );
+                                    cx.notify();
+                                } else if vl_services::console::snapshot().is_some() {
                                     this.open_console(cx);
                                 } else {
                                     this.show_info(
                                         "No console session",
-                                        "Launch a port first; its console opens automatically when Show the console window is on.",
+                                        "Launch a port first; its console opens automatically when Enable the console window is on.",
                                     );
                                     cx.notify();
                                 }

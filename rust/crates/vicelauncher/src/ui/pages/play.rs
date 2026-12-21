@@ -403,10 +403,19 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
         };
 
     let click_port = play_row.map(|row| row.id.clone());
-    let play_icon = if play_row.is_none_or(|row| row.installed) {
-        "icons/play.svg"
+    let play_running = play_row
+        .is_some_and(|row| vl_services::install::is_running(&row.id) || row.phase == "Running");
+    let button_label = if play_running {
+        "Stop".to_owned()
     } else {
-        "icons/download.svg"
+        button_label
+    };
+    let play_icon = if play_running {
+        None
+    } else if play_row.is_none_or(|row| row.installed) {
+        Some("icons/play.svg")
+    } else {
+        Some("icons/download.svg")
     };
     let action = match &click_port {
         Some(port) => PrimaryAction::Play(port.clone()),
@@ -415,7 +424,7 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
     let play_button = app.primary_button_ext(
         "play-now",
         button_label,
-        Some(play_icon),
+        play_icon,
         p,
         15.0,
         28.0,
@@ -429,6 +438,7 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
     let mut play_group = div().relative().flex().items_center().child(play_button);
     if let Some(row) = play_row
         && row.installed
+        && !play_running
     {
         let toggle_id = row.id.clone();
         play_group = play_group.child(

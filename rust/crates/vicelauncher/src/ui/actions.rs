@@ -973,11 +973,15 @@ impl LauncherApp {
 
     pub fn set_setting(&mut self, key: &str, value: Value, cx: &mut Context<Self>) {
         let root = self.snapshot.local_root.clone();
+        let console_disabled = key == "showConsole" && value.as_bool() == Some(false);
         match vl_services::store::set_setting(&root, key, value) {
             Ok(settings) => {
                 self.snapshot.settings = settings;
                 self.snapshot.settings_error = None;
                 self.sync_settings_state();
+                if console_disabled {
+                    self.close_console_window(cx);
+                }
                 cx.notify();
             }
             Err(error) => {
@@ -1394,11 +1398,21 @@ impl LauncherApp {
         });
     }
 
+    pub fn running_port_id(&self) -> Option<String> {
+        self.ports
+            .rows
+            .iter()
+            .find(|row| vl_services::install::is_running(&row.id) || row.phase == "Running")
+            .map(|row| row.id.clone())
+    }
+
     pub fn stop_port(&mut self, port_id: &str, cx: &mut Context<Self>) {
         match vl_services::install::stop(port_id) {
             Ok(message) => {
+                self.running_cache.remove(&port_id.to_lowercase());
                 self.set_status(message, true, cx);
                 self.reload_ports();
+                self.reload_play();
                 self.reload_tools();
             }
             Err(error) => {
@@ -1553,6 +1567,14 @@ impl LauncherApp {
     }
 
     pub fn open_console(&mut self, cx: &mut Context<Self>) {
+        if !self.snapshot.settings.boolean("showConsole", true) {
+            self.show_info(
+                "Console is disabled",
+                "Turn on Enable the console window in Settings → General to open it.",
+            );
+            cx.notify();
+            return;
+        }
         let theme_pref = self.snapshot.settings.theme().to_owned();
         let system_dark = self.last_system_dark.get();
         #[cfg(target_os = "linux")]
@@ -1571,7 +1593,7 @@ impl LauncherApp {
             super::window_icon::load_window_icon(&base, false)
         };
         let bounds = Bounds::centered(None, size(px(1380.0), px(860.0)), cx);
-        cx.open_window(
+        let opening = cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size(px(480.0), px(320.0))),
@@ -1584,13 +1606,30 @@ impl LauncherApp {
                 }),
                 ..Default::default()
             },
-            move |_, cx| {
-                cx.new(|cx| {
+            move |window, cx| {
+                let view = cx.new(|cx| {
                     super::console_window::ConsoleView::new(theme_pref.clone(), system_dark, cx)
-                })
+                });
+                let weak = view.downgrade();
+                window.on_window_should_close(&*cx, move |_window, cx| {
+                    weak.update(cx, |view, cx| view.allow_close(cx))
+                        .unwrap_or(true)
+                });
+                view
             },
-        )
-        .detach_and_log_err(cx);
+        );
+        cx.spawn(async move |this, cx| {
+            if let Ok(handle) = opening.await {
+                let _ = this.update(cx, |app, _| app.console_window = Some(handle));
+            }
+        })
+        .detach();
+    }
+
+    pub fn close_console_window(&mut self, cx: &mut Context<Self>) {
+        if let Some(handle) = self.console_window.take() {
+            let _ = handle.update(cx, |_, window, _| window.remove_window());
+        }
     }
 
     pub fn refresh_deps(&mut self, cx: &mut Context<Self>) {

@@ -87,7 +87,7 @@ fn toggle_row(
         .role(Role::Button)
         .aria_label(match key {
             "minimiseOnLaunch" => "Minimise the launcher when a port starts",
-            "showConsole" => "Show the console window while a port runs",
+            "showConsole" => "Enable the console window",
             "notifyNewPorts" => "Notify me when a new port looks strong on this PC",
             "keepInTray" => "Keep running in the tray when I close the window",
             "shareData" => "Share anonymous counts and reviews with the Vice Board",
@@ -751,8 +751,8 @@ fn page_general(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -
         ))
         .child(toggle_row(
             "showConsole",
-            "Show the console window while a port runs",
-            "",
+            "Enable the console window",
+            "Opens the live output and performance window when a port runs. Off disables the console completely, including the Tools button.",
             settings.boolean("showConsole", true),
             p,
             cx,

@@ -96,6 +96,7 @@ pub struct LauncherApp {
     pub(super) launch_menu: Option<String>,
     pub(super) failure_view: Option<super::failure::FailureView>,
     pub(super) review_view: Option<super::review::ReviewView>,
+    pub(super) console_window: Option<gpui::WindowHandle<super::console_window::ConsoleView>>,
     pub(super) started_background: bool,
 }
 
@@ -188,6 +189,7 @@ impl LauncherApp {
             launch_menu: None,
             failure_view: None,
             review_view: None,
+            console_window: None,
             started_background: false,
         }
     }
@@ -800,36 +802,54 @@ impl LauncherApp {
             .text_color(rgb(p.muted))
             .text_align(gpui::TextAlign::Right)
             .child(status);
+        let stop_button: Option<AnyElement> = self.running_port_id().map(|port_id| {
+            widgets::danger_button("header-stop", "Stop", p)
+                .mr(px(10.0))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.stop_port(&port_id, cx);
+                }))
+                .into_any_element()
+        });
         #[cfg(target_os = "windows")]
-        let right = div()
-            .flex_1()
-            .min_w(px(0.0))
-            .h_full()
-            .flex()
-            .justify_end()
-            .items_center()
-            .child(
-                div()
-                    .id("titlebar-drag-right")
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .h_full()
-                    .flex()
-                    .justify_end()
-                    .items_center()
-                    .pr(px(10.0))
-                    .window_control_area(gpui::WindowControlArea::Drag)
-                    .child(status_text),
-            )
-            .child(window_controls(p, _maximized));
+        let right = {
+            let mut right = div()
+                .flex_1()
+                .min_w(px(0.0))
+                .h_full()
+                .flex()
+                .justify_end()
+                .items_center()
+                .child(
+                    div()
+                        .id("titlebar-drag-right")
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .h_full()
+                        .flex()
+                        .justify_end()
+                        .items_center()
+                        .pr(px(10.0))
+                        .window_control_area(gpui::WindowControlArea::Drag)
+                        .child(status_text),
+                );
+            if let Some(button) = stop_button {
+                right = right.child(button);
+            }
+            right.child(window_controls(p, _maximized))
+        };
         #[cfg(not(target_os = "windows"))]
-        let right = div()
-            .flex_1()
-            .flex()
-            .justify_end()
-            .items_center()
-            .pr(px(18.0))
-            .child(status_text);
+        let right = {
+            let mut right = div()
+                .flex_1()
+                .flex()
+                .justify_end()
+                .items_center()
+                .pr(px(18.0));
+            if let Some(button) = stop_button {
+                right = right.child(button);
+            }
+            right.child(status_text)
+        };
 
         div()
             .h(px(52.0))

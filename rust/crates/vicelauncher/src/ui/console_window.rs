@@ -9,6 +9,7 @@ use gpui::{
     px, rgb,
 };
 
+use super::actions::modal_backdrop;
 use super::palette::{Palette, palette};
 use super::widgets;
 use vl_services::console::{ConsoleSnapshot, snapshot};
@@ -18,6 +19,8 @@ pub struct ConsoleView {
     system_dark: bool,
     sidebar: bool,
     copied: bool,
+    close_prompt: bool,
+    allow_close: bool,
     snap: Option<ConsoleSnapshot>,
 }
 
@@ -30,9 +33,15 @@ impl ConsoleView {
                     .timer(Duration::from_millis(150))
                     .await;
                 let next = snapshot();
+                let running = next
+                    .as_ref()
+                    .is_some_and(|state| state.running && !state.finished);
                 if this
                     .update(cx, |view, cx| {
                         view.snap = next;
+                        if !running {
+                            view.close_prompt = false;
+                        }
                         cx.notify();
                     })
                     .is_err()
@@ -47,9 +56,31 @@ impl ConsoleView {
             system_dark,
             sidebar: true,
             copied: false,
+            close_prompt: false,
+            allow_close: false,
             snap,
         }
     }
+
+    /// Called from the window's close request: while the port runs, show a warning first.
+    pub fn allow_close(&mut self, cx: &mut Context<Self>) -> bool {
+        let running = self
+            .snap
+            .as_ref()
+            .is_some_and(|state| state.running && !state.finished);
+        if !close_needs_prompt(running, self.allow_close) {
+            return true;
+        }
+        if !self.close_prompt {
+            self.close_prompt = true;
+            cx.notify();
+        }
+        false
+    }
+}
+
+fn close_needs_prompt(running: bool, allow_close: bool) -> bool {
+    running && !allow_close
 }
 
 fn mono(text: impl Into<SharedString>, size: f32, color: u32) -> Div {
@@ -846,7 +877,8 @@ impl Render for ConsoleView {
                     .child("Stop ends the game. Live readings refresh every second."),
             );
 
-        div()
+        let mut root = div()
+            .relative()
             .size_full()
             .flex()
             .flex_col()
@@ -857,6 +889,74 @@ impl Render for ConsoleView {
             .text_size(px(13.0))
             .child(header)
             .child(body)
-            .child(footer)
+            .child(footer);
+        if self.close_prompt {
+            let card = div()
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .text_size(px(16.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(p.text))
+                        .child("Close the console?"),
+                )
+                .child(
+                    div()
+                        .mt(px(6.0))
+                        .mb(px(12.0))
+                        .text_size(px(12.0))
+                        .line_height(px(18.0))
+                        .text_color(rgb(p.muted))
+                        .child(
+                            "Closing this window will also shut down the running program and end the game session.",
+                        ),
+                )
+                .child(
+                    div()
+                        .mt(px(8.0))
+                        .flex()
+                        .items_center()
+                        .justify_end()
+                        .gap(px(8.0))
+                        .child(
+                            widgets::ghost_button_sized(
+                                "console-close-cancel",
+                                "Cancel",
+                                p,
+                                12.5,
+                                12.0,
+                                6.0,
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.close_prompt = false;
+                                cx.notify();
+                            })),
+                        )
+                        .child(
+                            widgets::danger_button("console-close-confirm", "Stop and close", p)
+                                .on_click(cx.listener(|this, _, window, _cx| {
+                                    let _ = vl_services::console::stop();
+                                    this.allow_close = true;
+                                    this.close_prompt = false;
+                                    window.remove_window();
+                                })),
+                        ),
+                );
+            root = root.child(modal_backdrop(p, card));
+        }
+        root
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::close_needs_prompt;
+
+    #[test]
+    fn console_close_warns_only_while_the_port_is_running() {
+        assert!(close_needs_prompt(true, false));
+        assert!(!close_needs_prompt(true, true));
+        assert!(!close_needs_prompt(false, false));
     }
 }
