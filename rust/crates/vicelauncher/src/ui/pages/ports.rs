@@ -1495,145 +1495,146 @@ fn render_detail(
                 move |this, _, cx| this.copy_port_log(&id, cx)
             })),
     );
-    let mut rendered_flags = 0;
     if let Some(recipe) = &row.recipe {
-        for flag in &recipe.flags {
-            let key = if flag.key.trim().is_empty() {
-                flag.label.trim().to_owned()
-            } else {
-                flag.key.trim().to_owned()
-            };
-            let is_switch = flag.kind.eq_ignore_ascii_case("switch") || flag.kind.is_empty();
-            let default_str = flag
-                .default
-                .as_str()
-                .or_else(|| flag.value.as_str())
-                .unwrap_or(if is_switch { "0" } else { "" })
-                .to_owned();
-            let current = if key.is_empty() {
-                default_str.clone()
-            } else {
-                app.option_value(&row.id, &key, &default_str)
-            };
-            let on = !current.is_empty()
-                && current != "0"
-                && !current.eq_ignore_ascii_case("false")
-                && !current.eq_ignore_ascii_case("off");
-            let box_el = if is_switch {
-                if on {
+        let root = app.snapshot.local_root.clone();
+        let settings = app.snapshot.settings.clone();
+        let prefs = vl_services::store::load_prefs(&root, &settings, &row.id);
+        let options = vl_services::store::load_options(&root, &settings, &row.id);
+        let total = recipe.flags.len();
+        let changed = recipe
+            .flags
+            .iter()
+            .filter(|flag| {
+                let key = flag.key.trim();
+                options.keys().any(|name| {
+                    name.eq_ignore_ascii_case(key)
+                        || name.eq_ignore_ascii_case(&format!("{key}:value"))
+                })
+            })
+            .count();
+        let rig = &app.ports.rig;
+        let rec = vl_services::option_menu::recommended_for(recipe, rig);
+        let summary = if total == 0 {
+            "No documented flags for this build — launch arguments and environment variables stay in Tools."
+                .to_owned()
+        } else if changed == 0 && prefs.active_preset.trim().is_empty() {
+            format!(
+                "{total} setting{} · using recipe defaults",
+                if total == 1 { "" } else { "s" }
+            )
+        } else if !prefs.active_preset.trim().is_empty() {
+            format!(
+                "{total} setting{} · preset {} · {changed} changed",
+                if total == 1 { "" } else { "s" },
+                prefs.active_preset.trim()
+            )
+        } else {
+            format!(
+                "{total} setting{} · {changed} changed from defaults",
+                if total == 1 { "" } else { "s" }
+            )
+        };
+        let rec_line = if rec.summary.is_empty() {
+            "Open the options menu to pick choices, raw values or presets.".to_owned()
+        } else {
+            format!(
+                "Recommended for {}: {}",
+                if rig.gpu_name.trim().is_empty() {
+                    "your PC"
+                } else {
+                    rig.gpu_name.trim()
+                },
+                rec.summary
+                    .iter()
+                    .take(3)
+                    .map(|(label, value)| format!("{label} {value}"))
+                    .collect::<Vec<_>>()
+                    .join(" · ")
+            )
+        };
+        let port_id = row.id.clone();
+        content = content.child(
+            div()
+                .mt(px(12.0))
+                .max_w(px(760.0))
+                .rounded(px(13.0))
+                .bg(rgb(p.panel))
+                .border_1()
+                .border_color(rgb(p.line))
+                .p(px(16.0))
+                .flex()
+                .flex_col()
+                .gap(px(10.0))
+                .child(
                     div()
-                        .w(px(15.0))
-                        .h(px(15.0))
-                        .rounded(px(3.0))
-                        .bg(rgb(p.accent))
                         .flex()
                         .items_center()
-                        .justify_center()
-                        .text_size(px(10.0))
-                        .text_color(rgb(p.accent_text))
-                        .child("✓")
-                } else {
-                    div()
-                        .w(px(15.0))
-                        .h(px(15.0))
-                        .rounded(px(3.0))
-                        .border_1()
-                        .border_color(rgb(p.line))
-                        .bg(rgb(p.panel))
-                }
-            } else {
-                widgets::field_box(current.clone(), 150.0, false, p)
-            };
-            let desc = if !flag.desc.trim().is_empty() {
-                flag.desc.trim().to_owned()
-            } else {
-                flag.label.trim().to_owned()
-            };
-            let wid = SharedString::from(format!("flag-{}-{}", row.id, key));
-            let port_id = row.id.clone();
-            let key_owned = key.clone();
-            let on_value = if is_switch {
-                if on {
-                    flag.off_value
-                        .as_str()
-                        .filter(|v| !v.is_empty())
-                        .unwrap_or("0")
-                        .to_owned()
-                } else {
-                    flag.value
-                        .as_str()
-                        .filter(|v| !v.is_empty())
-                        .unwrap_or("1")
-                        .to_owned()
-                }
-            } else {
-                current.clone()
-            };
-            let is_switch_flag = is_switch;
-            let label_for_dialog = key.clone();
-            content = content.child(
-                div()
-                    .id(wid)
-                    .role(Role::Button)
-                    .aria_label(key.clone())
-                    .cursor_pointer()
-                    .mt(px(12.0))
-                    .flex()
-                    .flex_col()
-                    .hover(|style| style.opacity(0.85))
-                    .child(
-                        div().flex().items_center().gap_2().child(box_el).child(
+                        .justify_between()
+                        .gap(px(12.0))
+                        .child(
                             div()
-                                .font_family(super::super::fonts::mono())
-                                .text_size(px(12.0))
-                                .text_color(rgb(p.text))
-                                .child(key.clone()),
-                        ),
-                    )
-                    .child(
-                        div()
-                            .ml(px(24.0))
-                            .mt(px(3.0))
-                            .text_size(px(11.5))
-                            .text_color(rgb(p.muted))
-                            .child(desc),
-                    )
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        if key_owned.is_empty() {
-                            return;
-                        }
-                        if is_switch_flag {
-                            this.set_port_option(&port_id, &key_owned, &on_value, cx);
-                        } else {
-                            this.open_dialog(
-                                DialogState::prompt(
-                                    format!("Value for {label_for_dialog}"),
-                                    "Applied the next time this port launches.",
-                                    &["Value"],
-                                    &[&on_value],
-                                    "Save",
-                                    DialogAction::OptionValue {
-                                        port_id: port_id.clone(),
-                                        key: key_owned.clone(),
-                                    },
+                                .flex()
+                                .flex_col()
+                                .min_w(px(0.0))
+                                .child(
+                                    div()
+                                        .text_size(px(13.0))
+                                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                                        .text_color(rgb(p.text))
+                                        .child("Launch options"),
+                                )
+                                .child(
+                                    div()
+                                        .mt(px(3.0))
+                                        .text_size(px(11.5))
+                                        .text_color(rgb(p.muted))
+                                        .child(summary),
+                                )
+                                .child(
+                                    div()
+                                        .mt(px(3.0))
+                                        .text_size(px(11.0))
+                                        .text_color(rgb(p.muted))
+                                        .child(rec_line),
                                 ),
-                                window,
-                                cx,
-                            );
-                        }
-                    })),
-            );
-            rendered_flags += 1;
-        }
-        if rendered_flags == 0 {
-            content = content.child(
-                div()
-                    .mt(px(10.0))
-                    .text_size(px(11.5))
-                    .text_color(rgb(p.muted))
-                    .child("No documented flags found for this build."),
-            );
-        }
+                        )
+                        .child(
+                            div()
+                                .id("port-open-options")
+                                .role(Role::Button)
+                                .aria_label("Open options")
+                                .cursor_pointer()
+                                .flex_none()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .gap(px(7.0))
+                                .min_h(px(34.0))
+                                .px(px(14.0))
+                                .py(px(7.0))
+                                .rounded(px(9.0))
+                                .bg(rgb(p.accent))
+                                .text_size(px(12.0))
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(rgb(p.accent_text))
+                                .hover(|style| style.opacity(0.9))
+                                .active(|style| style.opacity(0.75))
+                                .child(
+                                    svg()
+                                        .path("icons/wrench.svg")
+                                        .size(px(13.0))
+                                        .text_color(rgb(p.accent_text)),
+                                )
+                                .child("Open options")
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.options_view = Some(super::super::options::OptionsView {
+                                        port_id: port_id.clone(),
+                                    });
+                                    cx.notify();
+                                })),
+                        ),
+                ),
+        );
         if !recipe.notes.trim().is_empty() {
             content = content.child(
                 div()

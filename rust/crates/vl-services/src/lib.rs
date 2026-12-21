@@ -12,6 +12,7 @@ pub mod install;
 pub mod mods;
 pub mod mods_actions;
 pub mod net;
+pub mod option_menu;
 pub mod play;
 pub mod ports;
 pub mod progress;

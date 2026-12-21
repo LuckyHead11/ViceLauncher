@@ -91,6 +91,7 @@ pub struct LauncherApp {
     pub(super) next_activity_id: u64,
     pub(super) activity_expanded: bool,
     pub(super) install_queue: Option<InstallQueueState>,
+    pub(super) options_view: Option<super::options::OptionsView>,
     pub(super) started_background: bool,
 }
 
@@ -178,6 +179,7 @@ impl LauncherApp {
             next_activity_id: 0,
             activity_expanded: false,
             install_queue: None,
+            options_view: None,
             started_background: false,
         }
     }
@@ -192,10 +194,20 @@ impl LauncherApp {
             self.dialog_key(event, window, cx);
             return;
         }
+        let key = event.keystroke.key.as_str();
+        if key == "escape" && self.options_view.is_some() {
+            self.options_view = None;
+            cx.notify();
+            return;
+        }
+        if key == "escape" && self.tools.is_some() {
+            self.tools = None;
+            cx.notify();
+            return;
+        }
         let Some(target) = self.search_target else {
             return;
         };
-        let key = event.keystroke.key.as_str();
         match key {
             "escape" | "enter" => {
                 self.search_target = None;
@@ -473,6 +485,9 @@ impl LauncherApp {
                 PrimaryAction::CloseTools => {
                     this.tools = None;
                 }
+                PrimaryAction::CloseOptions => {
+                    this.options_view = None;
+                }
                 PrimaryAction::OpenPort(port) => {
                     this.shell.open_port(port);
                 }
@@ -687,6 +702,8 @@ impl LauncherApp {
                 }))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.shell.select_tab(tab);
+                    this.tools = None;
+                    this.options_view = None;
                     if tab == Tab::Play {
                         this.refresh_play_live(cx);
                     }
@@ -1369,7 +1386,9 @@ impl Render for LauncherApp {
         } else if self.search_target.is_some() && !self.input_focus.is_focused(window) {
             window.focus(&self.input_focus, cx);
         }
-        let body: AnyElement = if self.tools.is_some() {
+        let body: AnyElement = if self.options_view.is_some() {
+            super::options::render(self, p, cx)
+        } else if self.tools.is_some() {
             super::tools::render(self, p, cx)
         } else {
             match self.shell.active_tab {

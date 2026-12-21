@@ -157,6 +157,8 @@ pub enum DialogAction {
     PickVersion { port_id: String },
     PinAsset { port_id: String },
     PickModPort,
+    SetOptionRaw { port_id: String, key: String },
+    SaveOptionPreset { port_id: String },
 }
 
 #[derive(Debug, Clone)]
@@ -1719,6 +1721,237 @@ impl LauncherApp {
         }
     }
 
+    pub fn set_launch_option_enabled(
+        &mut self,
+        port_id: &str,
+        key: &str,
+        enabled: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let root = self.snapshot.local_root.clone();
+        let settings = self.snapshot.settings.clone();
+        let mut options = vl_services::store::load_options(&root, &settings, port_id);
+        options.retain(|name, _| !name.eq_ignore_ascii_case(key));
+        options.insert(
+            key.to_owned(),
+            Value::String(if enabled { "1" } else { "0" }.to_owned()),
+        );
+        if !enabled {
+            let value_key = format!("{key}:value");
+            options.retain(|name, _| !name.eq_ignore_ascii_case(&value_key));
+        }
+        if let Err(error) = vl_services::store::save_options(&root, &settings, port_id, &options) {
+            self.show_info("Could not save the option", error.to_string());
+        }
+        self.clear_active_preset(port_id);
+        cx.notify();
+    }
+
+    pub fn set_launch_option_value(
+        &mut self,
+        port_id: &str,
+        key: &str,
+        value: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let root = self.snapshot.local_root.clone();
+        let settings = self.snapshot.settings.clone();
+        let mut options = vl_services::store::load_options(&root, &settings, port_id);
+        options.retain(|name, _| {
+            !name.eq_ignore_ascii_case(key) && !name.eq_ignore_ascii_case(&format!("{key}:value"))
+        });
+        options.insert(key.to_owned(), Value::String("1".to_owned()));
+        options.insert(
+            format!("{key}:value"),
+            Value::String(value.trim().to_owned()),
+        );
+        if let Err(error) = vl_services::store::save_options(&root, &settings, port_id, &options) {
+            self.show_info("Could not save the option", error.to_string());
+        }
+        self.clear_active_preset(port_id);
+        cx.notify();
+    }
+
+    pub fn clear_launch_option(&mut self, port_id: &str, key: &str, cx: &mut Context<Self>) {
+        let root = self.snapshot.local_root.clone();
+        let settings = self.snapshot.settings.clone();
+        let mut options = vl_services::store::load_options(&root, &settings, port_id);
+        let value_key = format!("{key}:value");
+        options.retain(|name, _| {
+            !name.eq_ignore_ascii_case(key) && !name.eq_ignore_ascii_case(&value_key)
+        });
+        if let Err(error) = vl_services::store::save_options(&root, &settings, port_id, &options) {
+            self.show_info("Could not reset the option", error.to_string());
+        }
+        self.clear_active_preset(port_id);
+        cx.notify();
+    }
+
+    fn clear_active_preset(&mut self, port_id: &str) {
+        let root = self.snapshot.local_root.clone();
+        let settings = self.snapshot.settings.clone();
+        let mut prefs = vl_services::store::load_prefs(&root, &settings, port_id);
+        if !prefs.active_preset.is_empty() {
+            prefs.active_preset.clear();
+            let _ = vl_services::store::save_prefs(&root, &settings, port_id, &prefs);
+        }
+    }
+
+    pub fn save_launch_options(
+        &mut self,
+        port_id: &str,
+        options_map: &std::collections::BTreeMap<String, String>,
+        clear_active_preset: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let root = self.snapshot.local_root.clone();
+        let settings = self.snapshot.settings.clone();
+        let mut map = serde_json::Map::new();
+        for (key, value) in options_map {
+            map.insert(key.clone(), Value::String(value.clone()));
+        }
+        if let Err(error) = vl_services::store::save_options(&root, &settings, port_id, &map) {
+            self.show_info("Could not save the options", error.to_string());
+            cx.notify();
+            return;
+        }
+        if clear_active_preset {
+            let mut prefs = vl_services::store::load_prefs(&root, &settings, port_id);
+            if !prefs.active_preset.is_empty() {
+                prefs.active_preset.clear();
+                let _ = vl_services::store::save_prefs(&root, &settings, port_id, &prefs);
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn apply_recommended_options(&mut self, port_id: &str, cx: &mut Context<Self>) {
+        let Some(recipe) = vl_services::store::recipe_for_id(&self.snapshot.catalog, port_id)
+        else {
+            self.show_info("No recipe", "This port has no install recipe.");
+            cx.notify();
+            return;
+        };
+        let rig = self.ports.rig.clone();
+        let recommendation = vl_services::option_menu::recommended_for(&recipe, &rig);
+        self.save_launch_options(port_id, &recommendation.options, true, cx);
+        let gpu = if rig.gpu_name.trim().is_empty() {
+            "your hardware".to_owned()
+        } else {
+            rig.gpu_name.clone()
+        };
+        self.set_status(format!("Recommended options applied for {gpu}."), true, cx);
+    }
+
+    pub fn reset_launch_options(&mut self, port_id: &str, cx: &mut Context<Self>) {
+        let empty = std::collections::BTreeMap::new();
+        self.save_launch_options(port_id, &empty, true, cx);
+        self.set_status("Launch options reset to the recipe defaults.", true, cx);
+    }
+
+    pub fn activate_launch_preset(&mut self, port_id: &str, name: &str, cx: &mut Context<Self>) {
+        let root = self.snapshot.local_root.clone();
+        let settings = self.snapshot.settings.clone();
+        let mut prefs = vl_services::store::load_prefs(&root, &settings, port_id);
+        let was_active = prefs.active_preset.eq_ignore_ascii_case(name);
+        let next_active = if was_active { "" } else { name };
+        // A saved options preset carries its own option snapshot.
+        let preset_options = prefs
+            .presets
+            .iter()
+            .find(|preset| {
+                preset
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .is_some_and(|preset_name| preset_name.eq_ignore_ascii_case(name))
+            })
+            .and_then(|preset| preset.get("options"))
+            .and_then(Value::as_object)
+            .cloned();
+        if !was_active && let Some(options) = preset_options {
+            let mut map = serde_json::Map::new();
+            for (key, value) in options {
+                if let Some(text) = value.as_str() {
+                    map.insert(key, Value::String(text.to_owned()));
+                } else {
+                    map.insert(key, value.clone());
+                }
+            }
+            let _ = vl_services::store::save_options(&root, &settings, port_id, &map);
+        }
+        prefs.active_preset = next_active.to_owned();
+        let _ = vl_services::store::save_prefs(&root, &settings, port_id, &prefs);
+        self.set_status(
+            if next_active.is_empty() {
+                "Preset cleared.".to_owned()
+            } else {
+                format!("Preset {next_active} active.")
+            },
+            true,
+            cx,
+        );
+        cx.notify();
+    }
+
+    pub fn save_option_preset(&mut self, port_id: &str, name: &str, cx: &mut Context<Self>) {
+        let root = self.snapshot.local_root.clone();
+        let settings = self.snapshot.settings.clone();
+        let mut prefs = vl_services::store::load_prefs(&root, &settings, port_id);
+        let current = vl_services::store::load_options(&root, &settings, port_id);
+        let options_value = Value::Object(
+            current
+                .iter()
+                .filter_map(|(key, value)| match value {
+                    Value::String(text) => Some((key.clone(), Value::String(text.clone()))),
+                    Value::Bool(flag) => Some((
+                        key.clone(),
+                        Value::String(if *flag { "1" } else { "0" }.to_owned()),
+                    )),
+                    Value::Number(number) => Some((key.clone(), Value::String(number.to_string()))),
+                    _ => None,
+                })
+                .collect(),
+        );
+        let mut replaced = false;
+        for preset in prefs.presets.iter_mut() {
+            if preset
+                .get("name")
+                .and_then(Value::as_str)
+                .is_some_and(|existing| existing.eq_ignore_ascii_case(name))
+            {
+                if let Some(object) = preset.as_object_mut() {
+                    object.insert("options".to_owned(), options_value.clone());
+                    if !object.contains_key("args") {
+                        object.insert("args".to_owned(), Value::String(String::new()));
+                    }
+                    if !object.contains_key("env") {
+                        object.insert("env".to_owned(), Value::Object(serde_json::Map::new()));
+                    }
+                }
+                replaced = true;
+                break;
+            }
+        }
+        if !replaced {
+            prefs.presets.push(json!({
+                "name": name,
+                "args": "",
+                "env": {},
+                "options": options_value,
+            }));
+        }
+        prefs.active_preset = name.to_owned();
+        match vl_services::store::save_prefs(&root, &settings, port_id, &prefs) {
+            Ok(()) => {
+                self.set_status(format!("Preset {name} saved"), true, cx);
+            }
+            Err(error) => {
+                self.show_info("Could not save the preset", error.to_string());
+            }
+        }
+        cx.notify();
+    }
+
     pub fn copy_port_log(&mut self, port_id: &str, cx: &mut Context<Self>) {
         let dir = vl_services::store::logs_dir(
             &self.snapshot.local_root,
@@ -3228,6 +3461,29 @@ impl LauncherApp {
                     self.mods_chosen_port = Some(port);
                 }
             }
+            DialogAction::SetOptionRaw { port_id, key } => {
+                let raw = dialog
+                    .fields
+                    .first()
+                    .map(|field| field.value.trim().to_owned())
+                    .unwrap_or_default();
+                if raw.is_empty() {
+                    self.clear_launch_option(&port_id, &key, cx);
+                    self.set_status(format!("{key} reset to default"), true, cx);
+                } else {
+                    self.set_launch_option_value(&port_id, &key, &raw, cx);
+                    self.set_status(format!("{key} = {raw}"), true, cx);
+                }
+            }
+            DialogAction::SaveOptionPreset { port_id } => {
+                let name = value(0);
+                if name.is_empty() {
+                    self.show_info("A preset needs a name", "Enter a name for this preset.");
+                    cx.notify();
+                    return;
+                }
+                self.save_option_preset(&port_id, &name, cx);
+            }
             DialogAction::OptionValue { port_id, key } => {
                 let raw = value(0);
                 self.set_port_option(&port_id, &key, &raw, cx);
@@ -3405,6 +3661,7 @@ pub enum PrimaryAction {
     ImportSaveZip(String),
     ImportSaveFolder(String),
     CloseTools,
+    CloseOptions,
 }
 
 /// Styles the modal overlay so every dialog looks the same.
