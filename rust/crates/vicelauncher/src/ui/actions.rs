@@ -48,6 +48,27 @@ pub struct Activity {
     pub ended_at: Option<f64>,
 }
 
+/// One port waiting for the active install to finish before it starts.
+#[derive(Clone)]
+pub struct PendingInstall {
+    pub port_id: String,
+    pub name: String,
+    pub recipe: vl_core::recipe::Recipe,
+}
+
+fn pop_next_pending(
+    queue: &mut std::collections::VecDeque<PendingInstall>,
+    is_installed: impl Fn(&str) -> bool,
+) -> Option<PendingInstall> {
+    while let Some(pending) = queue.pop_front() {
+        if is_installed(&pending.port_id) {
+            continue;
+        }
+        return Some(pending);
+    }
+    None
+}
+
 #[derive(Clone)]
 pub struct InstallQueueState {
     pub paused: std::sync::Arc<std::sync::atomic::AtomicBool>,
@@ -493,6 +514,8 @@ impl LauncherApp {
                     message,
                     refresh,
                 } => {
+                    let was_install = task.starts_with("install:");
+                    let was_bg_install = task == "bg:install-all";
                     self.tasks.remove(&task);
                     if let Some(port) = &port {
                         self.port_progress.remove(port);
@@ -640,6 +663,9 @@ impl LauncherApp {
                         }
                     }
                     self.apply_refresh(refresh);
+                    if was_install || was_bg_install {
+                        self.start_next_queued_install(cx);
+                    }
                     if task == "bg:ports-refresh" && ok {
                         if self.snapshot.settings.boolean("autoUpdatePorts", false)
                             && !self.tasks.contains_key("bg:install-all")
@@ -1237,24 +1263,64 @@ impl LauncherApp {
         }
     }
 
+    pub fn queued_install_position(&self, port_id: &str) -> Option<usize> {
+        self.pending_installs
+            .iter()
+            .position(|pending| pending.port_id.eq_ignore_ascii_case(port_id))
+            .map(|index| index + 1)
+    }
+
+    fn install_task_running(&self) -> bool {
+        self.tasks
+            .keys()
+            .any(|task| task.starts_with("install:") || task == "bg:install-all")
+    }
+
+    pub fn is_install_busy(&self) -> bool {
+        self.install_task_running() || !self.pending_installs.is_empty()
+    }
+
     pub fn install_port(
         &mut self,
         port_id: &str,
         recipe: &vl_core::recipe::Recipe,
         cx: &mut Context<Self>,
     ) {
-        let local_root = self.snapshot.local_root.clone();
-        let assets = self.snapshot.assets.clone();
-        let settings = self.snapshot.settings.clone();
-        let recipe = recipe.clone();
-        let id = port_id.to_owned();
-        let task = format!("install:{port_id}");
         let name = self
             .ports
             .find(port_id)
             .map(|row| row.name.clone())
             .filter(|name| !name.trim().is_empty())
             .unwrap_or_else(|| port_id.to_owned());
+        if self.queued_install_position(port_id).is_some() {
+            self.set_status(format!("{name} is already Waiting in Queue."), true, cx);
+            return;
+        }
+        if self.is_install_busy() {
+            self.pending_installs.push_back(PendingInstall {
+                port_id: port_id.to_owned(),
+                name: name.clone(),
+                recipe: recipe.clone(),
+            });
+            self.set_status(format!("{name} is Waiting in Queue."), true, cx);
+            cx.notify();
+            return;
+        }
+        self.begin_install(port_id, recipe.clone(), name, cx);
+    }
+
+    fn begin_install(
+        &mut self,
+        port_id: &str,
+        recipe: vl_core::recipe::Recipe,
+        name: String,
+        cx: &mut Context<Self>,
+    ) {
+        let local_root = self.snapshot.local_root.clone();
+        let assets = self.snapshot.assets.clone();
+        let settings = self.snapshot.settings.clone();
+        let id = port_id.to_owned();
+        let task = format!("install:{port_id}");
         let label = format!("Installing {name}");
         self.start_task(
             &task,
@@ -1273,6 +1339,20 @@ impl LauncherApp {
                 )
             },
         );
+    }
+
+    pub fn start_next_queued_install(&mut self, cx: &mut Context<Self>) {
+        if self.install_task_running() {
+            return;
+        }
+        let ports = &self.ports;
+        let Some(pending) = pop_next_pending(&mut self.pending_installs, |id| {
+            ports.find(id).is_some_and(|row| row.installed)
+        }) else {
+            cx.notify();
+            return;
+        };
+        self.begin_install(&pending.port_id, pending.recipe, pending.name, cx);
     }
 
     pub fn launch_port(&mut self, port_id: &str, without_mods: bool, cx: &mut Context<Self>) {
@@ -3829,6 +3909,23 @@ mod tests {
         catalog.runners.push(runner);
         assert_eq!(catalog.runners.len(), 1);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn queued_installs_keep_order_and_skip_ports_already_installed() {
+        let mut queue = std::collections::VecDeque::new();
+        for id in ["done-port", "second", "third"] {
+            queue.push_back(PendingInstall {
+                port_id: id.to_owned(),
+                name: id.to_owned(),
+                recipe: vl_core::recipe::Recipe::default(),
+            });
+        }
+        let first = pop_next_pending(&mut queue, |id| id == "done-port").expect("second queued");
+        assert_eq!(first.port_id, "second");
+        let next = pop_next_pending(&mut queue, |_| false).expect("third queued");
+        assert_eq!(next.port_id, "third");
+        assert!(pop_next_pending(&mut queue, |_| false).is_none());
     }
 
     #[test]

@@ -12,8 +12,8 @@ use gpui::{
 };
 
 use super::actions::{
-    Activity, DialogState, InstallQueueState, PortsFilter, PortsSort, PrimaryAction, SearchTarget,
-    StatusMessage, TaskView, ToolsView,
+    Activity, DialogState, InstallQueueState, PendingInstall, PortsFilter, PortsSort,
+    PrimaryAction, SearchTarget, StatusMessage, TaskView, ToolsView,
 };
 use super::palette::{Palette, palette};
 use super::palette_extra::extra;
@@ -91,6 +91,7 @@ pub struct LauncherApp {
     pub(super) next_activity_id: u64,
     pub(super) activity_expanded: bool,
     pub(super) install_queue: Option<InstallQueueState>,
+    pub(super) pending_installs: std::collections::VecDeque<PendingInstall>,
     pub(super) options_view: Option<super::options::OptionsView>,
     pub(super) launch_menu: Option<String>,
     pub(super) failure_view: Option<super::failure::FailureView>,
@@ -182,6 +183,7 @@ impl LauncherApp {
             next_activity_id: 0,
             activity_expanded: false,
             install_queue: None,
+            pending_installs: std::collections::VecDeque::new(),
             options_view: None,
             launch_menu: None,
             failure_view: None,

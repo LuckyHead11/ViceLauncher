@@ -503,6 +503,7 @@ fn port_row(
     best: bool,
     local: bool,
     progress: Option<f64>,
+    queued: bool,
     p: &Palette,
     cx: &mut Context<LauncherApp>,
 ) -> Stateful<Div> {
@@ -604,6 +605,13 @@ fn port_row(
                 .text_color(rgb(p.accent))
                 .child(format!("{}%", progress.round() as i64)),
         );
+    }
+    if queued {
+        chips = chips.child(div().ml(px(5.0)).child(widgets::status_chip(
+            "Waiting in Queue",
+            widgets::Tone::Warning,
+            p,
+        )));
     }
 
     let rank = div()
@@ -848,6 +856,7 @@ fn render_detail(
         .ports
         .installed_only
         .contains(&row.id.trim().to_lowercase());
+    let queue_pos = app.queued_install_position(&row.id);
     let mut content = div().flex().flex_col();
 
     // ---- header (BuildHeader) ----
@@ -889,6 +898,13 @@ fn render_detail(
                                 phase_chip(row).1,
                                 p,
                             ))
+                            .when(queue_pos.is_some(), |this| {
+                                this.child(widgets::status_chip(
+                                    "Waiting in Queue",
+                                    widgets::Tone::Warning,
+                                    p,
+                                ))
+                            })
                             .when(local, |this| this.child(local_badge(p)))
                             .when(!local, |this| {
                                 this.child(div().ml(px(5.0)).child(portwatch_badge(
@@ -1008,6 +1024,8 @@ fn render_detail(
     }
     let primary_label = if running {
         "Stop".to_owned()
+    } else if queue_pos.is_some() {
+        "Waiting in Queue".to_owned()
     } else if row.installed {
         if installed_mods > 0 {
             format!(
@@ -1165,7 +1183,27 @@ fn render_detail(
         primary_row = primary_row.child(launch_dropdown(&row.id, p, cx));
     }
     content = content.child(primary_row);
-    if let Some(progress) = app.port_progress(&row.id) {
+    if let Some(position) = queue_pos {
+        content = content.child(
+            div()
+                .mb(px(8.0))
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .child(widgets::status_chip(
+                    "Waiting in Queue",
+                    widgets::Tone::Warning,
+                    p,
+                ))
+                .child(div().text_size(px(11.5)).text_color(rgb(p.muted)).child(
+                    if position == 1 {
+                        "Starts as soon as the current download finishes.".to_owned()
+                    } else {
+                        format!("Position {position} in the install queue.")
+                    },
+                )),
+        );
+    } else if let Some(progress) = app.port_progress(&row.id) {
         let detail = app
             .tasks
             .iter()
@@ -2337,6 +2375,7 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
             .ports
             .installed_only
             .contains(&row.id.trim().to_lowercase());
+        let queued = app.queued_install_position(&row.id).is_some();
         let row_el = port_row(
             row,
             index,
@@ -2345,6 +2384,7 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
             best,
             local,
             progress,
+            queued,
             p,
             cx,
         )
