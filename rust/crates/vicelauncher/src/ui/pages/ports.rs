@@ -33,27 +33,108 @@ fn mini_action(
 }
 
 fn install_bar(progress: f64, p: &Palette, theme: &ThemeExtra) -> Div {
-    let width = 120.0 * (progress / 100.0).clamp(0.0, 1.0) as f32;
+    let fraction = (progress / 100.0).clamp(0.0, 1.0) as f32;
     div()
         .w_full()
-        .h(px(3.0))
+        .h(px(4.0))
         .mt(px(4.0))
-        .rounded(px(1.5))
+        .rounded(px(2.0))
+        .overflow_hidden()
         .bg(rgb(p.panel2))
         .child(
             div()
+                .relative()
                 .h_full()
-                .w(px(width))
-                .rounded(px(1.5))
+                .w(gpui::relative(fraction))
                 .overflow_hidden()
                 .child(widgets::gradient_strip_rounded(
                     theme.progress,
                     90.0,
-                    1.5,
+                    0.0,
                     false,
                     p,
                 )),
         )
+}
+
+fn launch_menu_item(
+    id: &'static str,
+    label: &'static str,
+    hint: &'static str,
+    p: &Palette,
+    cx: &mut Context<LauncherApp>,
+    f: impl Fn(&mut LauncherApp, &mut gpui::Window, &mut Context<LauncherApp>) + 'static,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .role(Role::Button)
+        .aria_label(label)
+        .cursor_pointer()
+        .flex()
+        .flex_col()
+        .px(px(10.0))
+        .py(px(7.0))
+        .rounded(px(7.0))
+        .hover(|style| style.bg(rgb(p.panel)))
+        .active(|style| style.opacity(0.8))
+        .child(
+            div()
+                .text_size(px(12.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(p.text))
+                .child(label),
+        )
+        .child(
+            div()
+                .mt(px(1.0))
+                .text_size(px(10.5))
+                .text_color(rgb(p.muted))
+                .child(hint),
+        )
+        .on_click(cx.listener(move |this, _, window, cx| {
+            f(this, window, cx);
+            cx.notify();
+        }))
+}
+
+fn launch_dropdown(row_id: &str, p: &Palette, cx: &mut Context<LauncherApp>) -> Stateful<Div> {
+    let mods_id = row_id.to_owned();
+    let bare_id = row_id.to_owned();
+    div()
+        .id("port-launch-dropdown")
+        .occlude()
+        .absolute()
+        .top(px(46.0))
+        .left(px(0.0))
+        .w(px(250.0))
+        .rounded(px(11.0))
+        .bg(rgb(p.panel2))
+        .border_1()
+        .border_color(rgb(p.line))
+        .p(px(4.0))
+        .flex()
+        .flex_col()
+        .gap(px(2.0))
+        .child(launch_menu_item(
+            "port-launch-with-mods",
+            "Launch with mods",
+            "Starts the port exactly as installed.",
+            p,
+            cx,
+            move |this, _, cx| {
+                this.launch_port(&mods_id, false, cx);
+            },
+        ))
+        .child(launch_menu_item(
+            "port-launch-without-mods",
+            "Launch without mods",
+            "Parks installed mods for this run, then starts.",
+            p,
+            cx,
+            move |this, _, cx| {
+                this.launch_port(&bare_id, true, cx);
+            },
+        ))
 }
 
 const GOLD_RING: &[(u32, f32)] = &[
@@ -705,33 +786,93 @@ fn render_detail(
         .settings
         .favorite_port()
         .is_some_and(|id| id.eq_ignore_ascii_case(&row.id));
+    let launch_menu_open = app.launch_menu.as_deref() == Some(row.id.as_str());
+    let launch_button = app.primary_button_ext(
+        "port-launch",
+        primary_label,
+        Some(if row.installed && !running {
+            "icons/play.svg"
+        } else {
+            "icons/download.svg"
+        }),
+        p,
+        13.5,
+        24.0,
+        10.0,
+        Some(138.0),
+        PrimaryAction::PortPrimary(row.id.clone()),
+        cx,
+    );
+    let mut launch_group = div().relative().flex().items_center().child(launch_button);
+    if row.installed && !running {
+        let toggle_id = row.id.clone();
+        launch_group = launch_group.child(
+            div()
+                .id("port-launch-menu")
+                .role(Role::Button)
+                .aria_label("Launch menu")
+                .cursor_pointer()
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .ml(px(4.0))
+                .w(px(30.0))
+                .min_h(px(42.0))
+                .rounded(px(8.0))
+                .bg(rgb(p.panel2))
+                .border_1()
+                .border_color(if launch_menu_open {
+                    rgb(p.accent)
+                } else {
+                    rgb(p.line)
+                })
+                .text_size(px(13.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(p.text))
+                .hover(|style| style.border_color(rgb(p.accent)).bg(rgb(p.panel)))
+                .active(|style| style.opacity(0.75))
+                .child("▾")
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.launch_menu = if this.launch_menu.as_deref() == Some(toggle_id.as_str()) {
+                        None
+                    } else {
+                        Some(toggle_id.clone())
+                    };
+                    cx.notify();
+                })),
+        );
+        if launch_menu_open {
+            launch_group = launch_group.child(launch_dropdown(&row.id, p, cx));
+        }
+    }
     let mut primary_row = div()
         .mb(px(8.0))
         .flex()
         .flex_wrap()
         .items_center()
-        .child(app.primary_button_ext(
-            "port-launch",
-            primary_label,
-            Some(if row.installed && !running {
-                "icons/play.svg"
-            } else {
-                "icons/download.svg"
-            }),
-            p,
-            13.5,
-            24.0,
-            10.0,
-            Some(138.0),
-            PrimaryAction::PortPrimary(row.id.clone()),
-            cx,
-        ))
+        .child(launch_group)
+        .child(
+            widgets::secondary_icon_button("port-options", "icons/wrench.svg", "Options", p)
+                .ml(px(8.0))
+                .on_click({
+                    let id = row.id.clone();
+                    cx.listener(move |this, _, _, cx| {
+                        this.launch_menu = None;
+                        this.options_view = Some(super::super::options::OptionsView {
+                            port_id: id.clone(),
+                        });
+                        cx.notify();
+                    })
+                }),
+        )
         .child(
             widgets::secondary_icon_button("port-mods", "icons/mods.svg", "Mods", p)
                 .ml(px(8.0))
                 .on_click({
                     let id = row.id.clone();
                     cx.listener(move |this, _, _, cx| {
+                        this.launch_menu = None;
                         this.mods_chosen_port = Some(id.clone());
                         this.mods_detail = None;
                         this.shell.select_tab(Tab::Mods);
@@ -741,28 +882,17 @@ fn render_detail(
                 }),
         );
     if row.installed {
-        primary_row = primary_row
-            .child(
-                widgets::secondary_button("port-launch-bare", "Launch without mods", p)
-                    .ml(px(8.0))
-                    .on_click({
-                        let id = row.id.clone();
-                        cx.listener(move |this, _, _, cx| {
-                            this.launch_port(&id, true, cx);
-                        })
-                    }),
-            )
-            .child(
-                widgets::secondary_icon_button("port-saves", "icons/save.svg", "Save manager", p)
-                    .ml(px(8.0))
-                    .on_click({
-                        let id = row.id.clone();
-                        cx.listener(move |this, _, _, cx| {
-                            this.open_save_manager(&id);
-                            cx.notify();
-                        })
-                    }),
-            );
+        primary_row = primary_row.child(
+            widgets::secondary_icon_button("port-saves", "icons/save.svg", "Save manager", p)
+                .ml(px(8.0))
+                .on_click({
+                    let id = row.id.clone();
+                    cx.listener(move |this, _, _, cx| {
+                        this.open_save_manager(&id);
+                        cx.notify();
+                    })
+                }),
+        );
     }
     primary_row = primary_row
         .child(

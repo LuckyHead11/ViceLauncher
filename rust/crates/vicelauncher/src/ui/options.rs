@@ -532,26 +532,22 @@ pub fn render(app: &mut LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>)
         .child(strip_inner);
 
     // ---- recommended card ----
-    let mut rec_card = if recommended_active {
-        widgets::gradient_frame(extra(p.id).outline, 14.0, 1.0, p)
-            .w_full()
-            .child(widgets::panel_card(p, 13.0).bg(rgb(p.panel)).p(px(16.0)))
-    } else {
-        card(p, Some(278.0)).px(px(16.0)).py(px(16.0))
-    };
-    rec_card = rec_card.flex().flex_col().child(
+    let mut rec_content = div().flex().flex_col().child(
         div()
             .flex()
             .items_center()
             .justify_between()
+            .gap(px(8.0))
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap(px(8.0))
+                    .min_w(px(0.0))
                     .child(icon_tile("icons/star.svg", p.warn))
                     .child(
                         div()
+                            .min_w(px(0.0))
                             .flex()
                             .flex_col()
                             .child(
@@ -566,16 +562,20 @@ pub fn render(app: &mut LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>)
                                     .mt(px(1.0))
                                     .text_size(px(10.5))
                                     .text_color(rgb(p.muted))
-                                    .child(if rig.gpu_name.trim().is_empty() {
-                                        "Automatic picks".to_owned()
-                                    } else {
-                                        format!(
-                                            "{} · {} GB VRAM · {} GB RAM",
-                                            rig.gpu_name.trim(),
-                                            rig.vram_gb,
-                                            rig.ram_gb
-                                        )
-                                    }),
+                                    .child(
+                                        if rig.gpu_name.trim().is_empty()
+                                            || rig.gpu_name.eq_ignore_ascii_case("Unknown GPU")
+                                        {
+                                            "Automatic picks".to_owned()
+                                        } else {
+                                            format!(
+                                                "{} · {} GB VRAM · {} GB RAM",
+                                                rig.gpu_name.trim(),
+                                                rig.vram_gb,
+                                                rig.ram_gb
+                                            )
+                                        },
+                                    ),
                             ),
                     ),
             )
@@ -584,7 +584,7 @@ pub fn render(app: &mut LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>)
             }),
     );
     if recommendation.summary.is_empty() {
-        rec_card = rec_card.child(
+        rec_content = rec_content.child(
             div()
                 .mt(px(10.0))
                 .child(hint(
@@ -620,9 +620,9 @@ pub fn render(app: &mut LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>)
                     ),
             );
         }
-        rec_card = rec_card.child(list);
+        rec_content = rec_content.child(list);
     }
-    rec_card = rec_card.child(
+    rec_content = rec_content.child(
         div().mt(px(12.0)).flex().items_center().gap(px(6.0)).child(
             action_button(
                 "opt-apply-recommended",
@@ -643,6 +643,21 @@ pub fn render(app: &mut LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>)
             })),
         ),
     );
+    let rec_card = if recommended_active {
+        widgets::gradient_frame(extra(p.id).outline, 14.0, 1.0, p)
+            .w_full()
+            .child(
+                div()
+                    .relative()
+                    .w_full()
+                    .rounded(px(13.0))
+                    .bg(rgb(p.panel))
+                    .p(px(16.0))
+                    .child(rec_content),
+            )
+    } else {
+        card(p, Some(278.0)).p(px(16.0)).child(rec_content)
+    };
 
     // ---- presets card ----
     let mut preset_rows: Vec<PresetRow> = Vec::new();

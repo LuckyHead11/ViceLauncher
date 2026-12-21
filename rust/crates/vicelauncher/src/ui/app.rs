@@ -92,6 +92,7 @@ pub struct LauncherApp {
     pub(super) activity_expanded: bool,
     pub(super) install_queue: Option<InstallQueueState>,
     pub(super) options_view: Option<super::options::OptionsView>,
+    pub(super) launch_menu: Option<String>,
     pub(super) started_background: bool,
 }
 
@@ -180,6 +181,7 @@ impl LauncherApp {
             activity_expanded: false,
             install_queue: None,
             options_view: None,
+            launch_menu: None,
             started_background: false,
         }
     }
@@ -195,6 +197,11 @@ impl LauncherApp {
             return;
         }
         let key = event.keystroke.key.as_str();
+        if key == "escape" && self.launch_menu.is_some() {
+            self.launch_menu = None;
+            cx.notify();
+            return;
+        }
         if key == "escape" && self.options_view.is_some() {
             self.options_view = None;
             cx.notify();

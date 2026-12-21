@@ -357,7 +357,8 @@ fn platform_rig(preferred_adapter: Option<&str>) -> Rig {
             }
             let mut path = wide(&format!("{DISPLAY_CLASS}\\{sub}"));
             let mut card: HKEY = std::ptr::null_mut();
-            if unsafe { RegOpenKeyExW(root, path.as_ptr(), 0, KEY_READ, &mut card) } != 0
+            if unsafe { RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.as_ptr(), 0, KEY_READ, &mut card) }
+                != 0
                 || card.is_null()
             {
                 continue;

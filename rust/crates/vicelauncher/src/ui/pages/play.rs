@@ -425,7 +425,134 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
         cx,
     );
 
-    let mut button_row = div().mt(px(20.0)).flex().items_center().child(play_button);
+    let play_menu_open = play_id.is_some() && app.launch_menu.as_deref() == play_id;
+    let mut play_group = div().relative().flex().items_center().child(play_button);
+    if let Some(row) = play_row
+        && row.installed
+    {
+        let toggle_id = row.id.clone();
+        play_group = play_group.child(
+            div()
+                .id("play-launch-menu")
+                .role(Role::Button)
+                .aria_label("Launch menu")
+                .cursor_pointer()
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .ml(px(4.0))
+                .w(px(32.0))
+                .min_h(px(44.0))
+                .rounded(px(8.0))
+                .bg(rgb(p.panel2))
+                .border_1()
+                .border_color(if play_menu_open {
+                    rgb(p.accent)
+                } else {
+                    rgb(p.line)
+                })
+                .text_size(px(13.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(p.text))
+                .hover(|style| style.border_color(rgb(p.accent)).bg(rgb(p.panel)))
+                .active(|style| style.opacity(0.75))
+                .child("▾")
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.launch_menu = if this.launch_menu.as_deref() == Some(toggle_id.as_str()) {
+                        None
+                    } else {
+                        Some(toggle_id.clone())
+                    };
+                    cx.notify();
+                })),
+        );
+        if play_menu_open {
+            let mods_id = row.id.clone();
+            let bare_id = row.id.clone();
+            let item = |id: &'static str, label: &'static str, hint: &'static str| {
+                div()
+                    .id(id)
+                    .role(Role::Button)
+                    .aria_label(label)
+                    .cursor_pointer()
+                    .flex()
+                    .flex_col()
+                    .px(px(10.0))
+                    .py(px(7.0))
+                    .rounded(px(7.0))
+                    .hover(|style| style.bg(rgb(p.panel)))
+                    .active(|style| style.opacity(0.8))
+                    .child(
+                        div()
+                            .text_size(px(12.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(p.text))
+                            .child(label),
+                    )
+                    .child(
+                        div()
+                            .mt(px(1.0))
+                            .text_size(px(10.5))
+                            .text_color(rgb(p.muted))
+                            .child(hint),
+                    )
+            };
+            play_group = play_group.child(
+                div()
+                    .id("play-launch-dropdown")
+                    .occlude()
+                    .absolute()
+                    .top(px(48.0))
+                    .left(px(0.0))
+                    .w(px(250.0))
+                    .rounded(px(11.0))
+                    .bg(rgb(p.panel2))
+                    .border_1()
+                    .border_color(rgb(p.line))
+                    .p(px(4.0))
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0))
+                    .child(
+                        item(
+                            "play-with-mods",
+                            "Launch with mods",
+                            "Starts the port as installed.",
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.launch_port(&mods_id, false, cx);
+                        })),
+                    )
+                    .child(
+                        item(
+                            "play-without-mods",
+                            "Launch without mods",
+                            "Parks installed mods for this run.",
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.launch_port(&bare_id, true, cx);
+                        })),
+                    ),
+            );
+        }
+    }
+    let mut button_row = div().mt(px(20.0)).flex().items_center().child(play_group);
+    if let Some(row) = play_row {
+        let options_id = row.id.clone();
+        button_row = button_row.child(
+            div().ml(px(8.0)).child(
+                widgets::secondary_icon_button("play-options", "icons/wrench.svg", "Options", p)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.launch_menu = None;
+                        this.options_view = Some(super::super::options::OptionsView {
+                            port_id: options_id.clone(),
+                        });
+                        cx.notify();
+                    })),
+            ),
+        );
+    }
     if repo_visible {
         let repo_port = click_port.clone();
         button_row = button_row.child(

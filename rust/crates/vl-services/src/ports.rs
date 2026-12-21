@@ -250,13 +250,14 @@ impl PortsSnapshot {
             rows.push(board_row);
         }
 
-        // Installed ports always stay visible, even when no catalogue still lists them.
+        // Port folders already on disk always stay visible, even when no catalogue still lists
+        // them and even if an install was interrupted (WPF LegacyPorts treats any port folder as
+        // installed for listing).
         for id in installed_port_ids(&workspace) {
             let key = id.trim().to_lowercase();
             if key.is_empty() || !seen_ids.insert(key.clone()) {
                 continue;
             }
-            legacy_only.insert(key);
             rows.push(row_for_installed(catalog, &id));
         }
 
@@ -319,6 +320,11 @@ impl PortsSnapshot {
             b.score
                 .unwrap_or(-1)
                 .cmp(&a.score.unwrap_or(-1))
+                .then_with(|| {
+                    b.percent
+                        .partial_cmp(&a.percent)
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                })
                 .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
         });
         if hide_buildwatch {
@@ -353,9 +359,11 @@ pub fn workspace_path(local_root: &Path, settings: &Settings) -> PathBuf {
     if let Some(game) = settings.game_folder()
         && let Some(std::path::Component::Prefix(prefix)) = Path::new(game).components().next()
     {
-        return PathBuf::from(prefix.as_os_str())
-            .join("ViceLauncher")
-            .join("ports");
+        // Prefix alone ("J:") is drive-relative; keep the root separator so scripts and
+        // CreateProcess get an absolute path ("J:\\ViceLauncher\\ports").
+        let mut root = prefix.as_os_str().to_os_string();
+        root.push(std::path::MAIN_SEPARATOR_STR);
+        return PathBuf::from(root).join("ViceLauncher").join("ports");
     }
     local_root.join("ports")
 }
@@ -1678,7 +1686,7 @@ fn installed_port_ids(workspace: &Path) -> Vec<String> {
         .filter_map(Result::ok)
         .filter(|entry| entry.path().is_dir())
         .filter_map(|entry| entry.file_name().into_string().ok())
-        .filter(|id| is_safe_id(id) && port_installed(workspace, id))
+        .filter(|id| is_safe_id(id))
         .collect();
     ids.sort();
     ids
@@ -2099,5 +2107,26 @@ mod tests {
             .expect("installed legacy port stays");
         assert!(vesper.installed);
         let _ = fs::remove_dir_all(temp);
+    }
+
+    #[test]
+    fn port_folders_on_disk_stay_listed_even_without_ready_state() {
+        let (layout, catalog) = repo_layout();
+        let temp = temp_dir("portfolders");
+        let workspace = temp.join("ports");
+        fs::create_dir_all(workspace.join("whiplash-amd")).unwrap();
+        let hidden =
+            Settings::parse(r#"{"legacyPortsEnabled":false,"hideBuildwatchPorts":true}"#).unwrap();
+        let snapshot = PortsSnapshot::load(&temp, &hidden, &catalog, Some(&layout));
+        assert!(snapshot.find("whiplash-amd").is_some());
+        let _ = fs::remove_dir_all(temp);
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn workspace_path_keeps_the_drive_root_separator() {
+        let settings = Settings::parse(r#"{"gameFolder":"J:\\GTAVI\\game"}"#).unwrap();
+        let path = workspace_path(Path::new(r"C:\local"), &settings);
+        assert_eq!(path, PathBuf::from(r"J:\ViceLauncher\ports"));
     }
 }

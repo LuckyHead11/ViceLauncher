@@ -427,7 +427,7 @@ fn run_install(
     };
 
     // 3. whatever the project needs before it runs
-    prep(local_root, settings, port_id, recipe, &app, &game_dir, log)?;
+    prep(settings, recipe, &app, &game_dir, log)?;
 
     let exe = resolve_port_path(local_root, settings, port_id, &recipe.run.exe)
         .map(|path| path.to_string_lossy().into_owned());
@@ -828,37 +828,54 @@ fn run_git_head(app: &Path) -> Option<String> {
 
 // ---------------------------------------------------------------------------------------- prep
 
+/// Writes the small helper files a recipe carries (launcher scripts, game-dir.txt, ...).
+/// Also runs before launch so an updated recipe repairs scripts written by an older install.
+fn write_recipe_files(
+    app: &Path,
+    recipe: &Recipe,
+    game_dir: &Path,
+    game_exe: Option<&str>,
+) -> Vec<String> {
+    let port_root = app.parent().unwrap_or(app);
+    let game_text = game_dir.to_string_lossy();
+    let port_text = port_root.to_string_lossy();
+    let mut warnings = Vec::new();
+    for file in &recipe.files {
+        if file.path.trim().is_empty() {
+            continue;
+        }
+        let Some(target) = safe_join(app, &file.path) else {
+            warnings.push(format!("Skipping unsafe recipe file path {}.", file.path));
+            continue;
+        };
+        if let Some(parent) = target.parent()
+            && let Err(error) = fs::create_dir_all(parent)
+        {
+            warnings.push(format!("{}: {error}", parent.display()));
+            continue;
+        }
+        let text = file
+            .text
+            .replace("{game}", &game_text)
+            .replace("{gameExe}", game_exe.unwrap_or(""))
+            .replace("{port}", &port_text);
+        if let Err(error) = fs::write(&target, text) {
+            warnings.push(format!("{}: {error}", target.display()));
+        }
+    }
+    warnings
+}
+
 fn prep(
-    local_root: &Path,
     settings: &Settings,
-    port_id: &str,
     recipe: &Recipe,
     app: &Path,
     game_dir: &Path,
     log: &mut InstallLog<'_>,
 ) -> Result<(), String> {
     let game_exe = find_game_exe(game_dir).map(|path| path.to_string_lossy().into_owned());
-    let port_root = crate::store::port_dir(local_root, settings, port_id);
-    let game_text = game_dir.to_string_lossy().into_owned();
-    let port_text = port_root.to_string_lossy().into_owned();
-
-    for file in &recipe.files {
-        if file.path.trim().is_empty() {
-            continue;
-        }
-        let Some(target) = safe_join(app, &file.path) else {
-            log.line(format!("Skipping unsafe recipe file path {}.", file.path));
-            continue;
-        };
-        if let Some(parent) = target.parent() {
-            fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", parent.display()))?;
-        }
-        let text = file
-            .text
-            .replace("{game}", &game_text)
-            .replace("{gameExe}", game_exe.as_deref().unwrap_or(""))
-            .replace("{port}", &port_text);
-        fs::write(&target, text).map_err(|error| format!("{}: {error}", target.display()))?;
+    for warning in write_recipe_files(app, recipe, game_dir, game_exe.as_deref()) {
+        log.line(warning);
     }
 
     fetch_prep_files(app, recipe, settings, log)?;
@@ -2590,6 +2607,13 @@ pub fn launch(
     let game_exe_text = game_exe
         .as_ref()
         .map(|path| path.to_string_lossy().into_owned());
+    if !recipe.files.is_empty() {
+        let app_dir = crate::store::app_dir(local_root, settings, id);
+        let _ = fs::create_dir_all(&app_dir);
+        for warning in write_recipe_files(&app_dir, &recipe, &game_dir, game_exe_text.as_deref()) {
+            progress.log(format!("Helper file: {warning}"));
+        }
+    }
 
     let prefs = crate::store::load_prefs(local_root, settings, id);
     let options = crate::store::load_options(local_root, settings, id);
@@ -3651,5 +3675,53 @@ mod tests {
         assert_eq!(report.frame_source, "build");
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn recipe_files_refresh_with_current_paths() {
+        let app = std::env::temp_dir().join(format!(
+            "vl-helpers-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&app).unwrap();
+        let recipe = Recipe {
+            files: vec![vl_core::recipe::FileSpec {
+                path: "game-dir.txt".to_owned(),
+                text: "{game}\r\n".to_owned(),
+                extra: Default::default(),
+            }],
+            ..Recipe::default()
+        };
+        let game_dir = std::path::PathBuf::from(r"J:\ViceLauncher\ports\larp-more-better\game");
+        let warnings = write_recipe_files(&app, &recipe, &game_dir, None);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let written = fs::read_to_string(app.join("game-dir.txt")).unwrap();
+        assert_eq!(written.trim(), game_dir.to_string_lossy());
+        let _ = fs::remove_dir_all(&app);
+    }
+
+    #[test]
+    fn larp_more_better_helper_uses_the_current_launcher() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../runners.json");
+        let raw = fs::read_to_string(&path).expect("runners.json");
+        let runners = vl_core::runner::parse_runners(&raw).expect("runners parse");
+        let runner = runners
+            .iter()
+            .find(|runner| runner.id == "larp-more-better")
+            .expect("larp-more-better runner");
+        let script = runner
+            .recipe
+            .files
+            .iter()
+            .find(|file| file.path == "run-vicelauncher.ps1")
+            .map(|file| file.text.as_str())
+            .expect("helper script");
+        assert!(script.contains("larp-launcher.exe"));
+        assert!(script.contains("--play"));
+        assert!(!script.contains("bin\\launch.ps1"));
     }
 }

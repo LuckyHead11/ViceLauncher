@@ -1195,6 +1195,7 @@ impl LauncherApp {
     }
 
     pub fn launch_port(&mut self, port_id: &str, without_mods: bool, cx: &mut Context<Self>) {
+        self.launch_menu = None;
         let local_root = self.snapshot.local_root.clone();
         let settings = self.snapshot.settings.clone();
         let catalog = self.snapshot.catalog.clone();
@@ -1645,6 +1646,11 @@ impl LauncherApp {
                 b.score
                     .unwrap_or(-1)
                     .cmp(&a.score.unwrap_or(-1))
+                    .then_with(|| {
+                        b.percent
+                            .partial_cmp(&a.percent)
+                            .unwrap_or(std::cmp::Ordering::Equal)
+                    })
                     .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
             }),
             PortsSort::Speed => rows.sort_by(|a, b| {
