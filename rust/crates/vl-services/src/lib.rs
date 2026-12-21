@@ -7,6 +7,7 @@ pub mod catalogue_sync;
 pub mod console;
 pub mod deps;
 mod error;
+pub mod failure;
 pub mod festive;
 pub mod install;
 pub mod mods;

@@ -997,7 +997,7 @@ fn base64(bytes: &[u8]) -> String {
     out
 }
 
-fn os_name() -> &'static str {
+pub fn os_name() -> &'static str {
     if cfg!(target_os = "windows") {
         "windows"
     } else {
@@ -1005,7 +1005,18 @@ fn os_name() -> &'static str {
     }
 }
 
-fn cpu_name() -> String {
+/// "CPU · RAM GB RAM · GPU" for the public review notice.
+pub fn review_machine_line(settings: &Settings) -> String {
+    let rig = score::detect_rig(settings.string("gpuAdapter"));
+    let gpu = if rig.gpu_name.trim().is_empty() {
+        "Unknown GPU"
+    } else {
+        rig.gpu_name.trim()
+    };
+    format!("{} · {} GB RAM · {}", cpu_name(), rig.ram_gb, gpu)
+}
+
+pub fn cpu_name() -> String {
     #[cfg(target_os = "windows")]
     {
         std::env::var("PROCESSOR_IDENTIFIER").unwrap_or_default()

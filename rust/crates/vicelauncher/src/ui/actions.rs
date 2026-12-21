@@ -478,6 +478,14 @@ impl LauncherApp {
                         self.log_lines.drain(0..100);
                     }
                 }
+                AppEvent::LaunchFailed {
+                    port,
+                    exit_code,
+                    elapsed_secs,
+                    output,
+                } => {
+                    self.show_launch_failure(&port, exit_code, elapsed_secs, &output, cx);
+                }
                 AppEvent::Done {
                     task,
                     port,
@@ -503,6 +511,19 @@ impl LauncherApp {
                     }
                     let quiet = task.starts_with("bg:");
                     let mut handled = false;
+                    if task.starts_with("review:") {
+                        if ok {
+                            self.review_view = None;
+                            if !message.trim().is_empty() {
+                                self.dialog = Some(DialogState::info("Review", message.clone()));
+                                self.dialog_needs_focus = true;
+                            }
+                        } else if let Some(view) = self.review_view.as_mut() {
+                            view.sending = false;
+                            view.error = Some(message.clone());
+                        }
+                        handled = true;
+                    }
                     if task == "updates" && ok {
                         let info = self
                             .update_result
@@ -546,9 +567,11 @@ impl LauncherApp {
                             handled = true;
                         }
                     }
-                    if !ok && !quiet && !message.trim().is_empty() {
-                        self.dialog = Some(DialogState::info("Could not finish that", message));
-                        self.dialog_needs_focus = true;
+                    if !ok && !quiet && !message.trim().is_empty() && !handled {
+                        if !self.handle_task_failure(&task, port.as_deref(), &message, cx) {
+                            self.dialog = Some(DialogState::info("Could not finish that", message));
+                            self.dialog_needs_focus = true;
+                        }
                     } else if !handled && task == "app-update" && ok && !message.trim().is_empty() {
                         self.dialog = Some(DialogState::info("Update", message));
                         self.dialog_needs_focus = true;

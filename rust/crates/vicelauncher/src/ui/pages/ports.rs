@@ -1194,20 +1194,9 @@ fn render_detail(
                 .on_click({
                     let id = row.id.clone();
                     let name = row.name.clone();
-                    cx.listener(move |this, _, window, cx| {
-                        let mut dialog = DialogState::prompt(
-                            format!("Review {name}"),
-                            "Rate how this port ran for the Vice Board. Optionally add the build you tested.",
-                            &["Build (optional)"],
-                            &[""],
-                            "Send review",
-                            DialogAction::Review {
-                                port_id: id.clone(),
-                                stars: 5,
-                            },
-                        );
-                        dialog.select_stars = Some(5);
-                        this.open_dialog(dialog, window, cx);
+                    let build = row.installed_ref.clone();
+                    cx.listener(move |this, _, _, cx| {
+                        this.open_review_view(&id, &name, &build, cx);
                     })
                 }),
         );

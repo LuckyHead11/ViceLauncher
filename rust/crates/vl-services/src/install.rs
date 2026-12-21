@@ -2930,6 +2930,7 @@ pub fn launch(
     let logs = crate::store::logs_dir(local_root, settings, id);
     let _ = fs::create_dir_all(&logs);
     let log_path = logs.join("launch.log");
+    let log_start = fs::metadata(&log_path).map(|meta| meta.len()).unwrap_or(0);
     let mut log_file = OpenOptions::new()
         .create(true)
         .append(true)
@@ -3093,6 +3094,8 @@ pub fn launch(
         without_mods,
         progress: progress.clone(),
         readers,
+        log_path,
+        log_start,
     };
     thread::spawn(move || waiter.wait_for(child));
 
@@ -3130,6 +3133,8 @@ struct Waiter {
     without_mods: bool,
     progress: Reporter,
     readers: Vec<thread::JoinHandle<()>>,
+    log_path: PathBuf,
+    log_start: u64,
 }
 
 impl Waiter {
@@ -3141,6 +3146,16 @@ impl Waiter {
         }
         let exit_code = status.ok().and_then(|status| status.code()).unwrap_or(-1);
         let elapsed = self.started.elapsed();
+        let user_stopped = !self.alive.load(Ordering::SeqCst);
+        let output = fs::File::open(&self.log_path)
+            .ok()
+            .and_then(|mut file| {
+                file.seek(SeekFrom::Start(self.log_start)).ok()?;
+                let mut text = String::new();
+                let _ = file.read_to_string(&mut text);
+                Some(text)
+            })
+            .unwrap_or_default();
 
         let current = crate::store::load_state(&self.local_root, &self.settings, &self.port_id);
         let current_pid = current.get("pid").and_then(Value::as_u64);
@@ -3207,6 +3222,17 @@ impl Waiter {
         }
         if self.without_mods {
             crate::mods_actions::unpark_mods(&self.local_root, &self.settings, &self.port_id);
+        }
+        if exit_code != 0 && !user_stopped {
+            let _ = self
+                .progress
+                .sender()
+                .send(crate::progress::AppEvent::LaunchFailed {
+                    port: self.port_id.clone(),
+                    exit_code,
+                    elapsed_secs: elapsed.as_secs(),
+                    output,
+                });
         }
     }
 }

@@ -33,6 +33,13 @@ pub enum AppEvent {
         message: String,
         refresh: RefreshKind,
     },
+    /// A launched port exited on its own with a non-zero code.
+    LaunchFailed {
+        port: String,
+        exit_code: i32,
+        elapsed_secs: u64,
+        output: String,
+    },
 }
 
 /// A lightweight progress reporter handed to blocking service actions.

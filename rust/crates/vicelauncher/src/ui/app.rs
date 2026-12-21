@@ -93,6 +93,8 @@ pub struct LauncherApp {
     pub(super) install_queue: Option<InstallQueueState>,
     pub(super) options_view: Option<super::options::OptionsView>,
     pub(super) launch_menu: Option<String>,
+    pub(super) failure_view: Option<super::failure::FailureView>,
+    pub(super) review_view: Option<super::review::ReviewView>,
     pub(super) started_background: bool,
 }
 
@@ -182,6 +184,8 @@ impl LauncherApp {
             install_queue: None,
             options_view: None,
             launch_menu: None,
+            failure_view: None,
+            review_view: None,
             started_background: false,
         }
     }
@@ -196,7 +200,15 @@ impl LauncherApp {
             self.dialog_key(event, window, cx);
             return;
         }
+        if self.review_view.is_some() {
+            self.review_key(event, cx);
+            return;
+        }
         let key = event.keystroke.key.as_str();
+        if key == "escape" && self.failure_view.is_some() {
+            self.close_failure_view(cx);
+            return;
+        }
         if key == "escape" && self.launch_menu.is_some() {
             self.launch_menu = None;
             cx.notify();
@@ -1335,7 +1347,11 @@ impl Render for LauncherApp {
                 |el, t| el.opacity(t),
             );
             let mut root = div().relative().size_full().child(body);
-            if self.dialog.is_some() {
+            if self.failure_view.is_some() {
+                root = root.child(super::failure::render(self, p, cx));
+            } else if self.review_view.is_some() {
+                root = root.child(super::review::render(self, p, cx));
+            } else if self.dialog.is_some() {
                 if self.dialog_needs_focus {
                     self.dialog_needs_focus = false;
                     window.focus(&self.input_focus, cx);
@@ -1385,11 +1401,9 @@ impl Render for LauncherApp {
             }
             self.refresh_play_live(cx);
         }
-        if self.dialog.is_some() {
-            if self.dialog_needs_focus {
-                self.dialog_needs_focus = false;
-                window.focus(&self.input_focus, cx);
-            }
+        if self.dialog_needs_focus {
+            self.dialog_needs_focus = false;
+            window.focus(&self.input_focus, cx);
         } else if self.search_target.is_some() && !self.input_focus.is_focused(window) {
             window.focus(&self.input_focus, cx);
         }
@@ -1429,7 +1443,11 @@ impl Render for LauncherApp {
             .child(div().flex_1().min_h(px(0.0)).child(page))
             .child(self.activity_panel(p, cx))
             .child(self.status_bar(p, cx));
-        if self.dialog.is_some() {
+        if self.failure_view.is_some() {
+            root = root.child(super::failure::render(self, p, cx));
+        } else if self.review_view.is_some() {
+            root = root.child(super::review::render(self, p, cx));
+        } else if self.dialog.is_some() {
             root = root.child(super::dialogs::render(self, p, cx));
         }
         if festive {
