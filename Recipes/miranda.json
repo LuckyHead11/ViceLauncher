@@ -51,6 +51,150 @@
       "desc": "Hands multi frame generation to the title where the card supports it. Leave it empty unless you know your card does.",
       "kind": "Env",
       "default": ""
+    },
+    {
+      "key": "MIRANDA_AUDIO_PRIORITY",
+      "label": "Audio Priority",
+      "desc": "Documented option for this port.",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Options"
+    },
+    {
+      "key": "MIRANDA_BVH_BUILDER",
+      "label": "Ray tracing",
+      "desc": "Documented option for this port.",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Picture"
+    },
+    {
+      "key": "MIRANDA_DLSS",
+      "label": "DLSS upscaling",
+      "desc": "Documented option for this port.",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Upscaling"
+    },
+    {
+      "key": "MIRANDA_DLSS_MODE",
+      "label": "DLSS mode",
+      "desc": "Documented option for this port.",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Upscaling"
+    },
+    {
+      "key": "MIRANDA_FG_CAMERA",
+      "label": "FG Camera",
+      "desc": "Documented option for this port.",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Options"
+    },
+    {
+      "key": "MIRANDA_FIDELITYFX_DIR",
+      "label": "FidelityFX folder",
+      "desc": "Documented option for this port.",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Upscaling"
+    },
+    {
+      "key": "MIRANDA_FRAMEGEN",
+      "label": "DLSS frame generation",
+      "desc": "Documented option for this port.",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Upscaling"
+    },
+    {
+      "key": "MIRANDA_FSR_PATH",
+      "label": "FSR folder",
+      "desc": "Folder holding FSR's amd_fidelityfx_loader_dx12.dll for AMD FSR upscaling/frame generation. Unset with no fsr\\ folder beside victory.exe, FSR is unavailable.",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Upscaling"
+    },
+    {
+      "key": "MIRANDA_KEEP_AWAKE",
+      "label": "Keep Windows awake",
+      "desc": "Documented option for this port.",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Upscaling"
+    },
+    {
+      "key": "MIRANDA_KEYBOARD_DRIVING",
+      "label": "Keyboard driving",
+      "desc": "At the wheel, W / S are gas / brake, A / D steer, Space is the handbrake, and Shift / Ctrl lean (build 1.0.2.1). Also keyboard_driving in controls.ini.",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Input"
+    },
+    {
+      "key": "MIRANDA_MFG_UNLOCKER",
+      "label": "MFG Unlocker",
+      "desc": "Enables the built-in native MFG unlocker (2x–6x on RTX 40 Ada with DLSS-G 310.1+/310.7+ / OTA .bin and RTX 50 Blackwell) and loads an external winmm.dll / MFGUnlocker.dll from <exe>\\mfg\\, <exe>\\..\\mfg\\,...",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Upscaling"
+    },
+    {
+      "key": "MIRANDA_MNK",
+      "label": "MNK",
+      "desc": "Documented option for this port.",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Options"
+    },
+    {
+      "key": "MIRANDA_PROMPTS",
+      "label": "Button prompts",
+      "desc": "In-game button icon style. auto with VICTORY_CONTROLS=auto follows the last device used (key caps for keyboard/mouse, PlayStation symbols for a DualSense/DS4, otherwise Xbox), switching prompts already on screen; with...",
+      "kind": "Env",
+      "default": "",
+      "value": "auto",
+      "section": "Input"
+    },
+    {
+      "key": "MIRANDA_SL_BUFFERS",
+      "label": "Streamline back buffers",
+      "desc": "Back buffers of the swap chain while Streamline owns it (Streamline backend only).",
+      "kind": "Env",
+      "default": "",
+      "value": "4",
+      "section": "Upscaling"
+    },
+    {
+      "key": "MIRANDA_STREAMLINE_DIR",
+      "label": "Streamline folder",
+      "desc": "Streamline's folder (VICTORY_FG_BACKEND=streamline, or the automatic pick for VICTORY_MFG_UNLOCKER).",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Upscaling"
+    },
+    {
+      "key": "MIRANDA_UI_MOUSE",
+      "label": "UI Mouse",
+      "desc": "Documented option for this port.",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Options"
     }
   ],
   "writable": [

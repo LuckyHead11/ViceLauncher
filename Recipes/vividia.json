@@ -18,7 +18,99 @@
     "args": "run \"{gameExe}\" --execute",
     "workingDir": "app"
   },
-  "flags": [],
+  "flags": [
+    {
+      "key": "VICTORY_CORES",
+      "label": "CPU placement",
+      "desc": "Thread placement (free lets Windows Thread Director schedule; fast binds title threads to P-cores)",
+      "kind": "Env",
+      "default": "",
+      "value": "free",
+      "section": "Performance"
+    },
+    {
+      "key": "VICTORY_DLSS",
+      "label": "DLSS upscaling",
+      "desc": "NVIDIA Streamline DLSS Super Resolution and Frame Generation (see docs/dlss.md)",
+      "kind": "Env",
+      "default": "",
+      "value": "auto",
+      "section": "Upscaling"
+    },
+    {
+      "key": "VICTORY_DLSS_FG",
+      "label": "DLSS frame generation",
+      "desc": "NVIDIA Streamline DLSS Super Resolution and Frame Generation (see docs/dlss.md)",
+      "kind": "Env",
+      "default": "",
+      "value": "auto",
+      "section": "Options"
+    },
+    {
+      "key": "VICTORY_DS_HAPTICS",
+      "label": "DualSense haptics",
+      "desc": "DualSense 4-channel WASAPI voice-coil haptics (0 disables)",
+      "kind": "Env",
+      "default": "",
+      "value": "auto",
+      "section": "Input"
+    },
+    {
+      "key": "VICTORY_DS_LIGHTBAR",
+      "label": "DualSense lightbar",
+      "desc": "Override DualSense/DualShock 4 lightbar (#RRGGBB, red, amber, magenta, white, blue, off)",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Input"
+    },
+    {
+      "key": "VICTORY_DS_TRIGGERS",
+      "label": "DualSense adaptive triggers",
+      "desc": "DualSense adaptive triggers (0 off, 1 force on, 2 test, 3 preset demo)",
+      "kind": "Env",
+      "default": "",
+      "value": "auto",
+      "section": "Input"
+    },
+    {
+      "key": "VICTORY_PROMPTS",
+      "label": "Button prompts",
+      "desc": "Button prompt icon style (auto, xbox, playstation, mnk)",
+      "kind": "Env",
+      "default": "",
+      "value": "auto",
+      "section": "Input"
+    },
+    {
+      "key": "VICTORY_REFLEX",
+      "label": "NVIDIA Reflex",
+      "desc": "NVIDIA Reflex low-latency mode: the driver starts each frame's game tick as late as the card can take the frame; boost also holds the card at its highest clock. (Distinct from VICTORY_REFLEX_SLEEP below.)",
+      "kind": "Env",
+      "default": "1",
+      "value": "1",
+      "section": "Upscaling",
+      "offValue": "0"
+    },
+    {
+      "key": "VICTORY_REFLEX_SLEEP",
+      "label": "Reflex pre-tick sleep",
+      "desc": "Controls whether reflex::tick_begin() calls the driver's pre-tick Reflex CPU sleep. Setting 0 skips only the pre-tick sleep while keeping Streamline Reflex and PCL frame markers active for DLSS Frame Generation. Not a...",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Upscaling"
+    },
+    {
+      "key": "VICTORY_RT",
+      "label": "RT",
+      "desc": "Enable hardware DXR ray tracing (0 switches to ambient.rs non-RT irradiance/emissive fallback)",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Options"
+    }
+  ],
   "notes": "An NVIDIA-tuned VIctory fork with D3D12.X memory and command changes, built from source with cargo and run with the title's Series X profile. Needs Rust and a D3D12 card with shader model 6.6.",
   "saves": "%LOCALAPPDATA%/victory/data/7952987A/saves"
 }

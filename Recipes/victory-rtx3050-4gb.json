@@ -44,6 +44,87 @@
       "desc": "1 keeps the old view of a rewritten texture until the new one is uploaded, which stops black faces and walls on some cards.",
       "kind": "Env",
       "default": ""
+    },
+    {
+      "key": "VICTORY_BEFORE_FINE",
+      "label": "Before Fine",
+      "desc": "Documented option for this port.",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Options"
+    },
+    {
+      "key": "VICTORY_BVH_MISS",
+      "label": "BVH Miss",
+      "desc": "Documented option for this port.",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Options"
+    },
+    {
+      "key": "VICTORY_DEFAULTS",
+      "label": "Defaults",
+      "desc": "Documented option for this port.",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Options"
+    },
+    {
+      "key": "VICTORY_JOIN_FEWER",
+      "label": "Join Fewer",
+      "desc": "Documented option for this port.",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Options"
+    },
+    {
+      "key": "VICTORY_KEEP_SHOWN",
+      "label": "Keep Shown",
+      "desc": "Documented option for this port.",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Options"
+    },
+    {
+      "key": "VICTORY_MAP_HELD",
+      "label": "MAP Held",
+      "desc": "Documented option for this port.",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Options"
+    },
+    {
+      "key": "VICTORY_PAGES_FINE",
+      "label": "Pages Fine",
+      "desc": "Documented option for this port.",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Options"
+    },
+    {
+      "key": "VICTORY_RELAY_EACH",
+      "label": "Relay Each",
+      "desc": "Documented option for this port.",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Options"
+    },
+    {
+      "key": "VICTORY_TABLED_BITS",
+      "label": "Tabled Bits",
+      "desc": "Documented option for this port.",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Options"
     }
   ],
   "writable": [

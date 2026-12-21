@@ -17,7 +17,851 @@
     "args": "run \"{gameExe}\" --execute",
     "workingDir": "app"
   },
-  "flags": [],
+  "flags": [
+    {
+      "key": "CLANCY_ADS_SENS",
+      "label": "Aim-down-sights sensitivity",
+      "desc": "Look sensitivity multiplier while aiming a weapon on foot, stick and direct camera (ads_sensitivity). Needs build 1.0.2.1.",
+      "kind": "Env",
+      "default": "",
+      "value": "1.0",
+      "section": "Input"
+    },
+    {
+      "key": "CLANCY_AGILITY",
+      "label": "Agility SDK",
+      "desc": "0 runs on Windows' own D3D12 runtime instead of the bundled Agility SDK; buffer views then fall back to by-element. Without a bin\\D3D12\\D3D12Core.dll, or with one of another version, clancy also asks Windows for that...",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Mods"
+    },
+    {
+      "key": "CLANCY_ALLOW_NO_RT",
+      "label": "Allow no ray tracing",
+      "desc": "On a GPU with no DirectX ray tracing (DXR tier 0.0), clancy stops when it makes its GPU device, with host device: unsupported GPU (exit code 78). On starts the title anyway with host ray tracing off; expect stalls or a...",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Performance"
+    },
+    {
+      "key": "CLANCY_AMD_GLASS_PREPASS",
+      "label": "AMD glass prepass",
+      "desc": "Breakable-glass shader cad3ecfdcdcf2a7d on AMD cards: kept on RX 6000 and RX 7000, left out on RX 9000 (and AMD cards the table does not know), where the compiler amdxc64 crashes on it. 1 keeps it on every AMD card, 0...",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Mods"
+    },
+    {
+      "key": "CLANCY_ANISOTROPY",
+      "label": "Anisotropic filtering",
+      "desc": "The samplers the game makes anisotropic and that filter plainly (not comparison, minimum or maximum samplers) filter with at least this anisotropy; the game asks 2x to 8x. A point sampler at 1x (the console's...",
+      "kind": "Env",
+      "default": "",
+      "value": "title",
+      "section": "Picture"
+    },
+    {
+      "key": "CLANCY_ANTILAG2",
+      "label": "AMD Anti-Lag 2",
+      "desc": "AMD Radeon Anti-Lag 2 (AMD driver only): the driver paces each frame's start just before the title reads input. Off while frame generation runs.",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Performance"
+    },
+    {
+      "key": "CLANCY_CONTROLS",
+      "label": "Input mode",
+      "desc": "mnk forces PC Mouse & Keyboard mode; pad disables Raw Input mouse capture; auto uses KB+M until a gamepad is used.",
+      "kind": "Env",
+      "default": "",
+      "value": "auto",
+      "section": "Input"
+    },
+    {
+      "key": "CLANCY_CONTROLS_INI",
+      "label": "controls.ini file",
+      "desc": "Explicit controls.ini to load. Unset, it is searched at the Clancy root and in data\\7952987A\\, beside clancy.exe, then in the working directory.",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Input"
+    },
+    {
+      "key": "CLANCY_CORES",
+      "label": "CPU placement",
+      "desc": "Where the game's threads run. fast binds them to the CPU's better cores (the larger-cache CCD of an X3D part, or the performance cores of a hybrid CPU) and leaves every other thread on all cores; on a CPU whose cores...",
+      "kind": "Env",
+      "default": "",
+      "value": "fast",
+      "section": "Performance"
+    },
+    {
+      "key": "CLANCY_CROWD_DENSITY",
+      "label": "Crowd Density",
+      "desc": "The pedestrians the streets have (scenario ones too), as a part of the title's own number (also crowd_density in F10 > Population, settings.ini and the launcher's Graphics page; live). The title's pedestrian density...",
+      "kind": "Env",
+      "default": "",
+      "value": "100%",
+      "section": "Options"
+    },
+    {
+      "key": "CLANCY_CVV",
+      "label": "CPU-visible VRAM",
+      "desc": "Opt-in NVIDIA NVAPI CPU-Visible VRAM (CVV) for NVIDIA GPUs with Resizable BAR / expanded BAR1 (> 256 MiB) when D3D12 GPU_UPLOAD is unavailable (e.g. RTX 20 Turing or Windows 10 / pre-24H2 RTX 30/40/50; also toggleable...",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Upscaling"
+    },
+    {
+      "key": "CLANCY_DARK_TITLE",
+      "label": "Dark title bar",
+      "desc": "Applies Windows 10/11 dark title bar (auto follows system theme).",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Picture"
+    },
+    {
+      "key": "CLANCY_DISPLAY_MODE",
+      "label": "Display mode",
+      "desc": "The window's mode at startup. borderless and fullscreen are both a frameless window covering its monitor; there is no exclusive full screen, the two names only tell the F10 row what to show. At startup the first that...",
+      "kind": "Env",
+      "default": "",
+      "value": "windowed",
+      "section": "Picture"
+    },
+    {
+      "key": "CLANCY_DITTOSR_PATH",
+      "label": "DittoSR folder",
+      "desc": "Folder holding DittoSR's amd_fidelityfx_dx12.dll (and its dittosr.ini): the upscaler dittosr and the frame generator ditto in the F10 menu. DittoSR's frame generation is given the frame without the interface and the...",
+      "kind": "Env",
+      "default": "",
+      "value": "dittosr\\",
+      "section": "Upscaling"
+    },
+    {
+      "key": "CLANCY_DLSS_PATH",
+      "label": "DLSS folder",
+      "desc": "The model folder: where NGX looks for DLSS's models (nvngx_dlss.dll, and nvngx_dlssg.dll for DLSS frame generation) after clancy.exe's own folder. Also one of the folders Streamline is looked for in...",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Upscaling"
+    },
+    {
+      "key": "CLANCY_DLSS_PRESET",
+      "label": "DLSS preset",
+      "desc": "The DLSS model preset asked of NGX (its render-preset hint), e.g. K, L or M for the transformer models (with a recent nvngx_dlss.dll). NVIDIA's SDK header marks A..I, N and O as removed, deprecated or reverting to the...",
+      "kind": "Env",
+      "default": "",
+      "value": "K",
+      "section": "Upscaling"
+    },
+    {
+      "key": "CLANCY_DSTORAGE_STAGING_MB",
+      "label": "DirectStorage staging (MB)",
+      "desc": "DirectStorage staging buffer size in MiB for fast NVMe drives.",
+      "kind": "Env",
+      "default": "",
+      "value": "32",
+      "section": "Performance"
+    },
+    {
+      "key": "CLANCY_DSTORAGE_WORKERS",
+      "label": "DirectStorage workers",
+      "desc": "Worker thread count for DirectStorage decompression (unset default shares RAM safely alongside concurrent pipeline compilation and staging buffers; explicit values are not RAM-capped).",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Performance"
+    },
+    {
+      "key": "CLANCY_DS_HAPTICS",
+      "label": "DualSense haptics",
+      "desc": "Routes the title's PadHaptics mixer submix to channels 3–4 (the actuators) of the 4-channel USB DualSense audio endpoint via WASAPI (build 1.0.2.1). Channels 1–2 are zeroed, so the DualSense built-in speaker stays...",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Input"
+    },
+    {
+      "key": "CLANCY_DS_LIGHTBAR",
+      "label": "DualSense lightbar",
+      "desc": "Overrides the DualSense LED lightbar with a fixed color (or off to disable the LED); leave unset to follow the title's live PS5 light bar (police lights, character colors). Also adjustable live in F10 → Controls.",
+      "kind": "Env",
+      "default": "",
+      "value": "#RRGGBB",
+      "section": "Input"
+    },
+    {
+      "key": "CLANCY_DS_TOUCHPAD",
+      "label": "DualSense touchpad",
+      "desc": "PlayStation capacitive touchpad features over native HID (DualSense USB 0x01/BT 0x31 and DualShock 4 USB 0x01/BT 0x11). auto/on: world-map 1-finger pan and 2-finger pinch-zoom (build 1.0.2.1) plus gameplay 4-direction...",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Input"
+    },
+    {
+      "key": "CLANCY_DS_TRIGGERS",
+      "label": "DualSense adaptive triggers",
+      "desc": "1 forces the title's native PS5 adaptive triggers (ps5_trigger), dynamic light bar, R2 vehicle throttle notch, and PS5 rumble curve (build 1.0.2.1); 0 disables all hooks; 2 fixed strong test; 3 PS5 preset demo. Triggers...",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Input"
+    },
+    {
+      "key": "CLANCY_DS_TRIGGER_RUMBLE",
+      "label": "DualSense trigger rumble",
+      "desc": "Scalar trigger rumble fallback style: default uses dynamic 28–80 Hz vibration (0x26); set wall for rigid feedback (0x21).",
+      "kind": "Env",
+      "default": "",
+      "value": "wall",
+      "section": "Input"
+    },
+    {
+      "key": "CLANCY_DS_TRIGGER_STRENGTH",
+      "label": "Trigger strength",
+      "desc": "Live adaptive-trigger force intensity scaling, matching the console trigger effect intensity setting. Also adjustable live in F10 → Controls.",
+      "kind": "Env",
+      "default": "",
+      "value": "strong",
+      "section": "Input"
+    },
+    {
+      "key": "CLANCY_EVEN_PACING",
+      "label": "Even frame pacing",
+      "desc": "Frame pacing: a frame begins at least one frame interval after the last one began, and is never begun early to catch up after a late one (otherwise a 45 ms frame at a 33 ms cap is followed by one 14 ms later, which...",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Performance"
+    },
+    {
+      "key": "CLANCY_EXPOSURE",
+      "label": "Exposure",
+      "desc": "Live brightness offset in EV (also adjustable live in the F10 menu). The F10 menu's choices step by 0.25 between -1.0 and +1.0 and by 0.5 beyond; the variable takes any value in range, e.g. 0.1.",
+      "kind": "Env",
+      "default": "",
+      "value": "0.0",
+      "section": "Picture"
+    },
+    {
+      "key": "CLANCY_FG_BACKEND",
+      "label": "Frame generation backend",
+      "desc": "Backend of DLSS frame generation. ngx is clancy's own path (Windows and Wine alike). streamline is opt-in: NVIDIA Streamline (sl.interposer.dll + sl.dlss_g/sl.reflex/sl.pcl/sl.common, nvngx_dlssg.dll) is loaded before...",
+      "kind": "Env",
+      "default": "",
+      "value": "ngx",
+      "section": "Upscaling"
+    },
+    {
+      "key": "CLANCY_FG_HUDLESS",
+      "label": "Frame generation without HUD",
+      "desc": "Frame generation excludes the title's interface (DLSS-G HUDLess / FSR HUDLessColor) by capturing the frame before the UI composite. Set to 0 only if that capture misbehaves; frame generation then works as before it...",
+      "kind": "Env",
+      "default": "1",
+      "value": "1",
+      "section": "Upscaling",
+      "offValue": "0"
+    },
+    {
+      "key": "CLANCY_FG_PACE_MADE",
+      "label": "Frame pacing fix",
+      "desc": "Frame generation paces the shown frames from when the GPU has made the first generated one, not from the title's present. Before, the generated frame reached the screen a generation's GPU time late while the title's own...",
+      "kind": "Env",
+      "default": "1",
+      "value": "1",
+      "section": "Upscaling",
+      "offValue": "0"
+    },
+    {
+      "key": "CLANCY_FIRST_PERSON",
+      "label": "First-person view",
+      "desc": "The title's own first-person view (also the F10 first_person row and F7 in game). Game build 1.0.2.1 only.",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Input"
+    },
+    {
+      "key": "CLANCY_FLIGHT_MOUSE",
+      "label": "Flight mouse",
+      "desc": "In an aircraft's pilot seat, with flight keys bound (flight_*), the mouse flies pitch / roll instead of turning the camera (flight_mouse). Needs build 1.0.2.1.",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Input"
+    },
+    {
+      "key": "CLANCY_FRAME_GENERATION",
+      "label": "Frame generation",
+      "desc": "Pictures generated between the title's frames: the numbers map 0 off, 1/2 → 2x, 3 → 3x, 4 → 4x, 5 → 5x, 6 → 6x. Needs DLSS, FSR or DittoSR upscaling (and see CLANCY_FRAME_GENERATOR for what generates them).",
+      "kind": "Env",
+      "default": "",
+      "value": "2x",
+      "section": "Upscaling"
+    },
+    {
+      "key": "CLANCY_FRAME_GENERATOR",
+      "label": "Frame generator",
+      "desc": "What generates the frames between the title's (also the F10 Frame generator row; the variable wins over it): NVIDIA DLSS frame generation, AMD FSR's, MVFG (the layer's own, any card) or DittoSR's. A generator named here...",
+      "kind": "Env",
+      "default": "",
+      "value": "dlss",
+      "section": "Upscaling"
+    },
+    {
+      "key": "CLANCY_FRAME_RATE",
+      "label": "Frame-rate cap",
+      "desc": "Frame-rate cap the title aims for (the frame interval it asks for and the least step of its game clock). Wins over settings.ini.",
+      "kind": "Env",
+      "default": "",
+      "value": "30",
+      "section": "Picture"
+    },
+    {
+      "key": "CLANCY_FSR_FG_VERSION",
+      "label": "FSR frame-generation version",
+      "desc": "FSR frame generation: pins the version its context is made with (ffxOverrideVersion). For RX 9000 cards whose 4.x frame generation misbehaves, 3.1 takes the older one. Under AMD's swap chain the 3.1 line is taken unless...",
+      "kind": "Env",
+      "default": "",
+      "value": "3.1",
+      "section": "Upscaling"
+    },
+    {
+      "key": "CLANCY_FSR_PATH",
+      "label": "FSR folder",
+      "desc": "Folder holding FSR's amd_fidelityfx_loader_dx12.dll for AMD FSR upscaling/frame generation. Unset with no fsr\\ folder beside clancy.exe, FSR is unavailable.",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Upscaling"
+    },
+    {
+      "key": "CLANCY_GUARD_HOT",
+      "label": "Hot memory guard (ms)",
+      "desc": "A guarded memory block the title writes again within this time of its guarding stays unguarded that long and is re-copied at each refresh instead. Fewer write faults and protection changes, which are far more costly...",
+      "kind": "Env",
+      "default": "",
+      "value": "20",
+      "section": "Performance"
+    },
+    {
+      "key": "CLANCY_HAIR_TILE_SHADOWS",
+      "label": "Hair tile shadows",
+      "desc": "Build 1.0.2.1 only, checked against its bytes: every strand-hair draw puts its box in the list the sun's tiled shadows read, so the hair's tiles go to the game's hair shadow programs whatever \"Ray-traced local shadows\"...",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Picture"
+    },
+    {
+      "key": "CLANCY_HAPTICS_GAIN_DB",
+      "label": "DualSense haptics gain (dB)",
+      "desc": "Gain in dB applied to the PadHaptics USB actuator stream. Also adjustable live (0 to +14 dB) in F10 → Controls.",
+      "kind": "Env",
+      "default": "",
+      "value": "8.0",
+      "section": "Input"
+    },
+    {
+      "key": "CLANCY_HDR",
+      "label": "HDR10 output",
+      "desc": "Enables native HDR10 (DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020) when Windows HDR is on; the title is told the display's luminance and makes its own HDR picture. Also the F10 HDR10 output row (hdr in settings.ini);...",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Picture"
+    },
+    {
+      "key": "CLANCY_HDR_MAX_NITS",
+      "label": "HDR peak brightness (nits)",
+      "desc": "Overrides display peak luminance reported to the title in HDR10 mode, which its HDR tone mapping aims at. Also the F10 HDR peak brightness (nits) row (hdr_peak_nits); takes effect at the next start.",
+      "kind": "Env",
+      "default": "",
+      "value": "EDID",
+      "section": "Picture"
+    },
+    {
+      "key": "CLANCY_HDR_PAPER_WHITE",
+      "label": "HDR paper white (nits)",
+      "desc": "SDR HUD / UI brightness in nits when HDR10 is on. Also the F10 HDR paper white (nits) row (hdr_paper_white), which changes it while playing.",
+      "kind": "Env",
+      "default": "",
+      "value": "150",
+      "section": "Picture"
+    },
+    {
+      "key": "CLANCY_HUD_PLACEMENT",
+      "label": "Radar placement",
+      "desc": "Experimental radar placement on native ultrawide output.",
+      "kind": "Env",
+      "default": "",
+      "value": "centered",
+      "section": "Picture"
+    },
+    {
+      "key": "CLANCY_HUD_SCALE",
+      "label": "Radar size",
+      "desc": "Experimental radar size, anchored at the bottom left.",
+      "kind": "Env",
+      "default": "",
+      "value": "100%",
+      "section": "Picture"
+    },
+    {
+      "key": "CLANCY_KEEP_DRAWN_PIPELINES",
+      "label": "Keep drawn pipelines",
+      "desc": "Keeps only the graphics pipelines that actual draws asked for in earlier runs (drawn-pipelines.txt) resident in RAM at startup to eliminate first-use hitches without requiring 64 GB RAM. Automatically pauses retention...",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Performance"
+    },
+    {
+      "key": "CLANCY_KEEP_GRAPHICS_PIPELINES",
+      "label": "Keep warmed graphics pipelines",
+      "desc": "Keeps warmed graphics pipelines in system RAM to reduce first-use hitches. Enable only with 64 GB or more of installed system RAM and sufficient Windows commit headroom. The page file and memory committed by other...",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Performance"
+    },
+    {
+      "key": "CLANCY_KEEP_WORLD_LOAD",
+      "label": "Keep world-load pipelines",
+      "desc": "Keeps the pipelines the title creates during its world's load (after the menu's hold, before its render phases are built). With 0, one nothing has asked for yet is made and released, or skipped, and the world's first...",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Performance"
+    },
+    {
+      "key": "CLANCY_KEPT_MIPS_MB",
+      "label": "Texture retention cache (MB)",
+      "desc": "Overrides the ceiling for unused mip textures. 0 disables the cache. The card's budget can still cause earlier eviction. Halved, or zeroed, while Windows' commit headroom is low (CLANCY_COMMIT_PRESSURE). A smaller cache...",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Performance"
+    },
+    {
+      "key": "CLANCY_KEYBOARD_DRIVING",
+      "label": "Keyboard driving",
+      "desc": "At the wheel, W / S are gas / brake, A / D steer, Space is the handbrake, and Shift / Ctrl lean (build 1.0.2.1). Also keyboard_driving in controls.ini.",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Input"
+    },
+    {
+      "key": "CLANCY_LANGUAGE",
+      "label": "Interface language",
+      "desc": "UI/overlay/CLI language (also switchable live in the F10 menu or via --lang).",
+      "kind": "Env",
+      "default": "",
+      "value": "auto",
+      "section": "Performance"
+    },
+    {
+      "key": "CLANCY_LMB_MELEE",
+      "label": "Left mouse melee",
+      "desc": "On foot and unarmed, LMB also presses X (melee); never with a weapon. Needs build 1.0.2.1 (lmb_melee).",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Input"
+    },
+    {
+      "key": "CLANCY_MAP_MOUSE",
+      "label": "Mouse on the world map",
+      "desc": "Mouse on the world map: click = waypoint, drag = pan, wheel = zoom, right click = back. With a controller used last, no cursor shows on the map until the mouse is moved, clicked or wheeled. wheel: the mouse stays...",
+      "kind": "Env",
+      "default": "",
+      "value": "wheel",
+      "section": "Input"
+    },
+    {
+      "key": "CLANCY_MFG_UNLOCKER",
+      "label": "MFG Unlocker",
+      "desc": "Enables the built-in native MFG unlocker (2x–6x on RTX 40 Ada with DLSS-G 310.1+/310.7+ / OTA .bin and RTX 50 Blackwell) and loads an external winmm.dll / MFGUnlocker.dll from <exe>\\mfg\\, <exe>\\..\\mfg\\,...",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Upscaling"
+    },
+    {
+      "key": "CLANCY_MFG_UNLOCKER_DLL",
+      "label": "MFG Unlocker DLL",
+      "desc": "Explicit path to an external MFG Unlocker DLL (winmm.dll or MFGUnlocker.dll). Setting this alone enables loading even without CLANCY_MFG_UNLOCKER=1 and warns if the path is missing.",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Upscaling"
+    },
+    {
+      "key": "CLANCY_MOUSE_CAMERA",
+      "label": "Direct mouse camera",
+      "desc": "Direct 1:1 mouse camera (no stick deadzone/smoothing, automatic fallback in menus/wheels/non-1.0.2.1 builds), ported from Darner. Set to stick or 0 to restore right-stick mouse emulation; CLANCY_MOUSE_CAMERA_SENS sets...",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Input"
+    },
+    {
+      "key": "CLANCY_MOUSE_INVERT_Y",
+      "label": "Invert vertical look",
+      "desc": "Inverts vertical mouse look when 1.",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Input"
+    },
+    {
+      "key": "CLANCY_MOUSE_SENS",
+      "label": "Mouse sensitivity",
+      "desc": "Mouse look sensitivity multiplier (can also be set in controls.ini).",
+      "kind": "Env",
+      "default": "",
+      "value": "1.0",
+      "section": "Input"
+    },
+    {
+      "key": "CLANCY_NO_MODS",
+      "label": "Do not load mods",
+      "desc": "Skips loading .dll/.asi files from mods\\ when 1.",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Mods"
+    },
+    {
+      "key": "CLANCY_NO_TEARING",
+      "label": "Disable tearing support",
+      "desc": "Disables DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING and DXGI_PRESENT_ALLOW_TEARING even when the OS/driver supports them. Use when focused borderless/direct-flip presentation shows a tear band; leave unset when relying on VRR....",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Picture"
+    },
+    {
+      "key": "CLANCY_PERF_OVERLAY",
+      "label": "Performance overlay",
+      "desc": "Shows the performance panel (frame rate/time and the layer's counters) from the start; F9 toggles it in game. Case and surrounding spaces are ignored. Set and not blank, it fixes the F10 menu's start panel row; blank,...",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Input"
+    },
+    {
+      "key": "CLANCY_PIPELINE_BLOBS",
+      "label": "Pipeline blobs on disk",
+      "desc": "0 keeps no compiled pipelines on disk (pipelines\\blobs-*) and loads none from there: every pipeline is compiled anew each run, while the lists of earlier runs' pipelines are kept. A workaround for corruption from cached...",
+      "kind": "Env",
+      "default": "1",
+      "value": "1",
+      "section": "Performance",
+      "offValue": "0"
+    },
+    {
+      "key": "CLANCY_PIPELINE_CACHE_DIR",
+      "label": "Pipeline cache folder",
+      "desc": "Folder for the compiled pipeline cache only (blobs-windows-v1-*, created-pipelines.bin, created-shaders.bin, quad-pipelines.txt), e.g. on another drive; everything else stays under CLANCY_CACHE_DIR. Created if missing....",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Runtimes"
+    },
+    {
+      "key": "CLANCY_PIPELINE_WAIT_MS",
+      "label": "Pipeline wait (ms)",
+      "desc": "Opt-in per-frame wait budget (ms), for all threads together, for graphics pipelines whose loss does not last (not shadows, the culling's passes, bakes, dispatches or anything else that always waits). A draw whose...",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Performance"
+    },
+    {
+      "key": "CLANCY_PRELOAD",
+      "label": "Pipeline preload",
+      "desc": "Pipeline preload run: makes the pipelines earlier runs listed, saves the list and blobs, then exits before any input, so the next start's menu hold is short. CLANCY_PRELOAD_FLUSH_S (default 120) is the longest wait for...",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Performance"
+    },
+    {
+      "key": "CLANCY_PRELOAD_THREADS",
+      "label": "Shader compiler threads",
+      "desc": "Worker thread count for background shader/pipeline compilation. Unset: 75% of the logical processors the game may run on (2 to 24; at most 3 on 12 logical processors or fewer), and one per logical processor (2 to 24)...",
+      "kind": "Env",
+      "default": "",
+      "value": "low",
+      "section": "Performance"
+    },
+    {
+      "key": "CLANCY_PROMPTS",
+      "label": "Button prompts",
+      "desc": "In-game button icon style. auto with CLANCY_CONTROLS=auto follows the last device used (key caps for keyboard/mouse, PlayStation symbols for a DualSense/DS4, Nintendo labels for an SDL Switch Pro or paired Joy-Con,...",
+      "kind": "Env",
+      "default": "",
+      "value": "auto",
+      "section": "Input"
+    },
+    {
+      "key": "CLANCY_REFLEX",
+      "label": "NVIDIA Reflex",
+      "desc": "NVIDIA Reflex low-latency mode: the driver starts each frame's game tick as late as the card can take the frame; boost also holds the card at its highest clock. (Distinct from CLANCY_REFLEX_SLEEP below.)",
+      "kind": "Env",
+      "default": "1",
+      "value": "1",
+      "section": "Upscaling",
+      "offValue": "0"
+    },
+    {
+      "key": "CLANCY_REFLEX_SLEEP",
+      "label": "Reflex pre-tick sleep",
+      "desc": "Controls whether reflex::tick_begin() calls the driver's pre-tick Reflex CPU sleep. Setting 0 skips only the pre-tick sleep while keeping Streamline Reflex and PCL frame markers active for DLSS Frame Generation. Not a...",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Upscaling"
+    },
+    {
+      "key": "CLANCY_RESOLUTION",
+      "label": "Output resolution",
+      "desc": "Selects the output size at startup (3840x2160, 2560x1440, 1920x1080, 1664x936, 1280x720; lowers Series X VRAM usage below 4K while auto-patching the UI pool). Since 1.7.2 any even size from 1280x720 to 7680x4320...",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Picture"
+    },
+    {
+      "key": "CLANCY_SDL_PATH",
+      "label": "SDL folder",
+      "desc": "Sets where the optional SDL controller backend looks for its DLL. See the controller guide for SDL and native DualSense support.",
+      "kind": "Env",
+      "default": "",
+      "value": "SDL3.dll",
+      "section": "Input"
+    },
+    {
+      "key": "CLANCY_SHADER_REPLACE",
+      "label": "Replacement shaders folder",
+      "desc": "Folder of replacement shaders; 0 runs every shader as translated (no folder needed). For bisecting 0x887A0005.",
+      "kind": "Env",
+      "default": "",
+      "value": "bin\\shader-replace",
+      "section": "Mods"
+    },
+    {
+      "key": "CLANCY_SHARPENING",
+      "label": "Sharpening",
+      "desc": "Sharpening of the upscaled picture: FSR's own under FSR, NVIDIA Image Scaling's under DLSS, none with the title's own upscaler.",
+      "kind": "Env",
+      "default": "",
+      "value": "0.2",
+      "section": "Upscaling"
+    },
+    {
+      "key": "CLANCY_SKIP_BINK",
+      "label": "Skip Bink movies",
+      "desc": "Skips Bink movies: 1 those that play once (logos, intros), all the looping ones too (menu backgrounds, which then stay dark). Movies looked up by GetProcAddress are not wrapped. 1 also skips the movies the in-game TVs...",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Picture"
+    },
+    {
+      "key": "CLANCY_SKIP_INTRO",
+      "label": "Skip the intro movie",
+      "desc": "Skips the intro movie at start (the 3840x2160, 450-frame first movie), straight to the menu. No later movie is skipped.",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Picture"
+    },
+    {
+      "key": "CLANCY_SL_BUFFERS",
+      "label": "Streamline back buffers",
+      "desc": "Back buffers of the swap chain while Streamline owns it (Streamline backend only).",
+      "kind": "Env",
+      "default": "",
+      "value": "4",
+      "section": "Upscaling"
+    },
+    {
+      "key": "CLANCY_STICK_DRAG_RANGE",
+      "label": "Stick drag range",
+      "desc": "Mouse counts from center to a full stick for the puzzle drag keys (stick_drag_range; keys left_stick_drag / right_stick_drag).",
+      "kind": "Env",
+      "default": "",
+      "value": "400",
+      "section": "Input"
+    },
+    {
+      "key": "CLANCY_STREAMLINE_DIR",
+      "label": "Streamline folder",
+      "desc": "Streamline's folder (CLANCY_FG_BACKEND=streamline, or the automatic pick for CLANCY_MFG_UNLOCKER).",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Upscaling"
+    },
+    {
+      "key": "CLANCY_STREAMLINE_VERIFY",
+      "label": "Verify Streamline signature",
+      "desc": "Authenticode signature check of sl.interposer.dll before it is loaded (Streamline backend only).",
+      "kind": "Env",
+      "default": "1",
+      "value": "1",
+      "section": "Upscaling",
+      "offValue": "0"
+    },
+    {
+      "key": "CLANCY_STRETCH",
+      "label": "Stretch to window",
+      "desc": "1 stretches the picture to the window instead of keeping its aspect with black letter/pillar-box bars on non-16:9 windows.",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Picture"
+    },
+    {
+      "key": "CLANCY_TEXTURE_DETAIL",
+      "label": "Texture detail",
+      "desc": "Streamed textures one or two levels coarser than the title asks for, at every distance — for a card whose memory fills.",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Upscaling"
+    },
+    {
+      "key": "CLANCY_TRAFFIC_DENSITY",
+      "label": "Traffic Density",
+      "desc": "The vehicles on the roads and parked, as a part of the title's own number (also traffic_density; live). As CLANCY_CROWD_DENSITY, for the vehicle density getters. Game build 1.0.2.1 only.",
+      "kind": "Env",
+      "default": "",
+      "value": "100%",
+      "section": "Options"
+    },
+    {
+      "key": "CLANCY_UPSCALER",
+      "label": "Upscaler",
+      "desc": "What answers the title's upscaler (wins over settings.ini). off/0 leaves the title's own upscaler unhooked.",
+      "kind": "Env",
+      "default": "",
+      "value": "dlss",
+      "section": "Upscaling"
+    },
+    {
+      "key": "CLANCY_UPSCALER_SCALE",
+      "label": "Upscaler quality",
+      "desc": "Render size while DLSS, FSR or DittoSR upscales, each side as a part of the output's: native 1, ultra quality 0.77, quality 0.667, balanced 0.58, performance 0.5, ultra performance 0.333 (any case). native renders the...",
+      "kind": "Env",
+      "default": "",
+      "value": "performance",
+      "section": "Upscaling"
+    },
+    {
+      "key": "CLANCY_VEHICLE_AUTO_CENTER",
+      "label": "Vehicle camera auto-center",
+      "desc": "0 keeps the vehicle camera where you left it (no auto-center); auto holds it free for 1.5 s after mouse motion, then auto-centers smoothly (build 1.0.2.1). Also vehicle_auto_center in controls.ini.",
+      "kind": "Env",
+      "default": "1",
+      "value": "1",
+      "section": "Input",
+      "offValue": "0"
+    },
+    {
+      "key": "CLANCY_WALK_KEY",
+      "label": "Walk key",
+      "desc": "Hold to walk: the left stick is shortened to CLANCY_WALK_SCALE. A walk binding wins, and Classic PC (the default profile) has one (G), so this is read only with Modern PC or a Custom layout without walk.",
+      "kind": "Env",
+      "default": "",
+      "value": "G",
+      "section": "Input"
+    },
+    {
+      "key": "CLANCY_WALK_SCALE",
+      "label": "Walk speed",
+      "desc": "Left-stick length while the walk key is held (walk_scale in controls.ini).",
+      "kind": "Env",
+      "default": "",
+      "value": "0.4",
+      "section": "Input"
+    },
+    {
+      "key": "CLANCY_WEATHER_FIX",
+      "label": "Weather fixes",
+      "desc": "Experimental fix for the title's stuck weather (also the F10 weather_fix row and weather_fix in settings.ini; the variable wins): clears expired weather holds, lets go of weather locks that scripts leave behind, and...",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Picture"
+    },
+    {
+      "key": "CLANCY_WHEEL_RADIAL_PANELS",
+      "label": "Radial panels on wheel",
+      "desc": "When 1 (or wheel_radial_panels = 1 in controls.ini), scrolling the mouse wheel while the radial wheel is open steps panels (LB / RB) instead of sending D-pad Left / Right (#5304).",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Input"
+    },
+    {
+      "key": "CLANCY_WHEEL_SCROLL_INVERT",
+      "label": "Invert wheel scrolling",
+      "desc": "Inverts scroll-wheel weapon/radio cycling direction.",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Input"
+    },
+    {
+      "key": "CLANCY_WINE_NO_SPARSE",
+      "label": "No sparse buffers (Proton)",
+      "desc": "No reserved (tiled) buffers: ray tracing structure memory, the positions pool and streamed geometry buffers are made whole. Works around an NVIDIA driver GPU VA mapping failure under Proton + vkd3d-proton...",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Performance"
+    },
+    {
+      "key": "CLANCY_WORKER_STACK_MB",
+      "label": "Compiler worker stack (MB)",
+      "desc": "Stack size of the pipeline worker threads. Under Wine, vkd3d-proton's DXIL to SPIR-V translation can recurse past the 2 MiB default; on Windows the layer's own shader translation did once, at the first preparation of...",
+      "kind": "Env",
+      "default": "",
+      "value": "64",
+      "section": "Performance"
+    },
+    {
+      "key": "CLANCY_XESS_FG",
+      "label": "Intel XeSS frame generation",
+      "desc": "Intel's XeSS frame generation at that multiplier (2x to 4x, within what the card offers), on any card: the layer loads Intel's libxess_fg.dll and libxell.dll from CLANCY_XESS_PATH and makes Intel's swap chain, which...",
+      "kind": "Env",
+      "default": "",
+      "value": "2",
+      "section": "Upscaling"
+    },
+    {
+      "key": "CLANCY_XESS_PATH",
+      "label": "XeSS folder",
+      "desc": "The folder holding Intel's libxell.dll and libxess_fg.dll (from the XeSS SDK), for CLANCY_XESS_FG.",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Upscaling"
+    }
+  ],
   "writable": [
     "*.log",
     "*.cfg",

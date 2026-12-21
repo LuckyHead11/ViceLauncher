@@ -57,6 +57,276 @@
       "desc": "1 stops Windows from sleeping while the game runs. 0 lets it sleep when the pad is idle.",
       "kind": "Env",
       "default": ""
+    },
+    {
+      "key": "VICTORY_ADAPTER",
+      "label": "Graphics adapter",
+      "desc": "the graphics card to run on, by a part of its name (not given: the card with the most memory of its own; the launcher shows the same one)",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Picture"
+    },
+    {
+      "key": "VICTORY_AMBIENT",
+      "label": "Ambient estimate",
+      "desc": "estimates of indirect light and of reflections (no ray tracing)",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Picture"
+    },
+    {
+      "key": "VICTORY_AMBIENT_SPECULAR",
+      "label": "Specular estimate",
+      "desc": "estimates of indirect light and of reflections (no ray tracing)",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Picture"
+    },
+    {
+      "key": "VICTORY_BVH_BUILDER",
+      "label": "Ray tracing",
+      "desc": "experimental: the program's own ray tracing, run as translated shaders on any card; costs frame rate, and moving objects can show wrong shadows or light for a moment (a translation change)",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Picture"
+    },
+    {
+      "key": "VICTORY_DLSS",
+      "label": "DLSS upscaling",
+      "desc": "DLSS Super Resolution in place of the program's own upscaler (off, dlaa, quality, balanced, performance, ultraperformance)",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Upscaling"
+    },
+    {
+      "key": "VICTORY_DSP_CONVOLVE",
+      "label": "Audio convolution",
+      "desc": "the audio DSP's mono convolutions (positional sound sources, reverb); 0 turns them off, the gain sets their level",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Audio"
+    },
+    {
+      "key": "VICTORY_DSP_GAIN",
+      "label": "Audio DSP gain",
+      "desc": "the audio DSP's mono convolutions (positional sound sources, reverb); 0 turns them off, the gain sets their level",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Audio"
+    },
+    {
+      "key": "VICTORY_DSTORAGE_PRIORITY",
+      "label": "Dstorage Priority",
+      "desc": "the threads that unpack streamed assets run below normal priority, so the frame's threads get the processors first (0: normal, as before)",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Options"
+    },
+    {
+      "key": "VICTORY_DSTORAGE_WORKERS",
+      "label": "DirectStorage workers",
+      "desc": "the threads that unpack streamed assets run below normal priority, so the frame's threads get the processors first (0: normal, as before)",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Performance"
+    },
+    {
+      "key": "VICTORY_FACE_SHAPES_FIRST_USE",
+      "label": "Face shapes first use",
+      "desc": "the pipelines of the title profile's face_shapes programs are made at their first use, waited for up to VICTORY_FACE_SHAPES_WAIT_MS (10 s); =0 within the frame's wait budget, as other pipelines",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Performance"
+    },
+    {
+      "key": "VICTORY_FACE_SHAPES_WAIT_MS",
+      "label": "Face shapes wait (ms)",
+      "desc": "Documented option for this port.",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Performance"
+    },
+    {
+      "key": "VICTORY_FIDELITYFX_DIR",
+      "label": "FidelityFX folder",
+      "desc": "the folder with AMD's FidelityFX DLLs",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Upscaling"
+    },
+    {
+      "key": "VICTORY_FIT_AS",
+      "label": "Fit to aspect",
+      "desc": "black bars keep the picture's shape on screens of another shape (VICTORY_FIT_BARS=0: no bars; VICTORY_FIT_AS=<width>x<height>: the monitor size to assume, its shape sets the bars)",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Picture"
+    },
+    {
+      "key": "VICTORY_FIT_BARS",
+      "label": "Letterbox bars",
+      "desc": "black bars keep the picture's shape on screens of another shape (VICTORY_FIT_BARS=0: no bars; VICTORY_FIT_AS=<width>x<height>: the monitor size to assume, its shape sets the bars)",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Picture"
+    },
+    {
+      "key": "VICTORY_FPS_OVERLAY",
+      "label": "Frame-rate counter",
+      "desc": "1: a small frame-rate counter in the upper left corner (the upper right while the statistics box is shown); its scale is 1 up to 1440p and 2 from 2160p, or VICTORY_FPS_SCALE=1 to 4",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Performance"
+    },
+    {
+      "key": "VICTORY_FPS_SCALE",
+      "label": "Frame-rate counter scale",
+      "desc": "1: a small frame-rate counter in the upper left corner (the upper right while the statistics box is shown); its scale is 1 up to 1440p and 2 from 2160p, or VICTORY_FPS_SCALE=1 to 4",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Performance"
+    },
+    {
+      "key": "VICTORY_FRAMEGEN_RESERVE_MB",
+      "label": "Frame-generation VRAM reserve",
+      "desc": "video memory left free while frame generation is on and no VRAM limit is given, against DLSS answering \"out of VRAM\" after some 20 to 30 minutes (#106, #169, #202); 0: none. With what VICTORY_DLSS_SHED takes off, at...",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Performance"
+    },
+    {
+      "key": "VICTORY_FRAME_INTERVAL_MS",
+      "label": "Frame interval (ms)",
+      "desc": "experimental: the program's own 30 fps setting patched to a higher rate",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Upscaling"
+    },
+    {
+      "key": "VICTORY_FSR_FRAMEGEN",
+      "label": "FSR frame generation",
+      "desc": "FSR frame generation; needs DLSS (not DLAA) or FSR upscaling",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Upscaling"
+    },
+    {
+      "key": "VICTORY_FSR_UPSCALE",
+      "label": "FSR upscaling",
+      "desc": "AMD's FidelityFX upscaler in place of the program's own, any card, when DLSS is off",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Upscaling"
+    },
+    {
+      "key": "VICTORY_GUARD_HOT",
+      "label": "Hot memory guard (ms)",
+      "desc": "the program's single stores into guarded memory are done beside the guard; a block written again and again is left open for that many ms",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Performance"
+    },
+    {
+      "key": "VICTORY_HID_BESIDE_XINPUT",
+      "label": "PlayStation pads beside XInput",
+      "desc": "Documented option for this port.",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Options"
+    },
+    {
+      "key": "VICTORY_MAX_STEP_MS",
+      "label": "Maximum timer step (ms)",
+      "desc": "the longest step the program's timers take, in milliseconds (67 to 1000). The program's own limit is 1/15 s, so below 15 fps it ran slower than real time (at 12 fps, at 80 % of its speed); with 250 it keeps its speed...",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Options"
+    },
+    {
+      "key": "VICTORY_NATIVE_ULTRAWIDE",
+      "label": "Native ultrawide",
+      "desc": "Series X outputs 3440x1440 (same 1440p-tall output, wider; without an upscaler the scene is drawn at 0.7 of it, 2408x1008, and the program's own temporal pass scales it up; a title profile's patch group; without a...",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Picture"
+    },
+    {
+      "key": "VICTORY_PANEL",
+      "label": "Statistics on screen",
+      "desc": "1: a box of numbers in the upper left corner (frame rate, longest frame, draws, memory); F3 hides and shows it (#170)",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Picture"
+    },
+    {
+      "key": "VICTORY_PASSES_HOT",
+      "label": "Pass hot wakeups",
+      "desc": "the helper threads are woken at each submission's start (µs they wait awake; 0: off). By Dastano (PR #13)",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Performance"
+    },
+    {
+      "key": "VICTORY_SOFT_VIEWS",
+      "label": "Soft page views",
+      "desc": "the program's tiled-heap page mappings kept without Windows views: no freezes at scene cuts",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Picture"
+    },
+    {
+      "key": "VICTORY_STORE_BESIDE",
+      "label": "Stores beside guard",
+      "desc": "the program's single stores into guarded memory are done beside the guard; a block written again and again is left open for that many ms",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Performance"
+    },
+    {
+      "key": "VICTORY_TEXSPK_PASS_MS",
+      "label": "Texture pass time (ms)",
+      "desc": "a frame's runs of the pass over textures picked by index take at most this many ms together; the rest waits a frame (0: each run 16 ms on its own). By Dastano (PR #13)",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Performance"
+    },
+    {
+      "key": "VICTORY_VRAM_BUDGET_MB",
+      "label": "VRAM limit",
+      "desc": "the most video memory the layer plans with (not given: what Windows reports, less frame generation's share while it is on)",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Performance"
     }
   ],
   "writable": [

@@ -84,6 +84,141 @@
       "kind": "Env",
       "default": "",
       "section": "Memory"
+    },
+    {
+      "key": "LEONIDA_CARD_WINDOWS_MB",
+      "label": "Card memory window (MB)",
+      "desc": "No windows in the card's shared memory: with 16 GB of RAM, its limit (half the RAM) filled within a minute on other PCs (0x8007000E).",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Performance"
+    },
+    {
+      "key": "LEONIDA_DLSS_PRESET",
+      "label": "DLSS preset",
+      "desc": "CNN model, lighter on RTX 20 cards (softer).",
+      "kind": "Env",
+      "default": "",
+      "value": "E",
+      "section": "Upscaling"
+    },
+    {
+      "key": "LEONIDA_FAST_FLOAT",
+      "label": "Fast float operations",
+      "desc": "RDNA forms of float operations: 73 → 71 ms. Shaders are translated again once.",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Performance"
+    },
+    {
+      "key": "LEONIDA_LATE_WAIT_LISTS",
+      "label": "Lists in flight",
+      "desc": "512 title lists in flight before waiting for the card (upstream: 256). Preparation 37.1 → 33.9 ms, same RAM.",
+      "kind": "Env",
+      "default": "",
+      "value": "512",
+      "section": "Performance"
+    },
+    {
+      "key": "LEONIDA_LAZY_LISTS",
+      "label": "Lazy host command lists",
+      "desc": "About 0.6 GB less committed memory.",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Performance"
+    },
+    {
+      "key": "LEONIDA_NO_WATCHDOG",
+      "label": "Title watchdog off",
+      "desc": "The title's watchdog ended sessions on slow frames.",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Performance"
+    },
+    {
+      "key": "LEONIDA_PIPELINE_WAIT_MS",
+      "label": "Pipeline wait (ms)",
+      "desc": "A new shader is waited for once instead of skipping its draws, so no objects are missing in cutscenes.",
+      "kind": "Env",
+      "default": "",
+      "value": "10000",
+      "section": "Performance"
+    },
+    {
+      "key": "LEONIDA_PORT_GUARD",
+      "label": "Guard locks",
+      "desc": "avatarmanz's fix 6 (guard locks): 17.8 → 18.4 fps on the earlier base.",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Performance"
+    },
+    {
+      "key": "LEONIDA_PORT_JOURNAL",
+      "label": "Descriptor journal",
+      "desc": "avatarmanz's fix 7 (descriptor heap sync started at the title's call): 17.8 → 18.5 fps on the earlier base.",
+      "kind": "Env",
+      "default": "",
+      "value": "1",
+      "section": "Performance"
+    },
+    {
+      "key": "LEONIDA_SECTION_MB",
+      "label": "Page section (MB)",
+      "desc": "Title physical pages in 16 MB sections (upstream: 111.6 → 94.4 ms per frame while walking).",
+      "kind": "Env",
+      "default": "",
+      "value": "16",
+      "section": "Performance"
+    },
+    {
+      "key": "LEONIDA_SMALL_BUFFER_POOL",
+      "label": "Small buffer pool",
+      "desc": "Pooled blocks held about 0.5 GB of slack (3.2 GB of blocks for 2.7 GB in use).",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Performance"
+    },
+    {
+      "key": "LEONIDA_STAGING_RAM_RESERVE_MB",
+      "label": "Staging RAM reserve (MB)",
+      "desc": "Keeps 2 GB of physical RAM free from texture staging buffers.",
+      "kind": "Env",
+      "default": "",
+      "value": "2048",
+      "section": "Performance"
+    },
+    {
+      "key": "LEONIDA_TEXTURE_BUDGET_MB",
+      "label": "Texture budget (MB)",
+      "desc": "A 6 GB card, of which Windows and the desktop keep about 0.6 GB.",
+      "kind": "Env",
+      "default": "",
+      "value": "3072",
+      "section": "Performance"
+    },
+    {
+      "key": "LEONIDA_TEXTURE_MAX",
+      "label": "Texture size cap",
+      "desc": "Frees VRAM for buffer copies: 84 → 74 ms per frame. At 512, VRAM drops from 5.6 to 4.9 GB and RAM by 0.8 GB, for about +1 fps in busy scenes and softer textures up close.",
+      "kind": "Env",
+      "default": "",
+      "value": "1024",
+      "section": "Performance"
+    },
+    {
+      "key": "LEONIDA_GUARD_BATCH",
+      "label": "Guard batch",
+      "desc": "A submission sets the write guards of every range it refreshes at once; 0 goes back to one guard per range.",
+      "kind": "Env",
+      "default": "",
+      "value": "",
+      "section": "Options"
     }
   ],
   "writable": [
