@@ -234,7 +234,7 @@ fn check_dxc(winget: bool) -> DepItem {
 }
 
 #[cfg(target_os = "windows")]
-fn find_dxc() -> Option<PathBuf> {
+pub(crate) fn find_dxc() -> Option<PathBuf> {
     if let Some(named) = std::env::var_os("DXC") {
         let path = PathBuf::from(named);
         if path.is_file() {
@@ -278,7 +278,7 @@ fn find_dxc() -> Option<PathBuf> {
 }
 
 #[cfg(not(target_os = "windows"))]
-fn find_dxc() -> Option<PathBuf> {
+pub(crate) fn find_dxc() -> Option<PathBuf> {
     if let Some(named) = std::env::var_os("DXC") {
         let path = PathBuf::from(named);
         if path.is_file() {

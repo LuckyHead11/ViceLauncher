@@ -880,13 +880,286 @@ fn prep(
 
     fetch_prep_files(app, recipe, settings, log)?;
 
-    let kind = recipe.prep.kind.trim();
-    if kind.is_empty() || kind.eq_ignore_ascii_case("none") {
-        return Ok(());
+    let kind = recipe.prep.kind.trim().to_ascii_lowercase();
+    match kind.as_str() {
+        "" | "none" => Ok(()),
+        "cargo" => prep_cargo(settings, recipe, app, log),
+        "setup-cmd" => prep_setup_cmd(recipe, app, game_dir, log),
+        _ => Err(format!(
+            "This port needs a '{kind}' build step, which this launcher build cannot run yet."
+        )),
     }
-    Err(format!(
-        "This port needs a '{kind}' build step, which this launcher build cannot run yet."
-    ))
+}
+
+fn command_succeeds(program: &str, args: &[&str]) -> bool {
+    let mut command = Command::new(program);
+    command
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000);
+    }
+    command
+        .status()
+        .map(|status| status.success())
+        .unwrap_or(false)
+}
+
+fn find_cargo() -> Option<String> {
+    if command_succeeds("cargo", &["--version"]) {
+        return Some("cargo".to_owned());
+    }
+    let home = std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(PathBuf::from)?;
+    let local = home.join(".cargo").join("bin").join("cargo.exe");
+    local
+        .is_file()
+        .then(|| local.to_string_lossy().into_owned())
+}
+
+fn find_mingw_gcc() -> Option<PathBuf> {
+    if let Some(path) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path) {
+            let candidate = dir.join("x86_64-w64-mingw32-gcc.exe");
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    let mut roots: Vec<PathBuf> = Vec::new();
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        roots.push(
+            PathBuf::from(local)
+                .join("Microsoft")
+                .join("WinGet")
+                .join("Packages"),
+        );
+    }
+    roots.push(PathBuf::from(r"C:\msys64\mingw64\bin"));
+    roots.push(PathBuf::from(r"C:\mingw64\bin"));
+    for root in roots {
+        let direct = root.join("x86_64-w64-mingw32-gcc.exe");
+        if direct.is_file() {
+            return Some(direct);
+        }
+        if let Ok(entries) = fs::read_dir(&root) {
+            for entry in entries.flatten() {
+                let candidate = entry
+                    .path()
+                    .join("mingw64")
+                    .join("bin")
+                    .join("x86_64-w64-mingw32-gcc.exe");
+                if candidate.is_file() {
+                    return Some(candidate);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn cargo_jobs(ram_gb: i32) -> usize {
+    let cores = std::thread::available_parallelism()
+        .map(|value| value.get())
+        .unwrap_or(4)
+        .max(1);
+    let by_ram = ((ram_gb.max(0) as usize) / 8).max(1);
+    cores.min(by_ram).max(1)
+}
+
+fn cargo_build_argv(prep_args: &str, jobs: usize) -> Vec<String> {
+    let mut extra = prep_args.trim().to_owned();
+    if !extra.contains("--jobs") && !extra.contains(" -j") {
+        extra = format!("{extra} --jobs {jobs}").trim().to_owned();
+    }
+    let mut argv = vec!["build".to_owned()];
+    if !extra.contains("--profile") {
+        argv.push("--release".to_owned());
+    }
+    argv.extend(extra.split_whitespace().map(str::to_owned));
+    argv
+}
+
+fn prep_build_env(
+    kind: &str,
+    app: &Path,
+    log: &mut InstallLog<'_>,
+) -> (BTreeMap<String, String>, bool) {
+    let mut env = BTreeMap::new();
+    let cargo = find_cargo();
+    let gcc = find_mingw_gcc();
+    let gnu_ready = cargo.as_deref().is_some_and(|cargo| {
+        command_succeeds(cargo, &["+stable-x86_64-pc-windows-gnu", "--version"])
+    });
+    if let (Some(gcc), true) = (gcc, gnu_ready)
+        && let Some(mingw_bin) = gcc.parent()
+    {
+        let old_path = std::env::var("PATH").unwrap_or_default();
+        let joined = std::env::join_paths(
+            std::iter::once(mingw_bin.to_path_buf()).chain(std::env::split_paths(&old_path)),
+        )
+        .map(|value| value.to_string_lossy().into_owned())
+        .unwrap_or_else(|_| format!("{};{old_path}", mingw_bin.display()));
+        env.insert(
+            "RUSTUP_TOOLCHAIN".to_owned(),
+            "stable-x86_64-pc-windows-gnu".to_owned(),
+        );
+        env.insert("PATH".to_owned(), joined);
+        env.insert(
+            "CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER".to_owned(),
+            gcc.to_string_lossy().into_owned(),
+        );
+        log.line(format!(
+            "Building with Rust's GNU toolchain via {}.",
+            gcc.file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("mingw gcc")
+        ));
+        if kind == "setup-cmd"
+            && let Ok(entries) = fs::read_dir(app)
+        {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                let ext = path
+                    .extension()
+                    .and_then(|ext| ext.to_str())
+                    .map(str::to_ascii_lowercase)
+                    .unwrap_or_default();
+                if ext != "ps1" && ext != "cmd" {
+                    continue;
+                }
+                if let Ok(text) = fs::read_to_string(&path)
+                    && text.contains("x86_64-pc-windows-msvc")
+                {
+                    let patched = text.replace("x86_64-pc-windows-msvc", "x86_64-pc-windows-gnu");
+                    if fs::write(&path, patched).is_ok() {
+                        log.line(format!(
+                                "Auto-fix: {} pinned the MSVC target; switched to the GNU target for this PC.",
+                                path.file_name()
+                                    .and_then(|name| name.to_str())
+                                    .unwrap_or("script")
+                            ));
+                    }
+                }
+            }
+        }
+        return (env, true);
+    }
+    (env, false)
+}
+
+fn prep_cargo(
+    settings: &Settings,
+    recipe: &Recipe,
+    app: &Path,
+    log: &mut InstallLog<'_>,
+) -> Result<(), String> {
+    log.progress(None, "Checking Rust");
+    let Some(cargo) = find_cargo() else {
+        return Err(
+            "Rust is not installed. Install it from https://rustup.rs, then press Retry install."
+                .to_owned(),
+        );
+    };
+    let (mut env, _gnu) = prep_build_env("cargo", app, log);
+    if !command_succeeds(&cargo, &["--version"]) {
+        return Err(
+            "Rust's cargo could not be started. Install Rust from https://rustup.rs, then press Retry install."
+                .to_owned(),
+        );
+    }
+    if recipe.prep.dxc {
+        log.progress(None, "Checking the DirectX Shader Compiler");
+        let Some(dxc) = crate::deps::find_dxc() else {
+            return Err(
+                "This port's build needs the DirectX Shader Compiler (dxc.exe), and it could not be found. Install the Windows SDK, or set DXC to a dxc.exe path.".to_owned(),
+            );
+        };
+        env.insert("DXC".to_owned(), dxc.to_string_lossy().into_owned());
+        if let Some(dir) = dxc.parent() {
+            let old_path = env
+                .get("PATH")
+                .cloned()
+                .or_else(|| std::env::var("PATH").ok())
+                .unwrap_or_default();
+            let joined = std::env::join_paths(
+                std::iter::once(dir.to_path_buf()).chain(std::env::split_paths(&old_path)),
+            )
+            .map(|value| value.to_string_lossy().into_owned())
+            .unwrap_or_else(|_| format!("{};{old_path}", dir.display()));
+            env.insert("PATH".to_owned(), joined);
+        }
+    }
+    env.insert(
+        "CARGO_TARGET_DIR".to_owned(),
+        app.join("target").to_string_lossy().into_owned(),
+    );
+    let rig = crate::score::detect_rig(settings.string("gpuAdapter"));
+    let jobs = cargo_jobs(rig.ram_gb);
+    let argv = cargo_build_argv(&recipe.prep.args, jobs);
+    log.progress(None, "Building with cargo");
+    log.line(format!("cargo {}", argv.join(" ")));
+    let code = run_argv_streaming(&cargo, &argv, app, &env, |line| {
+        let short: String = line.chars().take(90).collect();
+        if !short.trim().is_empty() {
+            log.progress(None, short);
+        }
+        log.line(line);
+    })?;
+    if code != 0 {
+        return Err(format!("cargo exited with {code}. See the log."));
+    }
+    Ok(())
+}
+
+fn prep_setup_cmd(
+    recipe: &Recipe,
+    app: &Path,
+    game_dir: &Path,
+    log: &mut InstallLog<'_>,
+) -> Result<(), String> {
+    let setup = app.join("Setup.cmd");
+    if !setup.is_file() {
+        return Err("Setup.cmd is missing from the source.".to_owned());
+    }
+    let (env, _gnu) = prep_build_env("setup-cmd", app, log);
+    let game_exe = find_game_exe(game_dir)
+        .map(|path| path.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let port_dir = app.parent().unwrap_or(app);
+    let args = recipe
+        .prep
+        .args
+        .replace("{game}", &game_dir.to_string_lossy())
+        .replace("{gameExe}", &game_exe)
+        .replace("{port}", &port_dir.to_string_lossy());
+    log.progress(None, "Running Setup.cmd");
+    log.line(if args.trim().is_empty() {
+        "Setup.cmd".to_owned()
+    } else {
+        format!("Setup.cmd {args}")
+    });
+    #[cfg(target_os = "windows")]
+    {
+        let command_line = format!("/c \"Setup.cmd {args} < NUL\"");
+        let code = run_argv_streaming_raw("cmd.exe", &command_line, app, &env, |line| {
+            log.line(line);
+        })?;
+        if code != 0 {
+            return Err(format!("Setup.cmd exited with {code}. See the log."));
+        }
+        Ok(())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (&setup, &env);
+        Err("Setup.cmd builds require Windows.".to_owned())
+    }
 }
 
 fn fetch_prep_files(
@@ -3702,6 +3975,92 @@ mod tests {
         let written = fs::read_to_string(app.join("game-dir.txt")).unwrap();
         assert_eq!(written.trim(), game_dir.to_string_lossy());
         let _ = fs::remove_dir_all(&app);
+    }
+
+    #[test]
+    fn cargo_build_args_match_recipes() {
+        assert_eq!(
+            cargo_build_argv("--locked -p vice-tay", 3),
+            vec![
+                "build",
+                "--release",
+                "--locked",
+                "-p",
+                "vice-tay",
+                "--jobs",
+                "3"
+            ]
+        );
+        assert_eq!(
+            cargo_build_argv(
+                "--locked --profile diag -p leonida --features diagnostics,mimalloc",
+                2
+            ),
+            vec![
+                "build",
+                "--locked",
+                "--profile",
+                "diag",
+                "-p",
+                "leonida",
+                "--features",
+                "diagnostics,mimalloc",
+                "--jobs",
+                "2"
+            ]
+        );
+        assert_eq!(
+            cargo_build_argv("--locked -p victory --jobs 5", 2),
+            vec![
+                "build",
+                "--release",
+                "--locked",
+                "-p",
+                "victory",
+                "--jobs",
+                "5"
+            ]
+        );
+        assert_eq!(cargo_jobs(8), 1);
+        assert!((1..=2).contains(&cargo_jobs(16)));
+    }
+
+    #[test]
+    fn cargo_prep_builds_a_small_crate() {
+        let root = std::env::temp_dir().join(format!(
+            "vl-cargo-prep-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let app = root.join("app");
+        fs::create_dir_all(app.join("src")).unwrap();
+        fs::write(
+            app.join("Cargo.toml"),
+            "[package]\nname = \"prep_probe\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[workspace]\n",
+        )
+        .unwrap();
+        fs::write(app.join("src").join("main.rs"), "fn main() {}\n").unwrap();
+        let recipe = Recipe {
+            prep: vl_core::recipe::PrepSpec {
+                kind: "cargo".to_owned(),
+                ..Default::default()
+            },
+            ..Recipe::default()
+        };
+        let (tx, _rx) = mpsc::channel();
+        let reporter = Reporter::new(tx, "test", None);
+        let mut log = InstallLog::new(&reporter, &root.join("install.log"));
+        prep_cargo(&Settings::empty(), &recipe, &app, &mut log).expect("cargo prep");
+        let exe = if cfg!(target_os = "windows") {
+            app.join("target").join("release").join("prep_probe.exe")
+        } else {
+            app.join("target").join("release").join("prep_probe")
+        };
+        assert!(exe.is_file(), "built exe at {}", exe.display());
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
