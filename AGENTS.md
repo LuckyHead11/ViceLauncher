@@ -39,7 +39,9 @@ client's selftest after touching either client.
 
 ## Working rules
 
-- Never launch or automate the live GUI on the user's PC, and don't disrupt their desktop or focus.
+- You may launch and view the app on the user's PC to verify your work, but start it minimized and
+  keep it minimized so it doesn't steal focus or disrupt their desktop. Don't automate their input
+  or close their other windows.
 - Background/Linux helpers must be silent (no screenshot popups, no focus stealing). Linux session
   screenshots use only `grim`, `spectacle -b -n -o`, `scrot` or `import`; never `gnome-screenshot`.
 - Test builds for the user are unlisted links, not releases.

@@ -534,6 +534,8 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
             .contains(&row.id.trim().to_lowercase())
         {
             eyebrow_row = eyebrow_row.child(super::ports::local_badge(p));
+        } else {
+            eyebrow_row = eyebrow_row.child(super::ports::portwatch_badge());
         }
     }
 

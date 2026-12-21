@@ -1,8 +1,8 @@
 use gpui::prelude::*;
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, BorderStyle, Bounds, Context, Corners, Div, Edges,
-    FontWeight, Role, SharedString, Stateful, canvas, div, linear_color_stop, linear_gradient,
-    point, px, quad, rgb, rgba, size, svg,
+    Animation, AnimationExt as _, AnyElement, Context, Div, FontWeight, PathBuilder, Role,
+    SharedString, Stateful, canvas, div, linear_color_stop, linear_gradient, point, px, rgb, rgba,
+    svg,
 };
 use std::time::Duration;
 
@@ -169,37 +169,6 @@ pub(super) fn launch_dropdown(
         ))
 }
 
-const GOLD_RING: &[(u32, f32)] = &[
-    (0x7A4E0E, 0.0),
-    (0xE9A93C, 0.32),
-    (0xFFF4C9, 0.5),
-    (0xE9A93C, 0.68),
-    (0x7A4E0E, 1.0),
-];
-
-fn mix_hex(a: u32, b: u32, t: f32) -> u32 {
-    let t = t.clamp(0.0, 1.0);
-    let mix = |shift: u32| {
-        let ca = ((a >> shift) & 0xFF) as f32;
-        let cb = ((b >> shift) & 0xFF) as f32;
-        (ca + (cb - ca) * t).round() as u32
-    };
-    (mix(16) << 16) | (mix(8) << 8) | mix(0)
-}
-
-fn gold_at(t: f32) -> u32 {
-    let t = t.clamp(0.0, 1.0);
-    for pair in GOLD_RING.windows(2) {
-        let (c1, p1) = pair[0];
-        let (c2, p2) = pair[1];
-        if t >= p1 && t <= p2 {
-            let local = if p2 > p1 { (t - p1) / (p2 - p1) } else { 0.0 };
-            return mix_hex(c1, c2, local);
-        }
-    }
-    GOLD_RING.last().map(|(c, _)| *c).unwrap_or(0xE9A93C)
-}
-
 /// Point on a rounded rectangle perimeter, u in 0..1 clockwise from the top-left corner.
 fn ring_point(u: f32, w: f32, h: f32, inset: f32, r: f32) -> (f32, f32) {
     let left = inset;
@@ -265,57 +234,43 @@ fn best_gold_ring(anim_id: SharedString) -> impl IntoElement {
             if w < 12.0 || h < 12.0 {
                 return;
             }
-            let inset = 1.0;
+            let inset = 0.9;
             let radius = 4.5;
-            let sw = (w - 2.0 * inset - 2.0 * radius).max(0.0);
-            let sh = (h - 2.0 * inset - 2.0 * radius).max(0.0);
-            let arc = std::f32::consts::FRAC_PI_2 * radius;
-            let total = 2.0 * sw + 2.0 * sh + 4.0 * arc;
-            let steps = ((total / 2.2).ceil() as usize).max(48);
+            let origin = bounds.origin;
+            let build = |from: f32, to: f32, width: f32, steps: usize| -> Option<gpui::Path> {
+                let style = gpui::PathStyle::Stroke(gpui::StrokeOptions {
+                    line_width: width,
+                    line_cap: gpui::LineCap::Round,
+                    line_join: gpui::LineJoin::Round,
+                    miter_limit: 4.0,
+                });
+                let mut builder = PathBuilder::fill().with_style(style);
+                for index in 0..=steps {
+                    let u = from + (to - from) * (index as f32 / steps.max(1) as f32);
+                    let (x, y) = ring_point(u, w, h, inset, radius);
+                    let at = origin + point(px(x), px(y));
+                    if index == 0 {
+                        builder.move_to(at);
+                    } else {
+                        builder.line_to(at);
+                    }
+                }
+                builder.build().ok()
+            };
+            if let Some(path) = build(0.0, 1.0, 1.6, 120) {
+                window.paint_path(path, rgba(0xE9A93CE6));
+            }
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_secs_f32())
                 .unwrap_or(0.0);
-            let head = (now / 2.6).fract();
-            let origin = bounds.origin;
-            for index in 0..steps {
-                let u = index as f32 / steps as f32;
-                let (x, y) = ring_point(u, w, h, inset, radius);
-                let base = gold_at(((x / w) + (y / h)) * 0.5);
-                let behind = (head - u).rem_euclid(1.0);
-                let comet = if behind < 0.26 {
-                    (1.0 - behind / 0.26).powf(2.0)
-                } else {
-                    0.0
-                };
-                let color = mix_hex(base, 0xFFF4C9, comet * 0.95);
-                let center = origin + point(px(x), px(y));
-                if comet > 0.02 {
-                    let glow = 6.0;
-                    window.paint_quad(quad(
-                        Bounds::new(
-                            center - point(px(glow / 2.0), px(glow / 2.0)),
-                            size(px(glow), px(glow)),
-                        ),
-                        Corners::all(px(glow / 2.0)),
-                        rgba((color << 8) | ((comet * 70.0) as u32)),
-                        Edges::default(),
-                        gpui::transparent_black(),
-                        BorderStyle::default(),
-                    ));
-                }
-                let dot = 2.1;
-                window.paint_quad(quad(
-                    Bounds::new(
-                        center - point(px(dot / 2.0), px(dot / 2.0)),
-                        size(px(dot), px(dot)),
-                    ),
-                    Corners::all(px(dot / 2.0)),
-                    rgba((color << 8) | 0xF2),
-                    Edges::default(),
-                    gpui::transparent_black(),
-                    BorderStyle::default(),
-                ));
+            let head = (now / 2.8).fract();
+            let tail = 0.14f32;
+            if let Some(path) = build(head - tail, head, 5.0, 24) {
+                window.paint_path(path, rgba(0xFFC24D30));
+            }
+            if let Some(path) = build(head - tail, head, 2.2, 24) {
+                window.paint_path(path, rgba(0xFFF4C9FF));
             }
         },
     )
@@ -445,13 +400,34 @@ fn segment(label: &'static str, active: bool, p: &Palette) -> Div {
 }
 
 fn gpu_color(label: &str, theme: &ThemeExtra, p: &Palette) -> u32 {
-    match label {
+    match label.to_ascii_uppercase().as_str() {
         "NVIDIA" => theme.nvidia,
         "AMD" => theme.amd,
-        "INTEL" => theme.intel,
+        "INTEL" => 0x4C8DFF,
         "NATIVE LINUX" => p.accent,
         _ => p.muted,
     }
+}
+
+pub(super) fn portwatch_badge() -> Div {
+    let pink = 0xF2508C;
+    div()
+        .flex_none()
+        .ml(px(5.0))
+        .size(px(16.0))
+        .rounded(px(8.0))
+        .bg(widgets::with_alpha(pink, 0x26))
+        .border_1()
+        .border_color(widgets::with_alpha(pink, 0x99))
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(
+            svg()
+                .path("icons/check.svg")
+                .size(px(9.0))
+                .text_color(rgb(pink)),
+        )
 }
 
 fn row_chip(label: &str, color: u32, p: &Palette) -> Div {
@@ -517,6 +493,9 @@ fn port_row(
                 .text_color(rgb(p.danger))
                 .child("▼"),
         );
+    }
+    if !local {
+        name_line = name_line.child(portwatch_badge());
     }
     name_line = name_line
         .child(
@@ -855,7 +834,8 @@ fn render_detail(
                                 phase_chip(row).1,
                                 p,
                             ))
-                            .when(local, |this| this.child(local_badge(p))),
+                            .when(local, |this| this.child(local_badge(p)))
+                            .when(!local, |this| this.child(portwatch_badge())),
                     )
                     .child(
                         div()
