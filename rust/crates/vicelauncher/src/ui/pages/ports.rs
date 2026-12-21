@@ -231,10 +231,16 @@ pub(super) fn launch_dropdown(
         ))
 }
 
+fn gold_sweep(t: f32) -> f32 {
+    t.rem_euclid(1.0) * 360.0
+}
+
 fn best_gold_ring(anim_id: SharedString) -> impl IntoElement {
-    canvas(
+    let clock = std::rc::Rc::new(std::cell::Cell::new(0.0f32));
+    let paint_clock = clock.clone();
+    let ring = canvas(
         |_, _, _| {},
-        |bounds, _, window, _| {
+        move |bounds, _, window, _| {
             let w = f32::from(bounds.size.width);
             let h = f32::from(bounds.size.height);
             if w < 12.0 || h < 12.0 {
@@ -293,11 +299,7 @@ fn best_gold_ring(anim_id: SharedString) -> impl IntoElement {
                 );
             }
             // Animated specular sweep travelling around the rounded border.
-            let now = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_secs_f32())
-                .unwrap_or(0.0);
-            let sweep = (now * 95.0) % 360.0;
+            let sweep = gold_sweep(paint_clock.get());
             if let Some(path) = build() {
                 window.paint_path(
                     path,
@@ -324,13 +326,17 @@ fn best_gold_ring(anim_id: SharedString) -> impl IntoElement {
     .top(px(0.0))
     .left(px(0.0))
     .w_full()
-    .h_full()
-    .with_animation(
+    .h_full();
+    let anim_clock = clock;
+    ring.with_animation(
         anim_id,
-        Animation::new(Duration::from_secs(3))
+        Animation::new(Duration::from_millis(3800))
             .repeat()
             .with_max_fps(60.0),
-        |el, _| el,
+        move |el, t| {
+            anim_clock.set(t);
+            el
+        },
     )
 }
 
@@ -2531,6 +2537,14 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gold_ring_sweep_moves_with_the_animation_clock() {
+        assert_eq!(gold_sweep(0.0), 0.0);
+        assert!((gold_sweep(0.25) - 90.0).abs() < 1e-4);
+        assert!((gold_sweep(0.75) - 270.0).abs() < 1e-4);
+        assert_eq!(gold_sweep(1.0), 0.0);
+    }
 
     #[test]
     fn progress_ease_holds_then_fills_monotonically() {
