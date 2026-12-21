@@ -155,7 +155,7 @@ impl LauncherApp {
             tools: None,
             ports_filter: PortsFilter::All,
             ports_sort: PortsSort::Fit,
-            ports_show_incompatible: false,
+            ports_show_incompatible: true,
             ports_search: String::new(),
             mods_search: String::new(),
             mods_sort: ModSort::MostUsed,

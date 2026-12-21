@@ -184,8 +184,9 @@ impl PortsSnapshot {
         let cache = read_watch_cache(local_root);
         let claims = read_claims(local_root);
 
-        // PortWatch is the primary catalogue: cached tracker/community first, then the shipped
-        // fallback snapshot. board/ports.json is legacy-only (see below).
+        // The list is exactly the PortWatch front-page list (top ten builds, with runners/
+        // recipes only enriching rows that PortWatch already lists), falling back to the shipped
+        // snapshot when the live cache is unavailable.
         let mut rows = match (&cache.tracker, &cache.community) {
             (Some(tracker), Some(community)) => {
                 parse_portwatch(tracker, community, &claims, catalog)
@@ -194,71 +195,6 @@ impl PortsSnapshot {
         };
         if rows.is_empty() {
             rows = fallback_portwatch(assets, &claims, catalog);
-        }
-        let mut seen_ids: HashSet<String> = rows
-            .iter()
-            .map(|row| row.id.trim().to_lowercase())
-            .collect();
-        let mut seen_repos: HashSet<String> = rows
-            .iter()
-            .map(|row| repo_key(&row.repo))
-            .filter(|key| !key.is_empty())
-            .collect();
-
-        // WPF RunnerCatalog.MergeInto: shipped and user runners stay first-class ports, merged
-        // by id or repository.
-        for runner in &catalog.runners {
-            let id = runner.id.trim().to_lowercase();
-            if id.is_empty() || seen_ids.contains(&id) {
-                continue;
-            }
-            let row = row_from_runner(runner);
-            let key = repo_key(&row.repo);
-            if !key.is_empty() && seen_repos.contains(&key) {
-                continue;
-            }
-            seen_ids.insert(id);
-            if !key.is_empty() {
-                seen_repos.insert(key);
-            }
-            rows.push(row);
-        }
-
-        // Legacy board/ports.json rows only appear with legacyPortsEnabled, when installed, or
-        // when already represented by a live PortWatch row (which wins by id/repo above).
-        let legacy_enabled = settings.boolean("legacyPortsEnabled", false);
-        let hide_buildwatch = settings.boolean("hideBuildwatchPorts", false);
-        let mut legacy_only: HashSet<String> = HashSet::new();
-        for board_row in read_board_ports(assets, catalog) {
-            let id = board_row.id.trim().to_lowercase();
-            let key = repo_key(&board_row.repo);
-            if id.is_empty()
-                || seen_ids.contains(&id)
-                || (!key.is_empty() && seen_repos.contains(&key))
-            {
-                continue;
-            }
-            let installed = port_installed(&workspace, &board_row.id);
-            if !(legacy_enabled || installed) || (hide_buildwatch && !installed) {
-                continue;
-            }
-            seen_ids.insert(id.clone());
-            if !key.is_empty() {
-                seen_repos.insert(key);
-            }
-            legacy_only.insert(id);
-            rows.push(board_row);
-        }
-
-        // Port folders already on disk always stay visible, even when no catalogue still lists
-        // them and even if an install was interrupted (WPF LegacyPorts treats any port folder as
-        // installed for listing).
-        for id in installed_port_ids(&workspace) {
-            let key = id.trim().to_lowercase();
-            if key.is_empty() || !seen_ids.insert(key.clone()) {
-                continue;
-            }
-            rows.push(row_for_installed(catalog, &id));
         }
 
         for row in &mut rows {
@@ -327,9 +263,6 @@ impl PortsSnapshot {
                 })
                 .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
         });
-        if hide_buildwatch {
-            rows.retain(|row| row.installed || !legacy_only.contains(&row.id.to_lowercase()));
-        }
 
         Self {
             rows,
@@ -731,122 +664,6 @@ fn fallback_portwatch(
     parse_portwatch_inner(&tracker, &community, claims, catalog, has_builds)
 }
 
-fn read_board_ports(assets: Option<&AssetLayout>, catalog: &Catalog) -> Vec<PortRow> {
-    let Some(layout) = assets else {
-        return Vec::new();
-    };
-    let board_file = layout.root().join("board").join("ports.json");
-    let Ok(raw) = fs::read_to_string(&board_file) else {
-        return Vec::new();
-    };
-    let Ok(list) = serde_json::from_str::<Vec<Value>>(raw.trim_start_matches('\u{feff}')) else {
-        return Vec::new();
-    };
-    let mut rows = Vec::new();
-    for item in &list {
-        let id = text(item, "id");
-        if id.is_empty() {
-            continue;
-        }
-        let mut row = PortRow {
-            id,
-            name: text(item, "name"),
-            repo: text(item, "repo"),
-            summary: String::new(),
-            gpu_labels: parse_gpu(&text(item, "gpu")),
-            score: item.get("score").and_then(Value::as_i64).map(|s| s as i32),
-            verified: item
-                .get("verified")
-                .and_then(Value::as_bool)
-                .unwrap_or(false),
-            ..Default::default()
-        };
-        let runner = catalog
-            .runners
-            .iter()
-            .find(|r| r.id.eq_ignore_ascii_case(&row.id));
-        if let Some(runner) = runner {
-            if row.name.is_empty() {
-                row.name = runner.name.clone();
-            }
-            if row.repo.is_empty() {
-                row.repo = runner.repo.clone();
-            }
-            row.approach = runner.approach.clone();
-            row.summary = runner.notes.trim().to_owned();
-            row.fps = runner.fps;
-            row.render = runner.render;
-            row.story = runner.story;
-            row.stability = runner.stability;
-            if runner.percent > 0.0 {
-                row.manual_score = Some(runner.percent);
-                row.percent = runner.percent;
-            }
-            if row.gpu_labels.is_empty() {
-                row.gpu_labels = runner.gpu.clone();
-            }
-        }
-        if row.name.is_empty() {
-            row.name = row.id.clone();
-        }
-        rows.push(row);
-    }
-    rows
-}
-
-fn row_for_installed(catalog: &Catalog, id: &str) -> PortRow {
-    if let Some(runner) = catalog
-        .runners
-        .iter()
-        .find(|runner| runner.id.eq_ignore_ascii_case(id))
-    {
-        return row_from_runner(runner);
-    }
-    let Some(recipe) = catalog
-        .recipes
-        .iter()
-        .find(|recipe| recipe.id.eq_ignore_ascii_case(id))
-    else {
-        return PortRow {
-            id: id.to_owned(),
-            name: id.to_owned(),
-            ..Default::default()
-        };
-    };
-    let display = recipe.display.trim();
-    let build_watch = recipe
-        .extra
-        .get("buildWatch")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .unwrap_or("");
-    let name = if !display.is_empty() {
-        display
-    } else if !build_watch.is_empty() {
-        build_watch
-    } else {
-        id
-    };
-    let repo = if !recipe.repo.trim().is_empty() {
-        recipe.repo.trim()
-    } else {
-        recipe.homepage.trim()
-    };
-    PortRow {
-        id: recipe.id.clone(),
-        name: name.to_owned(),
-        repo: repo.to_owned(),
-        summary: recipe.notes.trim().to_owned(),
-        platform: if recipe.linux_badge {
-            "linux".to_owned()
-        } else {
-            String::new()
-        },
-        recipe: Some(recipe.clone()),
-        ..Default::default()
-    }
-}
-
 fn apply_repo_overrides(settings: &Settings, rows: &mut [PortRow]) {
     let Some(map) = settings.raw("repoOverrides").and_then(Value::as_object) else {
         return;
@@ -861,38 +678,6 @@ fn apply_repo_overrides(settings: &Settings, rows: &mut [PortRow]) {
         {
             row.repo = chosen.to_owned();
         }
-    }
-}
-
-fn row_from_runner(runner: &Runner) -> PortRow {
-    let platform = runner
-        .extra
-        .get("platform")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_owned();
-    let manual = (runner.percent > 0.0).then_some(runner.percent);
-    PortRow {
-        id: runner.id.clone(),
-        name: if runner.name.trim().is_empty() {
-            runner.id.clone()
-        } else {
-            runner.name.clone()
-        },
-        repo: runner.repo.clone(),
-        approach: runner.approach.clone(),
-        summary: runner.notes.trim().to_owned(),
-        gpu_labels: runner.gpu.clone(),
-        fps: runner.fps,
-        render: runner.render,
-        story: runner.story,
-        stability: runner.stability,
-        manual_score: manual,
-        percent: runner.percent.max(0.0),
-        verified: runner.verified,
-        platform,
-        recipe: Some(runner.recipe.clone()),
-        ..Default::default()
     }
 }
 
@@ -1450,119 +1235,6 @@ fn parse_portwatch_inner(
         watch.add(row);
     }
 
-    // Keep VIctory xmem always present, even when PortWatch drops its tracker row.
-    let xm_key = repo_key("lobomfz/VIctory-xmem");
-    let xm_runner = find_runner(catalog, "victory-xmem");
-    let mut xm_index = watch.by_id.get("victory-xmem").copied().or_else(|| {
-        if xm_key.is_empty() {
-            None
-        } else {
-            watch.by_repo.get(&xm_key).copied()
-        }
-    });
-    if xm_index.is_none()
-        && let Some(runner) = xm_runner
-    {
-        let ladder = if runner.fps > 0.0 { 1.0 } else { 0.0 };
-        let platform = runner_platform(runner);
-        let repo = if !runner.recipe.repo.trim().is_empty() {
-            runner.recipe.repo.clone()
-        } else {
-            runner.repo.clone()
-        };
-        let approach = if runner.approach.trim().is_empty() {
-            "Native Linux runtime".to_owned()
-        } else {
-            runner.approach.trim().to_owned()
-        };
-        let mut row = PortRow {
-            id: "victory-xmem".to_owned(),
-            name: if runner.name.trim().is_empty() {
-                "VIctory xmem".to_owned()
-            } else {
-                runner.name.clone()
-            },
-            platform: if platform.is_empty() {
-                "linux".to_owned()
-            } else {
-                platform
-            },
-            repo,
-            gpu_labels: gpu_names(if runner.gpu.is_empty() {
-                vec!["AMD".to_owned()]
-            } else {
-                runner.gpu.clone()
-            }),
-            verified: runner.verified,
-            approach,
-            summary: runner.notes.trim().to_owned(),
-            fps: runner.fps,
-            render: runner.render,
-            story: runner.story,
-            stability: runner.stability,
-            loads: ladder,
-            boots: ladder,
-            menu: ladder,
-            world: ladder,
-            playable: ladder,
-            ..Default::default()
-        };
-        row.percent = if runner.percent > 0.0 {
-            runner.percent
-        } else {
-            score::percent(&row)
-        };
-        watch.add(row);
-        xm_index = watch.by_id.get("victory-xmem").copied().or_else(|| {
-            if xm_key.is_empty() {
-                None
-            } else {
-                watch.by_repo.get(&xm_key).copied()
-            }
-        });
-    }
-    if let Some(index) = xm_index {
-        let row = &mut watch.rows[index];
-        if row.platform.is_empty() {
-            row.platform = xm_runner
-                .map(|runner| {
-                    let platform = runner_platform(runner);
-                    if platform.is_empty() {
-                        "linux".to_owned()
-                    } else {
-                        platform
-                    }
-                })
-                .unwrap_or_else(|| "linux".to_owned());
-        }
-        if let Some(runner) = xm_runner {
-            let gpus = if runner.gpu.is_empty() {
-                vec!["AMD".to_owned()]
-            } else {
-                runner.gpu.clone()
-            };
-            merge_gpu(row, &gpus);
-            if row.fps <= 0.0 && runner.fps > 0.0 {
-                row.fps = runner.fps;
-                row.render = runner.render;
-                row.story = runner.story;
-                row.stability = runner.stability;
-                row.loads = 1.0;
-                row.boots = 1.0;
-                row.menu = 1.0;
-                row.world = 1.0;
-                row.playable = 1.0;
-                if row.percent <= 0.0 {
-                    row.percent = if runner.percent > 0.0 {
-                        runner.percent
-                    } else {
-                        score::percent(row)
-                    };
-                }
-            }
-        }
-    }
-
     // Runner metadata is authoritative for GPU targets and measurements the live data lacks.
     for index in 0..watch.rows.len() {
         let id = watch.rows[index].id.clone();
@@ -1619,7 +1291,7 @@ fn parse_portwatch_inner(
         }
     }
 
-    // Trim PortWatch to the front-page race's top ten, always keeping victory-xmem.
+    // Trim PortWatch to exactly the front-page race's top ten builds.
     let mut result: Vec<PortRow> = if trim_to_race {
         let mut top_ids: HashSet<String> = HashSet::new();
         for raw in race_top_build_ids(community, tracker) {
@@ -1640,10 +1312,7 @@ fn parse_portwatch_inner(
         watch
             .rows
             .into_iter()
-            .filter(|row| {
-                top_ids.contains(&row.id.to_lowercase())
-                    || row.id.eq_ignore_ascii_case("victory-xmem")
-            })
+            .filter(|row| top_ids.contains(&row.id.to_lowercase()))
             .collect()
     } else {
         watch.rows
@@ -1662,34 +1331,6 @@ fn state_installed(value: &Value) -> bool {
         get_text(value, "phase").to_ascii_lowercase().as_str(),
         "ready" | "running" | "stopped" | "installed"
     )
-}
-
-fn port_installed(workspace: &Path, id: &str) -> bool {
-    let id = id.trim();
-    if !is_safe_id(id) {
-        return false;
-    }
-    let Ok(raw) = fs::read_to_string(workspace.join(id).join("state.json")) else {
-        return false;
-    };
-    let Ok(value) = serde_json::from_str::<Value>(raw.trim_start_matches('\u{feff}')) else {
-        return false;
-    };
-    state_installed(&value)
-}
-
-fn installed_port_ids(workspace: &Path) -> Vec<String> {
-    let Ok(entries) = fs::read_dir(workspace) else {
-        return Vec::new();
-    };
-    let mut ids: Vec<String> = entries
-        .filter_map(Result::ok)
-        .filter(|entry| entry.path().is_dir())
-        .filter_map(|entry| entry.file_name().into_string().ok())
-        .filter(|id| is_safe_id(id))
-        .collect();
-    ids.sort();
-    ids
 }
 
 fn apply_state(row: &mut PortRow, workspace: &Path) {
@@ -1822,6 +1463,32 @@ mod tests {
         (layout, catalog)
     }
 
+    fn write_top_ten_cache(temp: &Path) {
+        let cache = temp.join("cache");
+        fs::create_dir_all(&cache).unwrap();
+        let mut builds = serde_json::Map::new();
+        for index in 0..12 {
+            builds.insert(
+                format!("b{index}"),
+                serde_json::json!({
+                    "name": format!("B{index}"),
+                    "repo": format!("o/b{index}"),
+                    "status": "testing",
+                    "rt": "on",
+                    "testers": 30,
+                    "lab": {"score": 90 - index, "playable": false},
+                    "modes": {"on": {"testers": 30, "lab": {"score": 90 - index, "playable": false}}}
+                }),
+            );
+        }
+        fs::write(cache.join("portwatch-tracker.json"), r#"{"efforts":[]}"#).unwrap();
+        fs::write(
+            cache.join("portwatch-community.json"),
+            serde_json::json!({"builds": builds}).to_string(),
+        )
+        .unwrap();
+    }
+
     #[test]
     fn gpu_labels_are_deduplicated_and_ordered() {
         assert_eq!(parse_gpu("NVIDIA/AMD/Intel"), ["NVIDIA", "AMD", "INTEL"]);
@@ -1831,13 +1498,14 @@ mod tests {
     }
 
     #[test]
-    fn canonical_ports_merge_runners_and_read_workspace_state() {
+    fn portwatch_rows_read_workspace_state_and_ignore_extra_runners() {
         let (layout, catalog) = repo_layout();
         let temp = temp_dir("canon");
+        write_top_ten_cache(&temp);
         let ports_dir = temp.join("ports");
-        fs::create_dir_all(ports_dir.join("cnf")).unwrap();
+        fs::create_dir_all(ports_dir.join("b0")).unwrap();
         fs::write(
-            ports_dir.join("cnf").join("state.json"),
+            ports_dir.join("b0").join("state.json"),
             r#"{"phase":"Ready","installedRef":"v1.3.1","runs":4,"playtimeSeconds":3600}"#,
         )
         .unwrap();
@@ -1848,12 +1516,13 @@ mod tests {
         .unwrap();
 
         let snapshot = PortsSnapshot::load(&temp, &settings, &catalog, Some(&layout));
-        assert!(snapshot.rows.iter().any(|row| row.id == "pengvin"));
-        assert!(snapshot.rows.iter().any(|row| row.id == "minixs"));
-        let cnf = snapshot.find("cnf").unwrap();
-        assert!(cnf.installed);
-        assert_eq!(cnf.installed_ref, "v1.3.1");
-        assert_eq!(cnf.runs, 4);
+        assert_eq!(snapshot.rows.len(), 10);
+        assert!(!snapshot.rows.iter().any(|row| row.id == "minixs"));
+        assert!(!snapshot.rows.iter().any(|row| row.id == "whiskey"));
+        let installed = snapshot.find("b0").unwrap();
+        assert!(installed.installed);
+        assert_eq!(installed.installed_ref, "v1.3.1");
+        assert_eq!(installed.runs, 4);
         assert_eq!(snapshot.installed_count(), 1);
         let _ = fs::remove_dir_all(temp);
     }
@@ -1986,7 +1655,7 @@ mod tests {
     }
 
     #[test]
-    fn parse_portwatch_trims_to_race_top_ten_and_keeps_xmem() {
+    fn parse_portwatch_trims_to_race_top_ten() {
         let (_layout, catalog) = repo_layout();
         let mut builds = serde_json::Map::new();
         for index in 0..12 {
@@ -2006,14 +1675,12 @@ mod tests {
         let community = serde_json::json!({"builds": builds});
         let tracker = serde_json::json!({"efforts": []});
         let parsed = parse_portwatch(&tracker, &community, &default_intel_claims(), &catalog);
-        assert_eq!(parsed.len(), 11);
-        assert!(parsed.iter().any(|row| row.id == "victory-xmem"));
+        assert_eq!(parsed.len(), 10);
+        assert!(!parsed.iter().any(|row| row.id == "victory-xmem"));
         assert!(parsed.iter().any(|row| row.id == "b0"));
         assert!(parsed.iter().any(|row| row.id == "b9"));
         assert!(!parsed.iter().any(|row| row.id == "b10"));
         assert!(!parsed.iter().any(|row| row.id == "b11"));
-        let xm = parsed.iter().find(|row| row.id == "victory-xmem").unwrap();
-        assert!(!xm.gpu_labels.is_empty());
     }
 
     #[test]
@@ -2070,55 +1737,36 @@ mod tests {
         }
         assert!(snapshot.find("b10").is_none());
         assert!(snapshot.find("b11").is_none());
-        assert!(snapshot.find("victory-xmem").is_some());
-        // Legacy board/ports.json rows are hidden by default even alongside live rows.
-        assert!(snapshot.find("vesper").is_none());
+        assert!(snapshot.find("victory-xmem").is_none());
+        assert_eq!(snapshot.rows.len(), 10);
+        assert!(snapshot.find("whiskey").is_none());
         let _ = fs::remove_dir_all(temp);
     }
 
     #[test]
-    fn legacy_board_ports_are_hidden_by_default_and_shown_when_enabled_or_installed() {
+    fn extra_runners_port_folders_and_legacy_settings_do_not_add_rows() {
         let (layout, catalog) = repo_layout();
-        let temp = temp_dir("legacy");
-        let default = PortsSnapshot::load(&temp, &Settings::empty(), &catalog, Some(&layout));
-        assert!(default.find("vesper").is_none());
-        assert!(default.find("jaxe").is_none());
-
-        let enabled = Settings::parse(r#"{"legacyPortsEnabled":true}"#).unwrap();
-        let shown = PortsSnapshot::load(&temp, &enabled, &catalog, Some(&layout));
-        assert!(shown.find("vesper").is_some());
-        assert!(shown.find("jaxe").is_some());
-
-        let hidden =
-            Settings::parse(r#"{"legacyPortsEnabled":true,"hideBuildwatchPorts":true}"#).unwrap();
-        let filtered = PortsSnapshot::load(&temp, &hidden, &catalog, Some(&layout));
-        assert!(filtered.find("vesper").is_none());
-
+        let temp = temp_dir("onlywatch");
+        write_top_ten_cache(&temp);
         let workspace = temp.join("ports");
-        fs::create_dir_all(workspace.join("vesper")).unwrap();
-        fs::write(
-            workspace.join("vesper").join("state.json"),
-            r#"{"phase":"Ready"}"#,
-        )
+        for id in ["whiplash-amd", "vesper", "whiskey"] {
+            fs::create_dir_all(workspace.join(id)).unwrap();
+            fs::write(
+                workspace.join(id).join("state.json"),
+                r#"{"phase":"Ready"}"#,
+            )
+            .unwrap();
+        }
+        let settings = Settings::parse(&format!(
+            r#"{{"workspaceRoot":{},"legacyPortsEnabled":true,"hideBuildwatchPorts":false}}"#,
+            serde_json::to_string(&workspace).unwrap()
+        ))
         .unwrap();
-        let installed = PortsSnapshot::load(&temp, &hidden, &catalog, Some(&layout));
-        let vesper = installed
-            .find("vesper")
-            .expect("installed legacy port stays");
-        assert!(vesper.installed);
-        let _ = fs::remove_dir_all(temp);
-    }
-
-    #[test]
-    fn port_folders_on_disk_stay_listed_even_without_ready_state() {
-        let (layout, catalog) = repo_layout();
-        let temp = temp_dir("portfolders");
-        let workspace = temp.join("ports");
-        fs::create_dir_all(workspace.join("whiplash-amd")).unwrap();
-        let hidden =
-            Settings::parse(r#"{"legacyPortsEnabled":false,"hideBuildwatchPorts":true}"#).unwrap();
-        let snapshot = PortsSnapshot::load(&temp, &hidden, &catalog, Some(&layout));
-        assert!(snapshot.find("whiplash-amd").is_some());
+        let snapshot = PortsSnapshot::load(&temp, &settings, &catalog, Some(&layout));
+        for id in ["whiplash-amd", "vesper", "whiskey", "shadder", "minixs"] {
+            assert!(snapshot.find(id).is_none(), "{id} must not be listed");
+        }
+        assert_eq!(snapshot.rows.len(), 10);
         let _ = fs::remove_dir_all(temp);
     }
 
