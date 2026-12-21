@@ -54,7 +54,7 @@ pub struct LauncherApp {
     pub(super) tx: Sender<AppEvent>,
     pub(super) rx: Receiver<AppEvent>,
     pub(super) tasks: HashMap<String, TaskView>,
-    pub(super) port_progress: HashMap<String, f64>,
+    pub(super) port_progress: HashMap<String, super::actions::PortProgress>,
     pub(super) log_lines: Vec<String>,
     pub(super) status_message: Option<StatusMessage>,
     pub(super) status_seq: u64,
@@ -1041,16 +1041,11 @@ impl LauncherApp {
                 .mb(px(6.0))
                 .flex();
             if indeterminate {
-                let fill = div().h_full().w_full().child(
-                    widgets::gradient_strip_rounded(bar_theme, 90.0, 2.0, false, p).with_animation(
-                        SharedString::from("activity-pulse"),
-                        Animation::new(Duration::from_millis(900))
-                            .repeat()
-                            .with_easing(|t| 0.5 - 0.5 * (std::f32::consts::PI * t).cos()),
-                        |el, t| el.opacity(0.3 + 0.55 * t),
-                    ),
-                );
-                track = track.child(fill);
+                track = track.child(widgets::indeterminate_progress_bar(
+                    SharedString::from("activity-sweep"),
+                    bar_theme,
+                    p,
+                ));
             } else {
                 let percent = overall.unwrap_or(0.0).clamp(0.0, 100.0) as f32;
                 let fill = div()

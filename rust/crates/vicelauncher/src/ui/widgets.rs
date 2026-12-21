@@ -1,7 +1,7 @@
 use gpui::prelude::*;
 use gpui::{
-    Animation, Div, FontWeight, ObjectFit, Rgba, Role, SharedString, Stateful, div, img,
-    linear_color_stop, linear_gradient, px, rgb, rgba, svg,
+    Animation, AnimationExt as _, Div, FontWeight, ObjectFit, Rgba, Role, SharedString, Stateful,
+    div, img, linear_color_stop, linear_gradient, px, rgb, rgba, svg,
 };
 use std::time::Duration;
 
@@ -101,6 +101,40 @@ pub fn gradient_strip_rounded(
     p: &Palette,
 ) -> Div {
     gradient_strip_corners(stops, angle, vertical, (radius, radius, radius, radius), p)
+}
+
+const INDETERMINATE_BAR_FRACTION: f32 = 0.24;
+
+fn indeterminate_position(t: f32) -> f32 {
+    let travel = 1.0 - INDETERMINATE_BAR_FRACTION;
+    (0.5 - 0.5 * (t * std::f32::consts::TAU).cos()) * travel
+}
+
+/// Indeterminate progress: a small gradient bar that sweeps from the left edge to the
+/// right edge and back, instead of flashing the whole track.
+pub fn indeterminate_progress_bar(
+    anim_id: SharedString,
+    stops: &'static [(u32, f32)],
+    p: &Palette,
+) -> Div {
+    div().relative().w_full().h_full().flex_none().child(
+        div()
+            .absolute()
+            .top(px(0.0))
+            .bottom(px(0.0))
+            .left(gpui::relative(0.0))
+            .w(gpui::relative(INDETERMINATE_BAR_FRACTION))
+            .rounded(px(2.0))
+            .overflow_hidden()
+            .child(gradient_strip_rounded(stops, 90.0, 2.0, false, p))
+            .with_animation(
+                anim_id,
+                Animation::new(Duration::from_millis(1600))
+                    .repeat()
+                    .with_max_fps(60.0),
+                move |el, t| el.left(gpui::relative(indeterminate_position(t))),
+            ),
+    )
 }
 
 /// A left->right gradient bar with rounded corners.
@@ -1020,6 +1054,16 @@ mod tests {
     fn with_alpha_appends_alpha_byte() {
         assert_eq!(with_alpha(0x112233, 0xFF), rgba(0x112233FF));
         assert_eq!(with_alpha(0x000000, 0x00), rgba(0x00000000));
+    }
+
+    #[test]
+    fn indeterminate_bar_sweeps_out_and_back_inside_the_track() {
+        let travel = 1.0 - INDETERMINATE_BAR_FRACTION;
+        assert_eq!(indeterminate_position(0.0), 0.0);
+        assert!((indeterminate_position(0.25) - travel * 0.5).abs() < 1e-5);
+        assert!((indeterminate_position(0.5) - travel).abs() < 1e-5);
+        assert!((indeterminate_position(0.75) - travel * 0.5).abs() < 1e-5);
+        assert_eq!(indeterminate_position(1.0), 0.0);
     }
 
     #[test]

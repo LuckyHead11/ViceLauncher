@@ -7,7 +7,7 @@ use gpui::{
 use std::time::Duration;
 
 use super::super::actions::{
-    DialogAction, DialogState, PortsFilter, PortsSort, PrimaryAction, SearchTarget,
+    DialogAction, DialogState, PortProgress, PortsFilter, PortsSort, PrimaryAction, SearchTarget,
 };
 use super::super::app::LauncherApp;
 use super::super::palette::Palette;
@@ -81,29 +81,43 @@ fn mini_action(
         }))
 }
 
-fn install_bar(progress: f64, p: &Palette, theme: &ThemeExtra) -> Div {
-    let fraction = (progress / 100.0).clamp(0.0, 1.0) as f32;
-    div()
+fn install_bar(
+    progress: Option<f64>,
+    anim_id: SharedString,
+    p: &Palette,
+    theme: &ThemeExtra,
+) -> Div {
+    let track = div()
         .w_full()
         .h(px(4.0))
         .mt(px(4.0))
         .rounded(px(2.0))
         .overflow_hidden()
-        .bg(rgb(p.panel2))
-        .child(
-            div()
-                .relative()
-                .h_full()
-                .w(gpui::relative(fraction))
-                .overflow_hidden()
-                .child(widgets::gradient_strip_rounded(
-                    theme.progress,
-                    90.0,
-                    0.0,
-                    false,
-                    p,
-                )),
-        )
+        .bg(rgb(p.panel2));
+    match progress {
+        Some(progress) => {
+            let fraction = (progress / 100.0).clamp(0.0, 1.0) as f32;
+            track.child(
+                div()
+                    .relative()
+                    .h_full()
+                    .w(gpui::relative(fraction))
+                    .overflow_hidden()
+                    .child(widgets::gradient_strip_rounded(
+                        theme.progress,
+                        90.0,
+                        0.0,
+                        false,
+                        p,
+                    )),
+            )
+        }
+        None => track.child(widgets::indeterminate_progress_bar(
+            anim_id,
+            theme.progress,
+            p,
+        )),
+    }
 }
 
 fn launch_menu_item(
@@ -502,7 +516,7 @@ fn port_row(
     selected: bool,
     best: bool,
     local: bool,
-    progress: Option<f64>,
+    progress: Option<PortProgress>,
     queued: bool,
     p: &Palette,
     cx: &mut Context<LauncherApp>,
@@ -596,7 +610,7 @@ fn port_row(
             .text_color(rgb(p.muted))
             .child(vl_services::score::percent_text(row.percent)),
     );
-    if let Some(progress) = progress {
+    if let Some(PortProgress::Determinate(progress)) = progress {
         chips = chips.child(
             div()
                 .ml(px(6.0))
@@ -680,7 +694,16 @@ fn port_row(
         .child(name_line)
         .child(chips);
     if let Some(progress) = progress {
-        info_col = info_col.child(install_bar(progress, p, theme));
+        let value = match progress {
+            PortProgress::Determinate(value) => Some(value),
+            PortProgress::Indeterminate => None,
+        };
+        info_col = info_col.child(install_bar(
+            value,
+            SharedString::from(format!("port-row-bar-{}", row.id)),
+            p,
+            theme,
+        ));
     }
     inner = inner.child(rank).child(info_col);
     if !local {
@@ -1210,6 +1233,22 @@ fn render_detail(
             .find(|(task, _)| task.ends_with(&format!(":{}", row.id)))
             .map(|(_, task)| format!("{} · {}", task.label, task.detail))
             .unwrap_or_else(|| "Working…".to_owned());
+        let bar_id = SharedString::from(format!("port-detail-bar-{}", row.id));
+        let line = match progress {
+            PortProgress::Determinate(value) => {
+                format!("{}% — {detail}", value.round() as i64)
+            }
+            PortProgress::Indeterminate => detail,
+        };
+        let bar = install_bar(
+            match progress {
+                PortProgress::Determinate(value) => Some(value),
+                PortProgress::Indeterminate => None,
+            },
+            bar_id,
+            p,
+            theme,
+        );
         content = content.child(
             div()
                 .mb(px(8.0))
@@ -1219,9 +1258,9 @@ fn render_detail(
                     div()
                         .text_size(px(11.5))
                         .text_color(rgb(p.accent))
-                        .child(format!("{}% — {detail}", progress.round() as i64)),
+                        .child(line),
                 )
-                .child(install_bar(progress, p, theme)),
+                .child(bar),
         );
     }
     content = content.child(

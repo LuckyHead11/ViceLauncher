@@ -28,6 +28,12 @@ pub struct TaskView {
     pub percent: Option<f64>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum PortProgress {
+    Determinate(f64),
+    Indeterminate,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActivityState {
     Running,
@@ -486,11 +492,11 @@ impl LauncherApp {
                         }
                     }
                     if let Some(port) = port {
-                        if let Some(value) = percent {
-                            self.port_progress.insert(port, value);
-                        } else {
-                            self.port_progress.entry(port).or_insert(0.0);
-                        }
+                        let progress = match percent {
+                            Some(value) => PortProgress::Determinate(value),
+                            None => PortProgress::Indeterminate,
+                        };
+                        self.port_progress.insert(port, progress);
                     }
                 }
                 AppEvent::Log { task, line } => {
@@ -1064,7 +1070,8 @@ impl LauncherApp {
             },
         );
         if let Some(port) = port {
-            self.port_progress.insert(port.to_owned(), 0.0);
+            self.port_progress
+                .insert(port.to_owned(), PortProgress::Indeterminate);
         }
         let reporter = Reporter::new(self.tx.clone(), task, port.map(str::to_owned));
         cx.background_executor()
@@ -1205,7 +1212,7 @@ impl LauncherApp {
             .detach();
     }
 
-    pub fn port_progress(&self, port_id: &str) -> Option<f64> {
+    pub fn port_progress(&self, port_id: &str) -> Option<PortProgress> {
         self.port_progress
             .iter()
             .find(|(key, _)| key.eq_ignore_ascii_case(port_id))
