@@ -81,6 +81,7 @@ fn finish_refresh(
     verb: &str,
 ) -> Result<String, String> {
     let snapshot = PortsSnapshot::load(local_root, settings, catalog, assets);
+    crate::repo_info::refresh_missing(local_root, settings, &snapshot.rows);
     let mut updated = store::load_settings(local_root);
     let mut known: Vec<String> = updated
         .raw("knownPorts")

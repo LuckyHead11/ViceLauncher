@@ -16,6 +16,54 @@ use super::super::state::Tab;
 use super::super::widgets;
 use vl_services::ports::PortRow;
 
+fn about_list(title: &'static str, items: &[String], color: u32, p: &Palette) -> Div {
+    let mut col = div().flex_1().min_w(px(0.0)).flex().flex_col().child(
+        div()
+            .mb(px(8.0))
+            .text_size(px(11.0))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(rgb(color))
+            .child(title),
+    );
+    for line in items.iter().take(4) {
+        col = col.child(
+            div()
+                .mb(px(6.0))
+                .flex()
+                .items_start()
+                .gap(px(7.0))
+                .child(
+                    div()
+                        .flex_none()
+                        .text_size(px(12.0))
+                        .line_height(px(18.0))
+                        .text_color(rgb(color))
+                        .child("–"),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .whitespace_normal()
+                        .text_size(px(12.0))
+                        .line_height(px(18.0))
+                        .text_color(rgb(p.text))
+                        .child(line.clone()),
+                ),
+        );
+    }
+    if items.len() > 4 {
+        col = col.child(
+            div()
+                .pl(px(16.0))
+                .text_size(px(11.0))
+                .text_color(rgb(p.muted))
+                .child(format!("+{} more", items.len() - 4)),
+        );
+    }
+    col
+}
+
 fn mini_action(
     id: &'static str,
     label: &'static str,
@@ -1769,31 +1817,57 @@ fn render_detail(
     };
     let summary = if !row.summary.trim().is_empty() {
         row.summary.trim().to_owned()
-    } else if let Some(recipe) = &row.recipe
-        && !recipe.notes.trim().is_empty()
-    {
-        recipe.notes.trim().to_owned()
+    } else if let Some(recipe) = &row.recipe {
+        let notes = recipe.notes.trim();
+        if !notes.is_empty() && !vl_services::ports::is_placeholder_notes(notes) {
+            notes.to_owned()
+        } else {
+            String::new()
+        }
     } else {
         String::new()
     };
-    let left = div()
-        .flex_1()
-        .min_w(px(0.0))
-        .flex()
-        .flex_col()
-        .child(
+    let (derived_pros, derived_cons) = vl_services::score::pros_cons(row, &app.ports.rig);
+    let pros = if !row.highlights.is_empty() {
+        row.highlights.clone()
+    } else {
+        derived_pros
+    };
+    let cons = if !row.blockers.is_empty() {
+        row.blockers.clone()
+    } else {
+        derived_cons
+    };
+    let mut left = div().flex_1().min_w(px(0.0)).flex().flex_col().child(
+        div()
+            .mb(px(8.0))
+            .child(widgets::eyebrow("ABOUT THIS BUILD", p)),
+    );
+    if !summary.is_empty() {
+        left = left.child(
             div()
-                .mb(px(8.0))
-                .child(widgets::eyebrow("ABOUT THIS BUILD", p)),
-        )
-        .when(!summary.is_empty(), |this| {
-            this.child(
-                div()
-                    .text_size(px(12.5))
-                    .text_color(rgb(p.text))
-                    .child(summary),
-            )
-        });
+                .whitespace_normal()
+                .line_height(px(19.0))
+                .text_size(px(12.5))
+                .text_color(rgb(p.text))
+                .child(summary.clone()),
+        );
+    }
+    if !pros.is_empty() || !cons.is_empty() {
+        let mut lists = div()
+            .mt(px(18.0))
+            .w_full()
+            .flex()
+            .items_start()
+            .gap(px(28.0));
+        if !pros.is_empty() {
+            lists = lists.child(about_list("PROS", &pros, p.success, p));
+        }
+        if !cons.is_empty() {
+            lists = lists.child(about_list("CONS", &cons, p.warn, p));
+        }
+        left = left.child(lists);
+    }
     content = content.child(
         div()
             .flex()
@@ -1835,7 +1909,7 @@ fn render_detail(
             .count();
         let rig = &app.ports.rig;
         let rec = vl_services::option_menu::recommended_for(recipe, rig);
-        let summary = if total == 0 {
+        let options_summary = if total == 0 {
             "No documented flags for this build — launch arguments and environment variables stay in Tools."
                 .to_owned()
         } else if changed == 0 && prefs.active_preset.trim().is_empty() {
@@ -1909,7 +1983,7 @@ fn render_detail(
                                         .mt(px(3.0))
                                         .text_size(px(11.5))
                                         .text_color(rgb(p.muted))
-                                        .child(summary),
+                                        .child(options_summary),
                                 )
                                 .child(
                                     div()
@@ -1956,14 +2030,18 @@ fn render_detail(
                         ),
                 ),
         );
-        if !recipe.notes.trim().is_empty() {
+        let recipe_notes = recipe.notes.trim();
+        if !recipe_notes.is_empty()
+            && !vl_services::ports::is_placeholder_notes(recipe_notes)
+            && recipe_notes != summary
+        {
             content = content.child(
                 div()
                     .mt(px(10.0))
                     .max_w(px(720.0))
                     .text_size(px(11.5))
                     .text_color(rgb(p.muted))
-                    .child(recipe.notes.trim().to_owned()),
+                    .child(recipe_notes.to_owned()),
             );
         }
     } else {

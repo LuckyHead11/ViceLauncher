@@ -451,13 +451,15 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                             )
                         })
                         .child(
-                            widgets::ghost_icon_button(
+                            widgets::ghost_icon_button_sized(
                                 "save-change",
                                 "icons/folder.svg",
                                 "Change",
                                 p,
+                                11.5,
+                                10.0,
+                                6.0,
                             )
-                            .text_size(px(11.5))
                             .on_click(cx.listener(
                                 |this, _, window, cx| {
                                     this.change_save_folder_dialog(window, cx);

@@ -74,6 +74,10 @@ pub struct PortRow {
     pub repo: String,
     pub approach: String,
     pub summary: String,
+    /// PortWatch "highlights" (or Build Watch "pros"): the pros list in About this build.
+    pub highlights: Vec<String>,
+    /// PortWatch "blockers" (or Build Watch "cons"): the cons list in About this build.
+    pub blockers: Vec<String>,
     pub gpu_labels: Vec<String>,
     /// Rig-fit score, 0..100 once the measurements are known.
     pub score: Option<i32>,
@@ -131,6 +135,8 @@ impl Default for PortRow {
             repo: String::new(),
             approach: String::new(),
             summary: String::new(),
+            highlights: Vec::new(),
+            blockers: Vec::new(),
             gpu_labels: Vec::new(),
             score: None,
             trend: 0,
@@ -241,7 +247,29 @@ impl PortsSnapshot {
             }
         }
 
+        apply_buildwatch_lists(assets, &mut rows);
         apply_repo_overrides(settings, &mut rows);
+        let repo_about = crate::repo_info::about_map(local_root);
+        if !repo_about.is_empty() {
+            for row in &mut rows {
+                let summary = row.summary.trim();
+                let recipe_notes = row
+                    .recipe
+                    .as_ref()
+                    .map(|recipe| recipe.notes.trim())
+                    .unwrap_or("");
+                let has_about = (!summary.is_empty() && !is_placeholder_notes(summary))
+                    || (!recipe_notes.is_empty() && !is_placeholder_notes(recipe_notes));
+                if !has_about {
+                    let key = repo_key(&row.repo);
+                    if let Some(about) = repo_about.get(&key)
+                        && !about.trim().is_empty()
+                    {
+                        row.summary = about.trim().to_owned();
+                    }
+                }
+            }
+        }
 
         for row in &mut rows {
             if row.percent <= 0.0 {
@@ -476,8 +504,14 @@ pub fn parse_intel_claims(text: &str) -> IntelClaims {
     result
 }
 
+/// The generic recipe note generated for ports whose README had no summary.
+pub fn is_placeholder_notes(text: &str) -> bool {
+    text.trim()
+        .starts_with("PortWatch port. Recipe assembled from the project README")
+}
+
 /// PortWatchClient.RepoKey: canonical owner/name across GitHub, Gitea mirrors and rad: URLs.
-fn repo_key(raw: &str) -> String {
+pub(crate) fn repo_key(raw: &str) -> String {
     let mut text = raw.trim().to_lowercase();
     if text.is_empty() {
         return text;
@@ -763,6 +797,95 @@ fn row_from_runner(runner: &Runner) -> PortRow {
     }
 }
 
+fn normalize_label(text: &str) -> String {
+    text.chars()
+        .filter_map(|c| {
+            if c.is_ascii_alphanumeric() {
+                Some(c.to_ascii_lowercase())
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+/// Build Watch's pros/cons filled in when PortWatch has no highlights/blockers for a row.
+fn apply_buildwatch_lists(assets: Option<&AssetLayout>, rows: &mut [PortRow]) {
+    let Some(layout) = assets else {
+        return;
+    };
+    let Ok(entries) = fs::read_dir(layout.data_dir()) else {
+        return;
+    };
+    let mut paths: Vec<PathBuf> = entries
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("buildwatch-") && name.ends_with(".json"))
+        })
+        .collect();
+    paths.sort();
+    let Some(path) = paths.last() else {
+        return;
+    };
+    let Ok(raw) = fs::read_to_string(path) else {
+        return;
+    };
+    let Ok(root) = serde_json::from_str::<Value>(raw.trim_start_matches('\u{feff}')) else {
+        return;
+    };
+    let mut map: HashMap<String, (Vec<String>, Vec<String>)> = HashMap::new();
+    for project in root
+        .get("projects")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let key = normalize_label(&text(project, "name"));
+        if key.is_empty() {
+            continue;
+        }
+        let pros = strings_field(project, "pros");
+        let cons = strings_field(project, "cons");
+        if !pros.is_empty() || !cons.is_empty() {
+            map.insert(key, (pros, cons));
+        }
+    }
+    if map.is_empty() {
+        return;
+    }
+    for row in rows {
+        if !row.highlights.is_empty() && !row.blockers.is_empty() {
+            continue;
+        }
+        let mut keys: Vec<String> = Vec::new();
+        if let Some(recipe) = &row.recipe {
+            if let Some(buildwatch) = recipe.extra.get("buildwatch").and_then(Value::as_str) {
+                keys.push(normalize_label(buildwatch));
+            }
+            keys.push(normalize_label(&recipe.display));
+        }
+        keys.push(normalize_label(&row.name));
+        keys.push(normalize_label(&row.id));
+        for key in keys {
+            if key.is_empty() {
+                continue;
+            }
+            if let Some((pros, cons)) = map.get(&key) {
+                if row.highlights.is_empty() {
+                    row.highlights = pros.clone();
+                }
+                if row.blockers.is_empty() {
+                    row.blockers = cons.clone();
+                }
+                break;
+            }
+        }
+    }
+}
+
 fn apply_repo_overrides(settings: &Settings, rows: &mut [PortRow]) {
     let Some(map) = settings.raw("repoOverrides").and_then(Value::as_object) else {
         return;
@@ -966,6 +1089,8 @@ fn tracker_effort(item: &Value) -> PortRow {
         repo: text(item, "repo"),
         approach: text(item, "approach"),
         summary: text(item, "summary"),
+        highlights: strings_field(item, "highlights"),
+        blockers: strings_field(item, "blockers"),
         gpu_labels: gpu_names(strings_field(item, "gpu")),
         ..Default::default()
     };
@@ -986,6 +1111,12 @@ fn apply_tracker_meta(row: &mut PortRow, item: &Value, claims: &IntelClaims, met
     }
     if row.summary.is_empty() {
         row.summary = text(item, "summary");
+    }
+    if row.highlights.is_empty() {
+        row.highlights = strings_field(item, "highlights");
+    }
+    if row.blockers.is_empty() {
+        row.blockers = strings_field(item, "blockers");
     }
     if row.approach.is_empty() {
         row.approach = text(item, "approach");
@@ -1025,6 +1156,12 @@ fn combine_rows(old: &mut PortRow, fresh: &PortRow) {
     }
     if old.summary.is_empty() {
         old.summary = fresh.summary.clone();
+    }
+    if old.highlights.is_empty() {
+        old.highlights = fresh.highlights.clone();
+    }
+    if old.blockers.is_empty() {
+        old.blockers = fresh.blockers.clone();
     }
     if old.approach.is_empty() {
         old.approach = fresh.approach.clone();

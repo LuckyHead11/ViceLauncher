@@ -190,7 +190,7 @@ fn action_button(
     let button = if secondary {
         widgets::secondary_icon_button_sized(id, icon, label, p, 12.0, 11.0, 7.0)
     } else {
-        widgets::ghost_icon_button(id, icon, label, p).text_size(px(12.0))
+        widgets::ghost_icon_button_sized(id, icon, label, p, 12.0, 10.0, 6.0)
     };
     button.min_h(px(32.0))
 }
@@ -202,35 +202,55 @@ fn choice_chip(
     p: &Palette,
 ) -> gpui::Stateful<Div> {
     let label: SharedString = label.into();
-    div()
-        .id(id)
+    let make = |hover: Option<SharedString>, fill: bool| -> Div {
+        let mut chip = div()
+            .flex()
+            .items_center()
+            .justify_center()
+            .min_h(px(27.0))
+            .px(px(9.0))
+            .py(px(3.0))
+            .rounded(px(99.0))
+            .bg(if selected {
+                widgets::with_alpha(p.accent, 0x2E)
+            } else {
+                rgb(p.panel)
+            })
+            .border_1()
+            .border_color(rgb(if selected { p.accent } else { p.line }))
+            .text_size(px(11.5))
+            .font_weight(if selected {
+                FontWeight::SEMIBOLD
+            } else {
+                FontWeight::NORMAL
+            })
+            .text_color(rgb(if selected { p.text } else { p.muted }));
+        if fill {
+            chip = chip.size_full();
+        }
+        if let Some(group) = hover {
+            let label_group = group.clone();
+            chip.group_hover(group, move |style| {
+                style.border_color(rgb(p.accent)).text_color(rgb(p.text))
+            })
+            .child(
+                div()
+                    .group_hover(label_group, move |style| style.text_size(px(12.5)))
+                    .text_size(px(11.5))
+                    .child(label.clone()),
+            )
+        } else {
+            chip.child(label.clone())
+        }
+    };
+    let group = id;
+    let sizer = make(None, false);
+    let visual = make(Some(group.clone()), true);
+    widgets::hover_scale_shell(group, 3.0, 1.5, sizer, visual)
         .role(Role::Button)
-        .aria_label(label.clone())
+        .aria_label(label)
         .cursor_pointer()
-        .flex()
-        .items_center()
-        .justify_center()
-        .min_h(px(27.0))
-        .px(px(9.0))
-        .py(px(3.0))
-        .rounded(px(99.0))
-        .bg(if selected {
-            widgets::with_alpha(p.accent, 0x2E)
-        } else {
-            rgb(p.panel)
-        })
-        .border_1()
-        .border_color(rgb(if selected { p.accent } else { p.line }))
-        .text_size(px(11.5))
-        .font_weight(if selected {
-            FontWeight::SEMIBOLD
-        } else {
-            FontWeight::NORMAL
-        })
-        .text_color(rgb(if selected { p.text } else { p.muted }))
-        .hover(move |style| style.border_color(rgb(p.accent)).text_color(rgb(p.text)))
         .active(|style| style.opacity(0.75))
-        .child(label)
 }
 
 fn section_style(section: &str, p: &Palette) -> (&'static str, u32) {

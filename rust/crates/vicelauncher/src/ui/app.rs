@@ -355,13 +355,49 @@ impl LauncherApp {
         } else {
             (220u64, false)
         };
-        let extra_x = (min_width.unwrap_or(150.0) * 0.015).clamp(1.6, 3.0);
-        let extra_y = 0.6_f32;
+        let extra_x = ((label.chars().count() as f32 * 0.42 + 2.0) / 2.0).clamp(2.0, 10.0);
+        let extra_y = 1.2_f32;
         let base_x = (pad_x - 2.0).max(0.0);
         let base_y = (pad_y - 2.0).max(0.0);
+        let outline = extra(p.id).outline;
+        let ease: fn(f32) -> f32 = if ease_out {
+            ease_out_cubic
+        } else {
+            ease_in_cubic
+        };
 
-        let mut inner = div()
-            .group_hover(id, |style| style.bg(rgb(p.panel2)))
+        let wrap_visual = |inner: AnyElement, fill: bool| -> Div {
+            let mut visual = div()
+                .relative()
+                .rounded(px(8.0))
+                .p(px(2.0))
+                .child(
+                    div()
+                        .absolute()
+                        .top(px(0.0))
+                        .left(px(0.0))
+                        .w_full()
+                        .h_full()
+                        .child(widgets::gradient_strip_corners(
+                            outline,
+                            90.0,
+                            false,
+                            (8.0, 8.0, 8.0, 8.0),
+                            p,
+                        )),
+                )
+                .child(inner);
+            if fill {
+                visual = visual.size_full();
+            }
+            if let Some(width) = min_width {
+                visual = visual.min_w(px(width));
+            }
+            visual
+        };
+
+        // Invisible sizer fixes the layout footprint so hover/press never move neighbours.
+        let mut sizer_inner = div()
             .relative()
             .flex()
             .items_center()
@@ -374,7 +410,7 @@ impl LauncherApp {
             .text_size(px(font_size))
             .font_weight(FontWeight::SEMIBOLD);
         if let Some(path) = icon {
-            inner = inner.child(
+            sizer_inner = sizer_inner.child(
                 svg()
                     .path(path)
                     .size(px(font_size + 3.0))
@@ -382,72 +418,82 @@ impl LauncherApp {
                     .mr(px(8.0)),
             );
         }
-        let inner = inner.child(label.clone());
-        let ease: fn(f32) -> f32 = if ease_out {
-            ease_out_cubic
-        } else {
-            ease_in_cubic
-        };
-        let inner: AnyElement = if animate {
-            inner
+        sizer_inner = sizer_inner.child(label.clone());
+        let sizer = wrap_visual(sizer_inner.into_any_element(), false);
+
+        let group: SharedString = id.into();
+        let value_at = move |u: f32| from + (target - from) * u;
+        let font_at = move |v: f32| font_size + 0.9 * v;
+
+        let mut layer_inner = div()
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .px(px(base_x))
+            .py(px(base_y))
+            .rounded(px(6.0))
+            .bg(rgb(p.panel))
+            .text_color(rgb(p.text))
+            .font_weight(FontWeight::SEMIBOLD)
+            .group_hover(group.clone(), move |style| style.bg(rgb(p.panel2)));
+        if let Some(path) = icon {
+            layer_inner = layer_inner.child(
+                svg()
+                    .path(path)
+                    .size(px(font_size + 3.0))
+                    .text_color(rgb(p.text))
+                    .mr(px(8.0)),
+            );
+        }
+        layer_inner = layer_inner.child(label.clone());
+        let layer_inner: AnyElement = if animate {
+            layer_inner
                 .with_animation(
                     SharedString::from(format!("primary-inner-{id}-{seq}")),
                     Animation::new(Duration::from_millis(duration_ms))
                         .with_easing(ease)
                         .with_max_fps(60.0),
-                    move |el, u| {
-                        let v = from + (target - from) * u;
-                        el.px(px((base_x + extra_x * v).max(0.0)))
-                            .py(px((base_y + extra_y * v).max(0.0)))
-                    },
+                    move |el, u| el.text_size(px(font_at(value_at(u)))),
                 )
                 .into_any_element()
         } else {
-            inner.into_any_element()
+            layer_inner
+                .text_size(px(font_at(target)))
+                .into_any_element()
         };
 
-        let outline = extra(p.id).outline;
-        let mut visual = div()
-            .relative()
-            .rounded(px(8.0))
-            .p(px(2.0))
-            .child(
-                div()
-                    .absolute()
-                    .top(px(0.0))
-                    .left(px(0.0))
-                    .w_full()
-                    .h_full()
-                    .child(widgets::gradient_strip_corners(
-                        outline,
-                        90.0,
-                        false,
-                        (8.0, 8.0, 8.0, 8.0),
-                        p,
-                    )),
-            )
-            .child(inner);
-        if let Some(width) = min_width {
-            visual = visual.min_w(px(width));
-        }
-        let visual: AnyElement = if animate {
-            visual
+        let layer = div()
+            .absolute()
+            .top(px(0.0))
+            .left(px(0.0))
+            .right(px(0.0))
+            .bottom(px(0.0))
+            .flex()
+            .child(wrap_visual(layer_inner, true));
+        let layer: AnyElement = if animate {
+            layer
                 .with_animation(
-                    SharedString::from(format!("primary-outer-{id}-{seq}")),
+                    SharedString::from(format!("primary-layer-{id}-{seq}")),
                     Animation::new(Duration::from_millis(duration_ms))
                         .with_easing(ease)
                         .with_max_fps(60.0),
                     move |el, u| {
-                        let v = from + (target - from) * u;
-                        el.ml(px(-extra_x * v))
-                            .mr(px(-extra_x * v))
-                            .mt(px(-extra_y * v))
-                            .mb(px(-extra_y * v))
+                        let v = value_at(u);
+                        el.top(px(-extra_y * v))
+                            .bottom(px(-extra_y * v))
+                            .left(px(-extra_x * v))
+                            .right(px(-extra_x * v))
                     },
                 )
                 .into_any_element()
         } else {
-            visual.into_any_element()
+            layer
+                .top(px(-extra_y * target))
+                .bottom(px(-extra_y * target))
+                .left(px(-extra_x * target))
+                .right(px(-extra_x * target))
+                .into_any_element()
         };
 
         // The listener shell keeps one stable element id across hover and press;
@@ -457,9 +503,11 @@ impl LauncherApp {
             .role(Role::Button)
             .aria_label(label)
             .cursor_pointer()
-            .group(id)
+            .group(group)
+            .relative()
             .flex()
-            .child(visual)
+            .child(sizer.opacity(0.0))
+            .child(layer)
             .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                 if *hovered {
                     this.primary_hover = Some(id);

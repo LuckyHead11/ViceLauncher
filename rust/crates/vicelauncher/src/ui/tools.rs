@@ -251,7 +251,7 @@ fn action_button(
     let button = if secondary {
         widgets::secondary_icon_button_sized(id, icon, label, p, 12.0, 11.0, 7.0)
     } else {
-        widgets::ghost_icon_button(id, icon, label, p).text_size(px(12.0))
+        widgets::ghost_icon_button_sized(id, icon, label, p, 12.0, 10.0, 6.0)
     };
     button.min_h(px(32.0))
 }

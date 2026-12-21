@@ -117,6 +117,27 @@ pub fn get_json(url: &str, settings: Option<&Settings>) -> Result<Value, String>
         .map_err(|error| format!("{url}: invalid JSON: {error}"))
 }
 
+/// Short-timeout GET for optional metadata lookups that must not hold up a refresh.
+pub fn get_text_short(
+    url: &str,
+    settings: Option<&Settings>,
+    timeout: Duration,
+) -> Result<String, String> {
+    let agent = agent(settings);
+    let request = agent
+        .get(url)
+        .timeout(timeout)
+        .set("Accept", "application/json, text/plain, */*")
+        .set("User-Agent", USER_AGENT);
+    match request.call() {
+        Ok(response) => response
+            .into_string()
+            .map_err(|error| format!("reading {url}: {error}")),
+        Err(ureq::Error::Status(code, _)) => Err(format!("{url}: HTTP {code}")),
+        Err(error) => Err(format!("{url}: {error}")),
+    }
+}
+
 /// What a cached read did: served from disk, revalidated with a 304, or a network failure
 /// covered by the stale copy.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

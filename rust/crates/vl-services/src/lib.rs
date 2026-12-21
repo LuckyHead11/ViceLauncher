@@ -17,6 +17,7 @@ pub mod option_menu;
 pub mod play;
 pub mod ports;
 pub mod progress;
+pub mod repo_info;
 pub mod save_manager;
 pub mod saves_ops;
 pub mod score;

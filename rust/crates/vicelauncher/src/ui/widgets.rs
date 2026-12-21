@@ -324,6 +324,47 @@ pub fn empty_note(icon_path: &'static str, text: impl Into<SharedString>, p: &Pa
         )
 }
 
+/// A layout-stable hover shell: the invisible sizer fixes the button's footprint, and
+/// the visible copy grows around it on hover/press without moving neighbours.
+pub fn hover_scale_shell(
+    id: impl Into<SharedString>,
+    grow_x: f32,
+    grow_y: f32,
+    sizer: Div,
+    visual: Div,
+) -> Stateful<Div> {
+    let group: SharedString = id.into();
+    let hover_group = group.clone();
+    div()
+        .id(group.clone())
+        .group(group)
+        .relative()
+        .flex()
+        .child(sizer.opacity(0.0))
+        .child(
+            div()
+                .absolute()
+                .top(px(0.0))
+                .left(px(0.0))
+                .right(px(0.0))
+                .bottom(px(0.0))
+                .group_hover(hover_group, move |style| {
+                    style
+                        .top(px(-grow_y))
+                        .bottom(px(-grow_y))
+                        .left(px(-grow_x))
+                        .right(px(-grow_x))
+                })
+                .flex()
+                .child(visual.size_full()),
+        )
+}
+
+fn hover_grow(label: &str, extra: f32) -> (f32, f32) {
+    let grow_x = (label.chars().count() as f32 * 0.26 + extra).clamp(2.0, 10.0);
+    (grow_x, 1.5)
+}
+
 pub fn secondary_button(
     id: &'static str,
     label: impl Into<SharedString>,
@@ -342,27 +383,50 @@ pub fn secondary_button_sized(
     pad_y: f32,
 ) -> Stateful<Div> {
     let label = label.into();
-    div()
-        .id(id)
+    let make = |hover: Option<SharedString>, fill: bool| -> Div {
+        let mut base = div()
+            .flex()
+            .items_center()
+            .justify_center()
+            .min_h(px(32.0))
+            .px(px(pad_x))
+            .py(px(pad_y))
+            .rounded(px(8.0))
+            .bg(rgb(palette.panel2))
+            .border_1()
+            .border_color(rgb(palette.line))
+            .text_color(rgb(palette.text))
+            .text_size(px(font_size))
+            .font_weight(FontWeight::SEMIBOLD);
+        if fill {
+            base = base.size_full();
+        }
+        if let Some(group) = hover {
+            let label_group = group.clone();
+            base.group_hover(group, move |style| {
+                style.border_color(rgb(palette.accent)).opacity(0.86)
+            })
+            .child(
+                div()
+                    .group_hover(label_group, move |style| {
+                        style.text_size(px(font_size + 1.0))
+                    })
+                    .text_size(px(font_size))
+                    .child(label.clone()),
+            )
+        } else {
+            base.text_size(px(font_size)).child(label.clone())
+        }
+    };
+    let group: SharedString = id.into();
+    let sizer = make(None, false);
+    let visual = make(Some(group.clone()), true);
+    let (grow_x, grow_y) = hover_grow(&label, 1.2);
+    hover_scale_shell(group, grow_x, grow_y, sizer, visual)
         .role(Role::Button)
-        .aria_label(label.clone())
+        .aria_label(label)
         .cursor_pointer()
-        .flex()
-        .items_center()
-        .justify_center()
-        .min_h(px(32.0))
-        .px(px(pad_x))
-        .py(px(pad_y))
-        .rounded(px(8.0))
-        .bg(rgb(palette.panel2))
-        .border_1()
-        .border_color(rgb(palette.line))
-        .text_color(rgb(palette.text))
-        .text_size(px(font_size))
-        .font_weight(FontWeight::SEMIBOLD)
-        .hover(|style| style.border_color(rgb(palette.accent)).opacity(0.86))
         .active(|style| style.opacity(0.72))
-        .child(label)
 }
 
 /// Secondary action with a theme-coloured SVG before the label.
@@ -385,33 +449,64 @@ pub fn secondary_icon_button_sized(
     pad_y: f32,
 ) -> Stateful<Div> {
     let label = label.into();
-    div()
-        .id(id)
+    let make = |hover: Option<SharedString>, fill: bool| -> Div {
+        let mut base = div()
+            .flex()
+            .items_center()
+            .justify_center()
+            .min_h(px(32.0))
+            .px(px(pad_x))
+            .py(px(pad_y))
+            .rounded(px(8.0))
+            .bg(rgb(palette.panel2))
+            .border_1()
+            .border_color(rgb(palette.line))
+            .text_color(rgb(palette.text))
+            .text_size(px(font_size))
+            .font_weight(FontWeight::SEMIBOLD);
+        if fill {
+            base = base.size_full();
+        }
+        if let Some(group) = hover {
+            let label_group = group.clone();
+            base.group_hover(group, move |style| {
+                style.border_color(rgb(palette.accent)).opacity(0.86)
+            })
+            .child(
+                svg()
+                    .path(icon_path)
+                    .size(px(font_size + 1.5))
+                    .text_color(rgb(palette.accent)),
+            )
+            .child(
+                div()
+                    .ml(px(7.0))
+                    .group_hover(label_group, move |style| {
+                        style.text_size(px(font_size + 1.0))
+                    })
+                    .text_size(px(font_size))
+                    .child(label.clone()),
+            )
+        } else {
+            base.text_size(px(font_size))
+                .child(
+                    svg()
+                        .path(icon_path)
+                        .size(px(font_size + 1.5))
+                        .text_color(rgb(palette.accent)),
+                )
+                .child(div().ml(px(7.0)).child(label.clone()))
+        }
+    };
+    let group: SharedString = id.into();
+    let sizer = make(None, false);
+    let visual = make(Some(group.clone()), true);
+    let (grow_x, grow_y) = hover_grow(&label, 2.4);
+    hover_scale_shell(group, grow_x, grow_y, sizer, visual)
         .role(Role::Button)
-        .aria_label(label.clone())
+        .aria_label(label)
         .cursor_pointer()
-        .flex()
-        .items_center()
-        .justify_center()
-        .min_h(px(32.0))
-        .px(px(pad_x))
-        .py(px(pad_y))
-        .rounded(px(8.0))
-        .bg(rgb(palette.panel2))
-        .border_1()
-        .border_color(rgb(palette.line))
-        .text_color(rgb(palette.text))
-        .text_size(px(font_size))
-        .font_weight(FontWeight::SEMIBOLD)
-        .hover(|style| style.border_color(rgb(palette.accent)).opacity(0.86))
         .active(|style| style.opacity(0.72))
-        .child(
-            svg()
-                .path(icon_path)
-                .size(px(font_size + 1.5))
-                .text_color(rgb(palette.accent)),
-        )
-        .child(div().ml(px(7.0)).child(label))
 }
 
 /// Quiet action with a theme-coloured SVG before the label.
@@ -421,33 +516,76 @@ pub fn ghost_icon_button(
     label: impl Into<SharedString>,
     palette: &Palette,
 ) -> Stateful<Div> {
+    ghost_icon_button_sized(id, icon_path, label, palette, 13.0, 10.0, 6.0)
+}
+
+pub fn ghost_icon_button_sized(
+    id: &'static str,
+    icon_path: &'static str,
+    label: impl Into<SharedString>,
+    palette: &Palette,
+    font_size: f32,
+    pad_x: f32,
+    pad_y: f32,
+) -> Stateful<Div> {
     let label = label.into();
-    div()
-        .id(id)
+    let make = |hover: Option<SharedString>, fill: bool| -> Div {
+        let mut base = div()
+            .flex()
+            .items_center()
+            .justify_center()
+            .min_h(px(32.0))
+            .px(px(pad_x))
+            .py(px(pad_y))
+            .rounded(px(8.0))
+            .border_1()
+            .border_color(rgba(0x00000000))
+            .text_color(rgb(palette.muted))
+            .text_size(px(font_size))
+            .font_weight(FontWeight::SEMIBOLD);
+        if fill {
+            base = base.size_full();
+        }
+        if let Some(group) = hover {
+            let label_group = group.clone();
+            base.group_hover(group, move |style| {
+                style.border_color(rgb(palette.accent)).opacity(0.86)
+            })
+            .child(
+                svg()
+                    .path(icon_path)
+                    .size(px(font_size + 1.5))
+                    .text_color(rgb(palette.accent)),
+            )
+            .child(
+                div()
+                    .ml(px(7.0))
+                    .group_hover(label_group, move |style| {
+                        style.text_size(px(font_size + 1.0))
+                    })
+                    .text_size(px(font_size))
+                    .child(label.clone()),
+            )
+        } else {
+            base.text_size(px(font_size))
+                .child(
+                    svg()
+                        .path(icon_path)
+                        .size(px(font_size + 1.5))
+                        .text_color(rgb(palette.accent)),
+                )
+                .child(div().ml(px(7.0)).child(label.clone()))
+        }
+    };
+    let group: SharedString = id.into();
+    let sizer = make(None, false);
+    let visual = make(Some(group.clone()), true);
+    let (grow_x, grow_y) = hover_grow(&label, 2.4);
+    hover_scale_shell(group, grow_x, grow_y, sizer, visual)
         .role(Role::Button)
-        .aria_label(label.clone())
+        .aria_label(label)
         .cursor_pointer()
-        .flex()
-        .items_center()
-        .justify_center()
-        .min_h(px(32.0))
-        .px(px(10.0))
-        .py(px(6.0))
-        .rounded(px(8.0))
-        .border_1()
-        .border_color(rgba(0x00000000))
-        .text_color(rgb(palette.muted))
-        .text_size(px(13.0))
-        .font_weight(FontWeight::SEMIBOLD)
-        .hover(|style| style.border_color(rgb(palette.accent)).opacity(0.86))
         .active(|style| style.opacity(0.72))
-        .child(
-            svg()
-                .path(icon_path)
-                .size(px(14.5))
-                .text_color(rgb(palette.accent)),
-        )
-        .child(div().ml(px(7.0)).child(label))
 }
 
 /// Destructive action with a danger-tinted SVG before the label.
@@ -458,32 +596,61 @@ pub fn danger_icon_button(
     palette: &Palette,
 ) -> Stateful<Div> {
     let label = label.into();
-    div()
-        .id(id)
+    let make = |hover: Option<SharedString>, fill: bool| -> Div {
+        let mut base = div()
+            .flex()
+            .items_center()
+            .justify_center()
+            .min_h(px(32.0))
+            .px(px(12.0))
+            .py(px(6.0))
+            .rounded(px(8.0))
+            .border_1()
+            .border_color(rgb(palette.danger))
+            .text_color(rgb(palette.danger))
+            .text_size(px(12.5))
+            .font_weight(FontWeight::SEMIBOLD);
+        if fill {
+            base = base.size_full();
+        }
+        if let Some(group) = hover {
+            let label_group = group.clone();
+            base.group_hover(group, move |style| {
+                style.opacity(0.86).bg(rgb(palette.danger).opacity(0.12))
+            })
+            .child(
+                svg()
+                    .path(icon_path)
+                    .size(px(14.0))
+                    .text_color(rgb(palette.danger)),
+            )
+            .child(
+                div()
+                    .ml(px(7.0))
+                    .group_hover(label_group, move |style| style.text_size(px(13.5)))
+                    .text_size(px(12.5))
+                    .child(label.clone()),
+            )
+        } else {
+            base.text_size(px(12.5))
+                .child(
+                    svg()
+                        .path(icon_path)
+                        .size(px(14.0))
+                        .text_color(rgb(palette.danger)),
+                )
+                .child(div().ml(px(7.0)).child(label.clone()))
+        }
+    };
+    let group: SharedString = id.into();
+    let sizer = make(None, false);
+    let visual = make(Some(group.clone()), true);
+    let (grow_x, grow_y) = hover_grow(&label, 2.4);
+    hover_scale_shell(group, grow_x, grow_y, sizer, visual)
         .role(Role::Button)
-        .aria_label(label.clone())
+        .aria_label(label)
         .cursor_pointer()
-        .flex()
-        .items_center()
-        .justify_center()
-        .min_h(px(32.0))
-        .px(px(12.0))
-        .py(px(6.0))
-        .rounded(px(8.0))
-        .border_1()
-        .border_color(rgb(palette.danger))
-        .text_color(rgb(palette.danger))
-        .text_size(px(12.5))
-        .font_weight(FontWeight::SEMIBOLD)
-        .hover(|style| style.opacity(0.86).bg(rgb(palette.danger).opacity(0.12)))
-        .active(|style| style.opacity(0.72).bg(rgb(palette.danger).opacity(0.2)))
-        .child(
-            svg()
-                .path(icon_path)
-                .size(px(14.0))
-                .text_color(rgb(palette.danger)),
-        )
-        .child(div().ml(px(7.0)).child(label))
+        .active(|style| style.opacity(0.72))
 }
 
 pub fn ghost_button(
@@ -504,26 +671,49 @@ pub fn ghost_button_sized(
     pad_y: f32,
 ) -> Stateful<Div> {
     let label = label.into();
-    div()
-        .id(id)
+    let make = |hover: Option<SharedString>, fill: bool| -> Div {
+        let mut base = div()
+            .flex()
+            .items_center()
+            .justify_center()
+            .min_h(px(32.0))
+            .px(px(pad_x))
+            .py(px(pad_y))
+            .rounded(px(8.0))
+            .border_1()
+            .border_color(gpui::rgba(0x00000000))
+            .text_color(rgb(palette.muted))
+            .text_size(px(font_size))
+            .font_weight(FontWeight::SEMIBOLD);
+        if fill {
+            base = base.size_full();
+        }
+        if let Some(group) = hover {
+            let label_group = group.clone();
+            base.group_hover(group, move |style| {
+                style.border_color(rgb(palette.accent)).opacity(0.86)
+            })
+            .child(
+                div()
+                    .group_hover(label_group, move |style| {
+                        style.text_size(px(font_size + 1.0))
+                    })
+                    .text_size(px(font_size))
+                    .child(label.clone()),
+            )
+        } else {
+            base.text_size(px(font_size)).child(label.clone())
+        }
+    };
+    let group: SharedString = id.into();
+    let sizer = make(None, false);
+    let visual = make(Some(group.clone()), true);
+    let (grow_x, grow_y) = hover_grow(&label, 1.2);
+    hover_scale_shell(group, grow_x, grow_y, sizer, visual)
         .role(Role::Button)
-        .aria_label(label.clone())
+        .aria_label(label)
         .cursor_pointer()
-        .flex()
-        .items_center()
-        .justify_center()
-        .min_h(px(32.0))
-        .px(px(pad_x))
-        .py(px(pad_y))
-        .rounded(px(8.0))
-        .border_1()
-        .border_color(gpui::rgba(0x00000000))
-        .text_color(rgb(palette.muted))
-        .text_size(px(font_size))
-        .font_weight(FontWeight::SEMIBOLD)
-        .hover(|style| style.border_color(rgb(palette.accent)).opacity(0.86))
         .active(|style| style.opacity(0.72))
-        .child(label)
 }
 
 pub fn danger_button(
@@ -532,26 +722,47 @@ pub fn danger_button(
     palette: &Palette,
 ) -> Stateful<Div> {
     let label = label.into();
-    div()
-        .id(id)
+    let make = |hover: Option<SharedString>, fill: bool| -> Div {
+        let mut base = div()
+            .flex()
+            .items_center()
+            .justify_center()
+            .min_h(px(32.0))
+            .px(px(12.0))
+            .py(px(6.0))
+            .rounded(px(8.0))
+            .border_1()
+            .border_color(rgb(palette.danger))
+            .text_color(rgb(palette.danger))
+            .text_size(px(12.5))
+            .font_weight(FontWeight::SEMIBOLD);
+        if fill {
+            base = base.size_full();
+        }
+        if let Some(group) = hover {
+            let label_group = group.clone();
+            base.group_hover(group, move |style| {
+                style.opacity(0.86).bg(rgb(palette.danger).opacity(0.12))
+            })
+            .child(
+                div()
+                    .group_hover(label_group, move |style| style.text_size(px(13.5)))
+                    .text_size(px(12.5))
+                    .child(label.clone()),
+            )
+        } else {
+            base.text_size(px(12.5)).child(label.clone())
+        }
+    };
+    let group: SharedString = id.into();
+    let sizer = make(None, false);
+    let visual = make(Some(group.clone()), true);
+    let (grow_x, grow_y) = hover_grow(&label, 1.2);
+    hover_scale_shell(group, grow_x, grow_y, sizer, visual)
         .role(Role::Button)
-        .aria_label(label.clone())
+        .aria_label(label)
         .cursor_pointer()
-        .flex()
-        .items_center()
-        .justify_center()
-        .min_h(px(32.0))
-        .px(px(12.0))
-        .py(px(6.0))
-        .rounded(px(8.0))
-        .border_1()
-        .border_color(rgb(palette.danger))
-        .text_color(rgb(palette.danger))
-        .text_size(px(12.5))
-        .font_weight(FontWeight::SEMIBOLD)
-        .hover(|style| style.opacity(0.86).bg(rgb(palette.danger).opacity(0.12)))
-        .active(|style| style.opacity(0.72).bg(rgb(palette.danger).opacity(0.2)))
-        .child(label)
+        .active(|style| style.opacity(0.72))
 }
 
 pub fn card(palette: &Palette) -> Div {

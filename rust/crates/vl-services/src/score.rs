@@ -231,6 +231,82 @@ pub fn fit_reason(row: &PortRow, rig: &Rig, fit: i32) -> String {
     reason
 }
 
+/// Pros and cons derived from the measured board data when PortWatch has no lists.
+pub fn pros_cons(row: &PortRow, rig: &Rig) -> (Vec<String>, Vec<String>) {
+    let mut pros = Vec::new();
+    let mut cons = Vec::new();
+    let fit = fit(row, rig);
+    if row.verified {
+        pros.push("Verified by PortWatch.".to_owned());
+    } else if row.has_build() {
+        cons.push("Self-reported; not yet verified by PortWatch.".to_owned());
+    }
+    if fit >= 55 {
+        pros.push(format!("{} on this PC (fit {}/100).", fit_label(fit), fit));
+    } else if fit > 0 {
+        cons.push(format!("{} on this PC (fit {}/100).", fit_label(fit), fit));
+    }
+    if row.playable >= 1.0 {
+        if row.percent > 0.0 {
+            pros.push(format!(
+                "Playable build, {:.0}% of the way to a finished port.",
+                row.percent
+            ));
+        } else {
+            pros.push("Playable build.".to_owned());
+        }
+    } else if row.percent > 0.0 {
+        cons.push(format!(
+            "Early build, {:.0}% of the way to a finished port.",
+            row.percent
+        ));
+    }
+    if row.fps > 0.0 {
+        if row.fps >= 20.0 {
+            pros.push(format!("{:.0} fps average.", row.fps));
+        } else {
+            cons.push(format!("Low frame rate: {:.0} fps average.", row.fps));
+        }
+    }
+    if row.render > 0.0 {
+        if row.render >= 0.75 {
+            pros.push(format!("Graphics: {}.", render_label(row.render)));
+        } else if row.render < 0.5 {
+            cons.push(format!("Graphics: {}.", render_label(row.render)));
+        }
+    }
+    if row.story > 0.0 && row.story < 0.5 {
+        cons.push(format!(
+            "Story progress limited to {:.0}%.",
+            row.story * 100.0
+        ));
+    }
+    if row.stability > 0.0 && row.stability < 0.7 {
+        cons.push("Stability is still uneven.".to_owned());
+    }
+    if wrong_vendor(row, rig) {
+        cons.push(format!(
+            "Built for {}, not your {} card.",
+            row.gpu_labels.join("/"),
+            rig.gpu_vendor
+        ));
+    } else if !row.gpu_labels.is_empty() && !rig.gpu_vendor.is_empty() {
+        pros.push(format!("Built for your {} card.", rig.gpu_vendor));
+    }
+    if cfg!(target_os = "windows") && row.platform.eq_ignore_ascii_case("linux") {
+        cons.push("Linux-only build; cannot run on Windows.".to_owned());
+    }
+    if row.recipe.is_some() {
+        pros.push("Has an install recipe in the launcher.".to_owned());
+    } else {
+        cons.push("No install recipe yet.".to_owned());
+    }
+    if row.installed {
+        pros.push("Already installed on this PC.".to_owned());
+    }
+    (pros, cons)
+}
+
 /// "92.4%" / "96%": the tracker's 0.# display format.
 pub fn percent_text(value: f64) -> String {
     if !value.is_finite() || value <= 0.0 {
@@ -522,6 +598,26 @@ mod tests {
         assert_eq!(percent_text(92.0), "92%");
         assert_eq!(gb_text(11.0), "11");
         assert_eq!(gb_text(11.6), "11.6");
+    }
+
+    #[test]
+    fn pros_cons_falls_back_to_the_measurements() {
+        let rig = Rig {
+            gpu_vendor: "NVIDIA".to_owned(),
+            ..Default::default()
+        };
+        let mut item = row("slow-build");
+        item.gpu_labels = vec!["AMD".to_owned()];
+        item.fps = 10.0;
+        item.render = 0.3;
+        item.story = 0.2;
+        item.stability = 0.4;
+        item.percent = 40.0;
+        item.playable = 0.0;
+        let (_pros, cons) = pros_cons(&item, &rig);
+        assert!(cons.iter().any(|line| line.contains("Low frame rate")));
+        assert!(cons.iter().any(|line| line.contains("Built for AMD")));
+        assert!(cons.iter().any(|line| line.contains("No install recipe")));
     }
 
     #[test]
