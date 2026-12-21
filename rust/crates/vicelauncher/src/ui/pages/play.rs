@@ -535,7 +535,10 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
         {
             eyebrow_row = eyebrow_row.child(super::ports::local_badge(p));
         } else {
-            eyebrow_row = eyebrow_row.child(super::ports::portwatch_badge());
+            eyebrow_row = eyebrow_row.child(super::ports::portwatch_badge(
+                SharedString::from(format!("portwatch-play-{}", row.id)),
+                p,
+            ));
         }
     }
 

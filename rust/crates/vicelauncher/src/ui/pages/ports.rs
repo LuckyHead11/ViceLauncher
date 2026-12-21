@@ -234,8 +234,8 @@ fn best_gold_ring(anim_id: SharedString) -> impl IntoElement {
             if w < 12.0 || h < 12.0 {
                 return;
             }
-            let inset = 0.9;
-            let radius = 4.5;
+            let inset = 0.8;
+            let radius = 5.4;
             let origin = bounds.origin;
             let build = |from: f32, to: f32, width: f32, steps: usize| -> Option<gpui::Path> {
                 let style = gpui::PathStyle::Stroke(gpui::StrokeOptions {
@@ -257,20 +257,44 @@ fn best_gold_ring(anim_id: SharedString) -> impl IntoElement {
                 }
                 builder.build().ok()
             };
-            if let Some(path) = build(0.0, 1.0, 1.6, 120) {
-                window.paint_path(path, rgba(0xE9A93CE6));
+            // Soft ambient glow around the whole ring.
+            if let Some(path) = build(0.0, 1.0, 9.0, 360) {
+                window.paint_path(path, rgba(0xFFB73317));
             }
+            if let Some(path) = build(0.0, 1.0, 5.0, 360) {
+                window.paint_path(path, rgba(0xFFC24D26));
+            }
+            // Base gold border, dense enough that the rounded corners stay smooth.
+            if let Some(path) = build(0.0, 1.0, 1.9, 480) {
+                window.paint_path(path, rgba(0xD99A2BFF));
+            }
+            // A glowing comet sweeping clockwise around the rounded border.
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_secs_f32())
                 .unwrap_or(0.0);
-            let head = (now / 2.8).fract();
-            let tail = 0.14f32;
-            if let Some(path) = build(head - tail, head, 5.0, 24) {
-                window.paint_path(path, rgba(0xFFC24D30));
+            let head = -((now / 3.2).fract()) + 0.35;
+            let glow_layers = 7usize;
+            for layer in (0..glow_layers).rev() {
+                let tail = 0.06 + 0.38 * (layer as f32 / (glow_layers - 1) as f32);
+                if let Some(path) = build(head - tail, head, 9.5, 48) {
+                    window.paint_path(path, rgba(0xFFC24D16));
+                }
             }
-            if let Some(path) = build(head - tail, head, 2.2, 24) {
-                window.paint_path(path, rgba(0xFFF4C9FF));
+            let layers = 8usize;
+            for layer in (0..layers).rev() {
+                let tail = 0.05 + 0.36 * (layer as f32 / (layers - 1) as f32);
+                let t = 1.0 - layer as f32 / (layers - 1) as f32;
+                let color = if t > 0.55 {
+                    0xFFF7DDFF
+                } else if t > 0.28 {
+                    0xFFE19AFF
+                } else {
+                    0xFFC24DFF
+                };
+                if let Some(path) = build(head - tail, head, 2.5, 48) {
+                    window.paint_path(path, rgba(color));
+                }
             }
         },
     )
@@ -409,25 +433,45 @@ fn gpu_color(label: &str, theme: &ThemeExtra, p: &Palette) -> u32 {
     }
 }
 
-pub(super) fn portwatch_badge() -> Div {
-    let pink = 0xF2508C;
+struct VerifiedTip {
+    bg: u32,
+    border: u32,
+    fg: u32,
+}
+
+impl gpui::Render for VerifiedTip {
+    fn render(&mut self, _window: &mut gpui::Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .px(px(8.0))
+            .py(px(4.0))
+            .rounded(px(6.0))
+            .bg(rgb(self.bg))
+            .border_1()
+            .border_color(rgb(self.border))
+            .text_size(px(11.0))
+            .text_color(rgb(self.fg))
+            .child("Verified by PortWatch")
+    }
+}
+
+pub(super) fn portwatch_badge(id: SharedString, p: &Palette) -> Stateful<Div> {
+    let bg = p.panel2;
+    let border = p.line;
+    let fg = p.text;
     div()
+        .id(id)
         .flex_none()
-        .ml(px(5.0))
-        .size(px(16.0))
-        .rounded(px(8.0))
-        .bg(widgets::with_alpha(pink, 0x26))
-        .border_1()
-        .border_color(widgets::with_alpha(pink, 0x99))
+        .size(px(18.0))
         .flex()
         .items_center()
         .justify_center()
         .child(
             svg()
                 .path("icons/check.svg")
-                .size(px(9.0))
-                .text_color(rgb(pink)),
+                .size(px(13.0))
+                .text_color(rgb(0xF472B6)),
         )
+        .tooltip(move |_, cx| cx.new(|_| VerifiedTip { bg, border, fg }).into())
 }
 
 fn row_chip(label: &str, color: u32, p: &Palette) -> Div {
@@ -463,7 +507,7 @@ fn port_row(
         .cursor_pointer()
         .relative()
         .w_full()
-        .rounded(px(4.0))
+        .rounded(px(6.0))
         .active(|style| style.opacity(0.85))
         .hover(|style| style.bg(rgb(p.panel)));
 
@@ -493,9 +537,6 @@ fn port_row(
                 .text_color(rgb(p.danger))
                 .child("▼"),
         );
-    }
-    if !local {
-        name_line = name_line.child(portwatch_badge());
     }
     name_line = name_line
         .child(
@@ -574,7 +615,7 @@ fn port_row(
         .pr(px(10.0))
         .flex()
         .items_center()
-        .rounded(px(4.0))
+        .rounded(px(5.0))
         .overflow_hidden()
         .border_1()
         .border_color(if selected {
@@ -626,6 +667,12 @@ fn port_row(
         info_col = info_col.child(install_bar(progress, p, theme));
     }
     inner = inner.child(rank).child(info_col);
+    if !local {
+        inner = inner.child(div().flex_none().pr(px(4.0)).child(portwatch_badge(
+            SharedString::from(format!("portwatch-row-{}", row.id)),
+            p,
+        )));
+    }
     if selected {
         inner = inner.child(
             div()
@@ -835,7 +882,12 @@ fn render_detail(
                                 p,
                             ))
                             .when(local, |this| this.child(local_badge(p)))
-                            .when(!local, |this| this.child(portwatch_badge())),
+                            .when(!local, |this| {
+                                this.child(div().ml(px(5.0)).child(portwatch_badge(
+                                    SharedString::from(format!("portwatch-detail-{}", row.id)),
+                                    p,
+                                )))
+                            }),
                     )
                     .child(
                         div()
