@@ -1884,7 +1884,8 @@ impl LauncherApp {
         let mut prefs = vl_services::store::load_prefs(&root, &settings, port_id);
         let was_active = prefs.active_preset.eq_ignore_ascii_case(name);
         let next_active = if was_active { "" } else { name };
-        // A saved options preset carries its own option snapshot.
+        // Every profile replaces the whole option set: a profile without an option
+        // snapshot (Default, shipped presets) falls back to the recipe defaults.
         let preset_options = prefs
             .presets
             .iter()
@@ -1897,8 +1898,8 @@ impl LauncherApp {
             .and_then(|preset| preset.get("options"))
             .and_then(Value::as_object)
             .cloned();
+        let mut map = serde_json::Map::new();
         if !was_active && let Some(options) = preset_options {
-            let mut map = serde_json::Map::new();
             for (key, value) in options {
                 if let Some(text) = value.as_str() {
                     map.insert(key, Value::String(text.to_owned()));
@@ -1906,8 +1907,8 @@ impl LauncherApp {
                     map.insert(key, value.clone());
                 }
             }
-            let _ = vl_services::store::save_options(&root, &settings, port_id, &map);
         }
+        let _ = vl_services::store::save_options(&root, &settings, port_id, &map);
         prefs.active_preset = next_active.to_owned();
         let _ = vl_services::store::save_prefs(&root, &settings, port_id, &prefs);
         self.set_status(

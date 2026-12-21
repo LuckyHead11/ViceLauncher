@@ -314,6 +314,10 @@ pub fn empty_note(icon_path: &'static str, text: impl Into<SharedString>, p: &Pa
         )
         .child(
             div()
+                .flex_1()
+                .min_w(px(0.0))
+                .whitespace_normal()
+                .line_height(px(16.0))
                 .text_size(px(11.5))
                 .text_color(rgb(p.muted))
                 .child(text.into()),

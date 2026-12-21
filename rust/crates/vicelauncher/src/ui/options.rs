@@ -47,16 +47,20 @@ fn card(p: &Palette, width: Option<f32>) -> Div {
 }
 
 fn card_accent(p: &Palette) -> Div {
-    div()
-        .w_full()
-        .h(px(3.0))
-        .child(widgets::gradient_strip_rounded(
-            extra(p.id).session_accent,
-            90.0,
-            0.0,
-            false,
-            p,
-        ))
+    div().w_full().px(px(14.0)).pt(px(2.0)).child(
+        div()
+            .w_full()
+            .h(px(3.0))
+            .rounded(px(1.5))
+            .overflow_hidden()
+            .child(widgets::gradient_strip_rounded(
+                extra(p.id).session_accent,
+                90.0,
+                1.5,
+                false,
+                p,
+            )),
+    )
 }
 
 fn card_header(
@@ -754,6 +758,106 @@ pub fn render(app: &mut LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>)
         .flex_col()
         .gap(px(8.0));
     presets_body = presets_body.child(div().w_full().h(px(1.0)).bg(rgb(p.line)).opacity(0.55));
+    // Built-in Default profile: clears every option back to the recipe defaults.
+    {
+        let default_active = options.is_empty() && prefs.active_preset.trim().is_empty();
+        let port_reset = port_id.clone();
+        let mut row = div()
+            .relative()
+            .w_full()
+            .rounded(px(10.0))
+            .bg(rgb(p.panel))
+            .border_1()
+            .border_color(if default_active {
+                widgets::with_alpha(p.accent, 0x88)
+            } else {
+                rgb(p.line)
+            })
+            .px(px(11.0))
+            .py(px(8.0))
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(8.0));
+        if default_active {
+            row = row.child(
+                div()
+                    .absolute()
+                    .left(px(0.0))
+                    .top(px(7.0))
+                    .bottom(px(7.0))
+                    .w(px(3.0))
+                    .rounded(px(1.5))
+                    .overflow_hidden()
+                    .child(widgets::gradient_strip_rounded(
+                        extra(p.id).rail,
+                        180.0,
+                        1.5,
+                        true,
+                        p,
+                    )),
+            );
+        }
+        row = row
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(px(12.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(p.text))
+                            .child("Default"),
+                    )
+                    .child(
+                        div()
+                            .mt(px(2.0))
+                            .truncate()
+                            .text_size(px(10.5))
+                            .text_color(rgb(p.muted))
+                            .child("Every setting at the recipe defaults"),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(2.0))
+                    .when(default_active, |this| {
+                        this.child(widgets::status_chip("Active", widgets::Tone::Success, p))
+                    })
+                    .child(
+                        div()
+                            .id("opt-preset-default")
+                            .role(Role::Button)
+                            .aria_label("Use the default profile")
+                            .cursor_pointer()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .min_h(px(28.0))
+                            .px(px(9.0))
+                            .py(px(3.0))
+                            .rounded(px(8.0))
+                            .bg(rgb(p.panel2))
+                            .border_1()
+                            .border_color(rgb(p.line))
+                            .text_size(px(11.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(p.text))
+                            .hover(|style| style.border_color(rgb(p.accent)).opacity(0.86))
+                            .child("Reset")
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.reset_launch_options(&port_reset, cx);
+                            })),
+                    ),
+            );
+        presets_body = presets_body.child(row);
+    }
     if preset_rows.is_empty() {
         presets_body = presets_body.child(widgets::empty_note(
             "icons/save.svg",
