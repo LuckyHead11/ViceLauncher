@@ -145,8 +145,9 @@ function drawPlot(host, series, colour, options) {
   for (let i = 0; i < data.at.length; i++) {
     const t = data.at[i];
     if (t < from || t > to) continue;
+    if (isOffline(data, i)) continue;
     const v = series[i];
-    if (v === null || v === undefined || isOffline(data, i)) {
+    if (v === null || v === undefined) {
       started = false;
       continue;
     }
@@ -165,8 +166,9 @@ function drawPlot(host, series, colour, options) {
     for (let i = 0; i < data.at.length; i++) {
       const t = data.at[i];
       if (t < from || t > to) continue;
+      if (isOffline(data, i)) continue;
       const v = overlay.values[i];
-      if (v === null || v === undefined || isOffline(data, i)) {
+      if (v === null || v === undefined) {
         startedOverlay = false;
         continue;
       }
