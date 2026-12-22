@@ -41,9 +41,27 @@ function clock(epoch, long, withDate) {
 }
 
 /* One plot. Everything is drawn into an SVG sized to its container, so it stays crisp. */
+function drawEmptyPlot(host, height, label) {
+  host.replaceChildren();
+  host.classList.add("plot-empty");
+  host.style.height = height + "px";
+  host.setAttribute("role", "img");
+  host.setAttribute("aria-label", label + ": no data in this range");
+  const blur = el("div", "plot-blur");
+  blur.setAttribute("aria-hidden", "true");
+  blur.innerHTML = '<svg viewBox="0 0 100 30" preserveAspectRatio="none">'
+    + '<path class="area" d="M0 24 L12 20 L24 23 L36 12 L48 16 L60 8 L72 14 L84 9 L100 13 L100 30 L0 30 Z"/>'
+    + '<path class="line" d="M0 24 L12 20 L24 23 L36 12 L48 16 L60 8 L72 14 L84 9 L100 13"/></svg>';
+  host.append(blur, el("span", "plot-empty-note", "No data"));
+}
+
 function drawPlot(host, series, colour, options) {
   const opts = options || {};
   host.replaceChildren();
+  host.classList.remove("plot-empty");
+  host.style.height = "";
+  host.removeAttribute("role");
+  host.removeAttribute("aria-label");
 
   const width = Math.max(260, host.clientWidth || 600);
   const height = opts.height || 140;
@@ -72,6 +90,11 @@ function drawPlot(host, series, colour, options) {
       const v = overlay.values[i];
       if (v !== null && v !== undefined) overlayValues.push(v);
     }
+  }
+  // A line that only sits on zero is not data: show the blurred placeholder instead.
+  if (!values.some((v) => v > 0) && !overlayValues.some((v) => v > 0)) {
+    drawEmptyPlot(host, height, opts.label || "activity over time");
+    return null;
   }
   const peak = Math.max(1, ...values, ...overlayValues);
   const top = Math.max(1, Math.ceil(opts.top ? opts.top : peak));
@@ -302,7 +325,7 @@ function render() {
     height: 170, fill: true, label: "launchers open, and players in a port, over time",
     overlay: { values: data.playing, colour: "#F7A8C4" },
   });
-  attachPan(online);
+  if (online) attachPan(online);
 
   const seen = data.at.filter((t) => t >= STATE.from && t <= STATE.to).length;
   const values = [];
@@ -312,9 +335,9 @@ function render() {
   }
   const peak = values.length ? Math.max(...values) : 0;
   const mean = values.length ? (values.reduce((a, b) => a + b, 0) / values.length).toFixed(1) : "0";
-  document.getElementById("online-summary").textContent = values.length
+  document.getElementById("online-summary").textContent = peak > 0
     ? `peak ${peak} · mean ${mean} over ${seen} points`
-    : "no points in this window yet";
+    : "no data in this window";
 
   const played = [];
   let customPeak = 0;
@@ -384,10 +407,11 @@ function render() {
     const plot = el("div", "plot");
     card.append(plot);
     host.append(card);
-    attachPan(drawPlot(plot, port.playing, colour, {
+    const svg = drawPlot(plot, port.playing, colour, {
       label: (port.name || port.id) + " players over time",
       top: portTop,
-    }));
+    });
+    if (svg) attachPan(svg);
   });
 
   const spanLabel = labelFor(STATE.to - STATE.from);
