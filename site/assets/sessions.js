@@ -273,7 +273,7 @@ function renderPorts() {
       .reverse()
       .map((s) => s.avg));
     const trendCell = el("span", "pr-stat trend");
-    trendCell.append(trend || el("span", "pr-spark-empty"));
+    if (trend) trendCell.append(trend);
     line.append(trendCell);
 
     line.querySelectorAll(".pr-stat").forEach((cell, index) => {
@@ -543,22 +543,6 @@ function detailMore(label, value) {
 function attachChart(canvas, tip, session) {
   const samples = session.samples.map((s) => ({ t: Number(s.t) || 0, fps: Number(s.fps) || 0 }));
   const median = Number(session.median) || 0;
-  if (!samples.some((s) => s.fps > 0)) {
-    canvas.hidden = true;
-    tip.hidden = true;
-    const empty = el("div", "plot-empty");
-    empty.style.height = "200px";
-    empty.setAttribute("role", "img");
-    empty.setAttribute("aria-label", "Frame rate over the session: no data");
-    const blur = el("div", "plot-blur");
-    blur.setAttribute("aria-hidden", "true");
-    blur.innerHTML = '<svg viewBox="0 0 100 30" preserveAspectRatio="none">'
-      + '<path class="area" d="M0 24 L12 20 L24 23 L36 12 L48 16 L60 8 L72 14 L84 9 L100 13 L100 30 L0 30 Z"/>'
-      + '<path class="line" d="M0 24 L12 20 L24 23 L36 12 L48 16 L60 8 L72 14 L84 9 L100 13"/></svg>';
-    empty.append(blur, el("span", "plot-empty-note", "No data"));
-    canvas.parentElement.append(empty);
-    return;
-  }
   let hover = -1;
   let points = [];
 

@@ -41,6 +41,12 @@ function clock(epoch, long, withDate) {
 }
 
 /* One plot. Everything is drawn into an SVG sized to its container, so it stays crisp. */
+/* A zero online count means the board lost its connection, not that people vanished. */
+function isOffline(data, index) {
+  const online = data.online[index];
+  return online === null || online === undefined || online <= 0;
+}
+
 function drawEmptyPlot(host, height, label) {
   host.replaceChildren();
   host.classList.add("plot-empty");
@@ -77,7 +83,7 @@ function drawPlot(host, series, colour, options) {
   const values = [];
   for (let i = 0; i < data.at.length; i++) {
     const t = data.at[i];
-    if (t < from || t > to) continue;
+    if (t < from || t > to || isOffline(data, i)) continue;
     const v = series[i];
     if (v !== null && v !== undefined) values.push(v);
   }
@@ -86,7 +92,7 @@ function drawPlot(host, series, colour, options) {
   if (overlay) {
     for (let i = 0; i < data.at.length; i++) {
       const t = data.at[i];
-      if (t < from || t > to) continue;
+      if (t < from || t > to || isOffline(data, i)) continue;
       const v = overlay.values[i];
       if (v !== null && v !== undefined) overlayValues.push(v);
     }
@@ -140,7 +146,7 @@ function drawPlot(host, series, colour, options) {
     const t = data.at[i];
     if (t < from || t > to) continue;
     const v = series[i];
-    if (v === null || v === undefined) {
+    if (v === null || v === undefined || isOffline(data, i)) {
       started = false;
       continue;
     }
@@ -160,7 +166,7 @@ function drawPlot(host, series, colour, options) {
       const t = data.at[i];
       if (t < from || t > to) continue;
       const v = overlay.values[i];
-      if (v === null || v === undefined) {
+      if (v === null || v === undefined || isOffline(data, i)) {
         startedOverlay = false;
         continue;
       }
@@ -235,6 +241,7 @@ function drawPlot(host, series, colour, options) {
     const t = from + ((px - pad.left) / innerW) * span;
     let best = null;
     for (let i = 0; i < data.at.length; i++) {
+      if (isOffline(data, i)) continue;
       const at = data.at[i];
       if (at < from || at > to) continue;
       if (best === null || Math.abs(at - t) < Math.abs(best - t)) best = at;
@@ -327,12 +334,12 @@ function render() {
   });
   if (online) attachPan(online);
 
-  const seen = data.at.filter((t) => t >= STATE.from && t <= STATE.to).length;
   const values = [];
   for (let i = 0; i < data.at.length; i++) {
     const t = data.at[i];
-    if (t >= STATE.from && t <= STATE.to && data.online[i] !== null) values.push(data.online[i]);
+    if (t >= STATE.from && t <= STATE.to && !isOffline(data, i)) values.push(data.online[i]);
   }
+  const seen = values.length;
   const peak = values.length ? Math.max(...values) : 0;
   const mean = values.length ? (values.reduce((a, b) => a + b, 0) / values.length).toFixed(1) : "0";
   document.getElementById("online-summary").textContent = peak > 0
@@ -343,8 +350,9 @@ function render() {
   let customPeak = 0;
   for (let i = 0; i < data.at.length; i++) {
     const t = data.at[i];
-    if (t >= STATE.from && t <= STATE.to && data.playing[i] !== null) played.push(data.playing[i]);
-    if (t >= STATE.from && t <= STATE.to && data.custom && data.custom[i] !== null) {
+    if (t < STATE.from || t > STATE.to || isOffline(data, i)) continue;
+    if (data.playing[i] !== null) played.push(data.playing[i]);
+    if (data.custom && data.custom[i] !== null) {
       customPeak = Math.max(customPeak, data.custom[i]);
     }
   }
@@ -367,7 +375,9 @@ function render() {
     const live = STATE.live && STATE.live.get(port.id);
     if (live !== undefined) return live;
     for (let i = port.playing.length - 1; i >= 0; i -= 1) {
-      if (port.playing[i] !== null && port.playing[i] !== undefined) return port.playing[i];
+      if (!isOffline(STATE.data, i) && port.playing[i] !== null && port.playing[i] !== undefined) {
+        return port.playing[i];
+      }
     }
     return 0;
   };
@@ -382,7 +392,7 @@ function render() {
   for (const port of data.ports) {
     for (let i = 0; i < data.at.length; i++) {
       const t = data.at[i];
-      if (t < STATE.from || t > STATE.to) continue;
+      if (t < STATE.from || t > STATE.to || isOffline(data, i)) continue;
       const v = port.playing[i];
       if (v !== null && v !== undefined) portTop = Math.max(portTop, v);
     }
