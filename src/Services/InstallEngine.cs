@@ -839,6 +839,19 @@ public sealed class InstallEngine
         return best;
     }
 
+    /// <summary>
+    /// The game executable for a launch: the linked copy in the port workspace, or the folder
+    /// chosen in Settings when the workspace has none (#328).
+    /// </summary>
+    public static string? FindLaunchGameExe(Settings settings, string id)
+    {
+        var found = FindGameExe(PathService.GameDir(settings, id));
+        if (found is not null) return found;
+        var folder = settings.GameFolder?.Trim();
+        if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder)) return null;
+        return FindRealGameExe(folder) ?? FindGameExe(folder);
+    }
+
     /// <summary>A file whose change could be the port writing through a hardlink: the game's data or code.</summary>
     internal static bool IsGameAsset(string relative)
     {

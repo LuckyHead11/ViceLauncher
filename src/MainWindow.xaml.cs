@@ -6351,7 +6351,7 @@ public partial class MainWindow : Window
                    ?? PathService.PortDir(_settings, effort.Id);
 
         var gameDir = PathService.GameDir(_settings, effort.Id);
-        var gameExe = InstallEngine.FindGameExe(gameDir);
+        var gameExe = InstallEngine.FindLaunchGameExe(_settings, effort.Id);
         if (gameExe is not null && InstallEngine.Is32BitProgram(gameExe))
         {
             var realGame = InstallEngine.FindRealGameExe(_settings.GameFolder);
@@ -6473,7 +6473,7 @@ public partial class MainWindow : Window
             if (attempt.ExitCode != 0 && attempt.Elapsed < TimeSpan.FromSeconds(25) &&
                 attempt.Output.Contains("beside this program", StringComparison.OrdinalIgnoreCase))
             {
-                var argGameExe = InstallEngine.FindGameExe(PathService.GameDir(_settings, effort.Id));
+                var argGameExe = InstallEngine.FindLaunchGameExe(_settings, effort.Id);
                 if (argGameExe is not null)
                 {
                     AppendLog("Auto-fix: this build needs the game executable as an argument. Retrying with it.");
@@ -6774,7 +6774,7 @@ public partial class MainWindow : Window
                        || log.Contains("unknown command", StringComparison.OrdinalIgnoreCase);
         if (!rejected) return null;
 
-        var gameExe = InstallEngine.FindGameExe(PathService.GameDir(_settings, effort.Id));
+        var gameExe = InstallEngine.FindLaunchGameExe(_settings, effort.Id);
         if (gameExe is null) return null;
 
         var app = PathService.AppDir(_settings, effort.Id);

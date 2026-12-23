@@ -1,6 +1,6 @@
 {
   "id": "victory-bogdy",
-  "repo": "rad:zAcnoYcDAjaT2pVwiEwrtdHZ2DRk@iris.radicle.network",
+  "repo": "https://git.gtahub.st/ByBogdy/victory-bogdy",
   "branch": "main",
   "gpuEnv": "VICTORY_D3D12_ADAPTER",
   "source": {
@@ -24,7 +24,7 @@
     "workingDir": "app"
   },
   "flags": [],
-  "notes": "VIctory Bogdy V3.1.0, the full Windows x64 package (engine, Direct3D 12, FSR, XeSS, SDL3 and replacement shaders), mirrored because the project moved from GitHub to git.victorybogdy.com and Radicle. AMD Radeon only; the project recommends PowerShell 7 only for its own scripts, which this recipe bypasses. Logs and settings stay in %LOCALAPPDATA%\\VIctoryBogdy.",
-  "homepage": "https://git.victorybogdy.com/victory-bogdy/victory-bogdy/releases",
+  "notes": "VIctory Bogdy V3.1.0, the full Windows x64 package (engine, Direct3D 12, FSR, XeSS, SDL3 and replacement shaders), mirrored from the project's release. Repository history and releases are archived at https://git.gtahub.st/ByBogdy/victory-bogdy. AMD Radeon only; the project recommends PowerShell 7 only for its own scripts, which this recipe bypasses. Logs and settings stay in %LOCALAPPDATA%\\VIctoryBogdy.",
+  "homepage": "https://git.gtahub.st/ByBogdy/victory-bogdy/releases",
   "saves": "%LOCALAPPDATA%/VIctoryBogdy/data/7952987A/saves"
 }

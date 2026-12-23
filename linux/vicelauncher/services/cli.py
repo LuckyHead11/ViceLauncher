@@ -93,7 +93,7 @@ def _run(settings, pid: str) -> int:
     game = paths.game_dir(settings, pid)
     flags = flag_scanner.merge(port_store.load_flag_cache(settings, pid), recipe.flags)
     try:
-        argv = launcher.build_argv(recipe, flags, game, install_engine.find_game_exe(game))
+        argv = launcher.build_argv(recipe, flags, game, install_engine.launch_game_exe(settings, pid))
     except RuntimeError as ex:
         _notify(f"{pid}: {ex}")
         print(str(ex), file=sys.stderr)

@@ -251,6 +251,10 @@ def run() -> int:
             found_real = install_engine.find_real_game_exe(stub_dir, min_bytes=0)
             check("a chosen folder with only the 32-bit stub finds the real game nearby",
                   found_real == real_exe, str(found_real))
+            launch_settings = Settings(game_folder=td, workspace_root=os.path.join(td, "ws"))
+            launch_found = install_engine.launch_game_exe(launch_settings, "victory-bogdy")
+            check("launch_game_exe falls back to the chosen folder when the port workspace has no game",
+                  launch_found == real_exe, str(launch_found))
 
             # Windows-made zips use backslashes: extract them as folders, never as literal backslash names.
             import zipfile as _zip
@@ -733,6 +737,23 @@ def run() -> int:
               and xmem.recipe.clone_url == "https://git.gtahub.st/github/lobomfz--VIctory-xmem.git"
               and xmem.recipe.readme_url == "https://git.gtahub.st/github/lobomfz--VIctory-xmem/raw/branch/main/README.md",
               xmem.recipe.clone_url if xmem else "none")
+        bogdy = recipe_store.load("victory-bogdy")
+        check("victory-bogdy points to its Gitea archive and releases",
+              bogdy.repo == "https://git.gtahub.st/ByBogdy/victory-bogdy"
+              and bogdy.homepage == "https://git.gtahub.st/ByBogdy/victory-bogdy/releases"
+              and bogdy.clone_url == "https://git.gtahub.st/ByBogdy/victory-bogdy.git"
+              and bogdy.readme_url == "https://git.gtahub.st/ByBogdy/victory-bogdy/raw/branch/main/README.md"
+              and bogdy.source.type == "url"
+              and bogdy.source.url.endswith("victory-bogdy-v3.1.0-windows-x64-x86-64-v3.zip"),
+              f"{bogdy.repo} | {bogdy.homepage}")
+        rdna = recipe_store.load("vodka-rdna")
+        check("vodka-rdna points to its Gitea mirror and clones there",
+              rdna.repo == "https://git.gtahub.st/github/VGLALALA--vodka-rdna"
+              and rdna.homepage == "https://git.gtahub.st/github/VGLALALA--vodka-rdna/releases"
+              and rdna.clone_url == "https://git.gtahub.st/github/VGLALALA--vodka-rdna.git"
+              and rdna.readme_url == "https://git.gtahub.st/github/VGLALALA--vodka-rdna/raw/branch/main/README.md"
+              and rdna.source.type == "git",
+              f"{rdna.repo} | {rdna.homepage}")
         from ..model import Recipe as _Recipe
         from . import stars, repo_check
         forge = _Recipe(repo="git.gtahub.st/gimzzy/GimzzyLarp", homepage="https://git.gtahub.st/gimzzy/GimzzyLarp/releases")
@@ -1267,6 +1288,26 @@ def run() -> int:
         os.makedirs(port)
         game = os.path.join(tmp, "Game Folder")
         os.makedirs(game)
+        # A system-installed Proton with no Steam library on the machine (#323): its Steam root is
+        # the folder that holds compatibilitytools.d, not None.
+        sysroot = os.path.join(tmp, "SystemSteam")
+        sysdir = os.path.join(sysroot, "compatibilitytools.d")
+        sys_proton = make_proton(sysdir, "proton-cachyos-slr", "", "cachyos-11.0-20261204")
+        sys_found = proton.discover_protons(roots=[], system_dirs=[sysdir])
+        sys_steam_root = os.path.realpath(sysroot)
+        check("fixture: a system Proton records the Steam root that holds compatibilitytools.d",
+              len(sys_found) == 1 and sys_found[0].name == "proton-cachyos-slr"
+              and os.path.realpath(sys_found[0].steam_root or "") == sys_steam_root,
+              repr([(p.name, p.steam_root) for p in sys_found]))
+        sys_plan = proton.build_proton_command(
+            os.path.join(sys_proton, "proton"), [], settings=Settings(proton_capture_output=False),
+            port_dir=port, workdir=port, game_folder=game, workspace_root=None, protons=sys_found,
+            nvidia=False, base_env={})
+        sys_client_path = sys_plan.env.get("STEAM_COMPAT_CLIENT_INSTALL_PATH", "")
+        check("env: a system Proton gets STEAM_COMPAT_CLIENT_INSTALL_PATH without user Steam roots",
+              os.path.realpath(sys_client_path) == sys_steam_root
+              and sys_plan.env.get("STEAM_COMPAT_DATA_PATH") == os.path.join(port, "compatdata"),
+              sys_client_path or "missing")
         s = Settings(proton_extra_env='DXVK_HUD=fps "FOO=a b"', proton_use_slr=True)
         plan = proton.build_proton_command(
             "/x/victory.exe", ["play", "Z:\\g\\game.exe"], settings=s, port_dir=port, workdir=port,
@@ -1314,6 +1355,9 @@ def run() -> int:
               and os.path.isdir(os.path.join(port, "compatdata")))
         check("env: app ids and install path", e.get("STEAM_COMPAT_APP_ID") == "0" and e.get("SteamAppId") == "0"
               and e.get("SteamGameId") == "0" and e.get("STEAM_COMPAT_INSTALL_PATH") == port)
+        check("env: Steam client install path names the Proton's Steam root",
+              e.get("STEAM_COMPAT_CLIENT_INSTALL_PATH") == os.path.realpath(steam),
+              e.get("STEAM_COMPAT_CLIENT_INSTALL_PATH", "missing"))
         check("env: STEAM_COMPAT_MOUNTS lists game, workspace, port and compatdata",
               all(x in mounts for x in (game, os.path.dirname(port), port, os.path.join(port, "compatdata"))),
               e.get("STEAM_COMPAT_MOUNTS", ""))

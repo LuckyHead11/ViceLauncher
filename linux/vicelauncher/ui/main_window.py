@@ -4699,19 +4699,6 @@ class MainWindow(Gtk.ApplicationWindow):
         use_proton = proton.needs_proton(exe, mode)
         game_dir = paths.game_dir(self.settings, effort.id)
         game_exe = install_engine.find_game_exe(game_dir, exclude=exe)
-        if game_exe and install_engine.pe_is_64bit(game_exe) is False:
-            real = install_engine.find_real_game_exe(self.settings.game_folder)
-            if real:
-                self.append_log(f"Auto-fix: {os.path.basename(game_exe)} in the chosen folder is a 32-bit "
-                                f"installer or repack shortcut, so this run uses the 64-bit game at {real}.")
-                game_exe = real
-            else:
-                msg = (f"{os.path.basename(game_exe)} in the chosen game folder is a 32-bit program "
-                       "(an installer or repack shortcut), but the ports only load the 64-bit game. "
-                       "Choose the folder that holds the real game_scarlett_master.exe (about 115 MB).")
-                self.set_status(msg)
-                self.append_log("Cannot launch: " + msg)
-                return
         # If the user added a missing file (such as game_scarlett_master.exe) to their game folder
         # after installing this port, link any newly added files into the workspace before launching.
         if (game_exe is None and self.settings.game_folder
@@ -4743,6 +4730,21 @@ class MainWindow(Gtk.ApplicationWindow):
                 self.set_status("GAME EXECUTABLE MISSING")
                 self.append_log("Cannot launch: " + msg)
                 inform(self, "Game executable missing", msg)
+                return
+        if game_exe is None:
+            game_exe = install_engine.launch_game_exe(self.settings, effort.id, exclude=exe)
+        if game_exe and install_engine.pe_is_64bit(game_exe) is False:
+            real = install_engine.find_real_game_exe(self.settings.game_folder)
+            if real:
+                self.append_log(f"Auto-fix: {os.path.basename(game_exe)} in the chosen folder is a 32-bit "
+                                f"installer or repack shortcut, so this run uses the 64-bit game at {real}.")
+                game_exe = real
+            else:
+                msg = (f"{os.path.basename(game_exe)} in the chosen game folder is a 32-bit program "
+                       "(an installer or repack shortcut), but the ports only load the 64-bit game. "
+                       "Choose the folder that holds the real game_scarlett_master.exe (about 115 MB).")
+                self.set_status(msg)
+                self.append_log("Cannot launch: " + msg)
                 return
         mapper = proton.to_wine_path if use_proton else None
         try:

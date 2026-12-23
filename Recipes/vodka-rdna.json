@@ -1,9 +1,9 @@
 {
   "id": "vodka-rdna",
   "display": "vodka-rdna",
-  "repo": "VGLALALA/vodka-rdna",
+  "repo": "https://git.gtahub.st/github/VGLALALA--vodka-rdna",
   "branch": "main",
-  "homepage": "https://github.com/VGLALALA/vodka-rdna/releases",
+  "homepage": "https://git.gtahub.st/github/VGLALALA--vodka-rdna/releases",
   "linuxCompiler": true,
   "linuxEnv": {
     "WINEDLLOVERRIDES": "d3dcompiler_47=n"

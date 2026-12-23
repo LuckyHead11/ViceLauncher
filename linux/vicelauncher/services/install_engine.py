@@ -362,6 +362,17 @@ def find_real_game_exe(game_folder: str, min_bytes: int = MIN_GAME_EXE_BYTES) ->
     return best
 
 
+def launch_game_exe(settings: Settings, port_id: str, exclude: Optional[str] = None) -> Optional[str]:
+    """Game executable in the port's workspace, falling back to the chosen game folder (#328)."""
+    found = find_game_exe(paths.game_dir(settings, port_id), exclude=exclude)
+    if found is not None:
+        return found
+    folder = (getattr(settings, "game_folder", "") or "").strip()
+    if folder and os.path.isdir(folder):
+        return find_real_game_exe(folder) or find_game_exe(folder, exclude=exclude)
+    return None
+
+
 def is_game_asset(relative: str) -> bool:
     """A file whose change could be the port writing through a hardlink: the game's data or code."""
     name = relative.replace("/", "\\").lower()

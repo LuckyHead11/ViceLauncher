@@ -383,8 +383,9 @@ def discover_protons(roots: Optional[List[str]] = None,
         for name in _listdir(compat):
             consider(os.path.join(compat, name), "compatibilitytools.d", r)
     for sysdir in system_dirs:
+        sysdir = sysdir.rstrip("/")
         for name in _listdir(sysdir):
-            consider(os.path.join(sysdir, name), "system", primary_root)
+            consider(os.path.join(sysdir, name), "system", os.path.dirname(sysdir) or primary_root)
     for lib in libraries:
         common = os.path.join(lib, "steamapps", "common")
         owner = next((r for r in roots if lib in library_folders(r)), primary_root)
@@ -531,6 +532,18 @@ def _unique(paths_: Iterable[Optional[str]]) -> List[str]:
     return out
 
 
+def _client_install_path(proton: Optional[ProtonInstall]) -> str:
+    """The Steam directory Proton expects in STEAM_COMPAT_CLIENT_INSTALL_PATH."""
+    root = (proton.steam_root if proton else None) or (steam_roots() or [None])[0]
+    if root:
+        return root
+    if proton:
+        parent = os.path.dirname(os.path.realpath(proton.path))
+        if os.path.basename(parent) == "compatibilitytools.d":
+            return os.path.dirname(parent)
+    return ""
+
+
 def build_proton_command(exe_path: str, argv: List[str], *, settings: Settings, port_dir: str,
                          workdir: str, game_folder: Optional[str], workspace_root: Optional[str],
                          flag_env: Optional[Dict[str, str]] = None,
@@ -546,10 +559,11 @@ def build_proton_command(exe_path: str, argv: List[str], *, settings: Settings, 
     env: Dict[str, str] = dict(base_env if base_env is not None else os.environ)
     notes: List[str] = []
 
-    steam_root = (proton.steam_root if proton else None) or (steam_roots() or [None])[0]
+    steam_root = _client_install_path(proton)
     env["STEAM_COMPAT_DATA_PATH"] = compatdata
-    if steam_root:
-        env["STEAM_COMPAT_CLIENT_INSTALL_PATH"] = steam_root
+    # Proton's setup_prefix reads this unconditionally; on a Steam-less machine use its own
+    # root when discovered from /usr/share/steam, otherwise an existing fallback directory (#323).
+    env["STEAM_COMPAT_CLIENT_INSTALL_PATH"] = steam_root or compatdata
     env["STEAM_COMPAT_INSTALL_PATH"] = os.path.abspath(workdir)
     env["STEAM_COMPAT_APP_ID"] = "0"
     env["SteamAppId"] = "0"

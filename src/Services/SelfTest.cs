@@ -254,6 +254,23 @@ public static class SelfTest
               && gimzzyForge.CloneUrl == "https://git.gtahub.st/gimzzy/GimzzyLarp.git"
               && gimzzyForge.ReadmeUrl == "https://git.gtahub.st/gimzzy/GimzzyLarp/raw/branch/main/README.md",
               gimzzyForge?.ReadmeUrl ?? "none");
+        var bogdyRecipe = RecipeStore.TryLoad("victory-bogdy");
+        Check("victory-bogdy points to its Gitea archive and releases",
+              bogdyRecipe?.Repo == "https://git.gtahub.st/ByBogdy/victory-bogdy"
+              && bogdyRecipe.Homepage == "https://git.gtahub.st/ByBogdy/victory-bogdy/releases"
+              && bogdyRecipe.CloneUrl == "https://git.gtahub.st/ByBogdy/victory-bogdy.git"
+              && bogdyRecipe.ReadmeUrl == "https://git.gtahub.st/ByBogdy/victory-bogdy/raw/branch/main/README.md"
+              && bogdyRecipe.Source.Type == "url"
+              && bogdyRecipe.Source.Url.EndsWith("victory-bogdy-v3.1.0-windows-x64-x86-64-v3.zip", StringComparison.Ordinal),
+              bogdyRecipe?.Repo ?? "none");
+        var rdnaRecipe = RecipeStore.TryLoad("vodka-rdna");
+        Check("vodka-rdna points to its Gitea mirror and clones there",
+              rdnaRecipe?.Repo == "https://git.gtahub.st/github/VGLALALA--vodka-rdna"
+              && rdnaRecipe.Homepage == "https://git.gtahub.st/github/VGLALALA--vodka-rdna/releases"
+              && rdnaRecipe.CloneUrl == "https://git.gtahub.st/github/VGLALALA--vodka-rdna.git"
+              && rdnaRecipe.ReadmeUrl == "https://git.gtahub.st/github/VGLALALA--vodka-rdna/raw/branch/main/README.md"
+              && rdnaRecipe.Source.Type == "git",
+              rdnaRecipe?.Repo ?? "none");
         var plainGitHub = new Recipe { Repo = "owner/name" };
         Check("a plain GitHub pair still clones and reads its README from GitHub",
               !plainGitHub.IsUrl
@@ -453,6 +470,10 @@ public static class SelfTest
             Check("a folder with only the 32-bit stub finds the real game nearby",
                   InstallEngine.FindRealGameExe(onlyStubRoot, 0) == real,
                   InstallEngine.FindRealGameExe(onlyStubRoot, 0) ?? "none");
+            var launchSettings = new Settings { GameFolder = realDir, WorkspaceRoot = Path.Combine(peRoot, "workspace") };
+            Check("launch_game_exe falls back to the chosen folder when the workspace has no game",
+                  InstallEngine.FindLaunchGameExe(launchSettings, "victory-bogdy") == real,
+                  InstallEngine.FindLaunchGameExe(launchSettings, "victory-bogdy") ?? "none");
         }
         finally
         {
