@@ -3,35 +3,40 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>What is sent — Vice Board</title>
+<title>What is sent: ViceLauncher</title>
 <meta name="description" content="Every field ViceLauncher sends to the board, what is never sent, what the server keeps, and how to stop.">
+<meta property="og:title" content="What is sent: ViceLauncher">
+<meta property="og:description" content="Every field ViceLauncher sends to the board, what is never sent, what the server keeps, and how to stop.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://luckyhead11.github.io/ViceLauncher/assets/logo.png">
+<meta name="twitter:card" content="summary">
 <meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0E1012">
 <link rel="icon" href="assets/logo.png" type="image/png">
 <link rel="apple-touch-icon" href="assets/logo.png">
-<link rel="stylesheet" href="assets/style.css?v=9">
+<link rel="stylesheet" href="assets/style.css?v=20">
 </head>
 <body>
-
+<a class="skip" href="#main">Skip to the page</a>
 <header>
   <div class="wrap">
-    <a class="wordmark" href="index.html"><img class="mark" src="assets/logo.png" alt="" width="30" height="30">ViceLauncher</a>
-    <nav>
-      <a href="index.html">Vice Board</a>
+    <a class="wordmark" href="index.html"><img src="assets/logo.png" alt="" width="32" height="32">ViceLauncher</a>
+    <nav aria-label="Pages">
+      <a href="index.html">Board</a>
+      <a href="pc.html">My PC</a>
+      <a href="compare.html">Compare</a>
+      <a href="reviews.html">Reviews</a>
       <a href="hardware.html">Hardware</a>
       <a href="history.html">Activity</a>
       <a href="sessions.html">Sessions</a>
-      <a href="privacy.html" aria-current="page">Privacy</a>
       <a href="download.html">Download</a>
-      <a class="gh" href="https://github.com/LuckyHead11/ViceLauncher">GitHub</a>
     </nav>
+    <div class="live" title="Launchers open and people in a port right now"><b id="live-online">–</b> open, <b id="live-playing">–</b> playing</div>
   </div>
 </header>
-
-<main class="wrap">
-  <article class="prose">
-
-    <span class="eyebrow">Privacy</span>
-    <h1 style="margin-top:10px">What is sent, exactly</h1>
+<main id="main">
+<div class="wrap"><article class="prose">
+    <h1>What is sent, exactly</h1>
     <p>
       Taking part is a choice, and this page is the whole of the offer: every field, in the order it
       is sent, with an example. If something here is not worth it to you, say no — the launcher works
@@ -39,7 +44,7 @@
     </p>
 
     <h2>When the launcher opens, and while a port runs</h2>
-    <table class="fields">
+    <div class="table-wrap"><table class="fields">
       <thead><tr><th>Field</th><th>Example</th><th>Why</th></tr></thead>
       <tbody>
         <tr><td>install</td><td>7f3c1a9e-…</td><td>A random id the launcher makes for itself. It is not derived from your hardware, your name or your network. It exists so one person is counted once.</td></tr>
@@ -56,7 +61,7 @@
         <tr><td>deck</td><td>true</td><td>Whether this machine is a Steam Deck, so the board can count Deck users. It is a device flag from the firmware name or SteamOS, not a serial, model or hardware id.</td></tr>
         <tr><td>run_seconds</td><td>1800</td><td>How long the run that just ended lasted, sent once when the port closes. This is sent even if you do not share a session report: the length only, with no frame rates, screenshots, logs, settings or paths.</td></tr>
       </tbody>
-    </table>
+    </table></div>
     <p class="note">
       Each heartbeat also records the day (as YYYY-MM-DD, never a time of day) against the random
       install id, so the board can say how many people came back on another day. Those day buckets
@@ -64,7 +69,7 @@
     </p>
 
     <h2>When you review a port</h2>
-    <table class="fields">
+    <div class="table-wrap"><table class="fields">
       <thead><tr><th>Field</th><th>Example</th><th>Why</th></tr></thead>
       <tbody>
         <tr><td>install</td><td>7f3c1a9e-…</td><td>The same random id, so one review per port per day can be enforced.</td></tr>
@@ -81,7 +86,7 @@
         <tr><td>version</td><td>2.6.5</td><td>Which launcher build sent it.</td></tr>
         <tr><td>build</td><td>1a2b3c4</td><td>Which build of the port the review is about.</td></tr>
       </tbody>
-    </table>
+    </table></div>
 
     <h2>When you share a session</h2>
     <p>
@@ -89,7 +94,7 @@
       share window lists exactly what goes with it and lets you tick up to five of the session's
       screenshots. The rest of the screenshots stay on your PC.
     </p>
-    <table class="fields">
+    <div class="table-wrap"><table class="fields">
       <thead><tr><th>Field</th><th>Example</th><th>Why</th></tr></thead>
       <tbody>
         <tr><td>install</td><td>7f3c1a9e-…</td><td>The same random id, so one machine's reports stay together.</td></tr>
@@ -104,7 +109,7 @@
         <tr><td>version</td><td>2.6.5</td><td>Which launcher build sent it.</td></tr>
         <tr><td>screenshots</td><td>up to five images</td><td>Only the frames you ticked in the share window, as JPEG, with how far into the session each was taken. No file path, folder or save is included.</td></tr>
       </tbody>
-    </table>
+    </table></div>
 
     <h2>The exact request</h2>
     <p>This is a heartbeat, byte for byte:</p>
@@ -154,6 +159,13 @@ Content-Type: application/json
       single visit can be picked out of the total afterwards. The count is the
       <strong>pages opened on this site today</strong> figure on the front page.
     </p>
+    <p>
+      The pages here read everything from the board's own address. Your browser is not sent to
+      anyone else: the download counts come from GitHub by way of the board. On the
+      <a href="pc.html">My PC</a> page, “Find my card” asks your browser for the name of your
+      graphics card. That name stays in the page and is not sent anywhere. The hardware, port and
+      review pages show groups of people and single reviews, never an install id.
+    </p>
 
     <h2>How to stop</h2>
     <ul>
@@ -167,20 +179,24 @@ Content-Type: application/json
     <p>
       The board's own address, which the launcher is configured with — nothing else is ever
       contacted. The launcher and the server that answers it are both in the
-      <a href="https://github.com/LuckyHead11/ViceLauncher" style="color:#7B5CFF">same repository</a>,
+      <a href="https://github.com/LuckyHead11/ViceLauncher">same repository</a>,
       so the code that does this is the code you can read.
     </p>
 
-  </article>
+  </article></div>
 </main>
-
 <footer>
   <div class="wrap">
-    <span>No account, no name, no address. That is the whole design.</span>
-    <span class="grad"></span>
+    <p>A community launcher for the unofficial ports. Not affiliated with Rockstar Games. <span id="live-at"></span></p>
+    <nav aria-label="More">
+      <a href="privacy.html">What is sent</a>
+      <a href="https://github.com/LuckyHead11/ViceLauncher">Source on GitHub</a>
+      <a href="https://github.com/LuckyHead11/ViceLauncher/issues">Report a problem</a>
+    </nav>
   </div>
 </footer>
-
-  <script src="assets/views.js?v=1" defer></script>
+<noscript><p class="wrap offline">The live figures need JavaScript. The download links and the privacy page work without it.</p></noscript>
+<script src="assets/lib.js?v=20"></script>
+<script src="assets/views.js?v=1" defer></script>
 </body>
 </html>

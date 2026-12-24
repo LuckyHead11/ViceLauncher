@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import gzip
 import hashlib
 import json
 import os
@@ -60,11 +61,12 @@ for _port in SHIPPED:
 SHIPPED_NAME_ARGS = tuple(sorted(SHIPPED_NAMES))
 SHIPPED_NAME_MARKS = ",".join("?" for _ in SHIPPED_NAME_ARGS)
 
-# The site's own scores, read live from buildwatch.online and cached for ten minutes. ports.json
+# The site's own scores, read live from portwatch-vi.xyz and cached for ten minutes. ports.json
 # keeps the last copy, so this failing only means the numbers are a little older. The live list also
 # names every project the tracker carries, so a port it publishes appears here without a release.
 DOWNLOADS_BASE = "https://vice.kirbybirdies.com/downloads/whiplash/"
-BUILDWATCH_URL = "https://buildwatch.online/builds.js"
+PORTWATCH_URL = "https://portwatch-vi.xyz/data/community.json"
+PORTWATCH_SITE = "https://portwatch-vi.xyz/"
 BUILDWATCH_TTL = 600
 _bw = {"at": 0.0, "projects": [], "by_repo": {}, "by_slug": {}, "checked": 0.0}
 
@@ -123,7 +125,44 @@ def repo_of(url: str) -> str:
     return name if host in ("github.com", "www.github.com") else host + "/" + name
 
 
+def _watch_row(key: str, build: dict) -> dict | None:
+    """One PortWatch build as the board uses it. A score of nought means it has none yet."""
+    name = (build.get("name") or "").strip()
+    if not name:
+        return None
+    gta, lab = build.get("gta") or {}, build.get("lab") or {}
+    score = lab.get("score")
+    score = round(score) if isinstance(score, (int, float)) and score > 0 else None
+    # Makers the build names itself, or that testers got it running on at a playable rate.
+    vendors = {v.upper() for v in (build.get("gpus") or [])} | {
+        v.upper() for v, seen in (build.get("byVendor") or {}).items()
+        if isinstance(seen, dict) and (seen.get("reports") or 0) >= 5 and (seen.get("fps") or 0) >= 10}
+    gpu = "/".join(v for v in ("NVIDIA", "AMD", "INTEL") if v in vendors)
+    repo = (build.get("repo") or "").strip()
+
+    def figure(name: str):
+        value = gta.get(name)
+        return round(value, 2) if isinstance(value, (int, float)) and value > 0 else None
+
+    features = {str(k)[:20]: round(v, 2) for k, v in (build.get("features") or {}).items()
+                if isinstance(v, (int, float))}
+    return {
+        "id": slug(key), "name": name, "gpu": gpu, "repo": "" if repo.startswith("rad:") else repo,
+        "score": score, "verified": build.get("status") == "testing",
+        "testing": build.get("status") == "testing",
+        "watch": {
+            "testing": build.get("status") == "testing",
+            "reached": str(lab.get("reached") or "")[:20], "fps": figure("fps"),
+            "picture": round(gta["render"] * 100) if isinstance(gta.get("render"), (int, float))
+            and gta["render"] > 0 else None,
+            "vram_gb": figure("vramGb"), "ram_gb": figure("ramGb"),
+            "reports": int(build.get("reports") or 0), "testers": int(build.get("testers") or 0),
+            "features": features, "url": PORTWATCH_SITE},
+    }
+
+
 def buildwatch() -> dict:
+    """PortWatch's published test results. Build Watch, which this first read, has shut down."""
     now = time.time()
     if _bw["projects"] and now - _bw["at"] < BUILDWATCH_TTL:
         return _bw
@@ -131,42 +170,29 @@ def buildwatch() -> dict:
         return _bw
     _bw["checked"] = now
     try:
-        request = urllib.request.Request(BUILDWATCH_URL, headers={"User-Agent": "viceboard/1.2"})
-        with urllib.request.urlopen(request, timeout=3) as response:
-            text = response.read().decode("utf-8", "replace")
-        start, end = text.find("{"), text.rfind("}")
-        data = json.loads(text[start:(end + 1)])
+        request = urllib.request.Request(PORTWATCH_URL, headers={"User-Agent": "viceboard/3.0"})
+        with urllib.request.urlopen(request, timeout=4) as response:
+            data = json.loads(response.read(8 * 1024 * 1024).decode("utf-8", "replace"))
         projects, by_repo, by_slug = [], {}, {}
-        for project in data.get("projects") or []:
-            name = (project.get("name") or "").strip()
-            if not name:
+        for key, build in (data.get("builds") or {}).items():
+            item = _watch_row(key, build)
+            if item is None:
                 continue
-            repo = repo_of(project.get("url") or "")
-            vendor = project.get("vendor")
-            if isinstance(vendor, list):
-                vendor = vendor[0] if vendor else ""
-            vendor = str(vendor or "").lower()
-            item = {
-                "id": slug(name),
-                "name": name,
-                "gpu": "AMD" if vendor == "amd" else "NVIDIA" if vendor == "nvidia" else "",
-                "repo": repo,
-                "score": project.get("score"),
-                "verified": bool(project.get("verified")),
-            }
-            projects.append(item)
             by_slug[item["id"]] = item
-            if repo:
-                by_repo[repo_identity(repo)] = item
-        if projects:
+            if item["repo"]:
+                by_repo.setdefault(repo_identity(item["repo"]), item)
+            # A build joins the list by itself once testers got it far enough for a real score.
+            if item["testing"] and (item["score"] or 0) >= 30:
+                projects.append(item)
+        if by_slug:
             _bw["projects"], _bw["by_repo"], _bw["by_slug"], _bw["at"] = projects, by_repo, by_slug, now
     except Exception as ex:  # noqa: BLE001 - the snapshot in ports.json is the fallback
-        sys.stderr.write("buildwatch: %r\n" % (ex,))
+        sys.stderr.write("portwatch: %r\n" % (ex,))
     return _bw
 
 
 def catalogue() -> list[dict]:
-    """Every port the launcher lists: the shipped snapshot, updated and topped up from Build Watch."""
+    """Every port the launcher lists: the shipped snapshot, updated and topped up from PortWatch."""
     live = buildwatch()
     by_repo = live.get("by_repo") or {}
     by_slug = live.get("by_slug") or {}
@@ -179,7 +205,7 @@ def catalogue() -> list[dict]:
         # Build Watch name, then the repository, for a tracker that renames or names a project
         # after its owner (Larpcity, #108). The matched name is not part of the public row.
         watch = (item.pop("buildwatch", "") or "").lower()
-        row = (by_slug.get(watch) or by_slug.get(item["id"])
+        row = (by_slug.get(item["id"]) or by_slug.get(watch)
                or by_repo.get(repo_identity(port.get("repo") or "")))
         if row:
             # Keep the shipped display name. Build Watch slugs are lower-case and sometimes a
@@ -190,6 +216,7 @@ def catalogue() -> list[dict]:
             if row["score"] is not None:
                 item["score"] = row["score"]
             item["verified"] = row["verified"]
+            item["watch"] = row.get("watch")
             if row["repo"]:
                 shipped_repos.add(repo_identity(row["repo"]))
         out.append(item)
@@ -199,18 +226,20 @@ def catalogue() -> list[dict]:
     for row in live.get("projects") or []:
         # Whiplash is shipped as its AMD and NVIDIA entries, not as the tracker's one row, and a
         # project behind a repository we already ship must not appear twice.
-        if not row["repo"] or row["id"] in seen_ids or row["id"] == "whiplash":
+        if row["id"] in seen_ids or row["id"] == "whiplash":
             continue
         # A tracker name that is one of our ports (larpcity for cnf) is not a second port.
         if (row["id"] in SHIPPED_NAMES
                 or (row.get("name") or "").strip().lower() in SHIPPED_NAMES):
             continue
-        if repo_identity(row["repo"]) in shipped_repos:
+        if row["repo"] and repo_identity(row["repo"]) in shipped_repos:
             continue
         out.append({"id": row["id"], "name": row["name"], "gpu": row["gpu"], "repo": row["repo"],
-                    "score": row["score"], "verified": row["verified"], "source": "buildwatch"})
+                    "score": row["score"], "verified": row["verified"], "source": "portwatch",
+                    "watch": row.get("watch")})
         seen_ids.add(row["id"])
-        shipped_repos.add(repo_identity(row["repo"]))
+        if row["repo"]:
+            shipped_repos.add(repo_identity(row["repo"]))
     return out
 
 MAX_BODY = 512 * 1024
@@ -862,6 +891,7 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
             "stages": stages.get(port_id, {}),
             "downloads": downloads,
             "source": port.get("source") or "",
+            "watch": port.get("watch"),
             "distros": distros.get(port_id, []),
             "avg_session": round(runs_by_port[port_id]["avg"] / 60, 1)
             if port_id in runs_by_port and runs_by_port[port_id]["avg"] else None,
@@ -1237,6 +1267,7 @@ def hardware(conn: sqlite3.Connection) -> dict:
         "median_ram": median_ram,
         "coverage": {"ports": len(ports), "total": len(catalogue_rows)},
         "gpu": gpus[:20],
+        "cards": [{k: row[k] for k in ("name", "machines", "ports", "verdict", "fps")} for row in gpus],
         "cpu": cpus[:20],
         "gpu_ports": sorted(gpus, key=lambda x: (-x["ports"], -x["machines"], x["name"]))[:10],
         "cpu_ports": sorted(cpus, key=lambda x: (-x["ports"], -x["machines"], x["name"]))[:10],
@@ -1510,6 +1541,289 @@ def history(conn: sqlite3.Connection, now: int, hours: int, full: bool = False) 
         "custom": custom,
         "ports": ports,
     }
+
+
+# ---------------------------------------------------------------- the dashboard's own numbers
+
+STATS_DAYS = 60
+STATS_CACHE_SECONDS = 120
+# Run lengths in minutes: the upper edge of each group. The last one has no upper edge.
+RUN_GROUPS = ((5, "Under 5 min"), (15, "5 to 15 min"), (30, "15 to 30 min"), (60, "30 to 60 min"),
+              (120, "1 to 2 h"), (None, "Over 2 h"))
+RELEASES_URL = "https://api.github.com/repos/LuckyHead11/ViceLauncher/releases?per_page=100"
+RELEASES_TTL = 1800
+_rel: dict[str, object] = {"at": 0.0, "checked": 0.0, "body": None}
+
+
+def day_range(now: int, days: int) -> list[str]:
+    return [day_of(now - back * 86400) for back in range(days - 1, -1, -1)]
+
+
+def release_kind(name: str) -> str:
+    """Which download a release file is, or nothing for checksums and the like."""
+    low = name.lower()
+    if low.endswith(".txt") or "sha256" in low:
+        return ""
+    for end, kind in ((".exe", "installer"), (".appimage", "appimage"), (".deb", "deb"),
+                      (".rpm", "rpm"), (".tar.gz", "tar")):
+        if low.endswith(end):
+            return kind
+    if low.endswith(".zip"):
+        return "portable" if "win" in low else "linux-zip"
+    return ""
+
+
+def releases() -> dict | None:
+    """Every release with its download counts, read from GitHub here so a visitor never has to."""
+    now = time.time()
+    if _rel["body"] and now - float(_rel["at"]) < RELEASES_TTL:  # type: ignore[arg-type]
+        return _rel["body"]  # type: ignore[return-value]
+    if now - float(_rel["checked"]) < 120:  # type: ignore[arg-type]
+        return _rel["body"]  # type: ignore[return-value]
+    _rel["checked"] = now
+    try:
+        request = urllib.request.Request(RELEASES_URL, headers={
+            "User-Agent": "viceboard", "Accept": "application/vnd.github+json"})
+        with urllib.request.urlopen(request, timeout=4) as response:
+            data = json.loads(response.read().decode("utf-8", "replace"))
+        out = []
+        for release in data:
+            if release.get("draft") or release.get("prerelease"):
+                continue
+            files = []
+            for asset in release.get("assets") or []:
+                kind = release_kind(asset.get("name") or "")
+                if kind:
+                    files.append({"kind": kind, "name": asset["name"],
+                                  "url": asset.get("browser_download_url") or "",
+                                  "bytes": int(asset.get("size") or 0),
+                                  "downloads": int(asset.get("download_count") or 0)})
+            windows = sum(f["downloads"] for f in files if f["kind"] in ("installer", "portable"))
+            total = sum(f["downloads"] for f in files)
+            out.append({"version": (release.get("tag_name") or "").lstrip("v"),
+                        "at": release.get("published_at") or "",
+                        "url": release.get("html_url") or "",
+                        "downloads": total, "windows": windows, "linux": total - windows,
+                        "files": files})
+        if out:
+            _rel["body"] = {"total": sum(r["downloads"] for r in out), "latest": out[0],
+                            "list": [{k: v for k, v in r.items() if k != "files"} for r in out]}
+            _rel["at"] = now
+    except Exception as ex:  # noqa: BLE001 - the page then links to GitHub instead
+        sys.stderr.write("releases: %r\n" % (ex,))
+    return _rel["body"]  # type: ignore[return-value]
+
+
+def shown_ports(conn: sqlite3.Connection) -> dict[str, str]:
+    """The ports the board may name, with that name. A private runner is never one of them."""
+    names = {port["id"]: port.get("name") or port["id"] for port in catalogue()}
+    for row in conn.execute(
+            "SELECT p.id, p.name FROM port p JOIN install_port ip ON ip.port = p.id"
+            f" WHERE p.custom = 1 AND lower(p.name) NOT IN ({SHIPPED_NAME_MARKS})"
+            " GROUP BY p.id HAVING count(DISTINCT ip.install_id) >= 5", SHIPPED_NAME_ARGS):
+        names.setdefault(row["id"], row["name"])
+    return names
+
+
+def week_grid(rows, now: int) -> list[float | None]:
+    """The usual number of players in each hour of the week, Monday 00:00 UTC first."""
+    sums, counts = [0.0] * 168, [0] * 168
+    for row in rows:
+        # The epoch began on a Thursday.
+        slot = (row["at"] // 3600 + 72) % 168
+        sums[slot] += row["n"] or 0
+        counts[slot] += 1
+    return [round(total / n, 1) if n else None for total, n in zip(sums, counts)]
+
+
+def run_groups(conn: sqlite3.Connection, port: str | None = None) -> list[dict]:
+    out, low = [], 0
+    where, args = ("AND port = ?", [port]) if port else ("", [])
+    for high, label in RUN_GROUPS:
+        cut = "seconds >= ?" + (" AND seconds < ?" if high else "")
+        edges = [low * 60] + ([high * 60] if high else [])
+        n = conn.execute(f"SELECT count(*) FROM port_run WHERE {cut} {where}",
+                         (*edges, *args)).fetchone()[0]
+        out.append({"label": label, "runs": n})
+        low = high or low
+    return out
+
+
+def stats(conn: sqlite3.Connection, now: int) -> dict:
+    """What the dashboard draws over time: people, time played, versions, records and downloads."""
+    days = day_range(now, STATS_DAYS)
+    first = days[0]
+    active = {row["day"]: row["n"] for row in conn.execute(
+        "SELECT day, count(*) AS n FROM install_day WHERE day >= ? GROUP BY day", (first,))}
+    new = {row["day"]: row["n"] for row in conn.execute(
+        "SELECT strftime('%Y-%m-%d', created_at, 'unixepoch') AS day, count(*) AS n"
+        " FROM install GROUP BY day")}
+    runs = {row["day"]: row for row in conn.execute(
+        "SELECT strftime('%Y-%m-%d', created_at, 'unixepoch') AS day, count(*) AS n,"
+        " sum(seconds) AS s, count(DISTINCT install_id) AS people FROM port_run"
+        " WHERE created_at >= ? GROUP BY day", (now - STATS_DAYS * 86400,))}
+    rated = {row["day"]: row["n"] for row in conn.execute(
+        "SELECT day, count(*) AS n FROM review WHERE day >= ? GROUP BY day", (first,))}
+    began = min([day for day in (*active, *new, *runs) if day] or [days[-1]])
+    run_began = min(runs) if runs else None
+    daily = []
+    for day in days:
+        if day < began:
+            continue
+        run = runs.get(day)
+        known = run_began is not None and day >= run_began
+        daily.append({
+            "day": day, "active": active.get(day, 0), "new": new.get(day, 0),
+            "runs": (run["n"] if run else 0) if known else None,
+            "hours": (round(run["s"] / 3600, 1) if run else 0) if known else None,
+            "players": (run["people"] if run else 0) if known else None,
+            "reviews": rated.get(day, 0)})
+
+    def top(column: str) -> dict | None:
+        row = conn.execute(
+            f"SELECT at, {column} AS n FROM snapshot ORDER BY {column} DESC, at LIMIT 1").fetchone()
+        return {"at": row["at"], "count": row["n"]} if row and row["n"] else None
+
+    best_day = max(daily, key=lambda d: d["active"], default=None)
+    best_hours = max((d for d in daily if d["hours"]), key=lambda d: d["hours"], default=None)
+    week = now - 7 * 86400
+    versions = [{"name": row["v"], "launchers": row["n"]} for row in conn.execute(
+        "SELECT app_version AS v, count(*) AS n FROM install WHERE last_seen >= ?"
+        " AND app_version <> '' GROUP BY v ORDER BY n DESC, v DESC LIMIT 12", (week,))]
+
+    names = shown_ports(conn)
+    spans: dict[str, dict] = {}
+    for key, low, high in (("now", week, now + 1), ("before", week - 7 * 86400, week)):
+        for row in conn.execute(
+                "SELECT port, count(*) AS n, sum(seconds) AS s, count(DISTINCT install_id) AS people"
+                " FROM port_run WHERE created_at >= ? AND created_at < ? GROUP BY port", (low, high)):
+            if row["port"] in names:
+                spans.setdefault(row["port"], {})[key] = {
+                    "runs": row["n"], "hours": round(row["s"] / 3600, 1), "players": row["people"]}
+    owned = {row["port"]: row["n"] for row in conn.execute(
+        "SELECT port, count(*) AS n FROM install_port GROUP BY port")}
+    back = {row["port"]: row["n"] for row in conn.execute(
+        "SELECT port, count(*) AS n FROM (SELECT port, install_id FROM port_run"
+        " GROUP BY port, install_id HAVING count(*) >= 3) GROUP BY port")}
+    tried = {row["port"]: row["n"] for row in conn.execute(
+        "SELECT port, count(DISTINCT install_id) AS n FROM port_run GROUP BY port")}
+    empty = {"runs": 0, "hours": 0, "players": 0}
+    ports = {}
+    for port_id, name in names.items():
+        span = spans.get(port_id, {})
+        ports[port_id] = {
+            "name": name, "players_ever": owned.get(port_id, 0),
+            "week": span.get("now", empty), "week_before": span.get("before", empty),
+            "stay": round(back.get(port_id, 0) * 100 / tried[port_id])
+            if tried.get(port_id, 0) >= 10 else None}
+
+    # Yesterday's line for each port, by the hour, for the small chart in the list.
+    slots = [now - now % 3600 - back_h * 3600 for back_h in range(23, -1, -1)]
+    lines: dict[str, list[int]] = {}
+    recorded = {row["h"] for row in conn.execute(
+        "SELECT DISTINCT at - at % 3600 AS h FROM snapshot WHERE at >= ? AND online > 0", (slots[0],))}
+    for row in conn.execute(
+            "SELECT port, at - at % 3600 AS h, max(playing) AS n FROM port_snapshot"
+            " WHERE at >= ? GROUP BY port, h", (slots[0],)):
+        if row["port"] in ports and row["h"] in slots:
+            lines.setdefault(row["port"], [0] * 24)[slots.index(row["h"])] = row["n"]
+    for port_id, line in lines.items():
+        ports[port_id]["day"] = [n if slots[i] in recorded else None for i, n in enumerate(line)]
+
+    return {
+        "generated_at": now,
+        "days": daily,
+        "week": week_grid(conn.execute(
+            "SELECT at, playing AS n FROM snapshot WHERE at >= ? AND online > 0",
+            (now - 28 * 86400,)), now),
+        "records": {
+            "online": top("online"), "playing": top("playing"),
+            "day": {"day": best_day["day"], "count": best_day["active"]} if best_day else None,
+            "hours": {"day": best_hours["day"], "count": best_hours["hours"]} if best_hours else None,
+            "longest_run": conn.execute("SELECT max(seconds) FROM port_run").fetchone()[0] or 0},
+        "versions": versions,
+        "lengths": run_groups(conn),
+        "ports": ports,
+        "releases": releases(),
+    }
+
+
+def port_detail(conn: sqlite3.Connection, port: str, now: int) -> dict:
+    """Everything one port page draws. A port the board does not name has no page."""
+    names = shown_ports(conn)
+    if port not in names:
+        raise Bad(404, "no such port")
+    days = day_range(now, 30)
+    runs = {row["day"]: row for row in conn.execute(
+        "SELECT strftime('%Y-%m-%d', created_at, 'unixepoch') AS day, count(*) AS n,"
+        " sum(seconds) AS s, count(DISTINCT install_id) AS people FROM port_run"
+        " WHERE port = ? AND created_at >= ? GROUP BY day", (port, now - 30 * 86400))}
+    began = conn.execute("SELECT min(created_at) FROM port_run").fetchone()[0]
+    daily = []
+    for day in days:
+        if not began or day < day_of(began):
+            continue
+        run = runs.get(day)
+        daily.append({"day": day, "runs": run["n"] if run else 0,
+                      "hours": round(run["s"] / 3600, 1) if run else 0,
+                      "players": run["people"] if run else 0})
+    peak = conn.execute("SELECT at, playing AS n FROM port_snapshot WHERE port = ?"
+                        " ORDER BY playing DESC, at LIMIT 1", (port,)).fetchone()
+    lengths = [row[0] for row in conn.execute(
+        "SELECT seconds FROM port_run WHERE port = ? ORDER BY seconds", (port,))]
+
+    rows = conn.execute("SELECT verdict, fps, gpu, os, build, created_at FROM review"
+                        " WHERE port = ?", (port,)).fetchall()
+
+    def grouped(key) -> list[dict]:
+        found: dict[str, dict] = {}
+        for row in rows:
+            name = key(row)
+            if not name:
+                continue
+            item = found.setdefault(name, {"name": name, "reviews": 0, "sum": 0, "fps": [],
+                                           "last": 0})
+            item["reviews"] += 1
+            item["sum"] += row["verdict"]
+            item["last"] = max(item["last"], row["created_at"])
+            if row["fps"] and row["fps"] > 1:
+                item["fps"].append(row["fps"])
+        return [{"name": i["name"], "reviews": i["reviews"],
+                 "verdict": round(i["sum"] / i["reviews"], 1),
+                 "fps": round(_mean(i["fps"]), 1) if i["fps"] else None, "last": i["last"]}
+                for i in found.values()]
+
+    verdict = {str(score): 0 for score in range(1, 6)}
+    for row in rows:
+        verdict[str(row["verdict"])] = verdict.get(str(row["verdict"]), 0) + 1
+    # A slot the board recorded without this port in it is a zero.
+    grid = week_grid(conn.execute(
+        "SELECT s.at AS at, coalesce(p.playing, 0) AS n FROM snapshot s"
+        " LEFT JOIN port_snapshot p ON p.at = s.at AND p.port = ?"
+        " WHERE s.at >= ? AND s.online > 0", (port, now - 28 * 86400)), now)
+    return {
+        "id": port, "name": names[port], "generated_at": now,
+        "days": daily, "week": grid, "lengths": run_groups(conn, port),
+        "median_minutes": round(lengths[len(lengths) // 2] / 60, 1) if lengths else None,
+        "longest_minutes": round(lengths[-1] / 60, 1) if lengths else None,
+        "peak": {"at": peak["at"], "count": peak["n"]} if peak else None,
+        "players_ever": conn.execute(
+            "SELECT count(*) FROM install_port WHERE port = ?", (port,)).fetchone()[0],
+        "verdict": verdict,
+        "cards": sorted(grouped(lambda r: r["gpu"]), key=lambda i: (-i["reviews"], i["name"]))[:20],
+        "systems": grouped(lambda r: r["os"]),
+        "builds": sorted(grouped(lambda r: (r["build"] or "")[:40]), key=lambda i: -i["last"])[:10],
+    }
+
+
+def all_reviews(conn: sqlite3.Connection, limit: int) -> dict:
+    """Every review of a named port, newest first, for the page that searches them."""
+    names = shown_ports(conn)
+    limit = max(1, min(limit, 1500))
+    out = [item for item in recent_reviews(conn, limit) if item["port"] in names]
+    for item in out:
+        item["name"] = names[item["port"]]
+    return {"reviews": out, "total": conn.execute("SELECT count(*) FROM review").fetchone()[0]}
 
 
 # ---------------------------------------------------------------- sessions
@@ -1793,6 +2107,44 @@ def session_shot_at(conn: sqlite3.Connection, sid: str, index: int) -> tuple[byt
 _cache_lock = threading.Lock()
 _cache: dict[str, object] = {"at": 0, "body": None}
 _hw_cache: dict[str, object] = {"at": 0, "body": None}
+_answers: dict[str, tuple[float, dict]] = {}
+_answer_locks: dict[str, threading.Lock] = {}
+
+
+def cached(name: str, conn: sqlite3.Connection, make) -> dict:
+    """One answer for everyone who asks within two minutes.
+
+    An older answer is still handed out at once while a single thread works out the next one, so
+    a reader only ever waits for the first answer after a restart.
+    """
+    with _cache_lock:
+        lock = _answer_locks.setdefault(name, threading.Lock())
+    held = _answers.get(name)
+    age = time.time() - held[0] if held else None
+    if held and age < STATS_CACHE_SECONDS:
+        return held[1]
+    if held and age < 3600:
+        if lock.acquire(blocking=False):
+            def renew() -> None:
+                try:
+                    fresh = connect()
+                    try:
+                        _answers[name] = (time.time(), make(fresh))
+                    finally:
+                        fresh.close()
+                except Exception as ex:  # noqa: BLE001 - the held answer stays in use
+                    sys.stderr.write("%s: %r\n" % (name, ex))
+                finally:
+                    lock.release()
+            threading.Thread(target=renew, daemon=True).start()
+        return held[1]
+    with lock:
+        held = _answers.get(name)
+        if held and time.time() - held[0] < STATS_CACHE_SECONDS:
+            return held[1]
+        body = make(conn)
+        _answers[name] = (time.time(), body)
+        return body
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -1814,7 +2166,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def send(self, status: int, body: dict | None = None, extra: dict | None = None):
         payload = b"" if body is None else json.dumps(body, separators=(",", ":")).encode()
+        # A month of history is a quarter of a megabyte; a browser takes it at a tenth of that.
+        packed = len(payload) > 2048 and "gzip" in (self.headers.get("Accept-Encoding") or "")
+        if packed:
+            payload = gzip.compress(payload, 5)
         self.send_response(status)
+        if packed:
+            self.send_header("Content-Encoding", "gzip")
         if body is not None:
             self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(payload)))
@@ -1823,7 +2181,7 @@ class Handler(BaseHTTPRequestHandler):
         allowed = self.origin()
         if allowed:
             self.send_header("Access-Control-Allow-Origin", allowed)
-            self.send_header("Vary", "Origin")
+        self.send_header("Vary", "Origin, Accept-Encoding")
         for key, value in (extra or {}).items():
             self.send_header(key, value)
         self.end_headers()
@@ -1884,6 +2242,14 @@ class Handler(BaseHTTPRequestHandler):
                                            "message": str(online), "color": "7B5CFF"})
                 if url.path == "/api/board":
                     return self.send(200, self.board_cached(conn))
+                if url.path == "/api/stats":
+                    return self.send(200, cached("stats", conn, lambda c: stats(c, int(time.time()))))
+                if url.path == "/api/port":
+                    port = ident((parse_qs(url.query).get("id") or [""])[0], "id", minimum=1)
+                    return self.send(200, cached(
+                        "port " + port, conn, lambda c: port_detail(c, port, int(time.time()))))
+                if url.path == "/api/reviews/all":
+                    return self.send(200, cached("reviews", conn, lambda c: all_reviews(c, 1500)))
                 if url.path == "/api/hardware":
                     return self.send(200, self.hardware_cached(conn))
                 if url.path == "/api/views":

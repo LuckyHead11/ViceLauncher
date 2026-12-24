@@ -3,94 +3,84 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Activity — Vice Board</title>
-<meta name="description" content="How many launchers were open, and which ports had people in them, over the last hour, day, week, month or all recorded data.">
+<title>Activity: Vice Board</title>
+<meta name="description" content="How many people were in the launcher and in each port, by the hour, the day and the week.">
+<meta property="og:title" content="Activity: Vice Board">
+<meta property="og:description" content="How many people were in the launcher and in each port, by the hour, the day and the week.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://luckyhead11.github.io/ViceLauncher/assets/logo.png">
+<meta name="twitter:card" content="summary">
 <meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0E1012">
 <link rel="icon" href="assets/logo.png" type="image/png">
 <link rel="apple-touch-icon" href="assets/logo.png">
-<link rel="stylesheet" href="assets/style.css?v=11">
+<link rel="stylesheet" href="assets/style.css?v=20">
 </head>
 <body>
-
+<a class="skip" href="#main">Skip to the page</a>
 <header>
   <div class="wrap">
-    <a class="wordmark" href="index.html"><img class="mark" src="assets/logo.png" alt="" width="30" height="30">ViceLauncher</a>
-    <nav>
-      <a href="index.html">Vice Board</a>
+    <a class="wordmark" href="index.html"><img src="assets/logo.png" alt="" width="32" height="32">ViceLauncher</a>
+    <nav aria-label="Pages">
+      <a href="index.html">Board</a>
+      <a href="pc.html">My PC</a>
+      <a href="compare.html">Compare</a>
+      <a href="reviews.html">Reviews</a>
       <a href="hardware.html">Hardware</a>
       <a href="history.html" aria-current="page">Activity</a>
       <a href="sessions.html">Sessions</a>
-      <a href="privacy.html">Privacy</a>
       <a href="download.html">Download</a>
-      <a href="https://github.com/LuckyHead11/ViceLauncher">GitHub</a>
     </nav>
+    <div class="live" title="Launchers open and people in a port right now"><b id="live-online">–</b> open, <b id="live-playing">–</b> playing</div>
   </div>
 </header>
-
-<main class="wrap">
-
-  <div class="list-head" style="margin-top:26px">
-    <div>
-      <h1>Activity</h1>
-      <p class="lede" id="range-note">the last day, one point every fifteen minutes</p>
-    </div>
-    <div class="right">
-      <div class="seg" role="group" aria-label="Time range">
-        <button data-range="6" aria-pressed="false">6 h</button>
-        <button data-range="24" aria-pressed="true">24 h</button>
-        <button data-range="72" aria-pressed="false">3 d</button>
-        <button data-range="168" aria-pressed="false">7 d</button>
-        <button data-range="720" aria-pressed="false" title="The last 30 days">1M</button>
-        <button data-range="full" aria-pressed="false" title="Every point the board still keeps">Full data</button>
-      </div>
-    </div>
-  </div>
-
-  <p class="note" id="hint" style="margin:0 0 14px">
-    Scroll over a chart to zoom, drag to pan, hover for the exact number.
-  </p>
-
-  <section class="panel" style="padding:18px 18px 10px">
-    <div class="chart-title">
-      <h2>In the launcher</h2>
-      <span class="note" id="online-summary">reading…</span>
-    </div>
-    <div class="legend" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:4px 0 12px">
-      <span class="line"><span class="sw" style="background:#7B5CFF"></span>Launchers open <b id="peak-open">—</b></span>
-      <span class="line"><span class="sw" style="background:#F7A8C4"></span>In a port <b id="peak-play">—</b></span>
-    </div>
-    <div class="plot" id="plot-online"></div>
-  </section>
-
-  <div class="list-head" style="margin-top:30px">
-    <div>
-      <h2 style="font-size:15px;letter-spacing:-0.01em;text-transform:none;color:var(--text)">Ports</h2>
-      <p class="lede">One line per port: how many people were inside it, busiest port first.
-        Sitting at zero is downtime.</p>
-    </div>
-  </div>
-
-  <div class="plots" id="plots">
-    <p class="note">Reading the history…</p>
-  </div>
-
-  <p class="note" style="margin-top:18px">
-    A point is written every fifteen minutes and kept for a month. 1M shows the last 30 days;
-    Full data starts at the earliest point the board still keeps. “Uptime” is the share of those
-    points with at least one person in the port; a break in a line means the board recorded nothing
-    then, not that nobody was playing.
-  </p>
-
+<main id="main">
+<div class="wrap">
+<div class="page-head"><div><h1>Activity</h1><p class="lede"><span id="range-note">Drag across a chart to zoom in. Every chart follows.</span></p></div><div class="tools"><div class="seg" id="range" role="group" aria-label="Time shown"><button data-v="6" aria-pressed="false">6 h</button><button data-v="24" aria-pressed="false">24 h</button><button data-v="72" aria-pressed="false">3 days</button><button data-v="168" aria-pressed="true">7 days</button><button data-v="all" aria-pressed="false">Everything</button></div><button class="btn" id="reset" hidden>Undo zoom</button></div></div>
+<p class="offline" id="offline" hidden>The board cannot be reached right now, so some figures are missing. Try again in a minute.</p>
+<div class="figures" id="figures" style="min-height:104px"></div>
+<section>
+<div class="head"><div><h2>Launchers open and people playing</h2></div></div>
+<div id="main-line" style="min-height:300px"></div>
+</section>
+<section>
+<div class="head"><div><h2>Windows and Linux</h2><p class="note">Launchers open on each system.</p></div></div>
+<div id="os-line" style="min-height:200px"></div>
+</section>
+<section>
+<div class="head"><div><h2>Ports against each other</h2><p class="note">Pick up to five.</p></div><div class="tools" id="pick"></div></div>
+<div id="ports-line" style="min-height:300px"></div>
+</section>
+<section class="two">
+<section>
+<div class="head"><div><h2>Each day</h2></div><div class="seg" id="measure" role="group" aria-label="What to show"><button data-v="people" aria-pressed="true">People</button><button data-v="hours" aria-pressed="false">Hours</button><button data-v="runs" aria-pressed="false">Runs</button></div></div>
+<div id="daily" style="min-height:230px"></div>
+</section>
+<section>
+<div class="head"><div><h2>Usual week</h2><p class="note">People in a port, over the last four weeks.</p></div></div>
+<div id="week" style="min-height:190px"></div>
+</section>
+</section>
+<section>
+<div class="head"><div><h2>Every port</h2><p class="note">Busiest first, for the time shown above.</p></div></div>
+<div id="each" style="min-height:600px"></div>
+</section>
+<p class="note" style="margin-top:18px">A point is written every fifteen minutes and kept for a month. When the board itself was offline the line is joined across the gap, and pointing at it says “Not recorded”.</p>
+</div>
 </main>
-
 <footer>
   <div class="wrap">
-    <span>ViceLauncher is a community launcher for the unofficial ports. Not affiliated with Rockstar Games.</span>
-    <span class="grad"></span>
+    <p>A community launcher for the unofficial ports. Not affiliated with Rockstar Games. <span id="live-at"></span></p>
+    <nav aria-label="More">
+      <a href="privacy.html">What is sent</a>
+      <a href="https://github.com/LuckyHead11/ViceLauncher">Source on GitHub</a>
+      <a href="https://github.com/LuckyHead11/ViceLauncher/issues">Report a problem</a>
+    </nav>
   </div>
 </footer>
-
-<script src="assets/history.js?v=5"></script>
-  <script src="assets/views.js?v=1" defer></script>
+<noscript><p class="wrap offline">The live figures need JavaScript. The download links and the privacy page work without it.</p></noscript>
+<script src="assets/lib.js?v=20"></script>
+<script src="assets/history.js?v=20"></script>
+<script src="assets/views.js?v=1" defer></script>
 </body>
 </html>

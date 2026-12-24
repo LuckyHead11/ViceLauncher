@@ -3,148 +3,113 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hardware — Vice Board</title>
-<meta name="description" content="Which cards, processors and memory people run the ports on, which hardware reports better frames and verdicts, and how each port does card by card.">
+<title>Hardware: Vice Board</title>
+<meta name="description" content="The graphics cards, processors, memory and systems people run the ports on, and how each one does.">
+<meta property="og:title" content="Hardware: Vice Board">
+<meta property="og:description" content="The graphics cards, processors, memory and systems people run the ports on, and how each one does.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://luckyhead11.github.io/ViceLauncher/assets/logo.png">
+<meta name="twitter:card" content="summary">
 <meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0E1012">
 <link rel="icon" href="assets/logo.png" type="image/png">
 <link rel="apple-touch-icon" href="assets/logo.png">
-<link rel="stylesheet" href="assets/style.css?v=9">
+<link rel="stylesheet" href="assets/style.css?v=20">
 </head>
 <body>
-
+<a class="skip" href="#main">Skip to the page</a>
 <header>
   <div class="wrap">
-    <a class="wordmark" href="index.html"><img class="mark" src="assets/logo.png" alt="" width="30" height="30">ViceLauncher</a>
-    <nav>
-      <a href="index.html">Vice Board</a>
+    <a class="wordmark" href="index.html"><img src="assets/logo.png" alt="" width="32" height="32">ViceLauncher</a>
+    <nav aria-label="Pages">
+      <a href="index.html">Board</a>
+      <a href="pc.html">My PC</a>
+      <a href="compare.html">Compare</a>
+      <a href="reviews.html">Reviews</a>
       <a href="hardware.html" aria-current="page">Hardware</a>
       <a href="history.html">Activity</a>
       <a href="sessions.html">Sessions</a>
-      <a href="privacy.html">Privacy</a>
       <a href="download.html">Download</a>
-      <a href="https://github.com/LuckyHead11/ViceLauncher">GitHub</a>
     </nav>
+    <div class="live" title="Launchers open and people in a port right now"><b id="live-online">–</b> open, <b id="live-playing">–</b> playing</div>
   </div>
 </header>
-
-<main class="wrap">
-
-  <div class="list-head" style="margin-top:26px">
-    <div>
-      <h1>Hardware</h1>
-      <p class="lede">Every machine that shares with the board, what is in it, and which parts report
-        the better frames and verdicts. Not only the people who leave a review.</p>
-    </div>
-    <div class="right">
-      <a class="btn" href="index.html">Back to the board</a>
-    </div>
-  </div>
-
-  <div class="hw-statgrid" id="hw-stats">
-    <div class="hw-stat"><span class="k">Launchers</span><span class="v">—</span></div>
-    <div class="hw-stat"><span class="k">Distinct cards</span><span class="v">—</span></div>
-    <div class="hw-stat"><span class="k">Distinct processors</span><span class="v">—</span></div>
-    <div class="hw-stat"><span class="k">Ports covered</span><span class="v">—</span></div>
-    <div class="hw-stat"><span class="k">Median memory</span><span class="v">—</span></div>
-    <div class="hw-stat"><span class="k">Reviews</span><span class="v">—</span></div>
-  </div>
-
-  <div class="hw-cols hw-top">
-    <section class="panel">
-      <h2>Who is playing</h2>
-      <div class="hw-split" id="hw-split"></div>
-      <div class="hw-legend" id="hw-families"></div>
-    </section>
-    <section class="panel">
-      <h2>What the numbers say</h2>
-      <div class="hw-insights" id="hw-insights"></div>
-      <p class="note" style="margin:12px 0 0">From the reviews that carried a frame rate or a verdict.
-        Small samples so far, so read them as hints rather than benchmarks.</p>
-    </section>
-  </div>
-
-  <section class="panel" style="margin-top:18px">
-    <div class="hw-table-head">
-      <div>
-        <h2>Card leaderboard</h2>
-        <p class="lede">Every card that reported in, ranked. Click a heading to sort.</p>
-      </div>
-      <input id="hw-search" class="search" type="search" placeholder="Search a card" aria-label="Search a card" autocomplete="off">
-    </div>
-    <div class="hw-scroll">
-      <table class="hw-data" id="hw-cards">
-        <tbody><tr><td class="note">Reading the launchers…</td></tr></tbody>
-      </table>
-    </div>
-  </section>
-
-  <div class="hw-cols">
-    <section class="panel">
-      <h2>Processors</h2>
-      <div class="hw-scroll">
-        <table class="hw-data" id="hw-cpus">
-          <tbody><tr><td class="note">Reading the launchers…</td></tr></tbody>
-        </table>
-      </div>
-    </section>
-    <section class="panel">
-      <h2>Fastest machines</h2>
-      <div class="hw-scroll">
-        <table class="hw-data" id="hw-fast">
-          <tbody><tr><td class="note">Reading the reviews…</td></tr></tbody>
-        </table>
-      </div>
-    </section>
-  </div>
-
-  <div class="hw-cols">
-    <section class="panel">
-      <h2>Memory</h2>
-      <div class="rank" id="hw-ram"><span class="note">Reading the launchers…</span></div>
-    </section>
-    <section class="panel">
-      <h2>Resolution</h2>
-      <div class="rank" id="hw-res"><span class="note">Reading the reviews…</span></div>
-    </section>
-  </div>
-
-  <section class="panel" style="margin-top:18px">
-    <div class="hw-table-head">
-      <div>
-        <h2>Port by port</h2>
-        <p class="lede">The machines that ran each port, and the most common parts among them.</p>
-      </div>
-    </div>
-    <div class="hw-scroll">
-      <table class="hw-data" id="hw-ports">
-        <tbody><tr><td class="note">Reading the launchers…</td></tr></tbody>
-      </table>
-    </div>
-  </section>
-
-  <section class="panel" style="margin-top:18px" id="hw-distros-panel" hidden>
-    <h2>Linux distributions</h2>
-    <div class="rank" id="hw-distros"></div>
-    <p class="note" style="margin-top:12px">Launchers that ran a port from a Linux distribution, counted
-      once per machine. Windows is not listed.</p>
-  </section>
-
-  <p class="note" style="margin-top:18px">
-    Counted across every launcher that shares, whether or not it ever left a review. A launcher counts
-    once per port it ran. Hardware names are what the launcher sent, so one card or processor can appear
-    under more than one spelling.
-  </p>
-
+<main id="main">
+<div class="wrap">
+<div class="page-head"><div><h1>Hardware</h1><p class="lede">What people run the ports on, and which parts do well. Counted from every launcher that shares, not only the ones that review.</p></div><a class="btn" href="pc.html">What runs on my PC</a></div>
+<p class="offline" id="offline" hidden>The board cannot be reached right now, so some figures are missing. Try again in a minute.</p>
+<div class="figures" id="figures" style="min-height:104px"></div>
+<section>
+<div class="head"><div><h2>Graphics cards</h2><p class="note">Click a heading to sort. Pick a card to see what runs on it.</p></div><div class="tools"><input id="find" type="search" placeholder="Find a card" aria-label="Find a card"><div class="seg" id="family" role="group" aria-label="Maker"><button data-v="" aria-pressed="true">All</button><button data-v="NVIDIA" aria-pressed="false">NVIDIA</button><button data-v="AMD" aria-pressed="false">AMD</button><button data-v="Intel" aria-pressed="false">Intel</button></div></div></div>
+<div id="cards" style="min-height:560px"></div>
+</section>
+<section class="three">
+<section>
+<div class="head"><div><h2>Makers</h2><p class="note">Share of graphics cards.</p></div></div>
+<div id="makers"></div>
+</section>
+<section>
+<div class="head"><div><h2>Card series</h2><p class="note">Launchers with each series.</p></div></div>
+<div id="series"></div>
+</section>
+<section>
+<div class="head"><div><h2>Frame rate by series</h2><p class="note">Average from reviews, five or more.</p></div></div>
+<div id="series-fps"></div>
+</section>
+</section>
+<section class="three">
+<section>
+<div class="head"><div><h2>Memory</h2><p class="note">Rounded to the size that was bought.</p></div></div>
+<div id="ram"></div>
+</section>
+<section>
+<div class="head"><div><h2>Resolution</h2><p class="note">Reviews that gave one, with the average frame rate.</p></div></div>
+<div id="resolutions"></div>
+</section>
+<section>
+<div class="head"><div><h2>Linux distributions</h2><p class="note">Machines that ran a port.</p></div></div>
+<div id="distros"></div>
+</section>
+</section>
+<section class="two">
+<section>
+<div class="head"><div><h2>Processors</h2></div></div>
+<div id="cpus" style="min-height:400px"></div>
+</section>
+<section>
+<div class="head"><div><h2>Fastest machines</h2><p class="note">Highest frame rates in reviews.</p></div></div>
+<div id="fastest" style="min-height:400px"></div>
+</section>
+</section>
+<section class="two">
+<section>
+<div class="head"><div><h2>Common pairs</h2><p class="note">The card and processor most often found together.</p></div></div>
+<div id="pairs" style="min-height:300px"></div>
+</section>
+<section>
+<div class="head"><div><h2>What stands out</h2><p class="note">Small samples, so read these as hints.</p></div></div>
+<ul class="plain" id="insights"></ul>
+</section>
+</section>
+<section>
+<div class="head"><div><h2>Port by port</h2><p class="note">The most common parts among the machines that ran each port.</p></div></div>
+<div id="ports" style="min-height:500px"></div>
+</section>
+</div>
 </main>
-
 <footer>
   <div class="wrap">
-    <span>ViceLauncher is a community launcher for the unofficial ports. Not affiliated with Rockstar Games.</span>
-    <span class="grad"></span>
+    <p>A community launcher for the unofficial ports. Not affiliated with Rockstar Games. <span id="live-at"></span></p>
+    <nav aria-label="More">
+      <a href="privacy.html">What is sent</a>
+      <a href="https://github.com/LuckyHead11/ViceLauncher">Source on GitHub</a>
+      <a href="https://github.com/LuckyHead11/ViceLauncher/issues">Report a problem</a>
+    </nav>
   </div>
 </footer>
-
-<script src="assets/hardware.js"></script>
-  <script src="assets/views.js?v=1" defer></script>
+<noscript><p class="wrap offline">The live figures need JavaScript. The download links and the privacy page work without it.</p></noscript>
+<script src="assets/lib.js?v=20"></script>
+<script src="assets/hardware.js?v=20"></script>
+<script src="assets/views.js?v=1" defer></script>
 </body>
 </html>

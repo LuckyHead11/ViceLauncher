@@ -3,146 +3,124 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Port — Vice Board</title>
+<title>Port: Vice Board</title>
+<meta name="description" content="How one port runs: players, reviews, hardware, builds and time played.">
+<meta property="og:title" content="Port: Vice Board">
+<meta property="og:description" content="How one port runs: players, reviews, hardware, builds and time played.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://luckyhead11.github.io/ViceLauncher/assets/logo.png">
+<meta name="twitter:card" content="summary">
 <meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0E1012">
 <link rel="icon" href="assets/logo.png" type="image/png">
 <link rel="apple-touch-icon" href="assets/logo.png">
-<link rel="stylesheet" href="assets/style.css?v=9">
+<link rel="stylesheet" href="assets/style.css?v=20">
 </head>
 <body>
-
+<a class="skip" href="#main">Skip to the page</a>
 <header>
   <div class="wrap">
-    <a class="wordmark" href="index.html"><img class="mark" src="assets/logo.png" alt="" width="30" height="30">ViceLauncher</a>
-    <nav>
-      <a href="index.html">Vice Board</a>
+    <a class="wordmark" href="index.html"><img src="assets/logo.png" alt="" width="32" height="32">ViceLauncher</a>
+    <nav aria-label="Pages">
+      <a href="index.html">Board</a>
+      <a href="pc.html">My PC</a>
+      <a href="compare.html">Compare</a>
+      <a href="reviews.html">Reviews</a>
       <a href="hardware.html">Hardware</a>
       <a href="history.html">Activity</a>
       <a href="sessions.html">Sessions</a>
-      <a href="privacy.html">Privacy</a>
       <a href="download.html">Download</a>
-      <a href="https://github.com/LuckyHead11/ViceLauncher">GitHub</a>
     </nav>
+    <div class="live" title="Launchers open and people in a port right now"><b id="live-online">–</b> open, <b id="live-playing">–</b> playing</div>
   </div>
 </header>
-
-<main class="wrap">
-
-  <div class="port-head">
-    <div>
-      <h1 id="port-title">Reading…</h1>
-      <p class="lede" id="port-meta">reading the board</p>
-      <div id="port-gpu" style="margin-top:9px"></div>
-    </div>
-    <div class="side-ring">
-      <div class="score">
-        <span class="num" id="port-ring">—</span>
-        <span class="label">average verdict</span>
-      </div>
-      <a class="btn" href="index.html">All ports</a>
-    </div>
-  </div>
-
-  <div class="layout" style="margin-top:26px">
-
-    <section>
-      <div class="list-head">
-        <div>
-          <h1 style="font-size:15px">Recent reviews</h1>
-          <p class="lede">The last fifteen days, newest first. Each one shows the machine it ran on.</p>
-        </div>
-      </div>
-      <div class="panel" id="reviews">
-        <p class="note">Reading reviews…</p>
-      </div>
-
-      <div class="list-head" id="port-sessions-head" style="margin-top:26px; display:none">
-        <div>
-          <h1 style="font-size:15px">Shared sessions</h1>
-          <p class="lede">Play reports someone shared from this port. The first two minutes are left out of the figures.</p>
-        </div>
-        <a class="btn" id="port-sessions-all" href="sessions.html" style="margin-left:auto">All sessions</a>
-      </div>
-      <div class="panel" id="port-sessions" hidden></div>
-    </section>
-
-    <aside class="side">
-      <div class="panel">
-        <h2>How it was rated</h2>
-        <div class="dist" id="dist"><span class="note">reading…</span></div>
-      </div>
-
-      <div class="panel">
-        <h2>Time played</h2>
-        <div class="big" id="port-hours">—</div>
-        <div class="note" id="port-hours-note">hours across every sharing launcher</div>
-      </div>
-
-      <div class="panel">
-        <h2>In this port right now</h2>
-        <div class="big" id="port-playing">—</div>
-        <div class="note" id="port-playing-note">playing this moment</div>
-        <div class="legend">
-          <span class="line"><span class="sw" style="background:#5B8DEF"></span>Windows <b id="port-win">—</b></span>
-          <span class="line"><span class="sw" style="background:#F2508C"></span>Linux <b id="port-lin">—</b></span>
-        </div>
-      </div>
-
-      <div class="panel">
-        <h2>Machines that ran it</h2>
-        <p class="note" style="margin:0 0 10px">Every sharing launcher, counted once per machine.</p>
-        <div class="mini">GPU</div>
-        <div class="rank" id="hw-gpu"><span class="note">no machines yet</span></div>
-        <div class="mini">CPU</div>
-        <div class="rank" id="hw-cpu"><span class="note">no machines yet</span></div>
-        <div class="mini">RAM</div>
-        <div class="rank" id="hw-ram"><span class="note">no machines yet</span></div>
-      </div>
-
-      <div class="panel">
-        <h2>Reviews per day</h2>
-        <div class="chart" id="port-chart"></div>
-        <p class="chart-caption" id="port-chart-caption">last two weeks</p>
-      </div>
-      <div class="panel" id="downloads-panel" hidden>
-        <h2>Download</h2>
-        <div class="downloads" id="downloads"></div>
-        <p class="note" style="margin:10px 0 0">
-          Hosted here because this build has no public repository. The launcher installs it for you;
-          these are the same files.
-        </p>
-      </div>
-      <div class="panel">
-        <h2>How far people got</h2>
-        <div class="dist" id="stages"><span class="note">reading…</span></div>
-      </div>
-      <div class="panel" id="distros-panel" hidden>
-        <h2>Linux distros</h2>
-        <div class="dist" id="distros"><span class="note">reading…</span></div>
-        <p class="note" style="margin-top:12px">
-          Launchers that ran this port, counted once per machine per distribution. Windows is not listed.
-        </p>
-      </div>
-      <div class="panel">
-        <h2>What went wrong</h2>
-        <div class="issues" id="issue-list" style="margin-top:10px"><span class="note">reading…</span></div>
-        <p class="note" style="margin-top:12px">
-          Counted across every review of this port. A port can be playable and still stutter.
-        </p>
-      </div>
-    </aside>
-  </div>
-
+<main id="main">
+<div class="wrap">
+<div class="page-head"><div><h1 id="name">Reading…</h1><p class="lede" id="about">&nbsp;</p></div>
+<div class="tools" id="actions"></div></div>
+<p class="offline" id="offline" hidden>The board cannot be reached right now, so some figures are missing. Try again in a minute.</p>
+<div id="found">
+<div class="figures" id="figures" style="min-height:104px"></div>
+<section>
+<div class="head"><div><h2>Players</h2><p class="note"><span id="day-note">The last 30 days.</span></p></div><div class="seg" id="measure" role="group" aria-label="What to show"><button data-v="players" aria-pressed="true">Players</button><button data-v="hours" aria-pressed="false">Hours</button><button data-v="runs" aria-pressed="false">Runs</button></div></div>
+<div id="days" style="min-height:230px"></div>
+</section>
+<section class="two">
+<section>
+<div class="head"><div><h2>When people play it</h2><p class="note">Usual number of players, over the last four weeks.</p></div></div>
+<div id="week" style="min-height:190px"></div>
+</section>
+<section>
+<div class="head"><div><h2>How long a run lasts</h2><p class="note">Every finished run, by length.</p></div></div>
+<div id="lengths" style="min-height:190px"></div>
+</section>
+</section>
+<section class="wide">
+<div class="stack">
+<section>
+<div class="head"><div><h2>By graphics card</h2><p class="note">From reviews. Find your own card to see how it does here.</p></div><input id="card-find" type="search" placeholder="Find a card" aria-label="Find a card"></div>
+<div id="cards" style="min-height:240px"></div>
+</section>
+<section>
+<div class="head"><div><h2>Reviews</h2><p class="note"><span id="review-note">Newest first.</span></p></div><div class="seg" id="review-os" role="group" aria-label="System"><button data-v="" aria-pressed="true">All</button><button data-v="windows" aria-pressed="false">Windows</button><button data-v="linux" aria-pressed="false">Linux</button></div></div>
+<div id="reviews" style="min-height:300px"></div><button class="btn more" id="review-more" hidden>Show more</button>
+</section>
+<div id="sessions-box" hidden><section>
+<div class="head"><div><h2>Shared sessions</h2><p class="note">Measured runs players chose to share.</p></div></div>
+<div id="sessions"></div>
+</section></div>
+</div>
+<div class="stack">
+<section>
+<div class="head"><div><h2>Verdicts</h2></div></div>
+<div id="spread"></div>
+</section>
+<section>
+<div class="head"><div><h2>What goes wrong</h2><p class="note">Problems named in reviews.</p></div></div>
+<div id="issues"></div>
+</section>
+<section>
+<div class="head"><div><h2>How far people get</h2></div></div>
+<div id="stages"></div>
+</section>
+<div id="watch-box" hidden><section>
+<div class="head"><div><h2>Tested by PortWatch</h2><p class="note"><span id="watch-note"></span></p></div></div>
+<div id="watch"></div>
+</section></div>
+<div id="systems-box"><section>
+<div class="head"><div><h2>Windows and Linux</h2></div></div>
+<div id="systems"></div>
+</section></div>
+<div id="builds-box" hidden><section>
+<div class="head"><div><h2>Builds reviewed</h2><p class="note">Newest reviews first.</p></div></div>
+<div id="builds"></div>
+</section></div>
+<div id="distros-box" hidden><section>
+<div class="head"><div><h2>Linux distributions</h2><p class="note">Machines that ran it.</p></div></div>
+<div id="distros"></div>
+</section></div>
+<div id="files-box" hidden><section>
+<div class="head"><div><h2>Files</h2><p class="note">This build has no public repository, so the board hosts it. The launcher installs it for you.</p></div></div>
+<div id="files"></div>
+</section></div>
+</div>
+</section>
+</div>
+</div>
 </main>
-
 <footer>
   <div class="wrap">
-    <span>Reviews are one per person, per port, per day. They are published as written and carry no name.</span>
-    <span class="grad"></span>
+    <p>A community launcher for the unofficial ports. Not affiliated with Rockstar Games. <span id="live-at"></span></p>
+    <nav aria-label="More">
+      <a href="privacy.html">What is sent</a>
+      <a href="https://github.com/LuckyHead11/ViceLauncher">Source on GitHub</a>
+      <a href="https://github.com/LuckyHead11/ViceLauncher/issues">Report a problem</a>
+    </nav>
   </div>
 </footer>
-
-<script src="assets/board.js?v=3"></script>
-  <script src="assets/views.js?v=1" defer></script>
+<noscript><p class="wrap offline">The live figures need JavaScript. The download links and the privacy page work without it.</p></noscript>
+<script src="assets/lib.js?v=20"></script>
+<script src="assets/port.js?v=20"></script>
+<script src="assets/views.js?v=1" defer></script>
 </body>
 </html>

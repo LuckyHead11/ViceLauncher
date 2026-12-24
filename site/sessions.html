@@ -3,162 +3,81 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sessions — Vice Board</title>
-<meta name="description" content="Shared play sessions from ViceLauncher: frame rate, 1% lows, time in each band, memory and the machine each run used.">
+<title>Sessions: Vice Board</title>
+<meta name="description" content="Measured play sessions that players shared: frame rate, lows, memory and screenshots.">
+<meta property="og:title" content="Sessions: Vice Board">
+<meta property="og:description" content="Measured play sessions that players shared: frame rate, lows, memory and screenshots.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://luckyhead11.github.io/ViceLauncher/assets/logo.png">
+<meta name="twitter:card" content="summary">
 <meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0E1012">
 <link rel="icon" href="assets/logo.png" type="image/png">
 <link rel="apple-touch-icon" href="assets/logo.png">
-<link rel="stylesheet" href="assets/style.css?v=12">
+<link rel="stylesheet" href="assets/style.css?v=20">
 </head>
 <body>
-
+<a class="skip" href="#main">Skip to the page</a>
 <header>
   <div class="wrap">
-    <a class="wordmark" href="index.html"><img class="mark" src="assets/logo.png" alt="" width="30" height="30">ViceLauncher</a>
-    <nav>
-      <a href="index.html">Vice Board</a>
+    <a class="wordmark" href="index.html"><img src="assets/logo.png" alt="" width="32" height="32">ViceLauncher</a>
+    <nav aria-label="Pages">
+      <a href="index.html">Board</a>
+      <a href="pc.html">My PC</a>
+      <a href="compare.html">Compare</a>
+      <a href="reviews.html">Reviews</a>
       <a href="hardware.html">Hardware</a>
       <a href="history.html">Activity</a>
       <a href="sessions.html" aria-current="page">Sessions</a>
-      <a href="privacy.html">Privacy</a>
       <a href="download.html">Download</a>
-      <a href="https://github.com/LuckyHead11/ViceLauncher">GitHub</a>
     </nav>
+    <div class="live" title="Launchers open and people in a port right now"><b id="live-online">–</b> open, <b id="live-playing">–</b> playing</div>
   </div>
 </header>
-
-<main class="wrap sessions-page">
-
-  <div class="sessions-hero">
-    <div class="sessions-hero-copy">
-      <span class="eyebrow">Vice Board · shared runs</span>
-      <h1>Sessions</h1>
-      <p class="lede">Every run a player shared: how the port actually performed, where the frames fell, and which machine it ran on.</p>
-    </div>
-  </div>
-
-  <div class="sessions-toolbar" role="group" aria-label="Filters">
-    <label class="field"><span>Port</span>
-      <select id="port-filter" class="select"><option value="">All ports</option></select>
-    </label>
-    <label class="field"><span>System</span>
-      <select id="os-filter" class="select">
-        <option value="">Windows and Linux</option>
-        <option value="windows">Windows only</option>
-        <option value="linux">Linux only</option>
-      </select>
-    </label>
-    <label class="field"><span>Range</span>
-      <select id="range-filter" class="select">
-        <option value="">All time</option>
-        <option value="90">Last 90 days</option>
-        <option value="30">Last 30 days</option>
-        <option value="7">Last 7 days</option>
-      </select>
-    </label>
-    <label class="field"><span>Sort</span>
-      <select id="sort-filter" class="select">
-        <option value="new">Newest first</option>
-        <option value="avg">Best average</option>
-        <option value="low">Best 1% low</option>
-        <option value="long">Longest run</option>
-      </select>
-    </label>
-  </div>
-
-  <section class="sessions-summary" aria-label="Shared session totals">
-    <div class="sum-card">
-      <span class="k">Shared runs</span>
-      <span class="v" id="sum-runs">—</span>
-      <span class="n" id="sum-ports">reading…</span>
-    </div>
-    <div class="sum-card">
-      <span class="k">Time played</span>
-      <span class="v" id="sum-played">—</span>
-      <span class="n" id="sum-played-note">in these sessions</span>
-    </div>
-    <div class="sum-card">
-      <span class="k">Average fps</span>
-      <span class="v" id="sum-fps">—</span>
-      <span class="n" id="sum-fps-note">weighted by run length</span>
-    </div>
-    <div class="sum-card">
-      <span class="k">1% low</span>
-      <span class="v" id="sum-low">—</span>
-      <span class="n" id="sum-low-note">slowest frames, averaged</span>
-    </div>
-    <div class="sum-card">
-      <span class="k">Systems</span>
-      <span class="v" id="sum-systems">—</span>
-      <span class="sys-split" id="sum-split" aria-hidden="true">
-        <span class="win"></span><span class="lin"></span>
-      </span>
-      <span class="n" id="sum-system-note">Windows and Linux</span>
-    </div>
-  </section>
-
-  <section class="sessions-section">
-    <div class="section-head">
-      <div>
-        <h2>Ports with shared runs</h2>
-        <p class="note">Sorted by average frame rate. Pick a port to filter the runs below.</p>
-      </div>
-      <span class="section-note" id="port-note">reading…</span>
-    </div>
-    <div id="port-grid" class="port-list" aria-live="polite"></div>
-  </section>
-
-  <section class="sessions-section">
-    <div class="section-head">
-      <div>
-        <h2>Recent sessions</h2>
-        <p class="note">Each card is one run. Open it for the full frame history, bands and screenshots.</p>
-      </div>
-      <span class="section-note" id="list-note"></span>
-    </div>
-    <div id="session-list" class="session-feed" aria-live="polite"></div>
-    <div class="feed-more">
-      <button class="btn" id="show-more" type="button" hidden>Show more sessions</button>
-    </div>
-  </section>
-
-  <section id="detail-panel" class="session-detail" hidden>
-    <div class="detail-head">
-      <div class="detail-title">
-        <span class="eyebrow" id="detail-eyebrow">Shared session</span>
-        <h2 id="detail-title">Session</h2>
-      </div>
-      <div class="detail-actions">
-        <button class="btn" id="detail-copy" type="button">Copy link</button>
-        <button class="btn" id="detail-close" type="button">Close</button>
-      </div>
-    </div>
-    <div id="detail"></div>
-  </section>
-
-  <details class="sessions-notes">
-    <summary>How these numbers are measured</summary>
-    <div>
-      <p>Only a session someone pressed Share on appears here. The first two minutes are left out of its
-        figures; a shorter run reports the whole session.</p>
-      <p>Peak memory is the port process's working set; peak RAM and VRAM are the whole machine's. 5% and
-        1% lows are the frame rates under which the slowest 5% and 1% of readings sat. The summary's
-        average is weighted by how long each run lasted, so a short run cannot outvote a long one.</p>
-      <p>Windows and Linux reports carry the same fields, so a port's numbers compare directly. Screenshots
-        appear only when the player ticked them in the share window.</p>
-    </div>
-  </details>
-
+<main id="main">
+<div class="wrap">
+<div class="page-head"><div><h1>Sessions</h1><p class="lede">Measured runs that players chose to share: how the frame rate held up, and on which machine.</p></div></div>
+<p class="offline" id="offline" hidden>The board cannot be reached right now, so some figures are missing. Try again in a minute.</p>
+<div class="tools">
+  <label class="field">Port<select id="port"><option value="">All ports</option></select></label>
+  <label class="field">System<select id="os"><option value="">Both</option><option value="windows">Windows</option><option value="linux">Linux</option></select></label>
+  <label class="field">When<select id="when"><option value="">Any time</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select></label>
+  <label class="field">Machine<input id="q" type="search" placeholder="Card or processor"></label>
+</div>
+<div class="figures" id="figures" style="margin-top:24px;min-height:104px"></div>
+<section id="detail" hidden></section>
+<section>
+<div class="head"><div><h2>Runs</h2><p class="note"><span id="count">Pick one to see its frame rate from start to finish.</span></p></div></div>
+<div id="list" style="min-height:560px"></div>
+</section>
+<section class="two">
+<section>
+<div class="head"><div><h2>By port</h2><p class="note">Average of the shared runs.</p></div></div>
+<div id="ports" style="min-height:260px"></div>
+</section>
+<section>
+<div class="head"><div><h2>Screenshots</h2><p class="note">From the runs above.</p></div></div>
+<div class="shots" id="shots"></div>
+</section>
+</section>
+<section>
+<details class="ask"><summary>How these figures are measured</summary><p>Only a run someone pressed Share on is here. The first two minutes are left out, unless the run was shorter than that. The 5% and 1% lows are the frame rates the slowest 5% and 1% of readings stayed under. Averages over several runs count long runs for more.</p></details>
+</section>
+</div>
 </main>
-
 <footer>
   <div class="wrap">
-    <span>ViceLauncher is a community launcher for the unofficial ports. Not affiliated with Rockstar Games.</span>
-    <span class="grad"></span>
+    <p>A community launcher for the unofficial ports. Not affiliated with Rockstar Games. <span id="live-at"></span></p>
+    <nav aria-label="More">
+      <a href="privacy.html">What is sent</a>
+      <a href="https://github.com/LuckyHead11/ViceLauncher">Source on GitHub</a>
+      <a href="https://github.com/LuckyHead11/ViceLauncher/issues">Report a problem</a>
+    </nav>
   </div>
 </footer>
-
-<script src="assets/sessions.js?v=7"></script>
-  <script src="assets/views.js?v=1" defer></script>
+<noscript><p class="wrap offline">The live figures need JavaScript. The download links and the privacy page work without it.</p></noscript>
+<script src="assets/lib.js?v=20"></script>
+<script src="assets/sessions.js?v=20"></script>
+<script src="assets/views.js?v=1" defer></script>
 </body>
 </html>

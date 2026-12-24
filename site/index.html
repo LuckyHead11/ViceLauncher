@@ -3,257 +3,112 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Vice Board — how the ports are running</title>
-<meta name="description" content="Live counts of people running ViceLauncher's ports, which port they are in, what they run on, and how each port performed.">
-<meta property="og:title" content="Vice Board">
-<meta property="og:description" content="Who is in each GTA VI port right now, what they run on, and how it ran.">
+<title>ViceLauncher: play the community ports</title>
+<meta name="description" content="Download ViceLauncher for Windows and Linux, and see live which ports people are playing, how well they run and on what hardware.">
+<meta property="og:title" content="ViceLauncher: play the community ports">
+<meta property="og:description" content="Download ViceLauncher for Windows and Linux, and see live which ports people are playing, how well they run and on what hardware.">
 <meta property="og:type" content="website">
+<meta property="og:image" content="https://luckyhead11.github.io/ViceLauncher/assets/logo.png">
 <meta name="twitter:card" content="summary">
 <meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0E1012">
 <link rel="icon" href="assets/logo.png" type="image/png">
 <link rel="apple-touch-icon" href="assets/logo.png">
-<link rel="stylesheet" href="assets/style.css?v=9">
+<link rel="stylesheet" href="assets/style.css?v=20">
 </head>
 <body>
-
+<a class="skip" href="#main">Skip to the page</a>
 <header>
   <div class="wrap">
-    <a class="wordmark" href="index.html"><img class="mark" src="assets/logo.png" alt="" width="30" height="30">ViceLauncher</a>
-    <nav>
-      <a href="index.html" aria-current="page">Vice Board</a>
+    <a class="wordmark" href="index.html"><img src="assets/logo.png" alt="" width="32" height="32">ViceLauncher</a>
+    <nav aria-label="Pages">
+      <a href="index.html" aria-current="page">Board</a>
+      <a href="pc.html">My PC</a>
+      <a href="compare.html">Compare</a>
+      <a href="reviews.html">Reviews</a>
       <a href="hardware.html">Hardware</a>
       <a href="history.html">Activity</a>
       <a href="sessions.html">Sessions</a>
-      <a href="privacy.html">Privacy</a>
       <a href="download.html">Download</a>
-      <a href="https://github.com/LuckyHead11/ViceLauncher">GitHub</a>
     </nav>
+    <div class="live" title="Launchers open and people in a port right now"><b id="live-online">–</b> open, <b id="live-playing">–</b> playing</div>
   </div>
 </header>
-
-<div class="status">
+<main id="main">
+<div class="front">
   <div class="wrap">
-    <span><span class="dot"></span> <b id="st-online">—</b> online</span>
-    <span><b id="st-playing">—</b> in a port</span>
-    <span id="st-custom-wrap" hidden><b id="st-custom">0</b> on custom runners</span>
-    <span class="right" id="st-updated">reading the board</span>
+    <div>
+      <h1>Play the community ports.</h1>
+      <p class="lede">ViceLauncher finds your game, shows which ports your PC can run, installs them without touching the game's own files, and keeps them up to date.</p>
+      <div class="get">
+        <a class="btn primary large" id="get" href="https://github.com/LuckyHead11/ViceLauncher/releases/latest">Download ViceLauncher</a>
+        <a class="btn large" href="download.html">All downloads</a>
+      </div>
+      <p class="note" id="get-note">Free, for Windows and Linux.</p>
+    </div>
+    <div class="now">
+      <div><b id="now-online">–</b><span>launchers open</span></div>
+      <div><b id="now-playing">–</b><span>in a port right now</span></div>
+    </div>
+  </div>
+  <div class="wrap skyline" style="display:block;padding-block:0">
+    <div id="skyline" style="min-height:190px"></div>
+    <div class="skyline-foot"><span id="skyline-note">The last 24 hours</span><a href="history.html">All activity</a></div>
   </div>
 </div>
-
-<main class="wrap">
-
-  <div class="board-stats" id="board-stats" aria-label="The board right now">
-    <div class="board-stat">
-      <span class="v" id="stat-playing">—</span>
-      <span class="sub" id="stat-playing-sub">players inside a port right now</span>
-    </div>
-    <div class="board-stat">
-      <span class="v" id="stat-hours">—</span>
-      <span class="rate" id="stat-hours-rate" hidden></span>
-      <span class="sub">hours played across every sharing launcher</span>
-      <span class="sub" id="stat-hours-years">That's over — years</span>
-    </div>
-    <div class="board-stat">
-      <span class="v" id="stat-installs">—</span>
-      <span class="sub">launchers that have pinged the board</span>
-    </div>
-  </div>
-
-  <section class="today-panel" aria-label="Launchers today">
-    <div class="today-head">
-      <div class="today-title">
-        <h2>Today</h2>
-        <span class="today-date" id="today-date">—</span>
-      </div>
-      <span class="note">Everyone who opened ViceLauncher on this day</span>
-      <div class="today-active">
-        <span class="v" id="today-active">—</span>
-        <span class="sub">active today</span>
-      </div>
-    </div>
-    <div class="today-grid">
-      <div class="today-cell new">
-        <span class="v" id="today-new">—</span>
-        <span class="label">New today</span>
-        <span class="sub">First opened the launcher today</span>
-      </div>
-      <div class="today-cell back">
-        <span class="v" id="today-returning">—</span>
-        <span class="label">Back again</span>
-        <span class="sub">Opened today, first seen before today</span>
-      </div>
-    </div>
-    <div class="today-bar" aria-hidden="true">
-      <span id="today-bar-new"></span><span id="today-bar-back"></span>
-    </div>
-    <div class="today-legend">
-      <span><i class="dot new"></i>New today</span>
-      <span><i class="dot back"></i>Back again</span>
-    </div>
-  </section>
-
-  <div class="board-extras" aria-label="More from the board">
-    <div class="board-extra">
-      <span class="x" id="stat-deck">—</span>
-      <span class="sub" id="stat-deck-sub">Steam Decks in the launcher right now</span>
-    </div>
-    <div class="board-extra">
-      <span class="x" id="stat-session">–</span>
-      <span class="sub">average time in one run, from every sharing launcher</span>
-    </div>
-    <div class="board-extra">
-      <span class="x" id="stat-views">–</span>
-      <span class="sub" id="stat-views-sub">pages opened on this site today</span>
-    </div>
-  </div>
-
-  <div class="promo">
-    <div>
-      <strong>Get ViceLauncher</strong>
-      <span class="note">Windows and Linux · 2.6.5 is out; installer, portable zip and Linux packages are on GitHub</span>
-    </div>
-    <a class="btn primary" href="download.html">Download</a>
-  </div>
-
-  <div class="viewrow">
-    <a class="btn" href="hardware.html">Hardware</a>
-    <a class="btn" href="history.html">Activity</a>
-        <a class="btn" href="sessions.html">Sessions</a>
-    <a class="btn" href="port.html?id=whiplash-nvidia">A port page</a>
-  </div>
-
-  <div class="layout">
-
-    <section>
-      <div class="list-head">
-        <div>
-          <h1>Ports</h1>
-          <p class="lede" id="count">reading…</p>
-        </div>
-        <div class="right">
-          <input id="search" class="search" type="search" placeholder="Search ports" aria-label="Search ports" autocomplete="off">
-          <div class="seg" role="group" aria-label="GPU family">
-            <button data-gpu="all" aria-pressed="true">All</button>
-            <button data-gpu="NVIDIA" aria-pressed="false">NVIDIA</button>
-            <button data-gpu="AMD" aria-pressed="false">AMD</button>
-          </div>
-          <div class="seg" role="group" aria-label="Sort ports">
-            <button data-sort="playing" aria-pressed="false">Playing</button>
-            <button data-sort="progress" aria-pressed="false">Progress</button>
-            <button data-sort="verdict" aria-pressed="true">Verdict</button>
-            <button data-sort="reviews" aria-pressed="false">Reviews</button>
-            <button data-sort="name" aria-pressed="false">Name</button>
-          </div>
-        </div>
-      </div>
-
-      <p class="note" id="offline" hidden style="color:#C9A227;margin:0 0 10px">
-        The board cannot be reached right now, so these numbers are missing.
-      </p>
-
-      <div class="list" id="ports">
-        <div class="empty">Reading the board…</div>
-      </div>
-
-      <p class="note" style="margin-top:10px">
-        Every port with a page on the board is here, whether or not anyone is playing. Playing counts
-        launchers that named it in the last five minutes; the verdict is the mean of its reviews, out
-        of five.
-      </p>
-
-      <div class="list-head" style="margin-top:34px">
-        <div>
-          <h2 style="font-size:15px;letter-spacing:-0.01em;text-transform:none;color:var(--text)">Latest reviews</h2>
-          <p class="lede">The newest ones, from any port.</p>
-        </div>
-      </div>
-      <div class="panel" id="recent">
-        <p class="note">Reading reviews…</p>
-      </div>
-    </section>
-
-    <aside class="side">
-
-      <div class="panel">
-        <h2>Online</h2>
-        <div class="big" id="online">—</div>
-        <div class="note" id="online-note">launchers seen in the last ten minutes</div>
-        <div class="split">
-          <i class="win" id="split-win" style="width:0%"></i>
-          <i class="lin" id="split-lin" style="width:0%"></i>
-        </div>
-        <div class="legend">
-          <span class="line"><span class="sw" style="background:#5B8DEF"></span>Windows <b id="sys-win">—</b></span>
-          <span class="line"><span class="sw" style="background:#F2508C"></span>Linux <b id="sys-lin">—</b></span>
-        </div>
-      </div>
-
-      <div class="panel">
-        <h2>In a port</h2>
-        <div class="big" id="playing">—<span class="sub" id="playing-sub"></span></div>
-        <div class="note" id="playing-note">playing this moment</div>
-      </div>
-
-      <div class="panel">
-        <h2>Reviews</h2>
-        <div class="big" id="reviews">—<span class="sub" id="reviews-sub"></span></div>
-        <div class="chart" id="chart"></div>
-        <p class="chart-caption" id="chart-caption">last two weeks, reviews per day</p>
-      </div>
-
-      <div class="panel">
-        <h2>Most common GPU</h2>
-        <div class="rank" id="rank-gpu"></div>
-      </div>
-
-      <div class="panel">
-        <h2>Most common CPU</h2>
-        <div class="rank" id="rank-cpu"></div>
-      </div>
-
-      <div class="panel">
-        <h2>Most common RAM</h2>
-        <div class="rank" id="rank-ram"></div>
-      </div>
-
-      <div class="panel">
-        <h2>How reviews land</h2>
-        <div class="rank" id="verdict-spread"></div>
-        <p class="note" style="margin-top:10px">
-          Every review is one to five: Broken, Poor, Playable, Good, Great.
-        </p>
-      </div>
-
-      <div class="panel">
-        <h2>What is sent</h2>
-        <p class="note" style="margin-top:8px">
-          CPU, RAM and GPU, on Linux the distribution, the port, and how it ran - only from people who said yes.
-          <a href="privacy.html" style="color:#A78BFF">Every field is listed here.</a>
-        </p>
-      </div>
-
-    </aside>
-  </div>
-
-
-  <noscript>
-    <p class="note" style="margin-top:20px">
-      The board needs JavaScript to read the counts. The
-      <a href="download.html" style="color:#A78BFF">download page</a> and the
-      <a href="privacy.html" style="color:#A78BFF">privacy page</a> work without it.
-    </p>
-  </noscript>
-
+<div class="wrap">
+<p class="offline" id="offline" hidden>The board cannot be reached right now, so some figures are missing. Try again in a minute.</p>
+<div class="figures" id="figures" style="min-height:104px;border-top:0"></div>
+<section>
+<div class="head"><div><h2>Ports</h2><p class="note"><span id="ports-note">Every port the launcher knows. Click a heading to sort.</span></p></div><div class="tools">
+  <input id="find" type="search" placeholder="Find a port" aria-label="Find a port">
+  <div class="seg" id="gpu" role="group" aria-label="Graphics card"><button data-v="" aria-pressed="true">Any card</button><button data-v="NVIDIA" aria-pressed="false">NVIDIA</button><button data-v="AMD" aria-pressed="false">AMD</button><button data-v="INTEL" aria-pressed="false">Intel</button></div>
+</div></div>
+<div id="ports" style="min-height:600px"></div>
+</section>
+<section class="two">
+<section>
+<div class="head"><div><h2>When people play</h2><p class="note">Usual number of people in a port, over the last four weeks.</p></div></div>
+<div id="week" style="min-height:190px"></div>
+</section>
+<section>
+<div class="head"><div><h2>Launchers opened each day</h2><p class="note">People who opened the launcher, first timers and returning.</p></div></div>
+<div id="daily" style="min-height:230px"></div>
+</section>
+</section>
+<section class="three">
+<section>
+<div class="head"><div><h2>Gaining players</h2><p class="note">People who played, this week against the week before.</p></div></div>
+<div id="rising" style="min-height:180px"></div>
+</section>
+<section>
+<div class="head"><div><h2>Records</h2><p class="note">Since the board started counting.</p></div></div>
+<div id="records" style="min-height:180px"></div>
+</section>
+<section>
+<div class="head"><div><h2>Launcher versions</h2><p class="note">Launchers seen in the last seven days.</p></div></div>
+<div id="versions" style="min-height:180px"></div>
+</section>
+</section>
+<section>
+<div class="head"><div><h2>Latest reviews</h2><p class="note">Left by players in the launcher.</p></div><a class="btn" href="reviews.html">All reviews</a></div>
+<div class="review-grid" id="latest" style="min-height:300px"></div>
+</section>
+</div>
 </main>
-
 <footer>
   <div class="wrap">
-    <span>ViceLauncher is a community launcher for the unofficial ports. Not affiliated with Rockstar Games.</span>
-    <span class="grad"></span>
+    <p>A community launcher for the unofficial ports. Not affiliated with Rockstar Games. <span id="live-at"></span></p>
+    <nav aria-label="More">
+      <a href="privacy.html">What is sent</a>
+      <a href="https://github.com/LuckyHead11/ViceLauncher">Source on GitHub</a>
+      <a href="https://github.com/LuckyHead11/ViceLauncher/issues">Report a problem</a>
+    </nav>
   </div>
 </footer>
-
-<script src="assets/board.js?v=3"></script>
-  <script src="assets/views.js?v=1" defer></script>
+<noscript><p class="wrap offline">The live figures need JavaScript. The download links and the privacy page work without it.</p></noscript>
+<script src="assets/lib.js?v=20"></script>
+<script src="assets/board.js?v=20"></script>
+<script src="assets/views.js?v=1" defer></script>
 </body>
 </html>

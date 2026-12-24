@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reviews: Vice Board</title>
+<meta name="description" content="Every review of every port, with filters for your card, system and verdict.">
+<meta property="og:title" content="Reviews: Vice Board">
+<meta property="og:description" content="Every review of every port, with filters for your card, system and verdict.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://luckyhead11.github.io/ViceLauncher/assets/logo.png">
+<meta name="twitter:card" content="summary">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0E1012">
+<link rel="icon" href="assets/logo.png" type="image/png">
+<link rel="apple-touch-icon" href="assets/logo.png">
+<link rel="stylesheet" href="assets/style.css?v=20">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+<header>
+  <div class="wrap">
+    <a class="wordmark" href="index.html"><img src="assets/logo.png" alt="" width="32" height="32">ViceLauncher</a>
+    <nav aria-label="Pages">
+      <a href="index.html">Board</a>
+      <a href="pc.html">My PC</a>
+      <a href="compare.html">Compare</a>
+      <a href="reviews.html" aria-current="page">Reviews</a>
+      <a href="hardware.html">Hardware</a>
+      <a href="history.html">Activity</a>
+      <a href="sessions.html">Sessions</a>
+      <a href="download.html">Download</a>
+    </nav>
+    <div class="live" title="Launchers open and people in a port right now"><b id="live-online">–</b> open, <b id="live-playing">–</b> playing</div>
+  </div>
+</header>
+<main id="main">
+<div class="wrap">
+<div class="page-head"><div><h1>Reviews</h1><p class="lede">Everything players said about the ports, with the machine they played on.</p></div></div>
+<p class="offline" id="offline" hidden>The board cannot be reached right now, so some figures are missing. Try again in a minute.</p>
+<div class="wide">
+<div>
+<div class="tools">
+  <label class="field">Search<input id="q" type="search" placeholder="Card, processor or build" size="26"></label>
+  <label class="field">Port<select id="port"><option value="">All ports</option></select></label>
+  <label class="field">System<select id="os"><option value="">Both</option><option value="windows">Windows</option><option value="linux">Linux</option></select></label>
+  <label class="field">Problem<select id="issue"><option value="">Any</option></select></label>
+  <label class="field">Order<select id="order"><option value="new">Newest</option><option value="best">Best verdict</option><option value="worst">Worst verdict</option><option value="fps">Highest fps</option></select></label>
+</div>
+<p class="note" id="count" style="margin:18px 0 0" aria-live="polite">Reading the reviews…</p>
+<div id="list" style="min-height:600px"></div>
+<button class="btn more" id="more" hidden>Show more</button>
+</div>
+<div class="stack">
+<section>
+<div class="head"><div><h2>Verdicts</h2><p class="note">Click one to see only those.</p></div></div>
+<div id="spread" style="min-height:150px"></div>
+</section>
+<section>
+<div class="head"><div><h2>What goes wrong</h2><p class="note">In the reviews shown.</p></div></div>
+<div id="issues"></div>
+</section>
+<section>
+<div class="head"><div><h2>Best rated ports</h2><p class="note">At least five of the reviews shown.</p></div></div>
+<div id="ports"></div>
+</section>
+<section>
+<div class="head"><div><h2>Reviews each day</h2></div></div>
+<div id="days" style="min-height:200px"></div>
+</section>
+</div>
+</div>
+</div>
+</main>
+<footer>
+  <div class="wrap">
+    <p>A community launcher for the unofficial ports. Not affiliated with Rockstar Games. <span id="live-at"></span></p>
+    <nav aria-label="More">
+      <a href="privacy.html">What is sent</a>
+      <a href="https://github.com/LuckyHead11/ViceLauncher">Source on GitHub</a>
+      <a href="https://github.com/LuckyHead11/ViceLauncher/issues">Report a problem</a>
+    </nav>
+  </div>
+</footer>
+<noscript><p class="wrap offline">The live figures need JavaScript. The download links and the privacy page work without it.</p></noscript>
+<script src="assets/lib.js?v=20"></script>
+<script src="assets/reviews.js?v=20"></script>
+<script src="assets/views.js?v=1" defer></script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What runs on my PC: Vice Board</title>
+<meta name="description" content="Pick your graphics card and see which ports ran best for people with the same one.">
+<meta property="og:title" content="What runs on my PC: Vice Board">
+<meta property="og:description" content="Pick your graphics card and see which ports ran best for people with the same one.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://luckyhead11.github.io/ViceLauncher/assets/logo.png">
+<meta name="twitter:card" content="summary">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0E1012">
+<link rel="icon" href="assets/logo.png" type="image/png">
+<link rel="apple-touch-icon" href="assets/logo.png">
+<link rel="stylesheet" href="assets/style.css?v=20">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+<header>
+  <div class="wrap">
+    <a class="wordmark" href="index.html"><img src="assets/logo.png" alt="" width="32" height="32">ViceLauncher</a>
+    <nav aria-label="Pages">
+      <a href="index.html">Board</a>
+      <a href="pc.html" aria-current="page">My PC</a>
+      <a href="compare.html">Compare</a>
+      <a href="reviews.html">Reviews</a>
+      <a href="hardware.html">Hardware</a>
+      <a href="history.html">Activity</a>
+      <a href="sessions.html">Sessions</a>
+      <a href="download.html">Download</a>
+    </nav>
+    <div class="live" title="Launchers open and people in a port right now"><b id="live-online">–</b> open, <b id="live-playing">–</b> playing</div>
+  </div>
+</header>
+<main id="main">
+<div class="wrap">
+<div class="page-head"><div><h1>What runs on my PC</h1><p class="lede">Pick your graphics card. The board ranks the ports by how they went for people with the same card, and fills in from cards of the same series when there are few.</p></div></div>
+<p class="offline" id="offline" hidden>The board cannot be reached right now, so some figures are missing. Try again in a minute.</p>
+<div class="tools">
+  <label class="field">Graphics card<input id="card" type="search" list="card-list" placeholder="For example RTX 4070" size="34" autocomplete="off"></label><datalist id="card-list"></datalist>
+  <label class="field">System<select id="os"><option value="">Windows or Linux</option><option value="windows">Windows</option><option value="linux">Linux</option></select></label>
+  <button class="btn" id="detect" type="button">Find my card</button>
+</div>
+<p class="note" id="detect-note" style="margin-top:10px">“Find my card” asks your browser, and the answer stays on this page.</p>
+<div id="answer" hidden>
+<div class="figures" id="figures" style="margin-top:28px"></div>
+<section>
+<div class="head"><div><h2>Best bets</h2><p class="note"><span id="rank-note"></span></p></div></div>
+<div id="rank" style="min-height:300px"></div>
+</section>
+<section class="two">
+<section>
+<div class="head"><div><h2>Reviews from this card</h2><p class="note"><span id="same-note"></span></p></div></div>
+<div id="same"></div>
+</section>
+<section>
+<div class="head"><div><h2>Machines like it</h2><p class="note">The same card in shared launchers.</p></div></div>
+<div id="like"></div>
+</section>
+</section>
+</div>
+<div id="popular"><section>
+<div class="head"><div><h2>Or pick a common one</h2><p class="note">The cards most launchers have.</p></div></div>
+<div id="common"></div>
+</section></div>
+</div>
+</main>
+<footer>
+  <div class="wrap">
+    <p>A community launcher for the unofficial ports. Not affiliated with Rockstar Games. <span id="live-at"></span></p>
+    <nav aria-label="More">
+      <a href="privacy.html">What is sent</a>
+      <a href="https://github.com/LuckyHead11/ViceLauncher">Source on GitHub</a>
+      <a href="https://github.com/LuckyHead11/ViceLauncher/issues">Report a problem</a>
+    </nav>
+  </div>
+</footer>
+<noscript><p class="wrap offline">The live figures need JavaScript. The download links and the privacy page work without it.</p></noscript>
+<script src="assets/lib.js?v=20"></script>
+<script src="assets/pc.js?v=20"></script>
+<script src="assets/views.js?v=1" defer></script>
+</body>
+</html>

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compare ports: Vice Board</title>
+<meta name="description" content="Put up to four ports side by side: players, reviews, frame rate, memory and more.">
+<meta property="og:title" content="Compare ports: Vice Board">
+<meta property="og:description" content="Put up to four ports side by side: players, reviews, frame rate, memory and more.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://luckyhead11.github.io/ViceLauncher/assets/logo.png">
+<meta name="twitter:card" content="summary">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0E1012">
+<link rel="icon" href="assets/logo.png" type="image/png">
+<link rel="apple-touch-icon" href="assets/logo.png">
+<link rel="stylesheet" href="assets/style.css?v=20">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+<header>
+  <div class="wrap">
+    <a class="wordmark" href="index.html"><img src="assets/logo.png" alt="" width="32" height="32">ViceLauncher</a>
+    <nav aria-label="Pages">
+      <a href="index.html">Board</a>
+      <a href="pc.html">My PC</a>
+      <a href="compare.html" aria-current="page">Compare</a>
+      <a href="reviews.html">Reviews</a>
+      <a href="hardware.html">Hardware</a>
+      <a href="history.html">Activity</a>
+      <a href="sessions.html">Sessions</a>
+      <a href="download.html">Download</a>
+    </nav>
+    <div class="live" title="Launchers open and people in a port right now"><b id="live-online">–</b> open, <b id="live-playing">–</b> playing</div>
+  </div>
+</header>
+<main id="main">
+<div class="wrap">
+<div class="page-head"><div><h1>Compare ports</h1><p class="lede">Put up to four ports side by side. The address of this page keeps your choice, so you can share it.</p></div></div>
+<p class="offline" id="offline" hidden>The board cannot be reached right now, so some figures are missing. Try again in a minute.</p>
+<div class="tools" id="pick"></div>
+<section id="table-box" style="margin-top:28px"><div id="table" style="min-height:420px"></div></section>
+<section>
+<div class="head"><div><h2>People playing</h2><p class="note">The last seven days.</p></div></div>
+<div id="lines" style="min-height:260px"></div>
+</section>
+<section>
+<div class="head"><div><h2>Verdicts</h2><p class="note">How the reviews of each port are spread, in percent.</p></div></div>
+<div class="two" id="spreads"></div>
+</section>
+</div>
+</main>
+<footer>
+  <div class="wrap">
+    <p>A community launcher for the unofficial ports. Not affiliated with Rockstar Games. <span id="live-at"></span></p>
+    <nav aria-label="More">
+      <a href="privacy.html">What is sent</a>
+      <a href="https://github.com/LuckyHead11/ViceLauncher">Source on GitHub</a>
+      <a href="https://github.com/LuckyHead11/ViceLauncher/issues">Report a problem</a>
+    </nav>
+  </div>
+</footer>
+<noscript><p class="wrap offline">The live figures need JavaScript. The download links and the privacy page work without it.</p></noscript>
+<script src="assets/lib.js?v=20"></script>
+<script src="assets/compare.js?v=20"></script>
+<script src="assets/views.js?v=1" defer></script>
+</body>
+</html>

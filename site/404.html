@@ -3,47 +3,57 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Not here — Vice Board</title>
+<title>Not here: Vice Board</title>
+<meta name="description" content="That page does not exist.">
+<meta property="og:title" content="Not here: Vice Board">
+<meta property="og:description" content="That page does not exist.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://luckyhead11.github.io/ViceLauncher/assets/logo.png">
+<meta name="twitter:card" content="summary">
 <meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0E1012">
 <link rel="icon" href="assets/logo.png" type="image/png">
-<link rel="stylesheet" href="assets/style.css?v=9">
+<link rel="apple-touch-icon" href="assets/logo.png">
+<link rel="stylesheet" href="assets/style.css?v=20">
 </head>
 <body>
-
+<a class="skip" href="#main">Skip to the page</a>
 <header>
   <div class="wrap">
-    <a class="wordmark" href="index.html"><img class="mark" src="assets/logo.png" alt="" width="30" height="30">ViceLauncher</a>
-    <nav>
-      <a href="index.html">Vice Board</a>
+    <a class="wordmark" href="index.html"><img src="assets/logo.png" alt="" width="32" height="32">ViceLauncher</a>
+    <nav aria-label="Pages">
+      <a href="index.html">Board</a>
+      <a href="pc.html">My PC</a>
+      <a href="compare.html">Compare</a>
+      <a href="reviews.html">Reviews</a>
       <a href="hardware.html">Hardware</a>
       <a href="history.html">Activity</a>
       <a href="sessions.html">Sessions</a>
-      <a href="privacy.html">Privacy</a>
       <a href="download.html">Download</a>
-      <a href="https://github.com/LuckyHead11/ViceLauncher">GitHub</a>
     </nav>
+    <div class="live" title="Launchers open and people in a port right now"><b id="live-online">–</b> open, <b id="live-playing">–</b> playing</div>
   </div>
 </header>
-
-<main class="wrap">
-  <article class="prose">
-    <span class="eyebrow">404</span>
-    <h1 style="margin-top:10px">That page is not here.</h1>
-    <p>The board, the ports, the activity charts and the privacy page all still are.</p>
-    <p>
-      <a class="btn primary" href="index.html">Go to the board</a>
-      <a class="btn" href="download.html" style="margin-left:8px">Download ViceLauncher</a>
-    </p>
-  </article>
+<main id="main">
+<div class="wrap">
+<div class="page-head"><div><h1>That page is not here</h1><p class="lede">It may have moved when the board was rebuilt. These are the busiest ports right now, or go back to the board.</p></div>
+<div class="tools"><a class="btn primary" href="index.html">Go to the board</a><a class="btn" href="download.html">Download ViceLauncher</a></div></div>
+<div id="busy"></div>
+</div>
 </main>
-
 <footer>
   <div class="wrap">
-    <span>ViceLauncher is a community launcher for the unofficial ports. Not affiliated with Rockstar Games.</span>
-    <span class="grad"></span>
+    <p>A community launcher for the unofficial ports. Not affiliated with Rockstar Games. <span id="live-at"></span></p>
+    <nav aria-label="More">
+      <a href="privacy.html">What is sent</a>
+      <a href="https://github.com/LuckyHead11/ViceLauncher">Source on GitHub</a>
+      <a href="https://github.com/LuckyHead11/ViceLauncher/issues">Report a problem</a>
+    </nav>
   </div>
 </footer>
-
-  <script src="assets/views.js?v=1" defer></script>
+<noscript><p class="wrap offline">The live figures need JavaScript. The download links and the privacy page work without it.</p></noscript>
+<script src="assets/lib.js?v=20"></script>
+<script src="assets/missing.js?v=20"></script>
+<script src="assets/views.js?v=1" defer></script>
 </body>
 </html>

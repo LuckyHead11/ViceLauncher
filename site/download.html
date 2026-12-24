@@ -3,98 +3,109 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Download — ViceLauncher</title>
-<meta name="description" content="ViceLauncher for Windows and Linux: installs, updates and runs the unofficial ports, and tells you whether your machine can run one before it tries.">
+<title>Download ViceLauncher for Windows and Linux</title>
+<meta name="description" content="ViceLauncher for Windows and Linux: installer, portable zip, AppImage, deb and rpm. Free, with the source on GitHub.">
+<meta property="og:title" content="Download ViceLauncher for Windows and Linux">
+<meta property="og:description" content="ViceLauncher for Windows and Linux: installer, portable zip, AppImage, deb and rpm. Free, with the source on GitHub.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://luckyhead11.github.io/ViceLauncher/assets/logo.png">
+<meta name="twitter:card" content="summary">
 <meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0E1012">
 <link rel="icon" href="assets/logo.png" type="image/png">
 <link rel="apple-touch-icon" href="assets/logo.png">
-<link rel="stylesheet" href="assets/style.css?v=9">
+<link rel="stylesheet" href="assets/style.css?v=20">
 </head>
 <body>
-
+<a class="skip" href="#main">Skip to the page</a>
 <header>
   <div class="wrap">
-    <a class="wordmark" href="index.html"><img class="mark" src="assets/logo.png" alt="" width="30" height="30">ViceLauncher</a>
-    <nav>
-      <a href="index.html">Vice Board</a>
+    <a class="wordmark" href="index.html"><img src="assets/logo.png" alt="" width="32" height="32">ViceLauncher</a>
+    <nav aria-label="Pages">
+      <a href="index.html">Board</a>
+      <a href="pc.html">My PC</a>
+      <a href="compare.html">Compare</a>
+      <a href="reviews.html">Reviews</a>
       <a href="hardware.html">Hardware</a>
       <a href="history.html">Activity</a>
       <a href="sessions.html">Sessions</a>
-      <a href="privacy.html">Privacy</a>
       <a href="download.html" aria-current="page">Download</a>
-      <a class="gh" href="https://github.com/LuckyHead11/ViceLauncher">GitHub</a>
     </nav>
+    <div class="live" title="Launchers open and people in a port right now"><b id="live-online">–</b> open, <b id="live-playing">–</b> playing</div>
   </div>
 </header>
-
-<main class="wrap">
-
-  <section class="hero">
-    <img src="assets/logo.png" alt="ViceLauncher" width="96" height="96"
-         style="display:block;border-radius:22px;margin-bottom:16px">
-    <span class="eyebrow"><span class="badge">2.6.5 - released</span></span>
-    <h1 style="margin-top:14px">One launcher for the ports.</h1>
-    <p class="lede">
-      It finds your game folder, tells you which ports your machine can actually run, installs one
-      without touching the game's own files, and keeps it up to date. Windows and Linux, same ports,
-      same settings.
-    </p>
-  </section>
-
-  <p class="note" style="margin:18px 0 0">
-    Live on the <a href="index.html" style="color:#A78BFF">Vice Board</a>: who is in each port right now,
-    what they run on, and how it ran.
-  </p>
-
-  <div class="cards">
-    <div class="card">
-      <h3>Windows installer</h3>
-      <p>The usual setup, with a Start menu entry and an uninstaller. Self-contained: no .NET install, no separate runtime.</p>
-      <a class="btn primary" href="https://github.com/LuckyHead11/ViceLauncher/releases/latest">Open the releases</a>
-    </div>
-    <div class="card">
-      <h3>Windows portable</h3>
-      <p>A zip that runs from anywhere, keeping its settings and ports beside itself. Nothing is installed.</p>
-      <a class="btn" href="https://github.com/LuckyHead11/ViceLauncher/releases/latest">Open the releases</a>
-    </div>
-    <div class="card">
-      <h3>Linux</h3>
-      <p>Python and GTK 4, with Proton support. Installs Rust itself when a port needs to be built from source.</p>
-      <a class="btn" href="https://github.com/LuckyHead11/ViceLauncher/releases/latest">Open the releases</a>
-    </div>
-  </div>
-
-  <section class="grid2" style="margin-bottom:64px">
-    <div class="panel">
-      <h2>What it does</h2>
-      <ul style="color:#C3C9D1;font-size:13.5px;margin:0;padding-left:18px;line-height:1.75">
-        <li>Checks the game folder, the drive, git and Rust before anything is installed.</li>
-        <li>Links the ports to the game instead of copying it — the game folder is never written to.</li>
-        <li>Scores each port against your GPU and says so before you spend the disk space.</li>
-        <li>Names a failure instead of printing a stack trace: rate limit, checksum, disk full, missing tool.</li>
-        <li>Warms shaders, and tells you when a port's shaders belong to an older build.</li>
-      </ul>
-    </div>
-    <div class="panel">
-      <h2>Before you install</h2>
-      <ul style="color:#C3C9D1;font-size:13.5px;margin:0;padding-left:18px;line-height:1.75">
-        <li>A legal copy of the game. The launcher does not download it and cannot run without it.</li>
-        <li>About 15 GB free per port, on the same drive as the game.</li>
-        <li>Windows 10 or 11, or a recent Linux with GTK 4 and Proton.</li>
-        <li>An NVIDIA or AMD card. Integrated graphics will open the ports and disappoint you.</li>
-      </ul>
-    </div>
-  </section>
-
+<main id="main">
+<div class="wrap">
+<div class="page-head"><div><h1>Download ViceLauncher</h1><p class="lede">Free, for Windows 10 and 11 and for Linux. No account needed.</p></div></div>
+<p class="offline" id="offline" hidden>The board cannot be reached right now, so some figures are missing. Try again in a minute.</p>
+<div class="offer"><div><h2 id="offer-title">ViceLauncher for your system</h2><p id="offer-note">The newest version, straight from GitHub.</p></div>
+<a class="btn primary large" id="offer" href="https://github.com/LuckyHead11/ViceLauncher/releases/latest">Download</a></div>
+<section>
+<div class="head"><div><h2>Every download</h2><p class="note"><span id="files-note">From the newest release on GitHub.</span></p></div></div>
+<div class="files"><div class="file" data-kind="installer"><div><h3>Windows installer</h3><p>Adds a Start menu entry and an uninstaller. Nothing else to install first.</p></div><span data-size>&nbsp;</span><span data-count>&nbsp;</span><a class="btn" href="https://github.com/LuckyHead11/ViceLauncher/releases/latest">Download</a></div>
+<div class="file" data-kind="portable"><div><h3>Windows portable</h3><p>A zip that runs from any folder and keeps its settings beside itself.</p></div><span data-size>&nbsp;</span><span data-count>&nbsp;</span><a class="btn" href="https://github.com/LuckyHead11/ViceLauncher/releases/latest">Download</a></div>
+<div class="file" data-kind="appimage"><div><h3>Linux AppImage</h3><p>One file for any recent distribution, including SteamOS and Bazzite.</p></div><span data-size>&nbsp;</span><span data-count>&nbsp;</span><a class="btn" href="https://github.com/LuckyHead11/ViceLauncher/releases/latest">Download</a></div>
+<div class="file" data-kind="deb"><div><h3>Debian and Ubuntu</h3><p>A .deb package, also for Mint and Pop!_OS.</p></div><span data-size>&nbsp;</span><span data-count>&nbsp;</span><a class="btn" href="https://github.com/LuckyHead11/ViceLauncher/releases/latest">Download</a></div>
+<div class="file" data-kind="rpm"><div><h3>Fedora and openSUSE</h3><p>An .rpm package, also for Nobara.</p></div><span data-size>&nbsp;</span><span data-count>&nbsp;</span><a class="btn" href="https://github.com/LuckyHead11/ViceLauncher/releases/latest">Download</a></div>
+<div class="file" data-kind="tar"><div><h3>Linux archive</h3><p>A .tar.gz to unpack and run yourself.</p></div><span data-size>&nbsp;</span><span data-count>&nbsp;</span><a class="btn" href="https://github.com/LuckyHead11/ViceLauncher/releases/latest">Download</a></div></div><p class="note" style="margin-top:12px">Each release also has a checksum file, on <a href="https://github.com/LuckyHead11/ViceLauncher/releases/latest">its GitHub page</a>.</p>
+</section>
+<section class="two">
+<section>
+<div class="head"><div><h2>What it does</h2></div></div>
+<ul class="plain"><li>Checks your game folder, drive and graphics card before anything is installed.</li><li>Rates each port for your own PC, so you know before you spend the disk space.</li><li>Links ports to the game instead of copying it. The game folder is never written to.</li><li>Installs, updates and repairs ports, and names the problem in plain words when something fails.</li><li>Backs up saves, manages mods, and measures your frame rate while you play.</li></ul>
+</section>
+<section>
+<div class="head"><div><h2>What you need</h2></div></div>
+<ul class="plain"><li>Your own legal copy of the game. The launcher does not download it.</li><li>About 15 GB free for each port, on the same drive as the game.</li><li>Windows 10 or 11, or a recent Linux.</li><li>An NVIDIA or AMD card. A few ports also run on Intel. <a href="pc.html">See what runs on yours</a>.</li></ul>
+</section>
+</section>
+<section class="two">
+<section>
+<div class="head"><div><h2>First start on Windows</h2></div></div>
+<ul class="plain"><li>Open the installer. If Windows says it does not know the publisher, choose More info, then Run anyway.</li><li>Pick your game folder when the launcher asks.</li><li>Choose a port and press Install.</li></ul>
+</section>
+<section>
+<div class="head"><div><h2>First start on Linux</h2></div></div>
+<p class="note">Allow the AppImage to run, then open it:</p><pre><code>chmod +x ViceLauncher-*.AppImage
+./ViceLauncher-*.AppImage</code></pre><p class="note">On Fedora you can install the package instead:</p><pre><code>sudo dnf install ./ViceLauncher-*.rpm</code></pre>
+</section>
+</section>
+<section class="wide">
+<section>
+<div class="head"><div><h2>Downloads by version</h2><p class="note">Counted by GitHub.</p></div></div>
+<div id="by-version" style="min-height:240px"></div>
+</section>
+<section>
+<div class="head"><div><h2>In total</h2></div></div>
+<dl class="facts" id="totals"></dl>
+</section>
+</section>
+<section>
+<div class="head"><div><h2>Earlier versions</h2></div></div>
+<div id="versions" style="min-height:300px"></div>
+</section>
+<section>
+<h2 style="margin-bottom:6px">Questions</h2>
+<details class="ask"><summary>Is it safe?</summary><p>The source is public, and every release is built from it on GitHub, with checksums you can compare. New programs from small projects often get a warning from Windows because few people have run them yet.</p></details>
+<details class="ask"><summary>Does it change my game?</summary><p>No. Ports live in their own folders and read the game through links, so removing a port leaves the game as it was.</p></details>
+<details class="ask"><summary>What does it send?</summary><p>Nothing personal, and only if you agree when it asks. <a href="privacy.html">Every field is listed here</a>.</p></details>
+<details class="ask"><summary>How do I update?</summary><p>The launcher tells you when a new version is out and installs it for you. With a deb or rpm package, install the new package over the old one.</p></details>
+</section>
+</div>
 </main>
-
 <footer>
   <div class="wrap">
-    <span>ViceLauncher is a community launcher for the unofficial ports. Not affiliated with Rockstar Games.</span>
-    <span class="grad"></span>
+    <p>A community launcher for the unofficial ports. Not affiliated with Rockstar Games. <span id="live-at"></span></p>
+    <nav aria-label="More">
+      <a href="privacy.html">What is sent</a>
+      <a href="https://github.com/LuckyHead11/ViceLauncher">Source on GitHub</a>
+      <a href="https://github.com/LuckyHead11/ViceLauncher/issues">Report a problem</a>
+    </nav>
   </div>
 </footer>
-
-  <script src="assets/views.js?v=1" defer></script>
+<noscript><p class="wrap offline">The live figures need JavaScript. The download links and the privacy page work without it.</p></noscript>
+<script src="assets/lib.js?v=20"></script>
+<script src="assets/download.js?v=20"></script>
+<script src="assets/views.js?v=1" defer></script>
 </body>
 </html>

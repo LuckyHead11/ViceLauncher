@@ -70,6 +70,8 @@ def port_row(data, pid: str) -> dict:
 
 
 def main() -> int:
+    # The tests must not depend on what other sites publish today.
+    server.buildwatch = lambda: {}
     now = 1_764_460_800  # a fixed clock: 2025-11-30T00:00:00Z
 
     conn = fresh()
@@ -453,6 +455,38 @@ def main() -> int:
     check("the day before keeps its own count", views["days"][-2]["views"] == 2, str(views["days"]))
     check("days with no view are zero, not missing",
           views["days"][0]["views"] == 0 and views["total"] == 3, str(views["total"]))
+
+    # The dashboard's own numbers. GitHub is not asked from a test.
+    server.releases = lambda: None
+    figures = server.stats(conn, next_day + 60)
+    check("the last day of the dashboard is today",
+          figures["days"][-1]["active"] == 2 and figures["days"][-1]["new"] == 1,
+          str(figures["days"][-1]))
+    check("every run falls into one length group",
+          sum(item["runs"] for item in figures["lengths"])
+          == conn.execute("SELECT count(*) FROM port_run").fetchone()[0], str(figures["lengths"]))
+    check("a week has 168 hours", len(figures["week"]) == 168, str(len(figures["week"])))
+    private = {row["id"] for row in conn.execute(
+        "SELECT p.id FROM port p LEFT JOIN install_port ip ON ip.port = p.id WHERE p.custom = 1"
+        " GROUP BY p.id HAVING count(DISTINCT ip.install_id) < 5")}
+    check("a private runner is never named", not private & set(figures["ports"]),
+          str(private & set(figures["ports"])))
+    detail = server.port_detail(conn, "darner", next_day + 60)
+    check("a port page counts its runs",
+          sum(item["runs"] for item in detail["lengths"]) >= 1 and detail["players_ever"] >= 1,
+          str(detail["lengths"]))
+    check("a port page counts every review once",
+          sum(detail["verdict"].values()) == conn.execute(
+              "SELECT count(*) FROM review WHERE port = 'darner'").fetchone()[0],
+          str(detail["verdict"]))
+    try:
+        server.port_detail(conn, "nobody-made-this", next_day + 60)
+        check("an unknown port has no page", False)
+    except server.Bad as bad:
+        check("an unknown port has no page", bad.status == 404, str(bad.status))
+    check("checksums are not downloads", server.release_kind("SHA256SUMS-win-2.6.5.txt") == ""
+          and server.release_kind("ViceLauncher-Setup-2.6.5.exe") == "installer"
+          and server.release_kind("ViceLauncher-2.6.5-portable-win-x64.zip") == "portable")
 
     print()
     print("ALL PASS" if FAILS == 0 else f"{FAILS} FAILED")
