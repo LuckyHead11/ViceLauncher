@@ -1573,6 +1573,14 @@ public static class SelfTest
             "remote: Repository unavailable due to DMCA takedown.");
         Check("a DMCA install failure is named instead of a rate limit",
             dmcaInstall.Kind == FailureKind.Environment && dmcaInstall.Reason.Contains("DMCA"), dmcaInstall.Reason);
+        var restricted = FailureClassifier.ClassifyInstall("Response status code does not indicate success: 451 (Unknown).");
+        Check("HTTP 451 names a legal restriction without offering a launcher issue",
+            restricted.Kind == FailureKind.Environment && restricted.Reason.Contains("451") && !restricted.OfferIssue,
+            restricted.Reason);
+        Check("the download error also identifies HTTP 451",
+            FailureClassifier.ClassifyInstall("The download failed: HTTP 451 Unknown.").Reason.Contains("451"));
+        Check("451 in a file name is not an HTTP status",
+            FailureClassifier.ClassifyInstall("unexpected reply for build-451.zip").OfferIssue, "build-451.zip");
 
         // The running row's turning outline: a template trigger and a storyboard aimed by name at a
         // brush's transform. Animations only tick in a rendered window, so the probe needs one; it is

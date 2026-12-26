@@ -316,6 +316,15 @@ public static class FailureClassifier
                 "Otherwise open Tools and use Change repository link to point it at a copy, or wait " +
                 "for the port to be updated.");
 
+        // HTTP 451 can come from an intermediary. Only name the restriction here.
+        if (Regex.IsMatch(text,
+            @"\b(?:HTTP(?: Error|/[0-9]+(?:\.[0-9]+)?)?\s+|" +
+            @"status code does not indicate success:\s*|requested URL returned error:\s*)451(?:\s|:|\.?$)",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+            return Environment("the download is unavailable for legal reasons (HTTP 451)",
+                "A service handling the download reported a legal restriction. The code alone does not say who blocked it.",
+                "Check the notice from the service or the project for details. Reinstalling ViceLauncher will not help.");
+
         if (text.Contains("rate limit", StringComparison.OrdinalIgnoreCase) ||
             text.Contains("403", StringComparison.Ordinal))
             return Environment("GitHub's hourly limit was reached",

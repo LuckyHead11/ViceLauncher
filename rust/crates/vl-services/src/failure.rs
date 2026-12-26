@@ -433,6 +433,19 @@ pub fn classify_install(message: &str) -> FailureInfo {
             "Update ViceLauncher first: newer builds carry mirrors for removed repositories. Otherwise open Tools and use Change repository link to point it at a copy, or wait for the port to be updated.",
         );
     }
+    if regex::Regex::new(concat!(
+        r"(?i)\b(?:HTTP(?: Error|/[0-9]+(?:\.[0-9]+)?)?\s+|",
+        r"status code does not indicate success:\s*|requested URL returned error:\s*)451(?:\s|:|\.?$)",
+    ))
+    .expect("HTTP 451 pattern")
+    .is_match(&text)
+    {
+        return env(
+            "the download is unavailable for legal reasons (HTTP 451)",
+            "A service handling the download reported a legal restriction. The code alone does not say who blocked it.",
+            "Check the notice from the service or the project for details. Reinstalling ViceLauncher will not help.",
+        );
+    }
     if contains_ci(&text, "rate limit") || text.contains("403") {
         return env(
             "GitHub's hourly limit was reached",
@@ -968,6 +981,11 @@ mod tests {
     fn install_classifier_and_issue_url_match() {
         let info = classify_install("rate limit exceeded");
         assert_eq!(info.kind, FailureKind::Environment);
+        let restricted = classify_install("https://example.org/build.zip: HTTP 451");
+        assert_eq!(restricted.kind, FailureKind::Environment);
+        assert!(restricted.reason.contains("451"));
+        assert!(!restricted.offer_issue());
+        assert!(classify_install("unexpected reply for build-451.zip").offer_issue());
         let info = classify_install("weird new error");
         assert!(info.offer_issue());
         let body = "**What happened**\nInstall failed";
