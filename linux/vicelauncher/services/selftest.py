@@ -1573,6 +1573,13 @@ def run() -> int:
                          "The requested URL returned error: 403\nremote: Repository unavailable due to DMCA takedown.")
         check("a DMCA install failure is named instead of a rate limit",
               dmca.kind == "Environment" and "DMCA" in dmca.reason, dmca.reason)
+        for text in ("HTTP Error 451: Unavailable For Legal Reasons", "HTTP 451 from https://example.org/build.zip",
+                     "The release mirror failed (timeout); GitHub answered HTTP 451."):
+            result = f.install(text)
+            check("HTTP 451 names a legal restriction without offering a launcher issue",
+                  result.kind == f.ENVIRONMENT and "451" in result.reason and not result.offer_issue, result.reason)
+        check("451 in a file name is not an HTTP status",
+              f.install("unexpected reply for build-451.zip").offer_issue, "build-451.zip")
         unknown = f.install("qwerty")
         check("an unknown install failure still offers a report", unknown.offer_issue, unknown.reason)
 

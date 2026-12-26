@@ -409,6 +409,12 @@ def install(message: str) -> InstallFailure:
                               "repositories. Otherwise open Tools and use Change repository link to point "
                               "it at a copy, or wait for the port to be updated.")
 
+    if re.search(r"\b(?:http(?: error|/[0-9]+(?:\.[0-9]+)?)?\s+|"
+                 r"status code does not indicate success:\s*|requested url returned error:\s*)451(?:\s|:|\.?$)", low):
+        return InstallFailure(ENVIRONMENT, "the download is unavailable for legal reasons (HTTP 451)",
+                              "A service handling the download reported a legal restriction. The code alone does not say who blocked it.",
+                              "Check the notice from the service or the project for details. Reinstalling ViceLauncher will not help.")
+
     if "rate limit" in low or "403" in text:
         return InstallFailure(ENVIRONMENT, "GitHub's hourly limit was reached",
                               "GitHub allows a limited number of requests per hour from one connection. "
