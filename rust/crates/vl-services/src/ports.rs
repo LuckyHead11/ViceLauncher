@@ -127,6 +127,8 @@ pub struct PortRow {
     pub save_story: Option<(String, f64, String)>,
     pub last_run_utc: Option<String>,
     pub shaders_prepared: bool,
+    /// Whether it plays its Native version. `None` for a port that has only one.
+    pub native: Option<bool>,
     /// Why the last install could not be checked for viruses.
     pub scan_note: String,
     /// When the virus check last found this build clean.
@@ -203,6 +205,7 @@ impl Default for PortRow {
             save_story: None,
             last_run_utc: None,
             shaders_prepared: false,
+            native: None,
             scanned_at: None,
             recipe: None,
             notice: None,
@@ -355,6 +358,7 @@ impl PortsSnapshot {
         let yesterday = utc_date_label(now_secs - 86400);
         let trend_store = record_trend(local_root, &rows, &today);
         let rig = score::detect_rig(settings.string("gpuAdapter"));
+        crate::own_ports::read_versions(local_root, settings);
         for row in &mut rows {
             row.trend = trend_for(&trend_store, &yesterday, &row.id, row.percent);
             let mut fit = score::fit(row, &rig);
@@ -366,6 +370,9 @@ impl PortsSnapshot {
             row.score = Some(fit);
             row.graphics = (row.render * 100.0).round() as i32;
             apply_state(row, &workspace);
+            row.native = row.recipe.as_ref().and_then(|recipe| {
+                crate::install::plays_native(local_root, settings, &row.id, recipe)
+            });
             if row.installed {
                 let saves = crate::saves_ops::save_dir(local_root, settings, catalog, &row.id);
                 let story = crate::save_progress::story(&saves);

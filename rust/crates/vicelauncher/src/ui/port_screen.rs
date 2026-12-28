@@ -62,6 +62,7 @@ impl LauncherApp {
         self.search_target = None;
         self.open_dropdown = None;
         self.launch_menu = None;
+        self.refresh_engines();
         super::pad::reset_focus();
         cx.notify();
     }
@@ -69,6 +70,16 @@ impl LauncherApp {
     pub(super) fn open_options(&mut self, port_id: &str, cx: &mut Context<Self>) {
         self.leave_port_screen(cx);
         self.options_view = Some(OptionsView::new(port_id));
+    }
+
+    /// The id the Vice Board lists a port under, for the engine it plays.
+    pub(super) fn board_id(&self, port_id: &str) -> String {
+        let native = self
+            .ports
+            .rows
+            .iter()
+            .any(|row| row.id == port_id && row.native == Some(true));
+        vl_services::board::board_port(port_id, "", native).0
     }
 
     /// True while a screen lies over the selected tab.

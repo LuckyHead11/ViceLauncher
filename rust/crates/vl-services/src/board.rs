@@ -824,6 +824,25 @@ pub struct Playing {
     pub gpu: String,
     /// Seconds played in all sessions together.
     pub playtime: i64,
+    /// Played with the port's Native engine.
+    pub native: bool,
+}
+
+/// Marks a session that was played with the Native engine, in its `build`.
+pub(crate) const NATIVE_BUILD: &str = " (Native)";
+
+/// The id and name a port has on the board, which lists both engines of these apart.
+pub fn board_port(id: &str, name: &str, native: bool) -> (String, String) {
+    let label = match id {
+        "suspect" => "Suspect",
+        "recompdev-tequila" => "Tequila",
+        _ => return (id.to_owned(), name.to_owned()),
+    };
+    if native {
+        (format!("{id}-native"), format!("{label} (Native)"))
+    } else {
+        (id.to_owned(), format!("{label} (Classic)"))
+    }
 }
 
 const PRESENCE_TICK: Duration = Duration::from_secs(15);
@@ -943,13 +962,10 @@ fn presence_body(
     run_seconds: i64,
     custom: bool,
 ) -> Value {
-    let port = playing.map(|playing| {
-        (
-            playing.id.as_str(),
-            playing.name.as_str(),
-            playing.gpu.as_str(),
-        )
-    });
+    let listed = playing.map(|playing| board_port(&playing.id, &playing.name, playing.native));
+    let port = playing
+        .zip(listed.as_ref())
+        .map(|(playing, (id, name))| (id.as_str(), name.as_str(), playing.gpu.as_str()));
     let mut body = heartbeat_body(install, cpu, rig, port);
     if let (Some(playing), Some(map)) = (playing, body.as_object_mut()) {
         map.insert("playtime".to_owned(), json!(playing.playtime.max(0)));
@@ -1000,15 +1016,11 @@ pub fn share_session(
         .collect();
     let base = base_url(settings);
     let rig = score::detect_rig(settings.string("gpuAdapter"));
+    let (id, name) = listed_as(report);
     // A launcher that just turned sharing on has not checked in yet; the board needs that
     // row before it accepts a report from it. The port row too, if the periodic beat has
     // not run since the port was last played.
-    let mut beat = heartbeat_body(
-        &install,
-        &cpu_name(),
-        &rig,
-        Some((&report.port_id, &report.port_name, &report.gpu)),
-    );
+    let mut beat = heartbeat_body(&install, &cpu_name(), &rig, Some((&id, &name, &report.gpu)));
     if is_user_runner(local_root, &report.port_id) {
         beat["custom"] = Value::Bool(true);
     }
@@ -1018,6 +1030,11 @@ pub fn share_session(
         Ok((status, text)) => share_result(status, &text, chosen.len()),
         Err(_) => Err("The board could not be reached, so nothing was sent.".to_owned()),
     }
+}
+
+fn listed_as(report: &SessionReport) -> (String, String) {
+    let native = report.build.ends_with(NATIVE_BUILD);
+    board_port(&report.port_id, &report.port_name, native)
 }
 
 fn share_body(install: &str, report: &SessionReport, screenshots: &[Value]) -> Value {
@@ -1042,11 +1059,12 @@ fn share_body(install: &str, report: &SessionReport, screenshots: &[Value]) -> V
             })
         })
         .collect();
+    let (port, name) = listed_as(report);
     json!({
         "install": install,
         "id": report.id,
-        "port": report.port_id,
-        "name": report.port_name,
+        "port": port,
+        "name": name,
         "build": report.build,
         "gpu": report.gpu,
         "machine": report.machine,
@@ -1608,7 +1626,17 @@ mod tests {
             name: "Mine".to_owned(),
             gpu: "AMD".to_owned(),
             playtime: 120,
+            native: false,
         };
+        let suspect = |native| Playing {
+            id: "suspect".to_owned(),
+            native,
+            ..Default::default()
+        };
+        for (native, id) in [(false, "suspect"), (true, "suspect-native")] {
+            let body = presence_body("i", "", &rig(), Some(&suspect(native)), 0, false);
+            assert_eq!(body["port"], id);
+        }
         let body = presence_body("i", "", &rig(), Some(&playing), 90_000, true);
         assert_eq!(body["playtime"], 120);
         assert_eq!(body["run_seconds"], 86_400);

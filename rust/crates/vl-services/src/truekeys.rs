@@ -149,6 +149,11 @@ pub fn for_port(
                 "Tequila's Native engine does not load TrueKeys, so the port's own keyboard and mouse controls are used.",
             ),
         ),
+        // Its loader does not start the library TrueKeys stands in for.
+        "suspect" if native_engine => (
+            &[],
+            Some("Suspect Native brings its own TrueKeys, which handles the keyboard and mouse."),
+        ),
         // Since 0.7.1 LARP_MNK=0 keeps every key from the game there, and most TrueKeys keys go
         // through the game's own keyboard. Enabled = 0 turns only the port's own mode off.
         "recompdev-tequila" => (

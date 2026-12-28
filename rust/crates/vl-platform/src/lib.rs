@@ -315,6 +315,9 @@ pub fn isolate_process_group(command: &mut std::process::Command) {
     }
 }
 
+#[cfg(target_os = "windows")]
+pub use stop::wait_for as wait_for_process;
+
 /// Stops a process and its children.
 pub fn stop_process_tree(pid: u32) -> Result<(), String> {
     stop_processes(&[pid])
@@ -366,8 +369,9 @@ mod stop {
         TH32CS_SNAPPROCESS,
     };
     use windows_sys::Win32::System::Threading::{
-        GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
-        PROCESS_TERMINATE, TerminateProcess, WaitForSingleObject,
+        GetExitCodeProcess, GetProcessTimes, INFINITE, OpenProcess,
+        PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
+        TerminateProcess, WaitForSingleObject,
     };
 
     struct Handle(HANDLE);
@@ -411,6 +415,18 @@ mod stop {
         let ok =
             unsafe { GetProcessTimes(handle.0, &mut made, &mut ended, &mut kernel, &mut user) };
         (ok != 0).then(|| u64::from(made.dwHighDateTime) << 32 | u64::from(made.dwLowDateTime))
+    }
+
+    /// Waits until a process this one did not start has ended. Its exit code, or `None` when it
+    /// cannot be watched.
+    pub fn wait_for(pid: u32) -> Option<i32> {
+        let handle = open(pid, PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION).ok()?;
+        let mut code = 0_u32;
+        // SAFETY: the handle is live and the out-value is owned by this frame.
+        unsafe {
+            WaitForSingleObject(handle.0, INFINITE);
+            (GetExitCodeProcess(handle.0, &mut code) != 0).then_some(code as i32)
+        }
     }
 
     fn links() -> Vec<(u32, u32)> {

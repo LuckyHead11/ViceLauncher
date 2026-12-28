@@ -3296,6 +3296,44 @@ impl LauncherApp {
         cx.notify();
     }
 
+    /// Plays a port's Native version from now on, or its Classic one.
+    pub fn choose_engine(&mut self, port_id: &str, native: bool, cx: &mut Context<Self>) {
+        let Some(recipe) = vl_services::store::recipe_for_id(&self.snapshot.catalog, port_id)
+        else {
+            return;
+        };
+        let Some(flag) = vl_services::install::engine_flag(&recipe) else {
+            return;
+        };
+        let classic = flag.value.as_str().unwrap_or("classic");
+        let (root, settings) = (&self.snapshot.local_root, &self.snapshot.settings);
+        let mut options = vl_services::store::load_options(root, settings, port_id);
+        options.insert(flag.key.clone(), Value::String("1".to_owned()));
+        options.insert(
+            format!("{}:value", flag.key),
+            Value::String(if native { "native" } else { classic }.to_owned()),
+        );
+        if let Err(error) = vl_services::store::save_options(root, settings, port_id, &options) {
+            self.show_info("Could not save the option", error.to_string());
+        }
+        self.refresh_engines();
+        cx.notify();
+    }
+
+    /// Reads again which version each port plays; the options change it too.
+    pub(super) fn refresh_engines(&mut self) {
+        for row in &mut self.ports.rows {
+            row.native = row.recipe.as_ref().and_then(|recipe| {
+                vl_services::install::plays_native(
+                    &self.snapshot.local_root,
+                    &self.snapshot.settings,
+                    &row.id,
+                    recipe,
+                )
+            });
+        }
+    }
+
     pub fn clear_launch_option(&mut self, port_id: &str, key: &str, cx: &mut Context<Self>) {
         let root = self.snapshot.local_root.clone();
         let settings = self.snapshot.settings.clone();

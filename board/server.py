@@ -26,7 +26,7 @@ from urllib.parse import parse_qs, urlparse
 DB_PATH = os.environ.get("VICEBOARD_DB", "/var/lib/viceboard/board.db")
 ADDR = os.environ.get("VICEBOARD_ADDR", "127.0.0.1")
 PORT = int(os.environ.get("VICEBOARD_PORT", "8790"))
-VERSION = "3.0.7"
+VERSION = "3.0.8"
 
 ONLINE_WINDOW = 10 * 60      # seen in the last ten minutes
 PLAYING_WINDOW = 5 * 60      # and named a port in the last five
@@ -58,6 +58,11 @@ for _port in SHIPPED:
         _value = str(_port.get(_key) or "").strip().lower()
         if _value:
             SHIPPED_NAMES.add(_value)
+# Ports with a Classic and a Native engine. A launcher reports the Native one under an id of its own.
+TWO_ENGINES = {"suspect": "Suspect", "recompdev-tequila": "Tequila"}
+for _id, _name in TWO_ENGINES.items():
+    SHIPPED_DISPLAY[_id] = _name + " (Classic)"
+    SHIPPED_DISPLAY[_id + "-native"] = _name + " (Native)"
 # PortWatch's testers answer for a build under its tracker name; these are our names for them.
 MOD_BUILDS = {"larp-amd": "cnf-amd", "gimmzy": "gimzzy"}
 for _port in SHIPPED:
@@ -301,7 +306,17 @@ def catalogue() -> list[dict]:
         seen_ids.add(row["id"])
         if row["repo"]:
             shipped_repos.add(repo_identity(row["repo"]))
-    return out
+    both: list[dict] = []
+    for item in out:
+        name = TWO_ENGINES.get(item["id"])
+        if not name:
+            both.append(item)
+            continue
+        both.append({**item, "name": name + " (Classic)"})
+        # PortWatch does not test the engines apart, so its score stays with Classic.
+        both.append({**item, "id": item["id"] + "-native", "name": name + " (Native)",
+                     "score": None, "verified": False, "watch": None})
+    return both
 
 MAX_BODY = 512 * 1024
 # A shared session can carry up to five screenshots, so its route uses its own, larger limit.

@@ -5656,7 +5656,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vicelauncher"
-version = "3.0.7"
+version = "3.0.8"
 dependencies = [
  "anyhow",
  "embed-resource",
@@ -5682,7 +5682,7 @@ dependencies = [
 
 [[package]]
 name = "vl-core"
-version = "3.0.7"
+version = "3.0.8"
 dependencies = [
  "serde",
  "serde_json",
@@ -5690,7 +5690,7 @@ dependencies = [
 
 [[package]]
 name = "vl-platform"
-version = "3.0.7"
+version = "3.0.8"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
@@ -5699,7 +5699,7 @@ dependencies = [
 
 [[package]]
 name = "vl-services"
-version = "3.0.7"
+version = "3.0.8"
 dependencies = [
  "btleplug",
  "crc32fast",

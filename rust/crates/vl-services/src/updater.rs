@@ -679,6 +679,24 @@ fn check_repo_update(
                 }
             );
         }
+        // While the makers' page does not answer, the build the recipe names is the newest known.
+        if let Some(glob) = followed(recipe)
+            && let Ok(json) = port_json(local_root, settings, &api_url(repo), installed)
+        {
+            let releases = parse_releases_value(&json);
+            if let Some(build) = newest_parts(&releases, glob) {
+                let behind = !same_release_tag(&build.tag, installed)
+                    && installed.trim_start_matches("board:") != build.name
+                    && version_in(installed) <= version_in(&build.tag);
+                return Ok(PortUpdateInfo {
+                    latest: build.tag,
+                    update_available: behind,
+                    url: web_url(recipe, repo),
+                    releases: releases.into_iter().map(|item| item.info).collect(),
+                    ..Default::default()
+                });
+            }
+        }
         let sha = recipe.source.sha256.trim().to_ascii_lowercase();
         if sha.is_empty() {
             return Ok(fallback);
@@ -689,6 +707,8 @@ fn check_repo_update(
             verify_sha256_file(&archive, &sha).is_ok()
         } else {
             installed.trim_start_matches("board:") == name
+                // A newer copy, such as one from another launcher, is not taken back.
+                || version_in(installed) > version_in(&name)
         };
         let behind = !up_to_date;
         return Ok(PortUpdateInfo {
@@ -1058,7 +1078,7 @@ fn update_detail(installed: &str, latest: &str, behind: bool) -> String {
     )
 }
 
-fn same_release_tag(left: &str, right: &str) -> bool {
+pub(crate) fn same_release_tag(left: &str, right: &str) -> bool {
     let left = normalize_tag(left);
     let right = normalize_tag(right);
     !left.is_empty() && left == right
@@ -1079,6 +1099,87 @@ fn source_tag(spec: &SourceSpec) -> &str {
 }
 
 /// On Linux a recipe that ships its own Linux package swaps in `sourceLinux`.
+/// The file name of the builds a `url` recipe follows (`source.newest`), as its makers publish them
+/// in parts. Launchers before 3.0.8 only know the build the recipe names.
+fn followed(recipe: &Recipe) -> Option<&str> {
+    recipe.source.extra.get("newest")?.as_str()
+}
+
+#[derive(Debug, PartialEq)]
+struct NewestBuild {
+    tag: String,
+    /// The name of the joined file.
+    name: String,
+    parts: Vec<String>,
+    sums: String,
+}
+
+fn newest_parts(releases: &[ReleaseItem], glob: &str) -> Option<NewestBuild> {
+    releases
+        .iter()
+        .filter(|release| !release.info.prerelease)
+        .find_map(|release| {
+            let assets = &release.info.assets;
+            let sums = assets.iter().find(|asset| asset.name == "SHA256SUMS.txt")?;
+            let first = assets.iter().find_map(|asset| {
+                let name = asset.name.strip_suffix(".001")?;
+                glob_match(name, glob).then_some(name)
+            })?;
+            let parts: Vec<String> = (1..)
+                .map_while(|number| {
+                    let name = format!("{first}.{number:03}");
+                    let part = assets.iter().find(|asset| asset.name == name)?;
+                    Some(part.url.clone())
+                })
+                .collect();
+            Some(NewestBuild {
+                tag: release.info.tag.clone(),
+                name: first.to_owned(),
+                parts,
+                sums: sums.url.clone(),
+            })
+        })
+}
+
+/// The recipe with the newest build its makers published, and that build's version. `None` for a
+/// recipe that does not follow them.
+pub(crate) fn newest_build(
+    settings: &Settings,
+    recipe: &Recipe,
+) -> Result<Option<(Recipe, String)>, String> {
+    let Some(glob) = followed(recipe) else {
+        return Ok(None);
+    };
+    let json = net::get_json(&api_url(&recipe.repo), Some(settings))?;
+    let build = newest_parts(&parse_releases_value(&json), glob)
+        .ok_or("no release has a build for this port")?;
+    let sums = net::get_text(&build.sums, Some(settings))?;
+    let sha = sums
+        .lines()
+        .filter_map(|line| line.split_once(char::is_whitespace))
+        .find(|(_, name)| name.trim().trim_start_matches('*') == build.name)
+        .map(|(sha, _)| sha.to_owned())
+        .ok_or("the release has no checksum for its build")?;
+    let mut recipe = recipe.clone();
+    let whole = build.parts[0].trim_end_matches(".001").to_owned();
+    recipe.source.url = whole;
+    recipe.source.sha256 = sha;
+    recipe
+        .source
+        .extra
+        .insert("parts".to_owned(), serde_json::json!(build.parts));
+    Ok(Some((recipe, build.tag)))
+}
+
+/// The numbers of the first version in a tag or file name: `victory-v3.2.0-x64.zip` is 3, 2, 0.
+fn version_in(text: &str) -> Vec<u64> {
+    text.split(|c: char| !c.is_ascii_digit() && c != '.')
+        .map(|piece| piece.trim_matches('.'))
+        .find(|piece| piece.contains('.'))
+        .map(|piece| piece.split('.').filter_map(|n| n.parse().ok()).collect())
+        .unwrap_or_default()
+}
+
 fn effective_source(recipe: &Recipe, linux: bool) -> EffectiveSource {
     let mut out = EffectiveSource {
         kind: recipe.source.kind.trim().to_owned(),
@@ -1441,6 +1542,14 @@ fn try_parts(repo: &str) -> Option<(String, String, String)> {
     };
     let text = text.trim_end_matches('/');
     let parts: Vec<&str> = text.split('/').collect();
+    // victory-bogdy's makers keep their projects below a folder of their site.
+    if let [host, folder @ "git", owner, name] = parts[..] {
+        return Some((
+            format!("{}/{folder}", host.to_ascii_lowercase()),
+            owner.to_owned(),
+            strip_git_suffix(name).to_owned(),
+        ));
+    }
     let (host, owner, name) = match parts.len() {
         2 => ("github.com".to_owned(), parts[0], parts[1]),
         count if count >= 3 => (parts[0].to_ascii_lowercase(), parts[1], parts[2]),
@@ -1978,6 +2087,46 @@ mod tests {
         assert_eq!(
             release_page_url("https://git.larpcity.xyz/larpcity/larp.git"),
             "https://git.larpcity.xyz/larpcity/larp/releases"
+        );
+    }
+
+    #[test]
+    fn a_port_in_parts_follows_its_makers_releases() {
+        let asset = |name: &str| serde_json::json!({"name": name, "browser_download_url": format!("https://x/{name}")});
+        let release = |tag: &str, names: &[&str]| serde_json::json!({"tag_name": tag, "assets": names.iter().map(|name| asset(name)).collect::<Vec<_>>()});
+        let releases = parse_releases_value(&serde_json::json!([
+            release(
+                "v1.1.0-nvidia",
+                &["SHA256SUMS.txt", "port-nvidia-1.1.0.zip.001"]
+            ),
+            release("launcher-v2.0", &["Launcher.exe"]),
+            release(
+                "v3.3.0",
+                &[
+                    "port-v3.3.0-x64.zip.002",
+                    "port-v3.3.0-x64.zip.001",
+                    "SHA256SUMS.txt"
+                ]
+            ),
+            release("v3.2.0", &["port-v3.2.0-x64.zip.001", "SHA256SUMS.txt"]),
+        ]));
+        let build = newest_parts(&releases, "port-v*-x64.zip").unwrap();
+        assert_eq!(
+            (&*build.tag, &*build.name),
+            ("v3.3.0", "port-v3.3.0-x64.zip")
+        );
+        assert_eq!(
+            build.parts,
+            [
+                "https://x/port-v3.3.0-x64.zip.001",
+                "https://x/port-v3.3.0-x64.zip.002"
+            ]
+        );
+        assert!(version_in("v3.2.0-deluxe") < version_in("board:port-v3.10.0-x86-64.zip"));
+        assert!(version_in("v3.2.0-deluxe") >= version_in("port-v3.2.0.zip"));
+        assert_eq!(
+            api_url("https://Site.xyz/git/owner/port"),
+            "https://site.xyz/git/api/v1/repos/owner/port/releases?limit=50"
         );
     }
 

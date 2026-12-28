@@ -257,7 +257,7 @@ impl LauncherApp {
         let local_root = self.snapshot.local_root.clone();
         let settings = self.snapshot.settings.clone();
         let request = vl_services::board::ReviewRequest {
-            port: view.port_id.clone(),
+            port: self.board_id(&view.port_id),
             verdict: view.verdict,
             reached: view.stage.map(str::to_owned),
             fps,

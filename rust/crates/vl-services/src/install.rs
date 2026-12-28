@@ -729,6 +729,12 @@ pub fn install_with_result(
                     ),
                 ],
             )?;
+            if let (Some(own), Some(version)) = (
+                crate::store::own_copy(settings, id),
+                outcome.installed_ref.as_deref(),
+            ) {
+                crate::own_ports::note_version(&own, version);
+            }
             log.stage(0.0, 100.0);
             log.progress(Some(100.0), "Ready");
             log.line("Install finished.");
@@ -825,7 +831,9 @@ pub fn prefetch(
             Ok(message)
         }
         "url" => {
-            let (file, name) = fetch_url_archive(local_root, settings, id, &recipe, &mut log)?;
+            let newest = newest_build(settings, &recipe, &mut log)?;
+            let recipe = newest.as_ref().map_or(&recipe, |(recipe, _)| recipe);
+            let (file, name) = fetch_url_archive(local_root, settings, id, recipe, &mut log)?;
             let size = size_text(&file);
             let message = format!(
                 "Downloaded {name} ({size}). It installs once the required runtime packs are ready."
@@ -1184,6 +1192,8 @@ fn install_url(
     recipe: &Recipe,
     log: &mut InstallLog<'_>,
 ) -> Result<String, String> {
+    let newest = newest_build(settings, recipe, log)?;
+    let recipe = newest.as_ref().map_or(recipe, |(recipe, _)| recipe);
     let (file, name) = fetch_url_archive(local_root, settings, port_id, recipe, log)?;
     let dest = dest_dir(local_root, settings, port_id, recipe);
     fs::create_dir_all(&dest).map_err(|error| format!("{}: {error}", dest.display()))?;
@@ -1196,7 +1206,24 @@ fn install_url(
         log.progress(None, format!("Placing {name}"));
         place_single(&file, &dest, &name)?;
     }
-    Ok(format!("board:{name}"))
+    Ok(newest.map_or_else(|| format!("board:{name}"), |(_, tag)| tag))
+}
+
+/// The newest build of a port whose recipe follows its makers' releases, and its version. While
+/// their page does not answer, the build the recipe names is used.
+fn newest_build(
+    settings: &Settings,
+    recipe: &Recipe,
+    log: &mut InstallLog<'_>,
+) -> Result<Option<(Recipe, String)>, String> {
+    let newest = crate::updater::newest_build(settings, recipe);
+    log.cancel.check()?;
+    Ok(newest.unwrap_or_else(|error| {
+        log.line(format!(
+            "The newest version could not be looked up ({error}). Using the one ViceLauncher knows."
+        ));
+        None
+    }))
 }
 
 /// A file its makers publish cut into parts (recipe `source.parts`), joined and checked.
@@ -3147,6 +3174,27 @@ fn linux_install_hint(family: &str, packages: &[String]) -> String {
     }
 }
 
+/// SteamOS ships its libraries without the files a build needs, also those of the libraries these
+/// ones build on. Installing a package again brings them back.
+#[cfg(any(not(target_os = "windows"), test))]
+fn steamos_packages(packages: &[String], has_headers: bool) -> Vec<String> {
+    let mut all = packages.to_vec();
+    let has = |start: &str| packages.iter().any(|name| name.starts_with(start));
+    let mut add = |names: &[&str]| all.extend(names.iter().map(|name| (*name).to_owned()));
+    if has("libx") {
+        add(&["xorgproto", "libxau", "libxdmcp", "libxext", "libxrender"]);
+    }
+    if has("wayland") {
+        add(&["libffi"]);
+    }
+    if !has_headers {
+        add(&["glibc", "linux-api-headers"]);
+    }
+    let mut seen = HashSet::new();
+    all.retain(|name| seen.insert(name.clone()));
+    all
+}
+
 #[cfg(not(target_os = "windows"))]
 fn immutable_install_hint(packages: &[String]) -> String {
     let mut id = String::new();
@@ -3169,8 +3217,10 @@ fn immutable_install_hint(packages: &[String]) -> String {
     let ident = format!("{id} {like} {variant}");
     let joined = packages.join(" ");
     if ident.contains("steamos") {
+        let joined =
+            steamos_packages(packages, Path::new("/usr/include/stdio.h").is_file()).join(" ");
         format!(
-            "sudo steamos-readonly disable && sudo pacman -S --noconfirm {joined} && sudo steamos-readonly enable"
+            "sudo steamos-readonly disable && sudo pacman-key --init && sudo pacman-key --populate && sudo pacman -S --noconfirm {joined} && sudo steamos-readonly enable"
         )
     } else if ident.contains("fedora") || ident.contains("bazzite") || ident.contains("bluefin") {
         format!("sudo rpm-ostree install {joined}")
@@ -4000,9 +4050,7 @@ fn packs_for_card(recipe: &Recipe, settings: &Settings, list: &str) -> Vec<Runti
     let Some(packs) = recipe.extra.get(list) else {
         return Vec::new();
     };
-    if vl_platform::current_os() != vl_platform::Os::Windows {
-        return Vec::new();
-    }
+    // On Linux too: these ports run in Proton, which loads the same files.
     let rig = crate::score::detect_rig(settings.string("gpuAdapter"));
     let Some(series) = crate::option_menu::rtx_series(&rig) else {
         return Vec::new();
@@ -4117,7 +4165,12 @@ fn add_chosen_runtimes(
                 if let Some(path) = safe_join(&app, path)
                     && !env_has(env, key)
                 {
-                    env_set(env, key, &path.to_string_lossy());
+                    let path = if cfg!(windows) {
+                        path.to_string_lossy().into_owned()
+                    } else {
+                        crate::proton::to_wine_path(&path)
+                    };
+                    env_set(env, key, &path);
                 }
             }
         }
@@ -5474,6 +5527,7 @@ pub fn uninstall(local_root: &Path, settings: &Settings, port_id: &str) -> Resul
     if crate::store::own_copy(settings, id).is_some() {
         return crate::own_ports::forget(local_root, settings, id);
     }
+    stop_native_helper(&suspect_native_dir(local_root, settings, id));
     let dir = crate::store::port_dir(local_root, settings, id);
     if dir.exists() || fs::symlink_metadata(&dir).is_ok() {
         remove_path(&dir)?;
@@ -5867,6 +5921,247 @@ fn owned_editions(settings: &Settings) -> Option<String> {
     .map(|(_, id)| id)
     .collect();
     (!owned.is_empty()).then(|| owned.join(","))
+}
+
+/// The options that choose between a port's Classic and Native version.
+const ENGINE_KEYS: [&str; 3] = ["LARP_ENGINE", "SUSPECT_ENGINE", "VODKA_RENDERER"];
+
+/// The option of a port that has a Classic and a Native version here.
+pub fn engine_flag(recipe: &Recipe) -> Option<&FlagSpec> {
+    recipe.flags.iter().find(|flag| {
+        ENGINE_KEYS.contains(&flag.key.as_str())
+            // Tequila picks its version itself; the others are other Windows programs.
+            && (cfg!(windows) || flag.key == "LARP_ENGINE")
+    })
+}
+
+/// Whether the player chose the Native version. `None` when the port has only one.
+/// shortcut: only the option is read here, read the environment of presets too if players set the
+/// version there.
+pub fn plays_native(
+    local_root: &Path,
+    settings: &Settings,
+    id: &str,
+    recipe: &Recipe,
+) -> Option<bool> {
+    let flag = engine_flag(recipe)?;
+    let chosen = resolve_flag(flag, &crate::store::load_options(local_root, settings, id));
+    Some(chosen.checked && chosen.value.as_deref().is_some_and(is_native))
+}
+
+fn is_native(value: &str) -> bool {
+    value.trim().eq_ignore_ascii_case("native")
+}
+
+/// Suspect Native, a program of its own that is not in Suspect's download. It lies beside the
+/// port's folder, so an update of Classic leaves what it made of the game alone.
+#[cfg(any(target_os = "windows", test))]
+const SUSPECT_NATIVE: &str = "suspect-native.exe";
+
+fn suspect_native_dir(local_root: &Path, settings: &Settings, id: &str) -> PathBuf {
+    crate::store::port_dir(local_root, settings, id).join("native")
+}
+
+/// After a game, Suspect Native goes on preparing shaders, with its files in use. It stops by
+/// itself when asked this way, and keeps what is made.
+fn stop_native_helper(dir: &Path) {
+    let game_files = dir.join("native");
+    if !game_files.is_dir() || port_processes(dir).is_empty() {
+        return;
+    }
+    let sign = game_files.join("preparing.stop");
+    let _ = fs::write(&sign, b"");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut left = port_processes(dir);
+    while !left.is_empty() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(200));
+        left = port_processes(dir);
+    }
+    if !left.is_empty() {
+        let _ = vl_platform::stop_processes(&left);
+    }
+    let _ = fs::remove_file(&sign);
+}
+
+/// Downloads Suspect Native, again after every update of the port.
+#[cfg(target_os = "windows")]
+fn fetch_suspect_native(
+    local_root: &Path,
+    settings: &Settings,
+    id: &str,
+    recipe: &Recipe,
+    build: &str,
+    progress: &Reporter,
+) -> Result<PathBuf, String> {
+    let dir = suspect_native_dir(local_root, settings, id);
+    let program = dir.join(SUSPECT_NATIVE);
+    let made_for = dir.join("version.txt");
+    if program.is_file() && fs::read_to_string(&made_for).is_ok_and(|text| text == build) {
+        return Ok(program);
+    }
+    fs::create_dir_all(&dir).map_err(|error| format!("{}: {error}", dir.display()))?;
+    let log_path = crate::store::logs_dir(local_root, settings, id).join("launch.log");
+    let mut log = InstallLog::new(progress, &log_path);
+    let mut recipe = recipe.clone();
+    recipe.source.asset = "Suspect-Native-*.exe".to_owned();
+    let placed =
+        fetch_release_archive(local_root, settings, id, &recipe, &mut log).and_then(|found| {
+            if !glob_match(&found.asset.name, &recipe.source.asset) {
+                return Err("this version of Suspect has no Native".to_owned());
+            }
+            place_single(&found.file, &dir, SUSPECT_NATIVE)?;
+            fs::write(&made_for, build).map_err(|error| error.to_string())
+        });
+    match placed {
+        Ok(()) => Ok(program),
+        Err(error) if program.is_file() => {
+            log.line(format!("Suspect Native was not updated: {error}"));
+            Ok(program)
+        }
+        Err(error) => Err(format!("Suspect Native could not be downloaded: {error}")),
+    }
+}
+
+/// What Suspect Native is told. It keeps its own settings and shaders, because both versions write
+/// a `settings.ini` of their own, but plays the saves of Classic.
+#[cfg(target_os = "windows")]
+fn suspect_native_env(
+    dir: &Path,
+    app: &Path,
+    game: &Path,
+    saves: &Path,
+    env: &mut BTreeMap<String, String>,
+) -> Result<(), String> {
+    let home = dir.join("home");
+    let data = home.join("data");
+    share_folder(&data.join("7952987A").join("saves"), saves)?;
+    let folders = [
+        ("SUSPECT_NATIVE_HOME", home.clone()),
+        ("SUSPECT_NATIVE_DATA_DIR", data),
+        ("SUSPECT_NATIVE_CACHE_DIR", home.join("cache-next")),
+        ("SUSPECT_NATIVE_GAME_DIR", game.to_path_buf()),
+        ("SUSPECT_NATIVE_MODS_DIR", app.join("mods")),
+    ];
+    for (key, folder) in folders {
+        env_set(env, key, &folder.to_string_lossy());
+    }
+    env_set(env, "SUSPECT_NATIVE_UPDATE_CHECK", "0");
+    // NVIDIA's files are not part of it; Classic brings the same ones.
+    for (key, folder, file) in [
+        ("SUSPECT_NATIVE_DLSS_PATH", "dlss", "nvngx_dlss.dll"),
+        (
+            "SUSPECT_NATIVE_STREAMLINE_DIR",
+            "streamline",
+            "sl.interposer.dll",
+        ),
+    ] {
+        let folder = app.join(folder);
+        if folder.join(file).is_file() {
+            env_set(env, key, &folder.to_string_lossy());
+        }
+    }
+    if let Some(owned) = env.get("SUSPECT_OWNED").cloned() {
+        env_set(env, "SUSPECT_NATIVE_OWNED", &owned);
+    }
+    Ok(())
+}
+
+/// Makes `link` lead to `target`, without the rights a symbolic link needs on Windows.
+#[cfg(target_os = "windows")]
+fn share_folder(link: &Path, target: &Path) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    let failed = |error: String| format!("{}: {error}", link.display());
+    fs::create_dir_all(target).map_err(|error| format!("{}: {error}", target.display()))?;
+    let leads_there = || match (fs::canonicalize(link), fs::canonicalize(target)) {
+        (Ok(link), Ok(target)) => link == target,
+        _ => false,
+    };
+    if leads_there() {
+        return Ok(());
+    }
+    if fs::symlink_metadata(link).is_ok() {
+        // Removes an older link or an empty folder, never one with saves in it.
+        fs::remove_dir(link).map_err(|error| failed(error.to_string()))?;
+    }
+    if let Some(parent) = link.parent() {
+        fs::create_dir_all(parent).map_err(|error| failed(error.to_string()))?;
+    }
+    let _ = vl_platform::command("cmd.exe")
+        .raw_arg(format!(
+            "/D /V:OFF /C mklink /J \"{}\" \"{}\"",
+            link.display(),
+            target.display()
+        ))
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    if leads_there() {
+        Ok(())
+    } else {
+        Err(failed(
+            "the saves could not be shared with Suspect Classic".to_owned(),
+        ))
+    }
+}
+
+/// The game Suspect Native started, among `(id, parent, program)` of what runs. Its helper, which
+/// prepares shaders with the same program, is not the game.
+#[cfg(any(target_os = "windows", test))]
+fn native_game(running: &[(u32, Option<u32>, PathBuf)], starter: &Path) -> Option<u32> {
+    let same = |a: &Path, b: &Path| {
+        let plain = |path: &Path| {
+            path.to_string_lossy()
+                .trim_start_matches(r"\\?\")
+                .to_lowercase()
+        };
+        plain(a) == plain(b)
+    };
+    let game = starter.parent()?.join("native").join(starter.file_name()?);
+    running
+        .iter()
+        .filter(|(_, _, program)| same(program, &game))
+        .find(|(_, parent, _)| {
+            !running
+                .iter()
+                .any(|(pid, _, program)| Some(*pid) == *parent && same(program, starter))
+        })
+        .map(|(pid, ..)| *pid)
+}
+
+/// Waits for the game a starter left behind, also when the game starts itself again, and returns
+/// its exit code.
+#[cfg(target_os = "windows")]
+fn wait_for_native_game(starter: &Path) -> Option<i32> {
+    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+    // Windows names a running program by its real place.
+    let starter = fs::canonicalize(starter).ok()?;
+    let mut system = System::new();
+    let (mut code, mut since) = (None, Instant::now());
+    while since.elapsed() < Duration::from_secs(3) {
+        system.refresh_processes_specifics(
+            ProcessesToUpdate::All,
+            ProcessRefreshKind::new().with_exe(UpdateKind::Always),
+        );
+        let running: Vec<(u32, Option<u32>, PathBuf)> = system
+            .processes()
+            .iter()
+            .filter_map(|(pid, process)| {
+                Some((
+                    pid.as_u32(),
+                    process.parent().map(|parent| parent.as_u32()),
+                    process.exe()?.to_path_buf(),
+                ))
+            })
+            .collect();
+        if let Some(game) = native_game(&running, &starter) {
+            crate::console::attach(game);
+            code = vl_platform::wait_for_process(game).or(code);
+            since = Instant::now();
+        }
+        thread::sleep(Duration::from_millis(250));
+    }
+    code
 }
 
 /// Vodka Continued brings a second renderer: another program, which takes the settings the normal
@@ -6462,9 +6757,9 @@ pub fn launch(
     let (keys, note) = if native_controls {
         crate::truekeys::for_native_controls(id)
     } else {
-        let native_engine = env
-            .get("LARP_ENGINE")
-            .is_some_and(|engine| engine.trim().eq_ignore_ascii_case("native"));
+        let native_engine = ["LARP_ENGINE", "SUSPECT_ENGINE"]
+            .iter()
+            .any(|key| env.get(*key).is_some_and(|engine| is_native(engine)));
         crate::truekeys::for_port(settings, id, &exe, &game_dir, native_engine)
     };
     for (key, value) in keys {
@@ -6546,7 +6841,7 @@ pub fn launch(
     #[cfg(target_os = "windows")]
     let (exe, args) = if env
         .remove("VODKA_RENDERER")
-        .is_some_and(|chosen| chosen.trim().eq_ignore_ascii_case("native"))
+        .is_some_and(|chosen| is_native(&chosen))
     {
         let nvidia = crate::score::gpu_adapters()
             .iter()
@@ -6561,6 +6856,44 @@ pub fn launch(
                 (exe, args)
             }
         }
+    } else {
+        (exe, args)
+    };
+    stop_native_helper(&suspect_native_dir(local_root, settings, id));
+    #[cfg(target_os = "windows")]
+    let mut follows: Option<PathBuf> = None;
+    #[cfg(target_os = "windows")]
+    let (exe, args) = if env
+        .remove("SUSPECT_ENGINE")
+        .is_some_and(|chosen| is_native(&chosen))
+    {
+        let build = get_text(&state, "installedRef").unwrap_or_default();
+        let program = fetch_suspect_native(local_root, settings, id, &recipe, &build, progress)?;
+        let saves = match env.get("SUSPECT_DATA_DIR") {
+            Some(data) => Path::new(data).join("7952987A").join("saves"),
+            None => crate::saves_ops::folder_for(local_root, settings, id, Some(&recipe)),
+        };
+        suspect_native_env(
+            &suspect_native_dir(local_root, settings, id),
+            &crate::store::app_dir(local_root, settings, id),
+            &game_dir,
+            &saves,
+            &mut env,
+        )?;
+        let game = game_exe
+            .as_ref()
+            .ok_or("Choose your game folder in Settings first.")?;
+        let console = flags
+            .iter()
+            .find(|flag| flag.key == "--console" && flag.checked)
+            .and_then(|flag| flag.value.as_deref())
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(|value| format!(" --console {}", quote_arg(value)))
+            .unwrap_or_default();
+        progress.log("Starting Suspect Native. Its first start gets the game ready, which can take 15 minutes or more.");
+        follows = Some(program.clone());
+        (program, format!("run \"{}\"{console}", game.display()))
     } else {
         (exe, args)
     };
@@ -6673,10 +7006,14 @@ pub fn launch(
 
     // Always live while a port runs: the console reads it even when reports are off.
     let rig = crate::score::detect_rig(settings.string("gpuAdapter"));
-    let console_build = get_text(&state, "installedRef")
+    let native = plays_native(local_root, settings, id, &recipe) == Some(true);
+    let mut console_build = get_text(&state, "installedRef")
         .map(|value| value.trim().to_owned())
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| phase.clone());
+    if native {
+        console_build.push_str(crate::board::NATIVE_BUILD);
+    }
     let machine_gpu = if rig.gpu_name.trim().is_empty() {
         "Unknown GPU".to_owned()
     } else {
@@ -6888,6 +7225,7 @@ pub fn launch(
             .get("playtimeSeconds")
             .and_then(Value::as_i64)
             .unwrap_or(0),
+        native,
     }));
 
     let waiter = Waiter {
@@ -6912,6 +7250,9 @@ pub fn launch(
         command: command_line,
         env: report_env,
         game_exe_for_retry: game_exe_text.clone(),
+        native,
+        #[cfg(target_os = "windows")]
+        follows,
     };
     thread::spawn(move || waiter.wait_for(child));
 
@@ -7074,6 +7415,10 @@ struct Waiter {
     command: String,
     env: Vec<(String, String)>,
     game_exe_for_retry: Option<String>,
+    native: bool,
+    /// A program that ends while the game it started goes on.
+    #[cfg(target_os = "windows")]
+    follows: Option<PathBuf>,
 }
 
 /// The port's program when it is not where the recipe says: the one whose name is most like
@@ -7217,14 +7562,24 @@ fn write_run_report(
 impl Waiter {
     fn wait_for(self, mut child: Child) {
         let status = child.wait();
+        #[allow(unused_mut)]
+        let mut exit_code = status.map_or(-1, exit_code_of);
+        #[cfg(target_os = "windows")]
+        let left_behind = self.follows.is_some();
+        #[cfg(not(target_os = "windows"))]
+        let left_behind = false;
+        #[cfg(target_os = "windows")]
+        if let Some(starter) = self.follows.as_deref().filter(|_| exit_code == 0) {
+            exit_code = wait_for_native_game(starter).unwrap_or(0);
+        }
         // Drain the piped output so the last lines and frame readings land before the session closes.
-        for reader in self.readers {
+        // What such a starter leaves running can hold the pipes long after the game.
+        for reader in self.readers.into_iter().filter(|_| !left_behind) {
             let _ = reader.join();
         }
         if let Some(plan) = &self.proton_plan {
             crate::proton::kill_wineserver(plan);
         }
-        let exit_code = status.map_or(-1, exit_code_of);
         let elapsed = self.started.elapsed();
         let user_stopped = self.stopping.load(Ordering::SeqCst);
         let output = fs::File::open(&self.log_path)
@@ -7268,6 +7623,7 @@ impl Waiter {
                     name: self.port_name.clone(),
                     gpu: self.port_gpu.clone(),
                     playtime: previous + played,
+                    native: self.native,
                 },
                 played,
             );
@@ -8554,6 +8910,58 @@ mod tests {
     }
 
     #[test]
+    fn steamos_gets_what_its_libraries_build_on() {
+        let packages = |names: &[&str]| {
+            names
+                .iter()
+                .map(|name| (*name).to_owned())
+                .collect::<Vec<_>>()
+        };
+        let all = steamos_packages(&packages(&["libx11", "libxau", "wayland"]), false);
+        assert_eq!(all.iter().filter(|name| *name == "libxau").count(), 1);
+        for name in ["xorgproto", "libffi", "linux-api-headers"] {
+            assert!(all.iter().any(|other| other == name), "{name}");
+        }
+        assert_eq!(steamos_packages(&packages(&["ninja"]), true), ["ninja"]);
+    }
+
+    #[test]
+    fn the_game_of_suspect_native_is_not_its_helper() {
+        let starter = Path::new("P").join("native").join(SUSPECT_NATIVE);
+        let game = starter.with_file_name("native").join(SUSPECT_NATIVE);
+        let game = |pid, parent| (pid, Some(parent), game.clone());
+        let helper = (7, Some(1), starter.clone());
+        let found = |running: &[_]| native_game(running, &starter);
+        assert_eq!(found(&[helper.clone(), game(8, 7)]), None);
+        // The starter (5) has ended.
+        assert_eq!(found(&[helper, game(8, 7), game(6, 5)]), Some(6));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn suspect_native_plays_the_saves_of_classic_and_deleting_it_keeps_them() {
+        let root = std::env::temp_dir().join(format!("vl suspect-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let (dir, app, saves) = (root.join("native"), root.join("app"), root.join("my saves"));
+        fs::create_dir_all(app.join("dlss")).unwrap();
+        fs::write(app.join("dlss/nvngx_dlss.dll"), "").unwrap();
+        let mut env = BTreeMap::from([("SUSPECT_OWNED".to_owned(), "A,B".to_owned())]);
+        // The second start finds the link of the first, the third a folder picked since.
+        for saves in [&saves, &saves, &root.join("other")] {
+            suspect_native_env(&dir, &app, Path::new("G"), saves, &mut env).unwrap();
+            let seen = Path::new(&env["SUSPECT_NATIVE_DATA_DIR"]).join("7952987A/saves/slot");
+            fs::write(&seen, "1").unwrap();
+            assert!(saves.join("slot").is_file());
+        }
+        assert_eq!(env["SUSPECT_NATIVE_OWNED"], "A,B");
+        assert!(env.contains_key("SUSPECT_NATIVE_DLSS_PATH"));
+        assert!(!env.contains_key("SUSPECT_NATIVE_STREAMLINE_DIR"));
+        remove_path(&dir).unwrap();
+        assert!(saves.join("slot").is_file() && root.join("other/slot").is_file());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn suspect_and_tequila_take_their_engine_and_know_the_game_folder() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
         let runners =
@@ -8576,6 +8984,19 @@ mod tests {
                 .find(|runner| runner.id == id)
                 .unwrap()
                 .recipe;
+            let engine = engine_flag(recipe);
+            assert_eq!(engine.is_some(), cfg!(windows) || id != "suspect", "{id}");
+            if let Some(engine) = engine {
+                let chosen = |options: Value| {
+                    let chosen = resolve_flag(engine, options.as_object().unwrap());
+                    chosen.checked && is_native(&chosen.value.unwrap())
+                };
+                let key = &engine.key;
+                assert!(!chosen(json!({})), "{id}");
+                assert!(chosen(
+                    json!({ key: "1", format!("{key}:value"): "native" })
+                ));
+            }
             let found = files.map(|name| glob_match(name, &recipe.source.asset));
             assert_eq!(found, [false, true], "{id}");
             let folders = [

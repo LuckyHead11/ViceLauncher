@@ -1,6 +1,6 @@
 {
   "id": "victory-bogdy",
-  "repo": "https://git.gtahub.st/ByBogdy/victory-bogdy",
+  "repo": "https://victorybogdy.xyz/git/victory-bogdy/victory-bogdy",
   "branch": "main",
   "gpuEnv": "VICTORY_D3D12_ADAPTER",
   "source": {
@@ -8,11 +8,12 @@
     "url": "https://vice.kirbybirdies.com/downloads/mirrors/victory-bogdy-v3.2.0-windows-x64-x86-64-v3.zip",
     "sha256": "c38b7327c62d6cda48ef3708e266dbdbfb0e94b4fd4d28c4ff58f477dae12f68",
     "dest": "app",
+    "newest": "victory-bogdy-v*-windows-x64-x86-64-v3.zip",
     "parts": [
-      "https://git.victorybogdy.com/victory-bogdy/victory-bogdy/releases/download/v3.2.0/victory-bogdy-v3.2.0-windows-x64-x86-64-v3.zip.001",
-      "https://git.victorybogdy.com/victory-bogdy/victory-bogdy/releases/download/v3.2.0/victory-bogdy-v3.2.0-windows-x64-x86-64-v3.zip.002",
-      "https://git.victorybogdy.com/victory-bogdy/victory-bogdy/releases/download/v3.2.0/victory-bogdy-v3.2.0-windows-x64-x86-64-v3.zip.003",
-      "https://git.victorybogdy.com/victory-bogdy/victory-bogdy/releases/download/v3.2.0/victory-bogdy-v3.2.0-windows-x64-x86-64-v3.zip.004"
+      "https://victorybogdy.xyz/git/victory-bogdy/victory-bogdy/releases/download/v3.2.0/victory-bogdy-v3.2.0-windows-x64-x86-64-v3.zip.001",
+      "https://victorybogdy.xyz/git/victory-bogdy/victory-bogdy/releases/download/v3.2.0/victory-bogdy-v3.2.0-windows-x64-x86-64-v3.zip.002",
+      "https://victorybogdy.xyz/git/victory-bogdy/victory-bogdy/releases/download/v3.2.0/victory-bogdy-v3.2.0-windows-x64-x86-64-v3.zip.003",
+      "https://victorybogdy.xyz/git/victory-bogdy/victory-bogdy/releases/download/v3.2.0/victory-bogdy-v3.2.0-windows-x64-x86-64-v3.zip.004"
     ]
   },
   "prep": {
@@ -3163,8 +3164,8 @@
       ]
     }
   ],
-  "notes": "VIctory Bogdy 3.2.0, the full Windows x64 package (engine, Direct3D 12, FSR, XeSS, SDL3 and replacement shaders), from its makers' own site, with a copy on the Vice Board server as the backup. Repository history and releases are archived at https://git.gtahub.st/ByBogdy/victory-bogdy. AMD Radeon only; the project recommends PowerShell 7 only for its own scripts, which this recipe bypasses. Logs and settings stay in %LOCALAPPDATA%\\VIctoryBogdy. An option you set here wins over the port's own F10 menu for that start. One you leave alone keeps what F10 says.",
-  "homepage": "https://git.gtahub.st/ByBogdy/victory-bogdy/releases",
+  "notes": "VIctory Bogdy, the full Windows x64 package (engine, Direct3D 12, FSR, XeSS, SDL3 and replacement shaders), from its makers' own site, with a copy on the Vice Board server as the backup. Its newest release is installed from ViceLauncher 3.0.8 on, older launchers install 3.2.0. AMD Radeon only; the project recommends PowerShell 7 only for its own scripts, which this recipe bypasses. Logs and settings stay in %LOCALAPPDATA%\\VIctoryBogdy. An option you set here wins over the port's own F10 menu for that start. One you leave alone keeps what F10 says.",
+  "homepage": "https://victorybogdy.xyz/git/victory-bogdy/victory-bogdy/releases",
   "ownedEnv": "BOGDY_OWNED",
   "saves": "%LOCALAPPDATA%/VIctoryBogdy/data/7952987A/saves",
   "dataEnv": "BOGDY_DATA_DIR"

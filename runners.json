@@ -5989,7 +5989,7 @@
         {
           "key": "LARP_ENGINE",
           "label": "Engine",
-          "desc": "Classic is the tested one. Native is a new version of the engine that is still being built.",
+          "desc": "Classic is the tested one. Native makes its own version of the game from your files, which can take half an hour or more on the first start and wants about 11 GB of free space. If Native cannot start, Classic starts instead.",
           "kind": "Env",
           "default": "",
           "value": "classic",
@@ -7442,7 +7442,7 @@
       "It keeps its own saves, so progress from other ports has to be copied over.",
       "Nobody has played it on Linux yet."
     ],
-    "notes": "Suspect by DKSus17: a Windows x64 port in the victory line, made for NVIDIA cards, with every upscaler in the download. This is its Classic version; VISE is no longer part of it since 3.0. F9 shows the frame rate, F10 opens the settings and End switches to the keyboard. The numbers come from 44 PortWatch testers.",
+    "notes": "Suspect by DKSus17: a Windows x64 port in the victory line, made for NVIDIA cards, with every upscaler in the download. It has a Classic and a Native version; VISE is no longer part of it since 3.0. F9 shows the frame rate, F10 opens the settings and End switches to the keyboard. The numbers come from 44 PortWatch testers.",
     "recipe": {
       "id": "suspect",
       "repo": "DKSus17/Suspect",
@@ -7465,6 +7465,19 @@
         "SUSPECT_GAME_DIR": "{game}"
       },
       "flags": [
+        {
+          "key": "SUSPECT_ENGINE",
+          "label": "Engine",
+          "desc": "Classic is the tested one. Native is a separate version of the game that is downloaded on its first start and gets the game ready for 15 minutes or more. It needs Windows and ViceLauncher 3.0.8 or newer. The other options here are for Classic, Native has its own under F1 in the game.",
+          "kind": "Env",
+          "default": "",
+          "value": "classic",
+          "section": "Performance",
+          "choices": [
+            "classic|Classic",
+            "native|Native (experimental)"
+          ]
+        },
         {
           "key": "--console",
           "label": "Console model",

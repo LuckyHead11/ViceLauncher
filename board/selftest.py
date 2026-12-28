@@ -549,6 +549,20 @@ def main() -> int:
           server.mods(conn, now + 31 * 86400)["players"] == 0)
     check("mods must be a list", raises(lambda: beat(conn, now, port="darner", mods="vise"), 400) == "")
 
+    # Suspect and Tequila are listed once for each engine, with numbers of their own.
+    saved = server.buildwatch
+    row = {"id": "suspect", "name": "Suspect", "gpu": "NVIDIA", "repo": "", "score": 96, "verified": True}
+    server.buildwatch = lambda: {"projects": [row], "by_repo": {}, "by_slug": {"suspect": row}}
+    beat(conn, now, install="engine-000001", port="suspect-native", name="Suspect (Native)")
+    listed_now = {p["id"]: p for p in server.board(conn, now)["ports"]}
+    check("each engine has its own name", [listed_now[i]["name"] for i in ("suspect", "suspect-native")]
+          == ["Suspect (Classic)", "Suspect (Native)"])
+    check("players of Native are not counted for Classic",
+          [listed_now[i]["playing"] for i in ("suspect", "suspect-native")] == [0, 1])
+    check("the test score stays with Classic", listed_now["suspect"]["score"] == 96
+          and listed_now["suspect-native"]["score"] is None)
+    server.buildwatch = saved
+
     check("checksums are not downloads", server.release_kind("SHA256SUMS-win-2.6.5.txt") == ""
           and server.release_kind("ViceLauncher-Setup-2.6.5.exe") == "installer"
           and server.release_kind("ViceLauncher-2.6.5-portable-win-x64.zip") == "portable")

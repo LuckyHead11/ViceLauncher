@@ -722,6 +722,7 @@ pub(super) fn primary_for(
 
 /// The width of the number columns: frame rate, progress and fit.
 const FPS_WIDTH: f32 = 34.0;
+const GRAPHICS_WIDTH: f32 = 40.0;
 const DONE_WIDTH: f32 = 40.0;
 const FIT_WIDTH: f32 = 34.0;
 
@@ -989,6 +990,18 @@ fn port_row(
                 format!("About {fps} frames per second in community tests")
             } else {
                 "Nobody has measured its frame rate yet".to_owned()
+            },
+            p,
+        ));
+        let graphics = row.graphics;
+        line = line.child(row_number(
+            format!("port-graphics-{}", row.id),
+            (graphics > 0).then(|| format!("{graphics}%")),
+            GRAPHICS_WIDTH,
+            if graphics > 0 {
+                format!("Graphics are {graphics}% right in community tests")
+            } else {
+                "Nobody has rated its graphics yet".to_owned()
             },
             p,
         ));
@@ -1584,7 +1597,7 @@ fn render_detail(
                     .mt(px(4.0))
                     .text_size(px(11.0))
                     .text_color(rgb(p.muted))
-                    .child(app.play.live_line(&row.id)),
+                    .child(app.play.live_line(&app.board_id(&row.id))),
             ),
     );
     head = head.child(
@@ -1737,6 +1750,41 @@ fn render_detail(
                     }
                 }))
                 .pad_focus(),
+        );
+    }
+    if let Some(native) = row.native {
+        let id = row.id.clone();
+        let about = match (native, running) {
+            (_, true) => "A change counts from the next start.",
+            (false, _) => "Classic is the tested version.",
+            (true, _) if row.id == "suspect" => {
+                "Native is still experimental. It is downloaded on the first start, which can take 15 minutes or more. Its options are under F1 in the game."
+            }
+            (true, _) => {
+                "Native is still experimental. Its first start gets the game ready, which can take half an hour or more."
+            }
+        };
+        head = head.child(
+            div()
+                .mb(px(12.0))
+                .flex()
+                .items_center()
+                .gap(px(12.0))
+                .child(super::segments(
+                    "port-engine",
+                    &[("Classic", !native), ("Native", native)],
+                    p,
+                    cx,
+                    move |this, index, cx| this.choose_engine(&id, index == 1, cx),
+                ))
+                .child(
+                    div()
+                        .min_w(px(0.0))
+                        .max_w(px(520.0))
+                        .text_size(px(11.0))
+                        .text_color(rgb(p.muted))
+                        .child(about),
+                ),
         );
     }
     let mut primary_row = div()
@@ -2123,7 +2171,11 @@ fn render_detail(
     }));
 
     content = content.children(super::super::reviews::hardware_box(
-        app, &row.id, &row.name, p, cx,
+        app,
+        &app.board_id(&row.id),
+        &row.name,
+        p,
+        cx,
     ));
 
     // ---- metrics band (BuildStatusBand) ----
@@ -3285,6 +3337,14 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
         .child(div().flex_1().min_w(px(0.0)).flex().child(sort_menu))
         .when(!narrow, |row| {
             row.child(sort_heading(app, PortsSort::Speed, "Fps", FPS_WIDTH, p, cx))
+                .child(sort_heading(
+                    app,
+                    PortsSort::Graphics,
+                    "Gfx",
+                    GRAPHICS_WIDTH,
+                    p,
+                    cx,
+                ))
         })
         .child(sort_heading(
             app,

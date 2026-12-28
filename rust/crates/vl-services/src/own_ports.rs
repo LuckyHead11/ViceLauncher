@@ -290,20 +290,98 @@ fn write_state(
     .map_err(|error| error.to_string())
 }
 
-/// The version Americas Launcher wrote beside a port it installed.
-fn noted_version(own: &OwnCopy) -> Option<String> {
-    let note = fs::read_to_string(own.folder.join(".al-release.txt")).ok()?;
-    let line = |key: &str| {
-        note.lines()
-            .find_map(|line| line.trim().strip_prefix(key)?.strip_prefix('='))
-            .map(str::trim)
-    };
+/// The file in which Americas Launcher keeps the version of a port it installed, and that version.
+/// Each of its installers has its own file.
+fn version_note(own: &OwnCopy) -> Option<(PathBuf, String)> {
     let program = own.program.file_name()?.to_str()?;
-    line("exe")
-        .is_some_and(|exe| exe.eq_ignore_ascii_case(program))
-        .then(|| line("tag").filter(|tag| !tag.is_empty()))
-        .flatten()
-        .map(str::to_owned)
+    [
+        ".al-release.txt",
+        ".launcher-source",
+        "installed-version.txt",
+    ]
+    .into_iter()
+    .find_map(|name| {
+        let path = own.folder.join(name);
+        let note = fs::read_to_string(&path).ok()?;
+        let line = |key: &str| {
+            note.lines()
+                .find_map(|line| line.trim().strip_prefix(key)?.strip_prefix('='))
+                .map(str::trim)
+        };
+        let tag = if name == "installed-version.txt" {
+            note.lines().map(str::trim).find(|line| !line.is_empty())
+        } else {
+            line("tag")
+        };
+        let ours = line("exe").is_none_or(|exe| exe.eq_ignore_ascii_case(program))
+            && (name != ".al-release.txt" || line("exe").is_some());
+        let tag = tag.filter(|tag| ours && !tag.is_empty() && tag.len() <= 80)?;
+        Some((path, tag.to_owned()))
+    })
+}
+
+fn noted_version(own: &OwnCopy) -> Option<String> {
+    version_note(own).map(|(_, tag)| tag)
+}
+
+/// Tells Americas Launcher which version ViceLauncher put into a folder both use.
+pub(crate) fn note_version(own: &OwnCopy, version: &str) {
+    let Some((path, old)) = version_note(own) else {
+        return;
+    };
+    // Some of its files leave out the "v".
+    let new = if old.starts_with(|c: char| c.is_ascii_digit()) {
+        version.trim_start_matches('v')
+    } else {
+        version
+    };
+    if version.starts_with("board:") || crate::updater::same_release_tag(&old, new) {
+        return;
+    }
+    if let Ok(note) = fs::read_to_string(&path) {
+        let _ = fs::write(&path, note.replacen(&old, new, 1));
+    }
+}
+
+/// Takes over the versions of ports that Americas Launcher updated since.
+pub(crate) fn read_versions(local_root: &Path, settings: &Settings) {
+    let ids = settings
+        .raw("portFolders")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flat_map(|all| all.keys());
+    for id in ids {
+        let Some((path, tag)) = store::own_copy(settings, id).and_then(|own| version_note(&own))
+        else {
+            continue;
+        };
+        let state = store::load_state(local_root, settings, id);
+        let known = state["installedRef"].as_str().unwrap_or_default();
+        let since = state["installedAt"]
+            .as_str()
+            .and_then(store::parse_iso_unix);
+        let Some(since) = since.filter(|_| !crate::updater::same_release_tag(known, &tag)) else {
+            continue;
+        };
+        let newer = fs::metadata(&path)
+            .and_then(|meta| meta.modified())
+            .ok()
+            .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
+            .is_some_and(|at| at.as_secs() as i64 > since);
+        if install::is_installing(id) || !(newer || known.is_empty()) {
+            continue;
+        }
+        let mut changes = vec![("installedRef", json!(tag))];
+        if newer {
+            // Other files than the ones that were checked and prepared.
+            changes.extend([
+                ("installedAt", json!(store::now_iso())),
+                ("scannedUtc", Value::Null),
+                ("shadersPreparedFor", Value::Null),
+            ]);
+        }
+        let _ = store::update_state(local_root, settings, id, &changes);
+    }
 }
 
 /// True when files ViceLauncher installed for this port are in its ports folder.
@@ -680,7 +758,22 @@ mod tests {
                 "v0.9"
             );
         }
+        // The other launcher updated it, then ViceLauncher did.
         let now = store::load_settings(&local);
+        let version = || store::load_state(&local, &now, "coroq")["installedRef"].clone();
+        fs::remove_file(mine.join(".al-release.txt")).unwrap();
+        let note = mine.join("installed-version.txt");
+        fs::write(&note, "0.9.1\n").unwrap();
+        let set = |at: &str| {
+            store::update_state(&local, &now, "coroq", &[("installedAt", json!(at))]).unwrap();
+            read_versions(&local, &now);
+        };
+        set("2099-01-01T00:00:00Z");
+        assert_eq!(version(), "v0.9");
+        set("2020-01-01T00:00:00Z");
+        assert_eq!(version(), "0.9.1");
+        note_version(&store::own_copy(&now, "coroq").unwrap(), "v0.9.2");
+        assert_eq!(fs::read_to_string(&note).unwrap(), "0.9.2\n");
         install::uninstall(&local, &now, "coroq").unwrap();
         let now = store::load_settings(&local);
         assert_eq!(store::app_dir(&local, &now, "coroq"), own);
