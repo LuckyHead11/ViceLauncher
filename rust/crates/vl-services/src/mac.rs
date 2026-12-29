@@ -227,9 +227,16 @@ pub fn check_signature(app: &Path) -> Result<(), String> {
 
 /// Unpacks a port's download over what is there. The apps and the folders in `replaced` are
 /// swapped whole; everything else stays, because ports keep their engine, settings and saves
-/// beside their app.
+/// beside their app. `clear_way` takes away what is swapped, or keeps it for going back.
+// shortcut: files inside other folders are overwritten and not kept, until a port needs those too.
 #[cfg(target_os = "macos")]
-pub fn place(zip: &Path, dest: &Path, app: &Path, replaced: &[String]) -> Result<(), String> {
+pub fn place(
+    zip: &Path,
+    dest: &Path,
+    app: &Path,
+    replaced: &[String],
+    mut clear_way: impl FnMut(&Path) -> Result<(), String>,
+) -> Result<(), String> {
     let temp = dest.with_extension("unpack");
     let clear = |path: &Path| match std::fs::symlink_metadata(path) {
         Ok(meta) if meta.is_dir() => std::fs::remove_dir_all(path),
@@ -262,12 +269,13 @@ pub fn place(zip: &Path, dest: &Path, app: &Path, replaced: &[String]) -> Result
         {
             let from = entry.path();
             let to = dest.join(entry.file_name());
-            let whole = is_app(&from)
+            let whole = !from.is_dir()
+                || is_app(&from)
                 || replaced
                     .iter()
                     .any(|name| entry.file_name().eq_ignore_ascii_case(name));
             if whole {
-                clear(&to).map_err(|error| failed(&to, error))?;
+                clear_way(&to)?;
             }
             if std::fs::symlink_metadata(&to).is_err() && std::fs::rename(&from, &to).is_ok() {
                 continue;
@@ -463,7 +471,20 @@ mod tests {
         for version in ["one", "two"] {
             let made = root.join(version);
             sample_app(&made, version);
-            place(&made.join("port.zip"), &dest, &app, &[]).unwrap();
+            let mut asked = Vec::new();
+            place(&made.join("port.zip"), &dest, &app, &[], |old| {
+                asked.push(old.to_path_buf());
+                let kept = root.join("kept").join(old.file_name().unwrap());
+                std::fs::create_dir_all(root.join("kept")).unwrap();
+                if old.exists() {
+                    std::fs::rename(old, kept).unwrap();
+                }
+                Ok(())
+            })
+            .unwrap();
+            // The app and the loose file can be put back; the player's own file is left alone.
+            asked.sort();
+            assert_eq!(asked, [app.clone(), dest.join("engine.txt")]);
             check_signature(&app).unwrap();
             let read = |path: PathBuf| std::fs::read_to_string(path).unwrap();
             assert_eq!(read(app.join("Contents/Resources/link")), version);
@@ -471,12 +492,19 @@ mod tests {
             std::fs::write(dest.join("save.dat"), "mine").unwrap_or_default();
             assert_eq!(read(dest.join("save.dat")), "mine");
         }
+        let old = root.join("kept/Sample.app");
+        check_signature(&old).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(old.join("Contents/Resources/link")).unwrap(),
+            "one"
+        );
         // A download without the app changes nothing.
         let wrong = place(
             &root.join("two/port.zip"),
             &dest,
             &dest.join("Other.app"),
             &[],
+            |_| panic!("nothing may be taken away"),
         );
         assert!(wrong.unwrap_err().contains("Other.app"));
         assert!(app.is_dir() && !dest.with_extension("unpack").exists());

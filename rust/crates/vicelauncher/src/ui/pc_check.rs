@@ -3,6 +3,7 @@
 use crate::ui::language::ParentElement;
 use gpui::prelude::*;
 use gpui::{AnyElement, Context, FontWeight, SharedString, div, px, rgb, svg};
+use vl_services::mac::ON_MAC;
 use vl_services::pc_check::{self, Check, Level};
 
 use super::app::LauncherApp;
@@ -37,10 +38,17 @@ impl LauncherApp {
         let seq = state.check_seq;
         let (game, ports) = (state.game_folder.clone(), state.ports_folder.clone());
         let settings = self.snapshot.settings.clone();
+        let mac_ports: Vec<_> = self
+            .ports
+            .rows
+            .iter()
+            .filter(|row| row.mac_only())
+            .filter_map(|row| row.recipe.clone())
+            .collect();
         cx.spawn(async move |this, cx| {
             let checks = cx
                 .background_executor()
-                .spawn(async move { pc_check::run(&settings, &game, &ports) })
+                .spawn(async move { pc_check::run(&settings, &game, &ports, &mac_ports) })
                 .await;
             let _ = this.update(cx, |app, cx| {
                 if let Some(state) = app
@@ -79,7 +87,11 @@ pub(super) fn step(
                     .text_size(px(16.0))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(p.text))
-                    .child("Looking at your PC"),
+                    .child(if ON_MAC {
+                        "Looking at your Mac"
+                    } else {
+                        "Looking at your PC"
+                    }),
             )
             .child(
                 div()
@@ -102,7 +114,11 @@ pub(super) fn step(
         (0, 0) => (
             "icons/check.svg",
             Tone::Success,
-            "Your PC is ready for every port.".to_owned(),
+            if ON_MAC {
+                "Your Mac is ready for every Mac port.".to_owned()
+            } else {
+                "Your PC is ready for every port.".to_owned()
+            },
         ),
         (0, notes) => (
             "icons/check.svg",

@@ -104,6 +104,7 @@
     "Note": "备注",
     "Import": "导入",
     "Import save folder": "导入存档文件夹",
+    "No mods on a Mac yet": "Mac 上暂时没有模组",
     "No installed port": "没有已安装的移植版",
     "Install a port first, then drop a mod zip or file onto the window.": "请先安装一个移植版，再将模组 ZIP 压缩包或文件拖放到窗口中。",
     "Dropped {}": "已拖放 {}",
@@ -141,6 +142,9 @@
     "Uninstalling…": "正在卸载…",
     "Linux only": "仅限 Linux",
     "This is a native Linux build; install it on a Linux machine.": "这是原生 Linux 构建版本；请在 Linux 电脑上安装。",
+    "This port has no Mac version.": "此移植版没有 Mac 版本。",
+    "Not for this Mac": "不适用于这台 Mac",
+    "The port's page says what it needs.": "移植版页面写明了它的要求。",
     "Leave queue": "移出队列",
     "This port is waiting for its turn to install": "此移植版正在排队等待安装",
     "Update": "更新",
@@ -363,11 +367,7 @@
     "{} installed port": "{} 个已安装的移植版",
     "{} installed ports": "{} 个已安装的移植版",
     "{} location": "{} 个位置",
-    "{} locations": "{} 个位置",
-    "No mods on a Mac yet": "Mac 上暂时没有模组",
-    "This port has no Mac version.": "此移植版没有 Mac 版本。",
-    "Not for this Mac": "不适用于这台 Mac",
-    "The port's page says what it needs.": "移植版页面写明了它的要求。"
+    "{} locations": "{} 个位置"
   },
   "app": {
     "VICE": "VICE",
@@ -1109,6 +1109,7 @@
     "Your game": "你的游戏",
     "Your saves": "你的存档",
     "What ports need": "移植版所需组件",
+    "Your Mac": "你的 Mac",
     "Your PC": "你的电脑",
     "Anonymous stats": "匿名统计",
     "Look": "外观",
@@ -1119,6 +1120,7 @@
     "Everything it can do": "全部功能",
     "Where is your game?": "你的游戏在哪里？",
     "What ports need to run": "移植版运行所需的组件",
+    "Is your Mac ready?": "你的 Mac 准备好了吗？",
     "Is your PC ready?": "你的电脑准备好了吗？",
     "Turn on your controller": "打开你的手柄",
     "Share how ports run?": "分享移植版的运行情况？",
@@ -1240,6 +1242,7 @@
     "Yes, share anonymously": "是，匿名分享",
     "Your PC's parts and how fast the port ran": "你的电脑硬件以及移植版的运行速度",
     "Which port, and how far it got": "哪个移植版，以及它运行到了哪一步",
+    "That you play on a Mac": "你在使用 Mac 游玩",
     "Your Linux version or Steam Deck, if you use one": "你的 Linux 版本或 Steam Deck（如果使用）",
     "No, keep it to myself": "否，不分享",
     "No reports about how ports run": "不发送移植版运行情况的报告",
@@ -1302,14 +1305,17 @@
     "System Volume Information": "System Volume Information",
     "Recovery": "Recovery",
     "Users": "Users",
+    "Library": "Library",
+    "Pictures": "Pictures",
+    "Music": "Music",
+    "Movies": "Movies",
     "Pick a valid game folder first.": "请先选择有效的游戏文件夹。",
     "Pick a folder for ports, not a whole drive.": "请选择用于存放移植版的文件夹，而不是整个磁盘。",
     "That folder contains your game folder. Choose a folder beside it instead.": "该文件夹包含了你的游戏文件夹，请改选同级的其他文件夹。",
     "This folder is inside your game folder. Choose a folder beside it instead.": "该文件夹位于你的游戏文件夹内部，请改选同级的其他文件夹。",
     "This folder is on another drive. Pick one on the game's drive. Hardlinks cannot cross drives.": "该文件夹位于其他磁盘上。请选择游戏所在磁盘的文件夹，硬链接无法跨磁盘。",
     "This folder is on another filesystem. Pick one on the game's filesystem. Hardlinks cannot cross filesystems.": "该文件夹位于其他文件系统上。请选择游戏所在文件系统的文件夹，硬链接无法跨文件系统。",
-    "Could not create the ports folder: {error}": "无法创建移植版文件夹：{error}",
-    "That you play on a Mac": "你在使用 Mac 游玩"
+    "Could not create the ports folder: {error}": "无法创建移植版文件夹：{error}"
   },
   "onboarding_tour": {
     "Any controller, by itself": "任何手柄，即插即用",
@@ -1586,6 +1592,7 @@
     "Saved. It counts from the next start.": "已保存，下次启动时生效。",
     "Could not change the key": "无法更改按键",
     "Setup": "设置",
+    "How the launcher uses your controller.": "启动器如何使用你的手柄。",
     "What this PC needs so changed buttons reach your games.": "让按键更改能在游戏中生效所需的电脑组件。",
     "Use the controller to move around the launcher": "使用手柄操作启动器界面",
     "Pair any controller in pairing mode with this PC": "自动配对处于配对模式的任意手柄",
@@ -1632,11 +1639,11 @@
     "Buttons": "按键",
     "Choose a button on the left, then what it should do in games on the right. A, B, X and Y already do what is printed on them.": "在左侧选择一个按键，然后在右侧选择它在游戏中的功能。A、B、X 和 Y 默认与其印刷标识一致。",
     "Choose a button on the left, then what it should do in games on the right.": "在左侧选择一个按键，然后在右侧选择它在游戏中的功能。",
-    "How the launcher uses your controller.": "启动器如何使用你的手柄。",
     "Mac ports read your controller themselves, so what you change here does not reach them. Change buttons in the port's own settings.": "Mac 移植版会自行读取手柄，因此这里的更改对它们无效。请在移植版自己的设置中更改按键。"
   },
   "pages/mods": {
     "Most stars": "最多星标",
+    "Mods are made for Windows and Linux ports, and no Mac port takes them yet. You can look through them here.": "模组是为 Windows 和 Linux 移植版制作的，目前没有 Mac 移植版支持。你可以在这里浏览。",
     "Not tested": "未测试",
     "Works · {}/{}{}": "可用 · {}/{}{}",
     "Reported broken · {}/{}": "已报失效 · {}/{}",
@@ -1729,8 +1736,7 @@
     "Repository": "仓库",
     "Release": "版本",
     "{} community mod": "{} 个社区模组",
-    "{} community mods": "{} 个社区模组",
-    "Mods are made for Windows and Linux ports, and no Mac port takes them yet. You can look through them here.": "模组是为 Windows 和 Linux 移植版制作的，目前没有 Mac 移植版支持。你可以在这里浏览。"
+    "{} community mods": "{} 个社区模组"
   },
   "pages/play": {
     "{ago}: {online:.0} online, {playing:.0} playing": "{ago}：{online:.0} 人在线，{playing:.0} 人游玩中",
@@ -1797,6 +1803,7 @@
     "RECENTLY REMOVED": "最近被移除",
     "NOT ON PORTWATCH": "未收录于 PortWatch",
     "any graphics card": "任意显卡",
+    "Mac": "Mac",
     "Windows and Linux": "Windows 和 Linux",
     "Windows": "Windows",
     "Runs on {cards} · {system}": "支持 {cards} · {system}",
@@ -1858,6 +1865,7 @@
     "RAM used on the test rig": "测试机上的内存占用",
     "not measured": "未测量",
     "FIT FOR THIS PC": "电脑适配度",
+    "no Mac version": "无 Mac 版本",
     "no playable build": "暂无可玩版本",
     "{:.0} fps": "{:.0} fps",
     "on the test rig": "测试机数据",
@@ -1871,6 +1879,7 @@
     "Shaders": "着色器",
     "made while you play": "游玩时生成",
     "Go back to {}": "退回到 {}",
+    "Kept from before the last update, so nothing is downloaded. Your saves stay as they are. This port can also update itself when you open it.": "这是上次更新前保留的版本，因此无需下载。你的存档保持不变。此移植版打开时也可能自行更新。",
     "Kept from before the last update, so nothing is downloaded. Your saves stay as they are.": "上次更新前保留的版本，因此无需下载。你的存档保持不变。",
     "Latest ({latest_text})": "最新（{latest_text}）",
     "Choose the release to install": "选择要安装的版本",
@@ -1899,6 +1908,7 @@
     "No threats found · checked {ago}": "未发现威胁 · 检查于 {ago}",
     "Not checked, because {}.": "未检查，因为{}。",
     "Microsoft Defender checks the port before it is installed.": "安装前会由 Microsoft Defender 检查该移植版。",
+    "macOS must accept the port's signature before it is installed.": "安装前，macOS 必须接受移植版的签名。",
     "ClamAV checks the port before it is installed, if you have it.": "如果已安装 ClamAV，安装前会由其检查该移植版。",
     "Scan now": "立即扫描",
     "PROS": "优点",
@@ -1913,6 +1923,7 @@
     "Open options": "打开选项",
     "Dismiss": "忽略",
     "NATIVE LINUX: this build runs on Linux only. It is listed here so you can see it, but it cannot be installed or launched from Windows.": "原生 Linux 版：此构建仅支持 Linux，此处仅作展示，无法在 Windows 上安装或启动。",
+    "This port has no Mac version. It is listed so you can follow it, but it cannot be installed or started here.": "此移植版没有 Mac 版本。列出它是为了方便你关注，但无法在这里安装或启动。",
     "A change counts from the next start.": "更改将在下次启动时生效。",
     "Classic is the tested version.": "经典版是经过测试的版本。",
     "Native is still experimental. It is downloaded on the first start, which can take 15 minutes or more. Its options are under F1 in the game.": "原生版仍处于实验阶段。首次启动时会下载，可能需要 15 分钟或更久。它的选项在游戏内按 F1 打开。",
@@ -1982,10 +1993,7 @@
     "NO PORT SELECTED": "未选择移植版",
     "Nothing to list. The port catalogue could not be read.": "列表为空，无法读取移植版目录。",
     "Choose a port from the list.": "请从列表中选择一个移植版。",
-    "{} setting": "{} 项设置",
-    "This port has no Mac version. It is listed so you can follow it, but it cannot be installed or started here.": "此移植版没有 Mac 版本。列出它是为了方便你关注，但无法在这里安装或启动。",
-    "no Mac version": "无 Mac 版本",
-    "macOS must accept the port's signature before it is installed.": "安装前，macOS 必须接受移植版的签名。"
+    "{} setting": "{} 项设置"
   },
   "pages/sessions": {
     "{value:.0} fps": "{value:.0} fps",
@@ -2073,6 +2081,7 @@
     "TIME IN EACH FRAME-RATE BAND": "各帧率区间停留时长",
     "This session ended before the minutes that are normally left out, so every reading counts.": "本次游玩时长短于常规忽略的开头时段，因此所有采样点均已计入。",
     "The first {} minutes are left out of every figure here: {:.1} minutes were measured.": "此处所有数据均已忽略前 {} 分钟，实际测量 {:.1} 分钟。",
+    "Frame rates are not measured on a Mac and this build did not print its own, so only the time, memory and notes are here.": "Mac 上不测量帧率，此构建也没有输出自己的帧率，因此这里只有时长、内存和说明。",
     "The launcher could not read the frames and this build did not print frame times, so only the time, memory and notes are here. The frame counter in Settings, Runtime reads the frames of every port.": "启动器无法读取帧，此版本也没有输出帧时间，因此这里只有时长、内存和备注。“设置”、“运行环境”中的帧计数器可以读取每个移植版的帧。",
     "average {:.1} fps · the slowest 1% ran at {:.1} fps": "平均 {:.1} fps · 最低 1% 帧为 {:.1} fps",
     "FRAME RATE OVER THE SESSION": "游玩期间帧率变化",
@@ -2158,6 +2167,7 @@
     "Play opens with the last port or a recommendation. Ports opens on the list.": "“游玩”会打开上次使用的移植版或推荐项；“移植版”会打开列表。",
     "When a port starts": "移植版启动时",
     "The launcher steps aside so the game keeps focus; the console and controllers stay live.": "启动器会退到后台让游戏保持焦点；控制台和手柄仍可正常使用。",
+    "HOME on a Switch controller, the Xbox button or the PS button. The game is hidden and keeps running, and ViceLauncher comes to the front. Hold it again to go back.": "Switch 手柄的 HOME 键、Xbox 键或 PS 键。游戏会隐藏并继续运行，ViceLauncher 会来到前台。再次按住即可返回。",
     "HOME on a Switch controller, the Xbox button or the PS button. The game is minimized and keeps running, and ViceLauncher comes to the front. Hold it again to go back. Not in Steam’s Game Mode.": "Switch 手柄上的 HOME 键、Xbox 键或 PS 键。游戏将最小化并保持运行，ViceLauncher 会切到前台；再次长按返回游戏。Steam 游戏模式下不可用。",
     "Opens the live output and performance window when a port runs. Off disables the console completely, including the Tools button.": "移植版运行时打开实时输出和性能窗口。关闭后会完全禁用控制台，包括“工具”按钮。",
     "Shows a card in the corner for every new port. Ones that suit this PC also send a desktop notification.": "有新移植版时在角落显示卡片；适合此电脑的还会发送桌面通知。",
@@ -2203,6 +2213,7 @@
     "Check for updates": "检查更新",
     "Downloads, installs and restarts in one step.": "一步完成下载、安装与重启。",
     "Microsoft Defender looks at each port and mod before it is installed.": "安装前使用 Microsoft Defender 扫描每个移植版和模组。",
+    "ClamAV looks at each port before it is installed, if it is on this Mac. The port's signature is always checked.": "如果这台 Mac 上有 ClamAV，它会在安装前检查每个移植版。移植版的签名始终会检查。",
     "ClamAV looks at each port and mod before it is installed. It has to be on this PC.": "安装前使用 ClamAV 扫描每个移植版和模组。此电脑需已安装 ClamAV。",
     "Installs and updates it from GTA HUB instead. Someone else keeps those copies, and they carry no checksum to compare with.": "改从 GTA HUB 安装和更新。这些副本由第三方维护，且不附带可供比对的校验和。",
     "Check now": "立即检查",
@@ -2222,6 +2233,7 @@
     "The fit score on each port comes from this hardware, the port's GPU target and its measured frame rate.": "各移植版的适配评分依据本机硬件、移植版目标显卡及实测帧率计算。",
     "Dependencies": "依赖项",
     "An install can ask for Git, Rust, the Microsoft Visual C++ runtime or DXC. Missing pieces can be installed here in one click, or are fetched automatically when an install asks for them. The NVIDIA shader heap, which LARP ports crash without, is also fixed when the launcher starts, after one permission prompt, if your Windows account is an administrator.": "安装过程中可能需要 Git、Rust、Microsoft Visual C++ 运行库或 DXC。缺失项可在此一键安装，或在安装需要时自动获取。若你的 Windows 账户具有管理员权限，启动器会在启动时经一次权限确认，一并修复 NVIDIA 着色器堆（缺少此项会导致 LARP 移植版崩溃）。",
+    "Most Mac ports run through Rosetta, which Apple gives away. Each port sets up everything else by itself the first time you open it.": "大多数 Mac 移植版通过 Apple 免费提供的 Rosetta 运行。其余内容会在你首次打开移植版时自动设置。",
     "An install can ask for Git, Rust or other tools. Missing pieces can be installed here, or are fetched automatically when an install asks for them.": "安装过程中可能需要 Git、Rust 或其他工具。缺失项可在此安装，或在安装需要时自动获取。",
     "READY": "就绪",
     "MISSING": "缺失",
@@ -2267,6 +2279,7 @@
     "Loading, menus and new shaders pull the figures down, so these first minutes count for no frame rate. A shorter session counts in full. Changes apply from the next session on; the time played always counts.": "加载、菜单和新着色器会拉低帧率数据，因此最初这几分钟不计入帧率统计。短于此时长的游玩仍全部计入。更改从下次游玩起生效；游玩时长始终计入。",
     "Recording": "记录",
     "The average, median, 5% and 1% lows, the time in each frame-rate band, peak memory and what the build itself reported. The last 20 sessions per port stay on this PC.": "记录平均帧率、中位数、最低 5% / 1% 帧、各帧率区间时长、峰值内存及构建版本自身输出。每个移植版在本机保留最近 20 次记录。",
+    "Frame rates are not measured on a Mac. Only ports that tell their frame rate have one.": "Mac 上不测量帧率。只有会自行报告帧率的移植版才有数据。",
     "Reads the frames with PresentMon and shows generated frames apart from real ones. It needs the frame counter from Settings, Runtime. Off, or without it, only ports that tell their frame rate have one.": "使用 PresentMon 读取帧，并将生成帧与真实帧分开显示。需要“设置”、“运行环境”中的帧计数器。关闭或没有它时，只有自己报告帧率的移植版才有数据。",
     "Reads the frames with MangoHud, which stays hidden. If you use MangoHud yourself, your own settings stay as they are. Off, or without it, only ports that tell their frame rate have one.": "使用隐藏运行的 MangoHud 读取帧。如果你自己也在用 MangoHud，你的设置不会改变。关闭或没有它时，只有自己报告帧率的移植版才有数据。",
     "Every five seconds. Their peaks and the CPU average go in the report.": "每 5 秒采样一次。峰值和 CPU 平均值将写入报告。",
@@ -2342,10 +2355,7 @@
     "PICK A LOOK": "选择外观",
     "No setting matches": "没有匹配的设置",
     "Try another word, such as folder, theme or backup.": "请尝试其他关键词，例如文件夹、主题或备份。",
-    "Settings that match what you typed.": "与你输入内容匹配的设置。",
-    "HOME on a Switch controller, the Xbox button or the PS button. The game is hidden and keeps running, and ViceLauncher comes to the front. Hold it again to go back.": "Switch 手柄的 HOME 键、Xbox 键或 PS 键。游戏会隐藏并继续运行，ViceLauncher 会来到前台。再次按住即可返回。",
-    "ClamAV looks at each port before it is installed, if it is on this Mac. The port's signature is always checked.": "如果这台 Mac 上有 ClamAV，它会在安装前检查每个移植版。移植版的签名始终会检查。",
-    "Most Mac ports run through Rosetta, which Apple gives away. Each port sets up everything else by itself the first time you open it.": "大多数 Mac 移植版通过 Apple 免费提供的 Rosetta 运行。其余内容会在你首次打开移植版时自动设置。"
+    "Settings that match what you typed.": "与你输入内容匹配的设置。"
   },
   "palette": {
     "Dark": "深色",
@@ -2374,7 +2384,9 @@
     "Too few players with a card like yours have shared their speed.": "使用类似显卡并分享帧率的玩家太少。",
     "Nobody has reviewed this port yet.": "还没有人评价过这个移植版。",
     "Nobody has named a problem yet.": "还没有人反馈问题。",
+    "This port has its options in its own app.": "此移植版的选项在它自己的应用中。",
     "This port has no options here.": "此移植版在这里没有选项。",
+    "Mac ports take no mods from here.": "Mac 移植版不使用这里的模组。",
     "Open Mods": "打开“模组”",
     "Play it once, and the FPS of your session show up here.": "玩一次后，这里会显示那次游戏的 FPS。",
     "Full report": "完整报告",
@@ -2414,7 +2426,9 @@
     "{} starts": "启动 {} 次"
   },
   "pc_check": {
+    "Looking at your Mac": "正在检查你的 Mac",
     "Looking at your PC": "正在查看你的电脑",
+    "Your Mac is ready for every Mac port.": "你的 Mac 可以运行所有 Mac 移植版。",
     "Your PC is ready for every port.": "你的电脑可以运行所有移植版。",
     "Ready to play. {} could be better.": "可以开始游玩。可改进：{}。",
     "{} can stop ports from running. You can go on and fix it later.": "可能导致移植版无法运行：{}。你可以继续，稍后再解决。",
@@ -2423,6 +2437,17 @@
     "Needs a fix": "需要解决",
     "{} thing": "{} 项",
     "{} things": "{} 项",
+    "Chip": "芯片",
+    "Could not be read": "无法读取",
+    "Does not run on this Mac": "无法在这台 Mac 上运行",
+    "Runs, but not well": "可以运行，但效果不佳",
+    "Runs on this Mac": "可以在这台 Mac 上运行",
+    "Free space for ports": "移植版可用空间",
+    "Ports and their shaders need more. Free some space, or put ports on another drive in Settings.": "移植版及其着色器需要更多空间。请释放一些空间，或在设置中将移植版放到其他驱动器。",
+    "Enough for one port. BareMetalVI needs about 20 GB.": "足够安装一个移植版。BareMetalVI 需要约 20 GB。",
+    "Drive": "驱动器",
+    "Hard disk": "机械硬盘",
+    "The city loads too slowly from a hard disk, so it stutters. Put the game and your ports on an SSD.": "从机械硬盘加载城市太慢，因此会卡顿。请将游戏和移植版放到 SSD 上。",
     "Most ports run on Windows 10. A few, such as Suspect Native, need Windows 11.": "大多数移植版可在 Windows 10 上运行。少数（如 Suspect Native）需要 Windows 11。",
     "No graphics card found": "未找到显卡",
     "Install the driver of your graphics card from NVIDIA, AMD or Intel, then check again.": "请从 NVIDIA、AMD 或 Intel 安装显卡驱动，然后重新检查。",
@@ -2432,7 +2457,6 @@
     "{}, about {} months old": "{}，约 {} 个月前",
     "A newer driver can fix crashes and wrong pictures. Get it from the maker of your graphics card.": "更新的驱动可以修复崩溃和画面错误。请从显卡厂商处获取。",
     "It has no AVX2, which most ports need to start.": "它不支持 AVX2，而大多数移植版需要它才能启动。",
-    "Could not be read": "无法读取",
     "Most ports ask for 16 GB. Close browsers and other games before you play.": "大多数移植版需要 16 GB。游玩前请关闭浏览器和其他游戏。",
     "Page file": "页面文件",
     "Swap": "交换空间",
@@ -2440,12 +2464,7 @@
     "Turned off": "已关闭",
     "Ports can close without a word when memory runs out. Search Windows for \"advanced system settings\", open Performance, Advanced, Virtual memory, and let Windows manage the size.": "内存不足时，移植版可能会毫无提示地关闭。请在 Windows 中搜索“高级系统设置”，打开“性能”、“高级”、“虚拟内存”，让 Windows 管理大小。",
     "Ports can close without a word when memory runs out. Add a swap file or zram, so that memory and swap are 40 GB together.": "内存不足时，移植版可能会毫无提示地关闭。请添加交换文件或 zram，使内存与交换空间合计达到 40 GB。",
-    "Free space for ports": "移植版可用空间",
-    "Ports and their shaders need more. Free some space, or put ports on another drive in Settings.": "移植版及其着色器需要更多空间。请释放一些空间，或在设置中将移植版放到其他驱动器。",
     "Enough for most ports. larp-more-better and Coroq prepare the game once, which needs about 65 GB.": "足够大多数移植版使用。larp-more-better 和 Coroq 需要对游戏做一次准备，约需 65 GB。",
-    "Drive": "驱动器",
-    "Hard disk": "机械硬盘",
-    "The city loads too slowly from a hard disk, so it stutters. Put the game and your ports on an SSD.": "从机械硬盘加载城市太慢，因此会卡顿。请将游戏和移植版放到 SSD 上。",
     "Not installed, optional": "未安装，可选"
   },
   "port_screen": {
@@ -3065,9 +3084,9 @@
     "uinput virtual gamepad": "uinput 虚拟手柄",
     "Unknown driver: {id}": "未知驱动：{id}",
     "Virtual gamepad": "虚拟手柄",
-    "Virtual controllers are only supported on Windows and Linux.": "仅在 Windows 和 Linux 上支持虚拟手柄。",
     "Mac ports read your controller themselves, so nothing has to be set up.": "Mac 移植版会自行读取手柄，无需任何设置。",
-    "Connect it in System Settings, Bluetooth.": "请在“系统设置”的“蓝牙”中连接。"
+    "Connect it in System Settings, Bluetooth.": "请在“系统设置”的“蓝牙”中连接。",
+    "Virtual controllers are only supported on Windows and Linux.": "仅在 Windows 和 Linux 上支持虚拟手柄。"
   },
   "controllers/engine": {
     "The port closed. Button presses passed on: {}": "移植版已关闭。已传递的按键次数：{}",
@@ -3217,7 +3236,13 @@
     "DirectX Shader Compiler": "DirectX Shader Compiler",
     "NVIDIA shader heap": "NVIDIA 着色器堆",
     "Frame counter": "帧计数器",
+    "Rosetta 2": "Rosetta 2",
     "Dependency": "依赖组件",
+    "Not installed. WinMac and larp-macos need it. Installing it accepts Apple's license for it.": "未安装。WinMac 和 larp-macos 需要它。安装即表示接受 Apple 的许可协议。",
+    "Installing Rosetta 2 from Apple": "正在从 Apple 安装 Rosetta 2",
+    "softwareupdate did not start: {error}": "softwareupdate 未能启动：{error}",
+    "Rosetta 2 installed.": "Rosetta 2 已安装。",
+    "Rosetta 2 was not installed. {}": "Rosetta 2 未安装。{}",
     "PresentMon reads the frame rate of every port": "PresentMon 读取每个移植版的帧率",
     "Ready after you sign out of Windows and in again once. Until then, only ports that tell their frame rate have one.": "注销 Windows 并重新登录一次后即可使用。在此之前，只有自己报告帧率的移植版才有数据。",
     "Optional. Shows the frame rate of every port, and generated frames apart from real ones. Windows asks for permission once. Without it, only ports that tell their frame rate have one.": "可选。显示每个移植版的帧率，并将生成帧与真实帧分开。Windows 会请求一次权限。没有它时，只有自己报告帧率的移植版才有数据。",
@@ -3289,11 +3314,7 @@
     "The DirectX Shader Compiler could not be unpacked: {}": "无法解压 DirectX Shader Compiler：{}",
     "The DirectX Shader Compiler download did not carry bin/dxc.": "DirectX Shader Compiler 下载包中不包含 bin/dxc。",
     "{}: not a zip: {error}": "{}：不是有效的 zip 文件：{error}",
-    "The DirectX Shader Compiler zip did not carry bin/x64/{}.": "DirectX Shader Compiler zip 包中不包含 bin/x64/{}。",
-    "Not installed. WinMac and larp-macos need it. Installing it accepts Apple's license for it.": "未安装。WinMac 和 larp-macos 需要它。安装即表示接受 Apple 的许可协议。",
-    "Installing Rosetta 2 from Apple": "正在从 Apple 安装 Rosetta 2",
-    "Rosetta 2 installed.": "Rosetta 2 已安装。",
-    "Rosetta 2 was not installed. {}": "Rosetta 2 未安装。{}"
+    "The DirectX Shader Compiler zip did not carry bin/x64/{}.": "DirectX Shader Compiler zip 包中不包含 bin/x64/{}。"
   },
   "device": {
     "Jupiter": "Jupiter",
@@ -3332,6 +3353,7 @@
     "The download connection failed after 3 attempts: {last_error}": "尝试 3 次后下载连接失败：{last_error}",
     "{id} is running. Stop it first.": "{id} 正在运行。请先停止。",
     "{id} is already being installed.": "{id} 已在安装中。",
+    "This port has no Mac version, so it cannot be installed here.": "此移植版没有 Mac 版本，无法在这里安装。",
     "This build is private: its author publishes no repository or download, so the launcher cannot install it. Open its page for a link the author offers.": "此构建为私有版本：作者未公开仓库或下载地址，因此启动器无法安装。请打开其页面查看作者提供的链接。",
     "No GTA VI folder selected.": "未选择 GTA VI 文件夹。",
     "before update": "更新前",
@@ -3371,6 +3393,10 @@
     "WARNING: {} changed while installing ({}). The launcher only links the game files, so another program wrote them: the game running in another port, a backup or antivirus tool, or a script you ran. Check them if that was not you.": "警告：安装期间 {} 发生了变化（{}）。启动器仅链接游戏文件，因此是其他程序写入了这些文件：可能是另一个移植版中的游戏、备份或杀毒工具，或是你运行的脚本。如果不是你操作的，请检查。",
     "Note: {} in the game folder changed while installing ({}). None is a game archive or executable, so this is another program writing there, usually a mod.": "注意：安装期间游戏文件夹中的 {} 发生了变化（{}）。这些都不是游戏归档或可执行文件，因此是其他程序写入的，通常是模组。",
     "other file": "其他文件",
+    "Unpacking {}": "正在解压 {}",
+    "This port's recipe names no app.": "此移植版的配方未指定应用。",
+    "Press Play to open it. The first time, it asks for your game folder and finishes its own setup.": "按“开始游戏”打开它。首次打开时，它会询问游戏文件夹并完成自身设置。",
+    "This port runs on Macs only.": "此移植版只能在 Mac 上运行。",
     "Extracting {name}": "正在解压 {name}",
     "Placing {name}": "正在放置 {name}",
     "The newest version could not be looked up ({error}). Using the one ViceLauncher knows.": "无法查询最新版本（{error}）。将使用 ViceLauncher 已知的版本。",
@@ -3562,6 +3588,9 @@
     "{id} is being installed. Try again when that is done.": "{id} 正在安装中。完成后请重试。",
     "No recipe for port '{id}' in this build.": "当前构建中没有移植版“{id}”的安装配置。",
     "Choose your game folder in Settings first.": "请先在“设置”中选择游戏文件夹。",
+    "{id} runs on Macs only.": "{id} 只能在 Mac 上运行。",
+    "{id} has no Mac version.": "{id} 没有 Mac 版本。",
+    "The app of {id} is not in its folder any more. Install it again; its saves and settings stay.": "{id} 的应用已不在其文件夹中。请重新安装；存档和设置会保留。",
     "{id} is missing its Linux launch files. Press Update to install the Linux package, then press Play.": "{id} 缺少 Linux 启动文件。请点击“更新”以安装 Linux 包，然后点击“开始游玩”。",
     "No executable for {id} yet. Install it first.": "{id} 尚无可执行文件。请先安装。",
     "Auto-fix: the recipe path was missing, using {} from the port folder.": "自动修复：安装配置中的路径缺失，改用移植版文件夹中的 {}。",
@@ -3634,12 +3663,7 @@
     "{} missing file": "{} 个缺失的文件",
     "{} missing files": "{} 个缺失的文件",
     "{} unsafe path": "{} 个不安全的路径",
-    "{} unsafe paths": "{} 个不安全的路径",
-    "This port has no Mac version, so it cannot be installed here.": "此移植版没有 Mac 版本，无法在这里安装。",
-    "Unpacking {}": "正在解压 {}",
-    "Press Play to open it. The first time, it asks for your game folder and finishes its own setup.": "按“开始游戏”打开它。首次打开时，它会询问游戏文件夹并完成自身设置。",
-    "This port runs on Macs only.": "此移植版只能在 Mac 上运行。",
-    "The app of {id} is not in its folder any more. Install it again; its saves and settings stay.": "{id} 的应用已不在其文件夹中。请重新安装；存档和设置会保留。"
+    "{} unsafe paths": "{} 个不安全的路径"
   },
   "layout": {
     "Play button": "游玩按钮",
@@ -3721,6 +3745,18 @@
     "Give the preset a name.": "请为预设命名。",
     "That is enough presets. Delete one first.": "预设已经够多了，请先删除一个。"
   },
+  "mac": {
+    "It needs an M{} chip or newer, and this Mac has an M{}.": "它需要 M{} 或更新的芯片，而这台 Mac 是 M{}。",
+    "It needs macOS {} or newer, and this Mac has macOS {}. Update macOS in System Settings first.": "它需要 macOS {} 或更新版本，而这台 Mac 是 macOS {}。请先在“系统设置”中更新 macOS。",
+    "Its makers ask for {} GB of memory and this Mac has {} GB, so expect stutters.": "作者要求 {} GB 内存，而这台 Mac 有 {} GB，可能会卡顿。",
+    "Apple silicon": "Apple silicon",
+    "The download could not be unpacked: {error}": "无法解压下载内容：{error}",
+    "The recipe names no app.": "配方未指定应用。",
+    "The download has no {} in it. Its makers may have changed how they pack it.": "下载内容中没有 {}。作者可能更改了打包方式。",
+    "macOS would not start this download, because its signature is damaged ({error}). Nothing was changed.": "macOS 不会启动此下载内容，因为其签名已损坏（{error}）。未做任何更改。",
+    "Device Utilization %": "Device Utilization %",
+    "In use system memory": "In use system memory"
+  },
   "mod_info": {
     "it is switched off in the port": "已在移植版中关闭",
     "Windows blocked it, often the virus check": "被 Windows 阻止，通常是由于病毒检查",
@@ -3786,6 +3822,7 @@
     "Removing old files…": "正在移除旧文件…",
     "{} added to {} ({})": "已将 {} 添加到 {}（{}）",
     " · {} kept or owned by another mod": " · {} 已保留或归其他模组所有",
+    "No Mac port takes mods yet.": "目前没有 Mac 移植版支持模组。",
     "Preparing the mod file…": "正在准备模组文件…",
     "PengVIn loads its own native Linux .so mods from {} (the Mods page in PengVIn). Windows .dll/.asi mods do not work in PengVIn.": "PengVIn 从 {}（PengVIn 中的“Mods”页面）加载其原生 Linux .so 模组。Windows .dll/.asi 模组无法在 PengVIn 中运行。",
     "{} does not exist.": "{} 不存在。",
@@ -3858,8 +3895,7 @@
     "The ViceHook download did not contain ViceHook.dll.": "ViceHook 下载包中不包含 ViceHook.dll。",
     "ViceHook was not updated: {error}": "ViceHook 未更新：{error}",
     "Finding the ViceHook loader release…": "正在查找 ViceHook 加载器版本…",
-    "The archive carries an unsafe file path: {}": "压缩包包含不安全的文件路径：{}",
-    "No Mac port takes mods yet.": "目前没有 Mac 移植版支持模组。"
+    "The archive carries an unsafe file path: {}": "压缩包包含不安全的文件路径：{}"
   },
   "net": {
     "GitHub rate limit reached (60 requests an hour per connection).": "已达到 GitHub 速率限制（每个连接每小时 60 次请求）。",
@@ -4393,6 +4429,9 @@
     "This port's project page has no list of reports the launcher can read.": "此移植版的项目页面没有启动器可读取的报告列表。"
   },
   "ports": {
+    "Windows and Linux only": "仅限 Windows 和 Linux",
+    "Windows only": "仅限 Windows",
+    "Apple": "Apple",
     "ViceLauncher could not find its own executable.": "ViceLauncher 找不到自身的可执行文件。",
     "Play {name}": "游玩 {name}",
     "--run \"{port_id}\"": "--run \"{port_id}\"",
@@ -4400,9 +4439,7 @@
     "{} min ago": "{} 分钟前",
     "{} h ago": "{} 小时前",
     "{} d ago": "{} 天前",
-    "NATIVE LINUX": "原生 Linux",
-    "Windows and Linux only": "仅限 Windows 和 Linux",
-    "Windows only": "仅限 Windows"
+    "NATIVE LINUX": "原生 Linux"
   },
   "previous": {
     "{} is not in the port's folder.": "{} 不在移植版的文件夹中。",
@@ -4488,9 +4525,7 @@
     "That save is not valid.": "该存档无效。",
     "That save is no longer in the library.": "该存档已不在存档库中。",
     "That folder is the root of the drive.": "该文件夹是驱动器根目录。",
-    "Pictures": "Pictures",
     "Videos": "Videos",
-    "Music": "Music",
     "{} holds the game, a port or launcher/user data. Pick a saves folder of its own.": "{} 包含游戏、移植版或启动器/用户数据。请另选一个专门的存档文件夹。",
     "There are no save files in there. Nothing was changed.": "里面没有存档文件，未做任何更改。",
     "Could not replace {}: {error}. The saves there were not changed; close the game and try again.": "无法替换 {}：{error}。目标位置的存档未被更改，请关闭游戏后重试。",
@@ -4514,6 +4549,7 @@
   },
   "score": {
     "UNKNOWN": "UNKNOWN",
+    "APPLE": "APPLE",
     "Strong match": "高度匹配",
     "Should run": "预计可运行",
     "Borderline": "勉强可运行",
@@ -4524,6 +4560,7 @@
     "Lit, major effects missing": "有光照，但缺少主要特效",
     "Shapes drawn, mostly unlit": "已绘制几何形状，大多无光照",
     "Black or broken": "黑屏或画面损坏",
+    "It has no Mac version, so its fit score is 0.": "它没有 Mac 版本，因此适配分数为 0。",
     "No playable build yet, so there is nothing to rate.": "目前还没有可玩的版本，因此暂无评分。",
     "no GPU target listed": "未列出目标 GPU",
     "{}-only build on your {} card": "仅限 {} 的版本（你的显卡为 {}）",
@@ -4551,6 +4588,7 @@
     "Built for {}, not your {} card.": "为 {} 构建，而非你的 {} 显卡。",
     "Built for your {} card.": "为你的 {} 显卡构建。",
     "Linux-only build; cannot run on Windows.": "仅限 Linux 的版本；无法在 Windows 上运行。",
+    "It has no Mac version.": "它没有 Mac 版本。",
     "Has an install recipe in the launcher.": "启动器中已有安装配置。",
     "No install recipe yet.": "暂无安装配置。",
     "Already installed on this PC.": "已安装在本机上。",
@@ -4558,9 +4596,7 @@
     "Driver": "Driver",
     "Device:": "Device:",
     "Vendor:": "Vendor:",
-    "{vendor} GPU": "{vendor} GPU",
-    "It has no Mac version, so its fit score is 0.": "它没有 Mac 版本，因此适配分数为 0。",
-    "It has no Mac version.": "它没有 Mac 版本。"
+    "{vendor} GPU": "{vendor} GPU"
   },
   "sessions": {
     "Every play is kept here: frame times, the time in each band, memory and what the build reported.": "每次游玩记录都会保存在这里：帧时间、各帧率区间时长、内存占用以及版本报告的信息。",
@@ -4652,10 +4688,15 @@
     "the AppImage has no folder": "无法确定 AppImage 所在文件夹",
     "APPIMAGE": "APPIMAGE",
     "APPDIR": "APPDIR",
-    "updating is not supported on this system": "当前系统不支持更新",
+    "Move ViceLauncher to your Applications folder and open it there, then update again.": "请将 ViceLauncher 移到“应用程序”文件夹并在那里打开，然后再次更新。",
+    "the app has no folder": "应用没有所在文件夹",
+    "the app has no name": "应用没有名称",
+    "the update has no ViceLauncher app in it": "更新中没有 ViceLauncher 应用",
+    "the update is damaged: {error}": "更新已损坏：{error}",
     "no recipe for port {id}": "没有移植版 {id} 的安装配置",
     "your own copy, which you update yourself": "你自己的副本，需要自行更新",
     "the version of your copy is not known · latest {}": "当前副本版本未知 · 最新版本 {}",
+    "{} is the newest": "{} 已是最新",
     "{api}: invalid JSON: {error}": "{api}：无效的 JSON：{error}",
     "this build comes from a file the launcher downloads; the recipe now names a different one": "此版本来自启动器下载的文件；安装配置现在指定了另一个文件",
     "matches the file the recipe downloads": "与安装配置下载的文件一致",
@@ -4669,8 +4710,7 @@
     "This project or its latest release is gone. Repositories like these get taken down. Nothing was installed.": "此项目或其最新版本已不存在。此类仓库有时会被下架。未安装任何内容。",
     "{repo} has no releases yet, or its host returned none. Try again later.": "{repo} 尚无发布版本，或其托管平台未返回任何版本。请稍后重试。",
     "No release of {repo} has a file this launcher knows how to install. The newest are: {}.": "{repo} 的所有发布版本均不包含此启动器支持安装的文件。最新版本有：{}。",
-    "No release of {repo} matches \"{channel}\". The newest are: {}.": "{repo} 的所有发布版本均不匹配“{channel}”。最新版本有：{}。",
-    "Move ViceLauncher to your Applications folder and open it there, then update again.": "请将 ViceLauncher 移到“应用程序”文件夹并在那里打开，然后再次更新。"
+    "No release of {repo} matches \"{channel}\". The newest are: {}.": "{repo} 的所有发布版本均不匹配“{channel}”。最新版本有：{}。"
   },
   "virus": {
     "The virus check stopped": "病毒扫描已拦截",
@@ -4759,12 +4799,5 @@
   },
   "settings": {
     "expected a JSON object": "应为 JSON 对象"
-  },
-  "mac": {
-    "It needs an M{} chip or newer, and this Mac has an M{}.": "它需要 M{} 或更新的芯片，而这台 Mac 是 M{}。",
-    "It needs macOS {} or newer, and this Mac has macOS {}. Update macOS in System Settings first.": "它需要 macOS {} 或更新版本，而这台 Mac 是 macOS {}。请先在“系统设置”中更新 macOS。",
-    "Its makers ask for {} GB of memory and this Mac has {} GB, so expect stutters.": "作者要求 {} GB 内存，而这台 Mac 有 {} GB，可能会卡顿。",
-    "The download has no {} in it. Its makers may have changed how they pack it.": "下载内容中没有 {}。作者可能更改了打包方式。",
-    "macOS would not start this download, because its signature is damaged ({error}). Nothing was changed.": "macOS 不会启动此下载内容，因为其签名已损坏（{error}）。未做任何更改。"
   }
 }

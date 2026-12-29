@@ -646,6 +646,7 @@ pub(in crate::ui) fn continue_body(
     let mut play_group = div().relative().flex().items_center().child(play_button);
     if let Some(row) = play_row
         && can_launch
+        && !row.mac_only()
     {
         let toggle_id = row.id.clone();
         let out_id = row.id.clone();
@@ -704,7 +705,8 @@ pub(in crate::ui) fn continue_body(
         .flex()
         .items_center()
         .child(play_group);
-    if let Some(row) = play_row {
+    // A Mac port has its options in its own app.
+    if let Some(row) = play_row.filter(|row| !row.mac_only()) {
         let options_id = row.id.clone();
         button_row = button_row.child(
             div().ml(px(8.0)).child(

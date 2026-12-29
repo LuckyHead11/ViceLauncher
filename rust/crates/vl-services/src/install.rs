@@ -688,6 +688,17 @@ pub fn install_with_result(
     log.line(format!("Installing {id} from {}", recipe.repo.trim()));
     if was_runnable && crate::store::own_copy(settings, id).is_none() {
         let port = crate::store::port_dir(local_root, settings, id);
+        let mut state = state.clone();
+        // A Mac app updates itself too, so what is kept goes by the version it is now.
+        if crate::mac::is_mac_port(&recipe)
+            && let Some(app) = resolve_port_path(local_root, settings, id, &recipe.run.exe)
+            && let Some(version) = crate::mac::app_version(&app)
+            && !state["installedRef"]
+                .as_str()
+                .is_some_and(|tag| crate::mac::is_version(tag, &version))
+        {
+            state["installedRef"] = Value::String(version);
+        }
         log.keeper = crate::previous::Keeper::new(port, &recipe, &state);
     }
     let game_root = game_root.expect("validated above");
@@ -1174,7 +1185,20 @@ fn install_mac_port(
         .get("macReplaces")
         .and_then(|value| serde_json::from_value(value.clone()).ok())
         .unwrap_or_default();
-    crate::mac::place(&fetched.file, &dest, &app, &replaced)?;
+    let mut keeper = log.keeper.take();
+    let placed = crate::mac::place(
+        &fetched.file,
+        &dest,
+        &app,
+        &replaced,
+        |old| match &mut keeper {
+            Some(keeper) => keeper.set_aside(old),
+            None if std::fs::symlink_metadata(old).is_ok() => remove_path(old),
+            None => Ok(()),
+        },
+    );
+    log.keeper = keeper;
+    placed?;
     log.line("Press Play to open it. The first time, it asks for your game folder and finishes its own setup.");
     Ok(InstallOutcome {
         installed_ref: Some(fetched.asset.tag.clone()),

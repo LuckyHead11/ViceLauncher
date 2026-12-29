@@ -1867,8 +1867,12 @@ fn render_detail(
     }
     if !report.has_frames() {
         caveats.push(
-            "The launcher could not read the frames and this build did not print frame times, so only the time, memory and notes are here. The frame counter in Settings, Runtime reads the frames of every port."
-                .to_owned(),
+            if vl_services::mac::ON_MAC {
+                "Frame rates are not measured on a Mac and this build did not print its own, so only the time, memory and notes are here."
+            } else {
+                "The launcher could not read the frames and this build did not print frame times, so only the time, memory and notes are here. The frame counter in Settings, Runtime reads the frames of every port."
+            }
+            .to_owned(),
         );
     }
     if !caveats.is_empty() {

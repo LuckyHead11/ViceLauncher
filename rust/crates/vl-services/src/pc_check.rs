@@ -3,9 +3,11 @@
 
 use std::path::Path;
 
+use vl_core::recipe::Recipe;
 use vl_core::settings::Settings;
 
 use crate::deps::DepItem;
+use crate::mac::Mac;
 
 /// Set once the player has seen the result.
 pub const SEEN: &str = "pcCheckSeen";
@@ -57,9 +59,19 @@ struct Facts {
 }
 
 /// Reads this PC and judges it. Starts programs, so not on the UI thread. `ports_folder` is where
-/// ports go, also before that is saved.
-pub fn run(settings: &Settings, game_folder: &str, ports_folder: &str) -> Vec<Check> {
-    let mut checks = judge(&read(settings, game_folder, ports_folder));
+/// ports go, also before that is saved. On a Mac, only the `mac_ports` count.
+pub fn run(
+    settings: &Settings,
+    game_folder: &str,
+    ports_folder: &str,
+    mac_ports: &[Recipe],
+) -> Vec<Check> {
+    let facts = read(settings, game_folder, ports_folder);
+    let mut checks = if crate::mac::ON_MAC {
+        judge_mac(&facts, &crate::mac::this_mac(), mac_ports)
+    } else {
+        judge(&facts)
+    };
     checks.extend(parts(crate::deps::check()));
     // What needs a look comes first.
     checks.sort_by_key(|check| std::cmp::Reverse(check.level));
@@ -111,14 +123,79 @@ fn on_hard_disk(path: &Path) -> bool {
         .is_some_and(|disk| disk.kind() == sysinfo::DiskKind::HDD)
 }
 
-fn judge(facts: &Facts) -> Vec<Check> {
-    let check = |name: &str, level: Level, found: String, advice: &str| Check {
+fn check(name: &str, level: Level, found: String, advice: &str) -> Check {
+    Check {
         name: name.to_owned(),
         level,
         found,
         advice: advice.to_owned(),
         install: None,
-    };
+    }
+}
+
+/// A Mac has one chip and one memory, and each port says what it asks of them.
+fn judge_mac(facts: &Facts, mac: &Mac, ports: &[Recipe]) -> Vec<Check> {
+    let mut out = vec![
+        check("System", Level::Good, facts.system.clone(), ""),
+        check("Chip", Level::Good, facts.cpu.clone(), ""),
+        check(
+            "Memory",
+            Level::Good,
+            if facts.ram_gb > 0 {
+                format!("{} GB", facts.ram_gb)
+            } else {
+                "Could not be read".to_owned()
+            },
+            "",
+        ),
+    ];
+    let none = !ports.is_empty()
+        && ports
+            .iter()
+            .all(|port| crate::mac::blocked(port, mac).is_some());
+    for port in ports {
+        let (level, found, advice) = if let Some(reason) = crate::mac::blocked(port, mac) {
+            let level = if none { Level::Problem } else { Level::Note };
+            (level, "Does not run on this Mac", reason)
+        } else if let Some(reason) = crate::mac::short_of_memory(port, mac) {
+            (Level::Note, "Runs, but not well", reason)
+        } else {
+            (Level::Good, "Runs on this Mac", String::new())
+        };
+        out.push(check(&port.display, level, found.to_owned(), &advice));
+    }
+    if let Some(free) = facts.free_gb {
+        out.push(check(
+            "Free space for ports",
+            match free {
+                ..10.0 => Level::Problem,
+                ..25.0 => Level::Note,
+                _ => Level::Good,
+            },
+            format!("{free:.0} GB"),
+            match free {
+                ..10.0 => "Ports and their shaders need more. Free some space, or put ports on another drive in Settings.",
+                ..25.0 => "Enough for one port. BareMetalVI needs about 20 GB.",
+                _ => "",
+            },
+        ));
+    }
+    out.extend(hard_disk(facts));
+    out
+}
+
+fn hard_disk(facts: &Facts) -> Option<Check> {
+    facts.hard_disk.then(|| {
+        check(
+            "Drive",
+            Level::Note,
+            "Hard disk".to_owned(),
+            "The city loads too slowly from a hard disk, so it stutters. Put the game and your ports on an SSD.",
+        )
+    })
+}
+
+fn judge(facts: &Facts) -> Vec<Check> {
     let mut out = Vec::new();
 
     let old_windows = facts.windows && facts.build.is_some_and(|build| build < 22_000);
@@ -260,14 +337,7 @@ fn judge(facts: &Facts) -> Vec<Check> {
             },
         ));
     }
-    if facts.hard_disk {
-        out.push(check(
-            "Drive",
-            Level::Note,
-            "Hard disk".to_owned(),
-            "The city loads too slowly from a hard disk, so it stutters. Put the game and your ports on an SSD.",
-        ));
-    }
+    out.extend(hard_disk(facts));
     out
 }
 
@@ -480,6 +550,32 @@ mod tests {
         let plenty = Facts { ram_gb: 64, ..bad };
         assert_eq!(level(&plenty, "Page file"), Level::Good);
         assert_eq!(level(&plenty, "Memory"), Level::Good);
+    }
+
+    #[test]
+    fn a_mac_is_judged_by_its_ports() {
+        let ports: Vec<Recipe> =
+            vl_core::runner::parse_runners(include_str!("../../../../runners-macos.json"))
+                .unwrap()
+                .into_iter()
+                .map(|runner| runner.recipe)
+                .collect();
+        let mac = |chip, macos, ram_gb| Mac {
+            chip,
+            macos,
+            ram_gb,
+        };
+        let levels = |mac: &Mac| -> Vec<Level> {
+            let checks = judge_mac(&good(), mac, &ports);
+            // Nothing about a graphics driver, a page file or Windows.
+            assert_eq!(checks.len(), 3 + ports.len() + 1, "{checks:?}");
+            checks[3..6].iter().map(|check| check.level).collect()
+        };
+        use Level::{Good, Note, Problem};
+        assert_eq!(levels(&mac(5, 27, 48)), [Good, Good, Good]);
+        assert_eq!(levels(&mac(5, 27, 16)), [Good, Note, Good]);
+        assert_eq!(levels(&mac(1, 15, 16)), [Good, Note, Good]);
+        assert_eq!(levels(&mac(1, 14, 16)), [Problem, Problem, Problem]);
     }
 
     #[test]

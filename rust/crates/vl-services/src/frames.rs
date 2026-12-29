@@ -342,8 +342,11 @@ mod source {
         logs.join("frames")
     }
 
-    /// True when MangoHud is on this PC.
+    /// True when MangoHud is on this PC. A Mac has nothing like it.
     pub(crate) fn can_read() -> bool {
+        if crate::mac::ON_MAC {
+            return false;
+        }
         let home = std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share"));
         ["/usr/share", "/usr/local/share", "/etc"]
             .into_iter()

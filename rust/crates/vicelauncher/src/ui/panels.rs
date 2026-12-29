@@ -363,7 +363,13 @@ fn body(
         "news" => (None, news(app, row, p)),
         "options" => (
             None,
-            if row.recipe.is_some() {
+            if row.mac_only() {
+                note(
+                    "icons/sliders.svg",
+                    "This port has its options in its own app.",
+                    p,
+                )
+            } else if row.recipe.is_some() {
                 ports::options_body(app, row, p, cx)
             } else {
                 note("icons/sliders.svg", "This port has no options here.", p)
@@ -380,6 +386,10 @@ fn body(
                 .flatten();
             (action, saves(row, p))
         }
+        "mods" if row.mac_only() => (
+            None,
+            note("icons/mods.svg", "Mac ports take no mods from here.", p),
+        ),
         "mods" => {
             let action = row
                 .installed
@@ -565,6 +575,9 @@ fn time_played(app: &LauncherApp, row: &PortRow, height: f32, p: &Palette) -> Di
 }
 
 fn needs(app: &LauncherApp, row: &PortRow, p: &Palette) -> Div {
+    if vl_services::score::other_system(row).is_some() {
+        return note("icons/cpu.svg", "This port has no Mac version.", p);
+    }
     let rig = &app.ports.rig;
     let mut body = div().w_full();
     let mut any = false;
@@ -1029,7 +1042,10 @@ fn this_pc(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> Bod
             div()
                 .flex()
                 .gap(px(24.0))
-                .child(reviews::figure(size(rig.vram_gb), "Video memory", p))
+                // A Mac has one memory for everything.
+                .when(!vl_services::mac::ON_MAC, |sizes| {
+                    sizes.child(reviews::figure(size(rig.vram_gb), "Video memory", p))
+                })
                 .child(reviews::figure(size(rig.ram_gb), "Memory", p)),
         );
     (action, body)

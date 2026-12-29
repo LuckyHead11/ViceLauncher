@@ -840,6 +840,10 @@ pub(super) fn news_page(
         .gap(px(16.0))
         .child(widgets::eyebrow("NEW IN THIS VERSION", p));
     for (icon, head, line) in NEWS {
+        // Nothing reads the frames of a port on a Mac.
+        if vl_services::mac::ON_MAC && head == "Frame rates for every port" {
+            continue;
+        }
         new = new.child(
             div()
                 .flex()

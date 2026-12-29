@@ -1832,7 +1832,7 @@ pub(in crate::ui) fn copy_body(
         if !pinned.is_empty() {
             side = side.child(version_line("Pinned", pinned.clone(), p));
         }
-        if row.installed {
+        if row.installed && !row.mac_only() {
             side = side.child(version_line(
                 "Shaders",
                 if row.shaders_prepared {
@@ -1867,7 +1867,11 @@ pub(in crate::ui) fn copy_body(
                         .mt(px(4.0))
                         .text_size(px(11.0))
                         .text_color(rgb(p.muted))
-                        .child("Kept from before the last update, so nothing is downloaded. Your saves stay as they are."),
+                        .child(if row.mac_only() {
+                            "Kept from before the last update, so nothing is downloaded. Your saves stay as they are. This port can also update itself when you open it."
+                        } else {
+                            "Kept from before the last update, so nothing is downloaded. Your saves stay as they are."
+                        }),
                 );
         }
         if row
@@ -2730,7 +2734,7 @@ fn render_detail(
         .mt(px(4.0))
         .mb(px(16.0))
         .items_center()
-        .when(row.installed, |bar| {
+        .when(row.installed && !row.mac_only(), |bar| {
             bar.child(
                 widgets::ghost_icon_button("port-mods", "icons/mods.svg", "Mods", p)
                     .on_click({

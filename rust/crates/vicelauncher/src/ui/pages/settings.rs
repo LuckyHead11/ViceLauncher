@@ -2102,7 +2102,13 @@ fn page_statistics(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>
             settings.boolean("sessionReports", true),
             p, cx,
         ))
-        .child(toggle_row(
+        .when(vl_services::mac::ON_MAC, |card| {
+            card.child(help(
+                "Frame rates are not measured on a Mac. Only ports that tell their frame rate have one.",
+                p,
+            ))
+        })
+        .when(!vl_services::mac::ON_MAC, |card| card.child(toggle_row(
             vl_services::frames::SETTING,
             "Measure the frame rate of every port",
             if cfg!(windows) {
@@ -2112,7 +2118,7 @@ fn page_statistics(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>
             },
             settings.boolean(vl_services::frames::SETTING, true),
             p, cx,
-        ))
+        )))
         .child(toggle_row(
             "sessionSystem",
                     "Sample CPU, RAM and VRAM during a session",

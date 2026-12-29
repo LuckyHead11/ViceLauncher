@@ -104,6 +104,7 @@
     "Note": "Заметка",
     "Import": "Импортировать",
     "Import save folder": "Импорт папки сохранений",
+    "No mods on a Mac yet": "На Mac модов пока нет",
     "No installed port": "Нет установленных портов",
     "Install a port first, then drop a mod zip or file onto the window.": "Сначала установите порт, затем перетащите в окно zip или файл мода.",
     "Dropped {}": "Перетащено: {}",
@@ -141,6 +142,9 @@
     "Uninstalling…": "Удаление…",
     "Linux only": "Только Linux",
     "This is a native Linux build; install it on a Linux machine.": "Это сборка для Linux; установите её на компьютере с Linux.",
+    "This port has no Mac version.": "У этого порта нет версии для Mac.",
+    "Not for this Mac": "Не для этого Mac",
+    "The port's page says what it needs.": "На странице порта указано, что ему нужно.",
     "Leave queue": "Убрать из очереди",
     "This port is waiting for its turn to install": "Порт ждёт своей очереди на установку",
     "Update": "Обновить",
@@ -363,11 +367,7 @@
     "{} installed port": "{} установленный порт",
     "{} installed ports": "установленных портов: {}",
     "{} location": "{} место",
-    "{} locations": "мест: {}",
-    "No mods on a Mac yet": "На Mac модов пока нет",
-    "This port has no Mac version.": "У этого порта нет версии для Mac.",
-    "Not for this Mac": "Не для этого Mac",
-    "The port's page says what it needs.": "На странице порта указано, что ему нужно."
+    "{} locations": "мест: {}"
   },
   "app": {
     "VICE": "VICE",
@@ -1109,6 +1109,7 @@
     "Your game": "Ваша игра",
     "Your saves": "Ваши сохранения",
     "What ports need": "Что нужно портам",
+    "Your Mac": "Ваш Mac",
     "Your PC": "Ваш ПК",
     "Anonymous stats": "Анонимные данные",
     "Look": "Вид",
@@ -1119,6 +1120,7 @@
     "Everything it can do": "Всё, что он умеет",
     "Where is your game?": "Где ваша игра?",
     "What ports need to run": "Что нужно портам для работы",
+    "Is your Mac ready?": "Готов ли ваш Mac?",
     "Is your PC ready?": "Готов ли ваш ПК?",
     "Turn on your controller": "Включите геймпад",
     "Share how ports run?": "Делиться тем, как работают порты?",
@@ -1240,6 +1242,7 @@
     "Yes, share anonymously": "Да, анонимно",
     "Your PC's parts and how fast the port ran": "Железо вашего ПК и скорость порта",
     "Which port, and how far it got": "Какой порт и как далеко он дошёл",
+    "That you play on a Mac": "То, что вы играете на Mac",
     "Your Linux version or Steam Deck, if you use one": "Версия Linux или Steam Deck, если есть",
     "No, keep it to myself": "Нет, оставить при себе",
     "No reports about how ports run": "Без отчётов о работе портов",
@@ -1302,14 +1305,17 @@
     "System Volume Information": "System Volume Information",
     "Recovery": "Recovery",
     "Users": "Пользователи",
+    "Library": "Library",
+    "Pictures": "Изображения",
+    "Music": "Музыка",
+    "Movies": "Movies",
     "Pick a valid game folder first.": "Сначала выберите правильную папку игры.",
     "Pick a folder for ports, not a whole drive.": "Выберите для портов папку, а не целый диск.",
     "That folder contains your game folder. Choose a folder beside it instead.": "Внутри этой папки лежит игра. Выберите папку рядом с ней.",
     "This folder is inside your game folder. Choose a folder beside it instead.": "Эта папка внутри папки игры. Выберите папку рядом с ней.",
     "This folder is on another drive. Pick one on the game's drive. Hardlinks cannot cross drives.": "Папка на другом диске. Выберите на том же, где игра. Жёсткие ссылки не работают между дисками.",
     "This folder is on another filesystem. Pick one on the game's filesystem. Hardlinks cannot cross filesystems.": "Папка в другой файловой системе. Выберите в той же, где игра. Жёсткие ссылки между ними не работают.",
-    "Could not create the ports folder: {error}": "Не удалось создать папку портов: {error}",
-    "That you play on a Mac": "То, что вы играете на Mac"
+    "Could not create the ports folder: {error}": "Не удалось создать папку портов: {error}"
   },
   "onboarding_tour": {
     "Any controller, by itself": "Любой геймпад, сам собой",
@@ -1586,6 +1592,7 @@
     "Saved. It counts from the next start.": "Сохранено. Подействует со следующего запуска.",
     "Could not change the key": "Не удалось сменить клавишу",
     "Setup": "Настройка",
+    "How the launcher uses your controller.": "Как лаунчер использует ваш геймпад.",
     "What this PC needs so changed buttons reach your games.": "Что нужно этому ПК, чтобы изменённые кнопки работали в играх.",
     "Use the controller to move around the launcher": "Управлять лаунчером с геймпада",
     "Pair any controller in pairing mode with this PC": "Подключать к ПК любой геймпад в режиме сопряжения",
@@ -1632,11 +1639,11 @@
     "Buttons": "Кнопки",
     "Choose a button on the left, then what it should do in games on the right. A, B, X and Y already do what is printed on them.": "Выберите кнопку слева, а справа — её действие в играх. A, B, X и Y уже делают то, что на них написано.",
     "Choose a button on the left, then what it should do in games on the right.": "Выберите кнопку слева, а справа — её действие в играх.",
-    "How the launcher uses your controller.": "Как лаунчер использует ваш геймпад.",
     "Mac ports read your controller themselves, so what you change here does not reach them. Change buttons in the port's own settings.": "Порты для Mac сами считывают геймпад, поэтому изменения здесь на них не влияют. Меняйте кнопки в настройках самого порта."
   },
   "pages/mods": {
     "Most stars": "Больше звёзд",
+    "Mods are made for Windows and Linux ports, and no Mac port takes them yet. You can look through them here.": "Моды сделаны для портов Windows и Linux, и ни один порт для Mac их пока не поддерживает. Здесь их можно посмотреть.",
     "Not tested": "Не проверен",
     "Works · {}/{}{}": "Работает · {}/{}{}",
     "Reported broken · {}/{}": "Сообщают о сбоях · {}/{}",
@@ -1729,8 +1736,7 @@
     "Repository": "Репозиторий",
     "Release": "Выпуск",
     "{} community mod": "{} мод сообщества",
-    "{} community mods": "модов сообщества: {}",
-    "Mods are made for Windows and Linux ports, and no Mac port takes them yet. You can look through them here.": "Моды сделаны для портов Windows и Linux, и ни один порт для Mac их пока не поддерживает. Здесь их можно посмотреть."
+    "{} community mods": "модов сообщества: {}"
   },
   "pages/play": {
     "{ago}: {online:.0} online, {playing:.0} playing": "{ago}: {online:.0} в сети, {playing:.0} играют",
@@ -1797,6 +1803,7 @@
     "RECENTLY REMOVED": "НЕДАВНО УБРАН",
     "NOT ON PORTWATCH": "НЕТ В PORTWATCH",
     "any graphics card": "любая видеокарта",
+    "Mac": "Mac",
     "Windows and Linux": "Windows и Linux",
     "Windows": "Windows",
     "Runs on {cards} · {system}": "Работает на {cards} · {system}",
@@ -1858,6 +1865,7 @@
     "RAM used on the test rig": "ОЗУ на тестовом ПК",
     "not measured": "не измерено",
     "FIT FOR THIS PC": "ОЦЕНКА ДЛЯ ЭТОГО ПК",
+    "no Mac version": "нет версии для Mac",
     "no playable build": "нет играбельной сборки",
     "{:.0} fps": "{:.0} fps",
     "on the test rig": "на тестовом ПК",
@@ -1871,6 +1879,7 @@
     "Shaders": "Шейдеры",
     "made while you play": "создаются во время игры",
     "Go back to {}": "Вернуться к {}",
+    "Kept from before the last update, so nothing is downloaded. Your saves stay as they are. This port can also update itself when you open it.": "Сохранено перед последним обновлением, поэтому ничего не скачивается. Ваши сохранения останутся как есть. Этот порт может и сам обновиться при запуске.",
     "Kept from before the last update, so nothing is downloaded. Your saves stay as they are.": "Сохранена перед последним обновлением, поэтому загружать ничего не нужно. Сохранения останутся как есть.",
     "Latest ({latest_text})": "Последняя ({latest_text})",
     "Choose the release to install": "Выбрать выпуск для установки",
@@ -1899,6 +1908,7 @@
     "No threats found · checked {ago}": "Угроз нет · проверено {ago}",
     "Not checked, because {}.": "Не проверено: {}.",
     "Microsoft Defender checks the port before it is installed.": "Microsoft Defender проверяет порт перед установкой.",
+    "macOS must accept the port's signature before it is installed.": "Перед установкой macOS должна принять подпись порта.",
     "ClamAV checks the port before it is installed, if you have it.": "ClamAV проверяет порт перед установкой, если он у вас есть.",
     "Scan now": "Проверить сейчас",
     "PROS": "ПЛЮСЫ",
@@ -1913,6 +1923,7 @@
     "Open options": "Открыть параметры",
     "Dismiss": "Скрыть",
     "NATIVE LINUX: this build runs on Linux only. It is listed here so you can see it, but it cannot be installed or launched from Windows.": "ТОЛЬКО LINUX: эта сборка работает лишь в Linux. Она показана для сведения, установить или запустить её из Windows нельзя.",
+    "This port has no Mac version. It is listed so you can follow it, but it cannot be installed or started here.": "У этого порта нет версии для Mac. Он в списке, чтобы вы могли за ним следить, но установить или запустить его здесь нельзя.",
     "A change counts from the next start.": "Изменение подействует со следующего запуска.",
     "Classic is the tested version.": "Классическое: проверенная версия.",
     "Native is still experimental. It is downloaded on the first start, which can take 15 minutes or more. Its options are under F1 in the game.": "«Родное» пока экспериментальное. Оно скачивается при первом запуске, который может занять 15 минут и больше. Его настройки открываются в игре по F1.",
@@ -1982,10 +1993,7 @@
     "NO PORT SELECTED": "ПОРТ НЕ ВЫБРАН",
     "Nothing to list. The port catalogue could not be read.": "Нечего показать. Не удалось прочитать каталог портов.",
     "Choose a port from the list.": "Выберите порт в списке.",
-    "{} setting": "{} настройка",
-    "This port has no Mac version. It is listed so you can follow it, but it cannot be installed or started here.": "У этого порта нет версии для Mac. Он в списке, чтобы вы могли за ним следить, но установить или запустить его здесь нельзя.",
-    "no Mac version": "нет версии для Mac",
-    "macOS must accept the port's signature before it is installed.": "Перед установкой macOS должна принять подпись порта."
+    "{} setting": "{} настройка"
   },
   "pages/sessions": {
     "{value:.0} fps": "{value:.0} fps",
@@ -2073,6 +2081,7 @@
     "TIME IN EACH FRAME-RATE BAND": "ВРЕМЯ В КАЖДОМ ДИАПАЗОНЕ КАДРОВ",
     "This session ended before the minutes that are normally left out, so every reading counts.": "Сеанс закончился раньше, чем истекли обычно пропускаемые минуты, поэтому учтены все замеры.",
     "The first {} minutes are left out of every figure here: {:.1} minutes were measured.": "Первые минуты ({}) не учитываются: измерено {:.1} мин.",
+    "Frame rates are not measured on a Mac and this build did not print its own, so only the time, memory and notes are here.": "На Mac частота кадров не измеряется, а эта сборка не вывела свою, поэтому здесь только время, память и заметки.",
     "The launcher could not read the frames and this build did not print frame times, so only the time, memory and notes are here. The frame counter in Settings, Runtime reads the frames of every port.": "Лаунчер не смог прочитать кадры, а эта сборка их не выводила, поэтому здесь только время, память и заметки. Счётчик кадров в «Настройки», «Среда» читает кадры любого порта.",
     "average {:.1} fps · the slowest 1% ran at {:.1} fps": "среднее {:.1} fps · худший 1% шёл на {:.1} fps",
     "FRAME RATE OVER THE SESSION": "ЧАСТОТА КАДРОВ ЗА СЕАНС",
@@ -2158,6 +2167,7 @@
     "Play opens with the last port or a recommendation. Ports opens on the list.": "«Играть» открывает последний порт или рекомендацию. «Порты» открывают список.",
     "When a port starts": "При запуске порта",
     "The launcher steps aside so the game keeps focus; the console and controllers stay live.": "Лаунчер уступает место игре; консоль и геймпады продолжают работать.",
+    "HOME on a Switch controller, the Xbox button or the PS button. The game is hidden and keeps running, and ViceLauncher comes to the front. Hold it again to go back.": "HOME на геймпаде Switch, кнопка Xbox или PS. Игра скрывается и продолжает работать, а ViceLauncher выходит на передний план. Удерживайте ещё раз, чтобы вернуться.",
     "HOME on a Switch controller, the Xbox button or the PS button. The game is minimized and keeps running, and ViceLauncher comes to the front. Hold it again to go back. Not in Steam’s Game Mode.": "HOME на геймпаде Switch, кнопка Xbox или PS. Игра сворачивается и продолжает работать, а ViceLauncher выходит вперёд. Удерживайте снова, чтобы вернуться. Не в игровом режиме Steam.",
     "Opens the live output and performance window when a port runs. Off disables the console completely, including the Tools button.": "Открывает окно с выводом и производительностью, пока работает порт. Если выключить, консоль недоступна совсем, включая кнопку в «Инструментах».",
     "Shows a card in the corner for every new port. Ones that suit this PC also send a desktop notification.": "Показывает карточку в углу о каждом новом порте. О подходящих этому ПК придёт и уведомление.",
@@ -2203,6 +2213,7 @@
     "Check for updates": "Проверить обновления",
     "Downloads, installs and restarts in one step.": "Загрузка, установка и перезапуск за один шаг.",
     "Microsoft Defender looks at each port and mod before it is installed.": "Microsoft Defender проверяет каждый порт и мод перед установкой.",
+    "ClamAV looks at each port before it is installed, if it is on this Mac. The port's signature is always checked.": "ClamAV проверяет каждый порт перед установкой, если он есть на этом Mac. Подпись порта проверяется всегда.",
     "ClamAV looks at each port and mod before it is installed. It has to be on this PC.": "ClamAV проверяет каждый порт и мод перед установкой. Он должен быть на этом ПК.",
     "Installs and updates it from GTA HUB instead. Someone else keeps those copies, and they carry no checksum to compare with.": "Устанавливает и обновляет его с GTA HUB. Эти копии ведёт другой человек, контрольной суммы у них нет.",
     "Check now": "Проверить сейчас",
@@ -2222,6 +2233,7 @@
     "The fit score on each port comes from this hardware, the port's GPU target and its measured frame rate.": "Оценка порта складывается из этого оборудования, целевой видеокарты порта и измеренной частоты кадров.",
     "Dependencies": "Компоненты",
     "An install can ask for Git, Rust, the Microsoft Visual C++ runtime or DXC. Missing pieces can be installed here in one click, or are fetched automatically when an install asks for them. The NVIDIA shader heap, which LARP ports crash without, is also fixed when the launcher starts, after one permission prompt, if your Windows account is an administrator.": "Установке могут понадобиться Git, Rust, Microsoft Visual C++ или DXC. Недостающее ставится здесь одним нажатием или само, когда потребуется. Шейдерная куча NVIDIA, без которой порты LARP падают, исправляется при запуске лаунчера после одного запроса, если у вашей учётной записи есть права администратора.",
+    "Most Mac ports run through Rosetta, which Apple gives away. Each port sets up everything else by itself the first time you open it.": "Большинство портов для Mac работают через Rosetta, которую Apple даёт бесплатно. Всё остальное каждый порт настраивает сам при первом запуске.",
     "An install can ask for Git, Rust or other tools. Missing pieces can be installed here, or are fetched automatically when an install asks for them.": "Установке могут понадобиться Git, Rust или другие инструменты. Недостающее ставится здесь или само, когда потребуется.",
     "READY": "ГОТОВО",
     "MISSING": "НЕТ",
@@ -2267,6 +2279,7 @@
     "Loading, menus and new shaders pull the figures down, so these first minutes count for no frame rate. A shorter session counts in full. Changes apply from the next session on; the time played always counts.": "Загрузки, меню и новые шейдеры занижают показатели, поэтому первые минуты не учитываются. Более короткий сеанс считается целиком. Действует со следующего сеанса; время игры считается всегда.",
     "Recording": "Запись",
     "The average, median, 5% and 1% lows, the time in each frame-rate band, peak memory and what the build itself reported. The last 20 sessions per port stay on this PC.": "Среднее, медиана, низшие 5% и 1%, время по диапазонам, пик памяти и данные самой сборки. Последние 20 сеансов каждого порта остаются на этом ПК.",
+    "Frame rates are not measured on a Mac. Only ports that tell their frame rate have one.": "На Mac частота кадров не измеряется. Она есть только у портов, которые сообщают её сами.",
     "Reads the frames with PresentMon and shows generated frames apart from real ones. It needs the frame counter from Settings, Runtime. Off, or without it, only ports that tell their frame rate have one.": "Читает кадры через PresentMon и показывает сгенерированные отдельно от настоящих. Нужен счётчик кадров из «Настройки», «Среда». Без него частота есть только у портов, которые её сообщают.",
     "Reads the frames with MangoHud, which stays hidden. If you use MangoHud yourself, your own settings stay as they are. Off, or without it, only ports that tell their frame rate have one.": "Читает кадры через скрытый MangoHud. Если вы сами используете MangoHud, ваши настройки не изменятся. Без него частота есть только у портов, которые её сообщают.",
     "Every five seconds. Their peaks and the CPU average go in the report.": "Каждые пять секунд. Пики и среднее по процессору попадают в отчёт.",
@@ -2342,10 +2355,7 @@
     "PICK A LOOK": "ВЫБЕРИТЕ ОФОРМЛЕНИЕ",
     "No setting matches": "Настроек не найдено",
     "Try another word, such as folder, theme or backup.": "Попробуйте другое слово, например папка, тема или копия.",
-    "Settings that match what you typed.": "Настройки, подходящие к запросу.",
-    "HOME on a Switch controller, the Xbox button or the PS button. The game is hidden and keeps running, and ViceLauncher comes to the front. Hold it again to go back.": "HOME на геймпаде Switch, кнопка Xbox или PS. Игра скрывается и продолжает работать, а ViceLauncher выходит на передний план. Удерживайте ещё раз, чтобы вернуться.",
-    "ClamAV looks at each port before it is installed, if it is on this Mac. The port's signature is always checked.": "ClamAV проверяет каждый порт перед установкой, если он есть на этом Mac. Подпись порта проверяется всегда.",
-    "Most Mac ports run through Rosetta, which Apple gives away. Each port sets up everything else by itself the first time you open it.": "Большинство портов для Mac работают через Rosetta, которую Apple даёт бесплатно. Всё остальное каждый порт настраивает сам при первом запуске."
+    "Settings that match what you typed.": "Настройки, подходящие к запросу."
   },
   "palette": {
     "Dark": "Тёмная",
@@ -2374,7 +2384,9 @@
     "Too few players with a card like yours have shared their speed.": "Слишком мало игроков с похожей видеокартой поделились своей скоростью.",
     "Nobody has reviewed this port yet.": "Этот порт ещё никто не оценил.",
     "Nobody has named a problem yet.": "О проблемах пока никто не сообщал.",
+    "This port has its options in its own app.": "Параметры этого порта находятся в его собственном приложении.",
     "This port has no options here.": "У этого порта здесь нет параметров.",
+    "Mac ports take no mods from here.": "Порты для Mac не используют моды отсюда.",
     "Open Mods": "Открыть «Моды»",
     "Play it once, and the FPS of your session show up here.": "Сыграйте один раз, и здесь появится FPS вашего сеанса.",
     "Full report": "Полный отчёт",
@@ -2414,7 +2426,9 @@
     "{} starts": "запусков: {}"
   },
   "pc_check": {
+    "Looking at your Mac": "Проверяем ваш Mac",
     "Looking at your PC": "Проверяем ваш ПК",
+    "Your Mac is ready for every Mac port.": "Ваш Mac готов ко всем портам для Mac.",
     "Your PC is ready for every port.": "Ваш ПК готов ко всем портам.",
     "Ready to play. {} could be better.": "Можно играть. Можно улучшить: {}.",
     "{} can stop ports from running. You can go on and fix it later.": "Может помешать запуску портов: {}. Можно продолжить и исправить позже.",
@@ -2423,6 +2437,17 @@
     "Needs a fix": "Нужно исправить",
     "{} thing": "{} пункт",
     "{} things": "{} шт.",
+    "Chip": "Чип",
+    "Could not be read": "Не удалось прочитать",
+    "Does not run on this Mac": "Не работает на этом Mac",
+    "Runs, but not well": "Работает, но не очень хорошо",
+    "Runs on this Mac": "Работает на этом Mac",
+    "Free space for ports": "Свободное место для портов",
+    "Ports and their shaders need more. Free some space, or put ports on another drive in Settings.": "Портам и их шейдерам нужно больше. Освободите место или выберите другой диск в настройках.",
+    "Enough for one port. BareMetalVI needs about 20 GB.": "Хватит для одного порта. BareMetalVI нужно около 20 ГБ.",
+    "Drive": "Диск",
+    "Hard disk": "Жёсткий диск",
+    "The city loads too slowly from a hard disk, so it stutters. Put the game and your ports on an SSD.": "С жёсткого диска город загружается слишком медленно, отсюда рывки. Перенесите игру и порты на SSD.",
     "Most ports run on Windows 10. A few, such as Suspect Native, need Windows 11.": "Большинство портов работает на Windows 10. Некоторым, например Suspect Native, нужна Windows 11.",
     "No graphics card found": "Видеокарта не найдена",
     "Install the driver of your graphics card from NVIDIA, AMD or Intel, then check again.": "Установите драйвер видеокарты с сайта NVIDIA, AMD или Intel и проверьте снова.",
@@ -2432,7 +2457,6 @@
     "{}, about {} months old": "{}, ему около {} мес.",
     "A newer driver can fix crashes and wrong pictures. Get it from the maker of your graphics card.": "Новый драйвер может исправить вылеты и ошибки изображения. Загрузите его у производителя видеокарты.",
     "It has no AVX2, which most ports need to start.": "У него нет AVX2, без которого большинство портов не запустится.",
-    "Could not be read": "Не удалось прочитать",
     "Most ports ask for 16 GB. Close browsers and other games before you play.": "Большинству портов нужно 16 ГБ. Закройте браузеры и другие игры перед игрой.",
     "Page file": "Файл подкачки",
     "Swap": "Подкачка",
@@ -2440,12 +2464,7 @@
     "Turned off": "Выключен",
     "Ports can close without a word when memory runs out. Search Windows for \"advanced system settings\", open Performance, Advanced, Virtual memory, and let Windows manage the size.": "Порты могут закрываться без сообщения, когда кончается память. Найдите в Windows «дополнительные параметры системы», откройте «Быстродействие», «Дополнительно», «Виртуальная память» и доверьте размер Windows.",
     "Ports can close without a word when memory runs out. Add a swap file or zram, so that memory and swap are 40 GB together.": "Порты могут закрываться без сообщения, когда кончается память. Добавьте файл подкачки или zram, чтобы вместе с памятью было 40 ГБ.",
-    "Free space for ports": "Свободное место для портов",
-    "Ports and their shaders need more. Free some space, or put ports on another drive in Settings.": "Портам и их шейдерам нужно больше. Освободите место или выберите другой диск в настройках.",
     "Enough for most ports. larp-more-better and Coroq prepare the game once, which needs about 65 GB.": "Хватит для большинства портов. larp-more-better и Coroq один раз подготавливают игру, на это нужно около 65 ГБ.",
-    "Drive": "Диск",
-    "Hard disk": "Жёсткий диск",
-    "The city loads too slowly from a hard disk, so it stutters. Put the game and your ports on an SSD.": "С жёсткого диска город загружается слишком медленно, отсюда рывки. Перенесите игру и порты на SSD.",
     "Not installed, optional": "Не установлено, необязательно"
   },
   "port_screen": {
@@ -3065,9 +3084,9 @@
     "uinput virtual gamepad": "Виртуальный геймпад uinput",
     "Unknown driver: {id}": "Неизвестный драйвер: {id}",
     "Virtual gamepad": "Виртуальный геймпад",
-    "Virtual controllers are only supported on Windows and Linux.": "Виртуальные геймпады есть только в Windows и Linux.",
     "Mac ports read your controller themselves, so nothing has to be set up.": "Порты для Mac сами считывают геймпад, настраивать ничего не нужно.",
-    "Connect it in System Settings, Bluetooth.": "Подключите его в «Системных настройках», раздел Bluetooth."
+    "Connect it in System Settings, Bluetooth.": "Подключите его в «Системных настройках», раздел Bluetooth.",
+    "Virtual controllers are only supported on Windows and Linux.": "Виртуальные геймпады есть только в Windows и Linux."
   },
   "controllers/engine": {
     "The port closed. Button presses passed on: {}": "Порт закрылся. Передано нажатий: {}",
@@ -3217,7 +3236,13 @@
     "DirectX Shader Compiler": "DirectX Shader Compiler",
     "NVIDIA shader heap": "NVIDIA shader heap",
     "Frame counter": "Счётчик кадров",
+    "Rosetta 2": "Rosetta 2",
     "Dependency": "Компонент",
+    "Not installed. WinMac and larp-macos need it. Installing it accepts Apple's license for it.": "Не установлено. Нужно для WinMac и larp-macos. Устанавливая, вы принимаете лицензию Apple.",
+    "Installing Rosetta 2 from Apple": "Установка Rosetta 2 от Apple",
+    "softwareupdate did not start: {error}": "softwareupdate не запустился: {error}",
+    "Rosetta 2 installed.": "Rosetta 2 установлена.",
+    "Rosetta 2 was not installed. {}": "Rosetta 2 не установлена. {}",
     "PresentMon reads the frame rate of every port": "PresentMon читает частоту кадров каждого порта",
     "Ready after you sign out of Windows and in again once. Until then, only ports that tell their frame rate have one.": "Заработает, когда вы один раз выйдете из Windows и войдёте снова. До этого частота есть только у портов, которые её сообщают.",
     "Optional. Shows the frame rate of every port, and generated frames apart from real ones. Windows asks for permission once. Without it, only ports that tell their frame rate have one.": "Необязательно. Показывает частоту кадров каждого порта и отделяет сгенерированные кадры от настоящих. Windows один раз спросит разрешения. Без него частота есть только у портов, которые её сообщают.",
@@ -3289,11 +3314,7 @@
     "The DirectX Shader Compiler could not be unpacked: {}": "Не удалось распаковать DirectX Shader Compiler: {}",
     "The DirectX Shader Compiler download did not carry bin/dxc.": "В загрузке DirectX Shader Compiler нет bin/dxc.",
     "{}: not a zip: {error}": "{}: не zip: {error}",
-    "The DirectX Shader Compiler zip did not carry bin/x64/{}.": "В zip DirectX Shader Compiler нет bin/x64/{}.",
-    "Not installed. WinMac and larp-macos need it. Installing it accepts Apple's license for it.": "Не установлено. Нужно для WinMac и larp-macos. Устанавливая, вы принимаете лицензию Apple.",
-    "Installing Rosetta 2 from Apple": "Установка Rosetta 2 от Apple",
-    "Rosetta 2 installed.": "Rosetta 2 установлена.",
-    "Rosetta 2 was not installed. {}": "Rosetta 2 не установлена. {}"
+    "The DirectX Shader Compiler zip did not carry bin/x64/{}.": "В zip DirectX Shader Compiler нет bin/x64/{}."
   },
   "device": {
     "Jupiter": "Jupiter",
@@ -3332,6 +3353,7 @@
     "The download connection failed after 3 attempts: {last_error}": "Соединение для загрузки не удалось после 3 попыток: {last_error}",
     "{id} is running. Stop it first.": "{id} запущен. Сначала остановите его.",
     "{id} is already being installed.": "{id} уже устанавливается.",
+    "This port has no Mac version, so it cannot be installed here.": "У этого порта нет версии для Mac, поэтому установить его здесь нельзя.",
     "This build is private: its author publishes no repository or download, so the launcher cannot install it. Open its page for a link the author offers.": "Эта сборка закрытая: автор не публикует ни репозиторий, ни загрузку, поэтому лаунчер не может её установить. Поищите ссылку на странице автора.",
     "No GTA VI folder selected.": "Папка GTA VI не выбрана.",
     "before update": "перед обновлением",
@@ -3371,6 +3393,10 @@
     "WARNING: {} changed while installing ({}). The launcher only links the game files, so another program wrote them: the game running in another port, a backup or antivirus tool, or a script you ran. Check them if that was not you.": "ВНИМАНИЕ: {} — изменено во время установки ({}). Лаунчер только связывает файлы игры, значит, их записала другая программа: игра в другом порте, резервное копирование, антивирус или ваш скрипт. Проверьте их, если это были не вы.",
     "Note: {} in the game folder changed while installing ({}). None is a game archive or executable, so this is another program writing there, usually a mod.": "Примечание: {} в папке игры изменено во время установки ({}). Это не архивы и не программы игры, туда пишет что-то другое, обычно мод.",
     "other file": "другой файл",
+    "Unpacking {}": "Распаковка {}",
+    "This port's recipe names no app.": "В рецепте этого порта не указано приложение.",
+    "Press Play to open it. The first time, it asks for your game folder and finishes its own setup.": "Нажмите «Играть», чтобы открыть его. В первый раз он спросит папку с игрой и завершит свою настройку.",
+    "This port runs on Macs only.": "Этот порт работает только на Mac.",
     "Extracting {name}": "Извлечение {name}",
     "Placing {name}": "Размещение {name}",
     "The newest version could not be looked up ({error}). Using the one ViceLauncher knows.": "Не удалось узнать новейшую версию ({error}). Используется та, что известна ViceLauncher.",
@@ -3562,6 +3588,9 @@
     "{id} is being installed. Try again when that is done.": "{id} устанавливается. Попробуйте, когда закончится.",
     "No recipe for port '{id}' in this build.": "В этой версии нет рецепта для порта «{id}».",
     "Choose your game folder in Settings first.": "Сначала выберите папку игры в «Настройках».",
+    "{id} runs on Macs only.": "{id} работает только на Mac.",
+    "{id} has no Mac version.": "У {id} нет версии для Mac.",
+    "The app of {id} is not in its folder any more. Install it again; its saves and settings stay.": "Приложения {id} больше нет в его папке. Установите его снова; сохранения и настройки останутся.",
     "{id} is missing its Linux launch files. Press Update to install the Linux package, then press Play.": "У {id} нет файлов запуска для Linux. Нажмите «Обновить», чтобы поставить пакет для Linux, затем «Играть».",
     "No executable for {id} yet. Install it first.": "Программы {id} ещё нет. Сначала установите порт.",
     "Auto-fix: the recipe path was missing, using {} from the port folder.": "Автоисправление: пути из рецепта нет, используется {} из папки порта.",
@@ -3634,12 +3663,7 @@
     "{} missing file": "{} недостающий файл",
     "{} missing files": "недостающих файлов: {}",
     "{} unsafe path": "{} небезопасный путь",
-    "{} unsafe paths": "небезопасных путей: {}",
-    "This port has no Mac version, so it cannot be installed here.": "У этого порта нет версии для Mac, поэтому установить его здесь нельзя.",
-    "Unpacking {}": "Распаковка {}",
-    "Press Play to open it. The first time, it asks for your game folder and finishes its own setup.": "Нажмите «Играть», чтобы открыть его. В первый раз он спросит папку с игрой и завершит свою настройку.",
-    "This port runs on Macs only.": "Этот порт работает только на Mac.",
-    "The app of {id} is not in its folder any more. Install it again; its saves and settings stay.": "Приложения {id} больше нет в его папке. Установите его снова; сохранения и настройки останутся."
+    "{} unsafe paths": "небезопасных путей: {}"
   },
   "layout": {
     "Play button": "Кнопка «Играть»",
@@ -3721,6 +3745,18 @@
     "Give the preset a name.": "Дайте набору имя.",
     "That is enough presets. Delete one first.": "Наборов уже достаточно. Сначала удалите один."
   },
+  "mac": {
+    "It needs an M{} chip or newer, and this Mac has an M{}.": "Нужен чип M{} или новее, а в этом Mac стоит M{}.",
+    "It needs macOS {} or newer, and this Mac has macOS {}. Update macOS in System Settings first.": "Нужна macOS {} или новее, а на этом Mac macOS {}. Сначала обновите macOS в «Системных настройках».",
+    "Its makers ask for {} GB of memory and this Mac has {} GB, so expect stutters.": "Авторы просят {} ГБ памяти, а в этом Mac {} ГБ, поэтому возможны рывки.",
+    "Apple silicon": "Apple silicon",
+    "The download could not be unpacked: {error}": "Не удалось распаковать загрузку: {error}",
+    "The recipe names no app.": "В рецепте не указано приложение.",
+    "The download has no {} in it. Its makers may have changed how they pack it.": "В загрузке нет {}. Возможно, авторы изменили способ упаковки.",
+    "macOS would not start this download, because its signature is damaged ({error}). Nothing was changed.": "macOS не запустит эту загрузку, так как её подпись повреждена ({error}). Ничего не изменено.",
+    "Device Utilization %": "Device Utilization %",
+    "In use system memory": "In use system memory"
+  },
   "mod_info": {
     "it is switched off in the port": "он выключен в порте",
     "Windows blocked it, often the virus check": "его заблокировала Windows, часто антивирус",
@@ -3786,6 +3822,7 @@
     "Removing old files…": "Удаление старых файлов…",
     "{} added to {} ({})": "{} добавлен в {} ({})",
     " · {} kept or owned by another mod": " · сохранено или от другого мода: {}",
+    "No Mac port takes mods yet.": "Ни один порт для Mac пока не поддерживает моды.",
     "Preparing the mod file…": "Подготовка файла мода…",
     "PengVIn loads its own native Linux .so mods from {} (the Mods page in PengVIn). Windows .dll/.asi mods do not work in PengVIn.": "PengVIn загружает собственные моды .so для Linux из {} (страница Mods в PengVIn). Моды .dll/.asi для Windows в нём не работают.",
     "{} does not exist.": "{} не существует.",
@@ -3858,8 +3895,7 @@
     "The ViceHook download did not contain ViceHook.dll.": "В загрузке ViceHook нет ViceHook.dll.",
     "ViceHook was not updated: {error}": "ViceHook не обновлён: {error}",
     "Finding the ViceHook loader release…": "Поиск выпуска загрузчика ViceHook…",
-    "The archive carries an unsafe file path: {}": "В архиве небезопасный путь: {}",
-    "No Mac port takes mods yet.": "Ни один порт для Mac пока не поддерживает моды."
+    "The archive carries an unsafe file path: {}": "В архиве небезопасный путь: {}"
   },
   "net": {
     "GitHub rate limit reached (60 requests an hour per connection).": "Достигнут лимит GitHub (60 запросов в час на соединение).",
@@ -4393,6 +4429,9 @@
     "This port's project page has no list of reports the launcher can read.": "На странице этого порта нет списка отчётов, который лаунчер может прочитать."
   },
   "ports": {
+    "Windows and Linux only": "Только Windows и Linux",
+    "Windows only": "Только Windows",
+    "Apple": "Apple",
     "ViceLauncher could not find its own executable.": "ViceLauncher не нашёл собственную программу.",
     "Play {name}": "Играть: {name}",
     "--run \"{port_id}\"": "--run \"{port_id}\"",
@@ -4400,9 +4439,7 @@
     "{} min ago": "{} мин назад",
     "{} h ago": "{} ч назад",
     "{} d ago": "{} дн. назад",
-    "NATIVE LINUX": "РОДНОЙ LINUX",
-    "Windows and Linux only": "Только Windows и Linux",
-    "Windows only": "Только Windows"
+    "NATIVE LINUX": "РОДНОЙ LINUX"
   },
   "previous": {
     "{} is not in the port's folder.": "{} нет в папке порта.",
@@ -4488,9 +4525,7 @@
     "That save is not valid.": "Это сохранение не подходит.",
     "That save is no longer in the library.": "Этого сохранения больше нет в библиотеке.",
     "That folder is the root of the drive.": "Это корень диска.",
-    "Pictures": "Изображения",
     "Videos": "Видео",
-    "Music": "Музыка",
     "{} holds the game, a port or launcher/user data. Pick a saves folder of its own.": "В {} лежит игра, порт или данные лаунчера или пользователя. Выберите отдельную папку для сохранений.",
     "There are no save files in there. Nothing was changed.": "Там нет файлов сохранений. Ничего не изменено.",
     "Could not replace {}: {error}. The saves there were not changed; close the game and try again.": "Не удалось заменить {}: {error}. Сохранения не изменены; закройте игру и попробуйте снова.",
@@ -4514,6 +4549,7 @@
   },
   "score": {
     "UNKNOWN": "UNKNOWN",
+    "APPLE": "APPLE",
     "Strong match": "Отлично подходит",
     "Should run": "Должен работать",
     "Borderline": "На грани",
@@ -4524,6 +4560,7 @@
     "Lit, major effects missing": "Свет есть, нет важных эффектов",
     "Shapes drawn, mostly unlit": "Формы есть, почти без света",
     "Black or broken": "Чёрный экран или сбой",
+    "It has no Mac version, so its fit score is 0.": "У него нет версии для Mac, поэтому оценка 0.",
     "No playable build yet, so there is nothing to rate.": "Играбельной сборки пока нет, оценивать нечего.",
     "no GPU target listed": "целевая видеокарта не указана",
     "{}-only build on your {} card": "сборка только для {}, а у вас {}",
@@ -4551,6 +4588,7 @@
     "Built for {}, not your {} card.": "Сделано для {}, а не для вашей {}.",
     "Built for your {} card.": "Сделано для вашей видеокарты {}.",
     "Linux-only build; cannot run on Windows.": "Только для Linux; в Windows не запустится.",
+    "It has no Mac version.": "У него нет версии для Mac.",
     "Has an install recipe in the launcher.": "В лаунчере есть рецепт установки.",
     "No install recipe yet.": "Рецепта установки пока нет.",
     "Already installed on this PC.": "Уже установлен на этом ПК.",
@@ -4558,9 +4596,7 @@
     "Driver": "Драйвер",
     "Device:": "Device:",
     "Vendor:": "Vendor:",
-    "{vendor} GPU": "{vendor} GPU",
-    "It has no Mac version, so its fit score is 0.": "У него нет версии для Mac, поэтому оценка 0.",
-    "It has no Mac version.": "У него нет версии для Mac."
+    "{vendor} GPU": "{vendor} GPU"
   },
   "sessions": {
     "Every play is kept here: frame times, the time in each band, memory and what the build reported.": "Здесь хранится каждый запуск: кадры, время по диапазонам, память и данные сборки.",
@@ -4652,10 +4688,15 @@
     "the AppImage has no folder": "у AppImage нет папки",
     "APPIMAGE": "APPIMAGE",
     "APPDIR": "APPDIR",
-    "updating is not supported on this system": "обновление в этой системе не поддерживается",
+    "Move ViceLauncher to your Applications folder and open it there, then update again.": "Переместите ViceLauncher в папку «Программы», откройте его там и обновите снова.",
+    "the app has no folder": "у приложения нет папки",
+    "the app has no name": "у приложения нет имени",
+    "the update has no ViceLauncher app in it": "в обновлении нет приложения ViceLauncher",
+    "the update is damaged: {error}": "обновление повреждено: {error}",
     "no recipe for port {id}": "нет рецепта для порта {id}",
     "your own copy, which you update yourself": "ваша копия, её обновляете вы сами",
     "the version of your copy is not known · latest {}": "версия вашей копии неизвестна · последняя {}",
+    "{} is the newest": "{} — самая новая",
     "{api}: invalid JSON: {error}": "{api}: неверный JSON: {error}",
     "this build comes from a file the launcher downloads; the recipe now names a different one": "сборка получена из загружаемого файла; в рецепте теперь указан другой",
     "matches the file the recipe downloads": "совпадает с файлом из рецепта",
@@ -4669,8 +4710,7 @@
     "This project or its latest release is gone. Repositories like these get taken down. Nothing was installed.": "Проекта или его последнего выпуска больше нет. Такие репозитории иногда удаляют. Ничего не установлено.",
     "{repo} has no releases yet, or its host returned none. Try again later.": "У {repo} ещё нет выпусков, или сервер их не вернул. Попробуйте позже.",
     "No release of {repo} has a file this launcher knows how to install. The newest are: {}.": "Ни в одном выпуске {repo} нет файла, который лаунчер умеет ставить. Новейшие: {}.",
-    "No release of {repo} matches \"{channel}\". The newest are: {}.": "Ни один выпуск {repo} не подходит к \"{channel}\". Новейшие: {}.",
-    "Move ViceLauncher to your Applications folder and open it there, then update again.": "Переместите ViceLauncher в папку «Программы», откройте его там и обновите снова."
+    "No release of {repo} matches \"{channel}\". The newest are: {}.": "Ни один выпуск {repo} не подходит к \"{channel}\". Новейшие: {}."
   },
   "virus": {
     "The virus check stopped": "Проверка на вирусы остановила",
@@ -4759,12 +4799,5 @@
   },
   "settings": {
     "expected a JSON object": "ожидался объект JSON"
-  },
-  "mac": {
-    "It needs an M{} chip or newer, and this Mac has an M{}.": "Нужен чип M{} или новее, а в этом Mac стоит M{}.",
-    "It needs macOS {} or newer, and this Mac has macOS {}. Update macOS in System Settings first.": "Нужна macOS {} или новее, а на этом Mac macOS {}. Сначала обновите macOS в «Системных настройках».",
-    "Its makers ask for {} GB of memory and this Mac has {} GB, so expect stutters.": "Авторы просят {} ГБ памяти, а в этом Mac {} ГБ, поэтому возможны рывки.",
-    "The download has no {} in it. Its makers may have changed how they pack it.": "В загрузке нет {}. Возможно, авторы изменили способ упаковки.",
-    "macOS would not start this download, because its signature is damaged ({error}). Nothing was changed.": "macOS не запустит эту загрузку, так как её подпись повреждена ({error}). Ничего не изменено."
   }
 }

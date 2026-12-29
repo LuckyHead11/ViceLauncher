@@ -104,6 +104,7 @@
     "Note": "Note",
     "Import": "Importer",
     "Import save folder": "Importer un dossier de sauvegardes",
+    "No mods on a Mac yet": "Pas encore de mods sur Mac",
     "No installed port": "Aucun portage installé",
     "Install a port first, then drop a mod zip or file onto the window.": "Installez d’abord un portage, puis déposez un zip ou un fichier de mod sur la fenêtre.",
     "Dropped {}": "{} déposé",
@@ -141,6 +142,9 @@
     "Uninstalling…": "Désinstallation…",
     "Linux only": "Linux uniquement",
     "This is a native Linux build; install it on a Linux machine.": "C’est une version native Linux ; installez-la sur une machine Linux.",
+    "This port has no Mac version.": "Ce portage n’a pas de version Mac.",
+    "Not for this Mac": "Pas pour ce Mac",
+    "The port's page says what it needs.": "La page du portage indique ce qu’il lui faut.",
     "Leave queue": "Quitter la file",
     "This port is waiting for its turn to install": "Ce portage attend son tour pour être installé",
     "Update": "Mettre à jour",
@@ -363,11 +367,7 @@
     "{} installed port": "{} portage installé",
     "{} installed ports": "{} portages installés",
     "{} location": "{} emplacement",
-    "{} locations": "{} emplacements",
-    "No mods on a Mac yet": "Pas encore de mods sur Mac",
-    "This port has no Mac version.": "Ce portage n’a pas de version Mac.",
-    "Not for this Mac": "Pas pour ce Mac",
-    "The port's page says what it needs.": "La page du portage indique ce qu’il lui faut."
+    "{} locations": "{} emplacements"
   },
   "app": {
     "VICE": "VICE",
@@ -1109,6 +1109,7 @@
     "Your game": "Votre jeu",
     "Your saves": "Vos sauvegardes",
     "What ports need": "Composants requis",
+    "Your Mac": "Votre Mac",
     "Your PC": "Votre PC",
     "Anonymous stats": "Données anonymes",
     "Look": "Apparence",
@@ -1119,6 +1120,7 @@
     "Everything it can do": "Tout ce qu’il sait faire",
     "Where is your game?": "Où est votre jeu ?",
     "What ports need to run": "Ce qu’il faut aux portages",
+    "Is your Mac ready?": "Votre Mac est-il prêt ?",
     "Is your PC ready?": "Votre PC est-il prêt ?",
     "Turn on your controller": "Allumez votre manette",
     "Share how ports run?": "Partager comment tournent les portages ?",
@@ -1240,6 +1242,7 @@
     "Yes, share anonymously": "Oui, partager anonymement",
     "Your PC's parts and how fast the port ran": "Le matériel de votre PC et la vitesse du portage",
     "Which port, and how far it got": "Quel portage, et jusqu’où il est allé",
+    "That you play on a Mac": "Que vous jouez sur un Mac",
     "Your Linux version or Steam Deck, if you use one": "Votre version de Linux ou Steam Deck, le cas échéant",
     "No, keep it to myself": "Non, garder pour moi",
     "No reports about how ports run": "Aucun rapport sur le fonctionnement des portages",
@@ -1302,14 +1305,17 @@
     "System Volume Information": "System Volume Information",
     "Recovery": "Recovery",
     "Users": "Utilisateurs",
+    "Library": "Library",
+    "Pictures": "Images",
+    "Music": "Musique",
+    "Movies": "Movies",
     "Pick a valid game folder first.": "Choisissez d’abord un dossier de jeu valide.",
     "Pick a folder for ports, not a whole drive.": "Choisissez un dossier pour les portages, pas un disque entier.",
     "That folder contains your game folder. Choose a folder beside it instead.": "Ce dossier contient celui du jeu. Choisissez-en un à côté.",
     "This folder is inside your game folder. Choose a folder beside it instead.": "Ce dossier est dans celui du jeu. Choisissez-en un à côté.",
     "This folder is on another drive. Pick one on the game's drive. Hardlinks cannot cross drives.": "Ce dossier est sur un autre disque. Choisissez-en un sur celui du jeu. Les liens physiques ne passent pas d’un disque à l’autre.",
     "This folder is on another filesystem. Pick one on the game's filesystem. Hardlinks cannot cross filesystems.": "Ce dossier est sur un autre système de fichiers. Choisissez-en un sur celui du jeu. Les liens physiques ne passent pas de l’un à l’autre.",
-    "Could not create the ports folder: {error}": "Impossible de créer le dossier des portages : {error}",
-    "That you play on a Mac": "Que vous jouez sur un Mac"
+    "Could not create the ports folder: {error}": "Impossible de créer le dossier des portages : {error}"
   },
   "onboarding_tour": {
     "Any controller, by itself": "N’importe quelle manette, toute seule",
@@ -1586,6 +1592,7 @@
     "Saved. It counts from the next start.": "Enregistré. Prend effet au prochain lancement.",
     "Could not change the key": "Impossible de changer la touche",
     "Setup": "Configuration",
+    "How the launcher uses your controller.": "Comment le launcher utilise votre manette.",
     "What this PC needs so changed buttons reach your games.": "Ce qu’il faut à ce PC pour que les boutons modifiés arrivent dans vos jeux.",
     "Use the controller to move around the launcher": "Utiliser la manette dans le lanceur",
     "Pair any controller in pairing mode with this PC": "Appairer à ce PC toute manette en mode appairage",
@@ -1632,11 +1639,11 @@
     "Buttons": "Boutons",
     "Choose a button on the left, then what it should do in games on the right. A, B, X and Y already do what is printed on them.": "Choisissez un bouton à gauche, puis son rôle en jeu à droite. A, B, X et Y font déjà ce qui est écrit dessus.",
     "Choose a button on the left, then what it should do in games on the right.": "Choisissez un bouton à gauche, puis son rôle en jeu à droite.",
-    "How the launcher uses your controller.": "Comment le launcher utilise votre manette.",
     "Mac ports read your controller themselves, so what you change here does not reach them. Change buttons in the port's own settings.": "Les portages Mac lisent eux-mêmes votre manette : ce que vous changez ici ne les atteint pas. Changez les boutons dans les réglages du portage."
   },
   "pages/mods": {
     "Most stars": "Plus d’étoiles",
+    "Mods are made for Windows and Linux ports, and no Mac port takes them yet. You can look through them here.": "Les mods sont faits pour les portages Windows et Linux, et aucun portage Mac ne les accepte encore. Vous pouvez les parcourir ici.",
     "Not tested": "Non testé",
     "Works · {}/{}{}": "Fonctionne · {}/{}{}",
     "Reported broken · {}/{}": "Signalé en panne · {}/{}",
@@ -1729,8 +1736,7 @@
     "Repository": "Dépôt",
     "Release": "Version",
     "{} community mod": "{} mod de la communauté",
-    "{} community mods": "{} mods de la communauté",
-    "Mods are made for Windows and Linux ports, and no Mac port takes them yet. You can look through them here.": "Les mods sont faits pour les portages Windows et Linux, et aucun portage Mac ne les accepte encore. Vous pouvez les parcourir ici."
+    "{} community mods": "{} mods de la communauté"
   },
   "pages/play": {
     "{ago}: {online:.0} online, {playing:.0} playing": "{ago} : {online:.0} en ligne, {playing:.0} en jeu",
@@ -1797,6 +1803,7 @@
     "RECENTLY REMOVED": "RETIRÉ RÉCEMMENT",
     "NOT ON PORTWATCH": "ABSENT DE PORTWATCH",
     "any graphics card": "toute carte graphique",
+    "Mac": "Mac",
     "Windows and Linux": "Windows et Linux",
     "Windows": "Windows",
     "Runs on {cards} · {system}": "Tourne sur {cards} · {system}",
@@ -1858,6 +1865,7 @@
     "RAM used on the test rig": "RAM sur la machine de test",
     "not measured": "non mesuré",
     "FIT FOR THIS PC": "ADÉQUATION À CE PC",
+    "no Mac version": "pas de version Mac",
     "no playable build": "pas de version jouable",
     "{:.0} fps": "{:.0} fps",
     "on the test rig": "sur la machine de test",
@@ -1871,6 +1879,7 @@
     "Shaders": "Shaders",
     "made while you play": "créés pendant le jeu",
     "Go back to {}": "Revenir à {}",
+    "Kept from before the last update, so nothing is downloaded. Your saves stay as they are. This port can also update itself when you open it.": "Conservée avant la dernière mise à jour, rien n'est donc téléchargé. Vos sauvegardes restent telles quelles. Ce portage peut aussi se mettre à jour lui-même à l'ouverture.",
     "Kept from before the last update, so nothing is downloaded. Your saves stay as they are.": "Gardée avant la dernière mise à jour, donc rien n'est téléchargé. Vos sauvegardes restent telles quelles.",
     "Latest ({latest_text})": "Dernière ({latest_text})",
     "Choose the release to install": "Choisir la version à installer",
@@ -1899,6 +1908,7 @@
     "No threats found · checked {ago}": "Aucune menace · analysé {ago}",
     "Not checked, because {}.": "Non analysé : {}.",
     "Microsoft Defender checks the port before it is installed.": "Microsoft Defender analyse le portage avant l’installation.",
+    "macOS must accept the port's signature before it is installed.": "macOS doit accepter la signature du portage avant son installation.",
     "ClamAV checks the port before it is installed, if you have it.": "ClamAV analyse le portage avant l’installation, si vous l’avez.",
     "Scan now": "Analyser maintenant",
     "PROS": "POUR",
@@ -1913,6 +1923,7 @@
     "Open options": "Ouvrir les options",
     "Dismiss": "Ignorer",
     "NATIVE LINUX: this build runs on Linux only. It is listed here so you can see it, but it cannot be installed or launched from Windows.": "LINUX NATIF : cette version ne tourne que sous Linux. Elle figure ici pour information, mais ne peut être ni installée ni lancée depuis Windows.",
+    "This port has no Mac version. It is listed so you can follow it, but it cannot be installed or started here.": "Ce portage n’a pas de version Mac. Il est affiché pour que vous puissiez le suivre, mais il ne peut pas être installé ni lancé ici.",
     "A change counts from the next start.": "Le changement compte à partir du prochain démarrage.",
     "Classic is the tested version.": "Classique est la version éprouvée.",
     "Native is still experimental. It is downloaded on the first start, which can take 15 minutes or more. Its options are under F1 in the game.": "Native est encore expérimentale. Elle est téléchargée au premier démarrage, qui peut prendre 15 minutes ou plus. Ses options sont sous F1 dans le jeu.",
@@ -1982,10 +1993,7 @@
     "NO PORT SELECTED": "AUCUN PORTAGE CHOISI",
     "Nothing to list. The port catalogue could not be read.": "Rien à afficher. Le catalogue des portages n’a pas pu être lu.",
     "Choose a port from the list.": "Choisissez un portage dans la liste.",
-    "{} setting": "{} réglage",
-    "This port has no Mac version. It is listed so you can follow it, but it cannot be installed or started here.": "Ce portage n’a pas de version Mac. Il est affiché pour que vous puissiez le suivre, mais il ne peut pas être installé ni lancé ici.",
-    "no Mac version": "pas de version Mac",
-    "macOS must accept the port's signature before it is installed.": "macOS doit accepter la signature du portage avant son installation."
+    "{} setting": "{} réglage"
   },
   "pages/sessions": {
     "{value:.0} fps": "{value:.0} fps",
@@ -2073,6 +2081,7 @@
     "TIME IN EACH FRAME-RATE BAND": "TEMPS DANS CHAQUE PLAGE D’IMAGES",
     "This session ended before the minutes that are normally left out, so every reading counts.": "Cette session s’est terminée avant les minutes normalement écartées : toutes les mesures comptent.",
     "The first {} minutes are left out of every figure here: {:.1} minutes were measured.": "Les {} premières minutes sont écartées de tous les chiffres : {:.1} minutes ont été mesurées.",
+    "Frame rates are not measured on a Mac and this build did not print its own, so only the time, memory and notes are here.": "Sur un Mac, la vitesse n'est pas mesurée et cette version n'a pas affiché la sienne : seuls le temps, la mémoire et les notes sont ici.",
     "The launcher could not read the frames and this build did not print frame times, so only the time, memory and notes are here. The frame counter in Settings, Runtime reads the frames of every port.": "Le lanceur n'a pas pu lire les images et cette version n'a pas affiché leurs temps : il n'y a donc que la durée, la mémoire et les notes. Le compteur d'images dans Paramètres, Exécution lit celles de tous les portages.",
     "average {:.1} fps · the slowest 1% ran at {:.1} fps": "moyenne {:.1} fps · le 1% le plus lent à {:.1} fps",
     "FRAME RATE OVER THE SESSION": "IMAGES PAR SECONDE PENDANT LA SESSION",
@@ -2158,6 +2167,7 @@
     "Play opens with the last port or a recommendation. Ports opens on the list.": "Jouer s’ouvre sur le dernier portage ou une recommandation. Portages s’ouvre sur la liste.",
     "When a port starts": "Quand un portage démarre",
     "The launcher steps aside so the game keeps focus; the console and controllers stay live.": "Le lanceur s’efface pour laisser la main au jeu ; la console et les manettes restent actives.",
+    "HOME on a Switch controller, the Xbox button or the PS button. The game is hidden and keeps running, and ViceLauncher comes to the front. Hold it again to go back.": "HOME sur une manette Switch, le bouton Xbox ou le bouton PS. Le jeu est masqué et continue de tourner, et ViceLauncher passe au premier plan. Maintenez-le encore pour revenir.",
     "HOME on a Switch controller, the Xbox button or the PS button. The game is minimized and keeps running, and ViceLauncher comes to the front. Hold it again to go back. Not in Steam’s Game Mode.": "HOME sur une manette Switch, le bouton Xbox ou le bouton PS. Le jeu est réduit et continue, et ViceLauncher passe devant. Maintenez à nouveau pour revenir. Pas en mode Jeu de Steam.",
     "Opens the live output and performance window when a port runs. Off disables the console completely, including the Tools button.": "Ouvre la fenêtre de sortie et de performances quand un portage tourne. Désactivée, la console disparaît partout, y compris dans Outils.",
     "Shows a card in the corner for every new port. Ones that suit this PC also send a desktop notification.": "Affiche une carte dans le coin pour chaque nouveau portage. Ceux adaptés à ce PC envoient aussi une notification.",
@@ -2203,6 +2213,7 @@
     "Check for updates": "Rechercher des mises à jour",
     "Downloads, installs and restarts in one step.": "Télécharge, installe et redémarre en une étape.",
     "Microsoft Defender looks at each port and mod before it is installed.": "Microsoft Defender analyse chaque portage et mod avant l’installation.",
+    "ClamAV looks at each port before it is installed, if it is on this Mac. The port's signature is always checked.": "ClamAV examine chaque portage avant l’installation, s’il est sur ce Mac. La signature du portage est toujours vérifiée.",
     "ClamAV looks at each port and mod before it is installed. It has to be on this PC.": "ClamAV analyse chaque portage et mod avant l’installation. Il doit être sur ce PC.",
     "Installs and updates it from GTA HUB instead. Someone else keeps those copies, and they carry no checksum to compare with.": "L’installe et le met à jour depuis GTA HUB. Ces copies sont tenues par quelqu’un d’autre, sans somme de contrôle.",
     "Check now": "Vérifier maintenant",
@@ -2222,6 +2233,7 @@
     "The fit score on each port comes from this hardware, the port's GPU target and its measured frame rate.": "Le score de chaque portage vient de ce matériel, du GPU visé et de ses images par seconde mesurées.",
     "Dependencies": "Dépendances",
     "An install can ask for Git, Rust, the Microsoft Visual C++ runtime or DXC. Missing pieces can be installed here in one click, or are fetched automatically when an install asks for them. The NVIDIA shader heap, which LARP ports crash without, is also fixed when the launcher starts, after one permission prompt, if your Windows account is an administrator.": "Une installation peut demander Git, Rust, Microsoft Visual C++ ou DXC. Ce qui manque s’installe ici en un clic, ou automatiquement au besoin. Le shader heap NVIDIA, sans lequel les portages LARP plantent, est aussi corrigé au démarrage après une demande, si votre compte Windows est administrateur.",
+    "Most Mac ports run through Rosetta, which Apple gives away. Each port sets up everything else by itself the first time you open it.": "La plupart des portages Mac passent par Rosetta, offert par Apple. Chaque portage installe le reste lui-même à la première ouverture.",
     "An install can ask for Git, Rust or other tools. Missing pieces can be installed here, or are fetched automatically when an install asks for them.": "Une installation peut demander Git, Rust ou d’autres outils. Ce qui manque s’installe ici, ou automatiquement au besoin.",
     "READY": "PRÊT",
     "MISSING": "MANQUANT",
@@ -2267,6 +2279,7 @@
     "Loading, menus and new shaders pull the figures down, so these first minutes count for no frame rate. A shorter session counts in full. Changes apply from the next session on; the time played always counts.": "Chargements, menus et nouveaux shaders faussent les chiffres : ces premières minutes ne comptent pas. Une session plus courte compte en entier. Valable dès la prochaine session ; le temps joué compte toujours.",
     "Recording": "Enregistrement",
     "The average, median, 5% and 1% lows, the time in each frame-rate band, peak memory and what the build itself reported. The last 20 sessions per port stay on this PC.": "Moyenne, médiane, 5% et 1% les plus bas, temps par plage, pic de mémoire et ce que la version a signalé. Les 20 dernières sessions par portage restent sur ce PC.",
+    "Frame rates are not measured on a Mac. Only ports that tell their frame rate have one.": "Sur un Mac, la vitesse n'est pas mesurée. Seuls les portages qui indiquent la leur en ont une.",
     "Reads the frames with PresentMon and shows generated frames apart from real ones. It needs the frame counter from Settings, Runtime. Off, or without it, only ports that tell their frame rate have one.": "Lit les images avec PresentMon et sépare les images générées des vraies. Il faut le compteur d'images de Paramètres, Exécution. Sans lui, seuls les portages qui donnent leur vitesse en ont une.",
     "Reads the frames with MangoHud, which stays hidden. If you use MangoHud yourself, your own settings stay as they are. Off, or without it, only ports that tell their frame rate have one.": "Lit les images avec MangoHud, qui reste caché. Si vous utilisez déjà MangoHud, vos réglages ne changent pas. Sans lui, seuls les portages qui donnent leur vitesse en ont une.",
     "Every five seconds. Their peaks and the CPU average go in the report.": "Toutes les cinq secondes. Les maximums et la moyenne du CPU vont dans le rapport.",
@@ -2342,10 +2355,7 @@
     "PICK A LOOK": "CHOISISSEZ UN STYLE",
     "No setting matches": "Aucun réglage ne correspond",
     "Try another word, such as folder, theme or backup.": "Essayez un autre mot, comme dossier, thème ou copie.",
-    "Settings that match what you typed.": "Réglages correspondant à votre saisie.",
-    "HOME on a Switch controller, the Xbox button or the PS button. The game is hidden and keeps running, and ViceLauncher comes to the front. Hold it again to go back.": "HOME sur une manette Switch, le bouton Xbox ou le bouton PS. Le jeu est masqué et continue de tourner, et ViceLauncher passe au premier plan. Maintenez-le encore pour revenir.",
-    "ClamAV looks at each port before it is installed, if it is on this Mac. The port's signature is always checked.": "ClamAV examine chaque portage avant l’installation, s’il est sur ce Mac. La signature du portage est toujours vérifiée.",
-    "Most Mac ports run through Rosetta, which Apple gives away. Each port sets up everything else by itself the first time you open it.": "La plupart des portages Mac passent par Rosetta, offert par Apple. Chaque portage installe le reste lui-même à la première ouverture."
+    "Settings that match what you typed.": "Réglages correspondant à votre saisie."
   },
   "palette": {
     "Dark": "Sombre",
@@ -2374,7 +2384,9 @@
     "Too few players with a card like yours have shared their speed.": "Trop peu de joueurs avec une carte comme la vôtre ont partagé leur vitesse.",
     "Nobody has reviewed this port yet.": "Personne n'a encore donné son avis sur ce portage.",
     "Nobody has named a problem yet.": "Personne n'a encore signalé de problème.",
+    "This port has its options in its own app.": "Ce portage a ses options dans sa propre application.",
     "This port has no options here.": "Ce portage n'a pas d'options ici.",
+    "Mac ports take no mods from here.": "Les portages Mac n'utilisent pas les mods d'ici.",
     "Open Mods": "Ouvrir Mods",
     "Play it once, and the FPS of your session show up here.": "Jouez une fois, et les FPS de votre session s'afficheront ici.",
     "Full report": "Rapport complet",
@@ -2414,7 +2426,9 @@
     "{} starts": "{} lancements"
   },
   "pc_check": {
+    "Looking at your Mac": "Examen de votre Mac",
     "Looking at your PC": "Examen de votre PC",
+    "Your Mac is ready for every Mac port.": "Votre Mac est prêt pour tous les portages Mac.",
     "Your PC is ready for every port.": "Votre PC est prêt pour tous les portages.",
     "Ready to play. {} could be better.": "Prêt à jouer. À améliorer : {}.",
     "{} can stop ports from running. You can go on and fix it later.": "Peut empêcher les portages de fonctionner : {}. Vous pouvez continuer et corriger plus tard.",
@@ -2423,6 +2437,17 @@
     "Needs a fix": "À corriger",
     "{} thing": "{} point",
     "{} things": "{} points",
+    "Chip": "Puce",
+    "Could not be read": "Lecture impossible",
+    "Does not run on this Mac": "Ne fonctionne pas sur ce Mac",
+    "Runs, but not well": "Fonctionne, mais pas bien",
+    "Runs on this Mac": "Fonctionne sur ce Mac",
+    "Free space for ports": "Espace libre pour les portages",
+    "Ports and their shaders need more. Free some space, or put ports on another drive in Settings.": "Les portages et leurs shaders en demandent plus. Libérez de l'espace, ou mettez les portages sur un autre disque dans Paramètres.",
+    "Enough for one port. BareMetalVI needs about 20 GB.": "Assez pour un portage. BareMetalVI demande environ 20 Go.",
+    "Drive": "Disque",
+    "Hard disk": "Disque dur",
+    "The city loads too slowly from a hard disk, so it stutters. Put the game and your ports on an SSD.": "La ville se charge trop lentement depuis un disque dur, d'où des saccades. Mettez le jeu et vos portages sur un SSD.",
     "Most ports run on Windows 10. A few, such as Suspect Native, need Windows 11.": "La plupart des portages tournent sous Windows 10. Quelques-uns, comme Suspect Native, demandent Windows 11.",
     "No graphics card found": "Aucune carte graphique trouvée",
     "Install the driver of your graphics card from NVIDIA, AMD or Intel, then check again.": "Installez le pilote de votre carte graphique depuis NVIDIA, AMD ou Intel, puis vérifiez à nouveau.",
@@ -2432,7 +2457,6 @@
     "{}, about {} months old": "{}, vieux d'environ {} mois",
     "A newer driver can fix crashes and wrong pictures. Get it from the maker of your graphics card.": "Un pilote plus récent peut corriger des plantages et des images fausses. Prenez-le chez le fabricant de votre carte graphique.",
     "It has no AVX2, which most ports need to start.": "Il n'a pas l'AVX2, dont la plupart des portages ont besoin pour démarrer.",
-    "Could not be read": "Lecture impossible",
     "Most ports ask for 16 GB. Close browsers and other games before you play.": "La plupart des portages demandent 16 Go. Fermez navigateurs et autres jeux avant de jouer.",
     "Page file": "Fichier d'échange",
     "Swap": "Swap",
@@ -2440,12 +2464,7 @@
     "Turned off": "Désactivé",
     "Ports can close without a word when memory runs out. Search Windows for \"advanced system settings\", open Performance, Advanced, Virtual memory, and let Windows manage the size.": "Les portages peuvent se fermer sans un mot quand la mémoire manque. Cherchez dans Windows « paramètres système avancés », ouvrez Performances, Avancé, Mémoire virtuelle, et laissez Windows gérer la taille.",
     "Ports can close without a word when memory runs out. Add a swap file or zram, so that memory and swap are 40 GB together.": "Les portages peuvent se fermer sans un mot quand la mémoire manque. Ajoutez un fichier swap ou zram, pour avoir 40 Go avec la mémoire.",
-    "Free space for ports": "Espace libre pour les portages",
-    "Ports and their shaders need more. Free some space, or put ports on another drive in Settings.": "Les portages et leurs shaders en demandent plus. Libérez de l'espace, ou mettez les portages sur un autre disque dans Paramètres.",
     "Enough for most ports. larp-more-better and Coroq prepare the game once, which needs about 65 GB.": "Suffisant pour la plupart des portages. larp-more-better et Coroq préparent le jeu une fois, ce qui demande environ 65 Go.",
-    "Drive": "Disque",
-    "Hard disk": "Disque dur",
-    "The city loads too slowly from a hard disk, so it stutters. Put the game and your ports on an SSD.": "La ville se charge trop lentement depuis un disque dur, d'où des saccades. Mettez le jeu et vos portages sur un SSD.",
     "Not installed, optional": "Non installé, facultatif"
   },
   "port_screen": {
@@ -3065,9 +3084,9 @@
     "uinput virtual gamepad": "Manette virtuelle uinput",
     "Unknown driver: {id}": "Pilote inconnu : {id}",
     "Virtual gamepad": "Manette virtuelle",
-    "Virtual controllers are only supported on Windows and Linux.": "Les manettes virtuelles n’existent que sous Windows et Linux.",
     "Mac ports read your controller themselves, so nothing has to be set up.": "Les portages Mac lisent eux-mêmes votre manette : rien à configurer.",
-    "Connect it in System Settings, Bluetooth.": "Connectez-la dans Réglages Système, Bluetooth."
+    "Connect it in System Settings, Bluetooth.": "Connectez-la dans Réglages Système, Bluetooth.",
+    "Virtual controllers are only supported on Windows and Linux.": "Les manettes virtuelles n’existent que sous Windows et Linux."
   },
   "controllers/engine": {
     "The port closed. Button presses passed on: {}": "Le portage s’est fermé. Pressions transmises : {}",
@@ -3217,7 +3236,13 @@
     "DirectX Shader Compiler": "DirectX Shader Compiler",
     "NVIDIA shader heap": "Shader heap NVIDIA",
     "Frame counter": "Compteur d'images",
+    "Rosetta 2": "Rosetta 2",
     "Dependency": "Dépendance",
+    "Not installed. WinMac and larp-macos need it. Installing it accepts Apple's license for it.": "Pas installé. WinMac et larp-macos en ont besoin. L’installer revient à accepter la licence d’Apple.",
+    "Installing Rosetta 2 from Apple": "Installation de Rosetta 2 depuis Apple",
+    "softwareupdate did not start: {error}": "softwareupdate n'a pas démarré : {error}",
+    "Rosetta 2 installed.": "Rosetta 2 est installé.",
+    "Rosetta 2 was not installed. {}": "Rosetta 2 n’a pas été installé. {}",
     "PresentMon reads the frame rate of every port": "PresentMon lit les images par seconde de chaque portage",
     "Ready after you sign out of Windows and in again once. Until then, only ports that tell their frame rate have one.": "Prêt quand vous aurez fermé puis rouvert une fois votre session Windows. D'ici là, seuls les portages qui donnent leur vitesse en ont une.",
     "Optional. Shows the frame rate of every port, and generated frames apart from real ones. Windows asks for permission once. Without it, only ports that tell their frame rate have one.": "Facultatif. Montre les images par seconde de chaque portage, et sépare les images générées des vraies. Windows demande la permission une fois. Sans lui, seuls les portages qui donnent leur vitesse en ont une.",
@@ -3289,11 +3314,7 @@
     "The DirectX Shader Compiler could not be unpacked: {}": "DirectX Shader Compiler n’a pas pu être décompressé : {}",
     "The DirectX Shader Compiler download did not carry bin/dxc.": "Le téléchargement de DirectX Shader Compiler ne contenait pas bin/dxc.",
     "{}: not a zip: {error}": "{} : pas un zip : {error}",
-    "The DirectX Shader Compiler zip did not carry bin/x64/{}.": "Le zip de DirectX Shader Compiler ne contenait pas bin/x64/{}.",
-    "Not installed. WinMac and larp-macos need it. Installing it accepts Apple's license for it.": "Pas installé. WinMac et larp-macos en ont besoin. L’installer revient à accepter la licence d’Apple.",
-    "Installing Rosetta 2 from Apple": "Installation de Rosetta 2 depuis Apple",
-    "Rosetta 2 installed.": "Rosetta 2 est installé.",
-    "Rosetta 2 was not installed. {}": "Rosetta 2 n’a pas été installé. {}"
+    "The DirectX Shader Compiler zip did not carry bin/x64/{}.": "Le zip de DirectX Shader Compiler ne contenait pas bin/x64/{}."
   },
   "device": {
     "Jupiter": "Jupiter",
@@ -3332,6 +3353,7 @@
     "The download connection failed after 3 attempts: {last_error}": "La connexion a échoué après 3 essais : {last_error}",
     "{id} is running. Stop it first.": "{id} est lancé. Arrêtez-le d’abord.",
     "{id} is already being installed.": "{id} est déjà en cours d’installation.",
+    "This port has no Mac version, so it cannot be installed here.": "Ce portage n’a pas de version Mac, il ne peut donc pas être installé ici.",
     "This build is private: its author publishes no repository or download, so the launcher cannot install it. Open its page for a link the author offers.": "Cette version est privée : son auteur ne publie ni dépôt ni téléchargement, le lanceur ne peut donc pas l’installer. Ouvrez sa page pour un éventuel lien.",
     "No GTA VI folder selected.": "Aucun dossier de GTA VI choisi.",
     "before update": "avant mise à jour",
@@ -3371,6 +3393,10 @@
     "WARNING: {} changed while installing ({}). The launcher only links the game files, so another program wrote them: the game running in another port, a backup or antivirus tool, or a script you ran. Check them if that was not you.": "ATTENTION : {} a changé pendant l’installation ({}). Le lanceur ne fait que lier les fichiers du jeu ; un autre programme les a donc écrits : le jeu dans un autre portage, une sauvegarde, un antivirus ou un script à vous. Vérifiez-les si ce n’était pas vous.",
     "Note: {} in the game folder changed while installing ({}). None is a game archive or executable, so this is another program writing there, usually a mod.": "Note : {} a changé dans le dossier du jeu pendant l’installation ({}). Ce n’est ni une archive ni un exécutable du jeu : un autre programme y écrit, souvent un mod.",
     "other file": "autre fichier",
+    "Unpacking {}": "Décompression de {}",
+    "This port's recipe names no app.": "La recette de ce portage n'indique aucune application.",
+    "Press Play to open it. The first time, it asks for your game folder and finishes its own setup.": "Appuyez sur Jouer pour l’ouvrir. La première fois, il demande le dossier du jeu et termine sa propre installation.",
+    "This port runs on Macs only.": "Ce portage ne fonctionne que sur Mac.",
     "Extracting {name}": "Extraction de {name}",
     "Placing {name}": "Mise en place de {name}",
     "The newest version could not be looked up ({error}). Using the one ViceLauncher knows.": "Impossible de trouver la dernière version ({error}). Celle que ViceLauncher connaît est utilisée.",
@@ -3562,6 +3588,9 @@
     "{id} is being installed. Try again when that is done.": "{id} est en cours d’installation. Réessayez ensuite.",
     "No recipe for port '{id}' in this build.": "Pas de recette pour le portage « {id} » dans cette version.",
     "Choose your game folder in Settings first.": "Choisissez d’abord le dossier du jeu dans les Paramètres.",
+    "{id} runs on Macs only.": "{id} ne fonctionne que sur Mac.",
+    "{id} has no Mac version.": "{id} n'a pas de version Mac.",
+    "The app of {id} is not in its folder any more. Install it again; its saves and settings stay.": "L’app de {id} n’est plus dans son dossier. Réinstallez-la ; ses sauvegardes et réglages restent.",
     "{id} is missing its Linux launch files. Press Update to install the Linux package, then press Play.": "Il manque à {id} ses fichiers de lancement Linux. Appuyez sur Mettre à jour pour installer le paquet Linux, puis sur Jouer.",
     "No executable for {id} yet. Install it first.": "Pas encore d’exécutable pour {id}. Installez-le d’abord.",
     "Auto-fix: the recipe path was missing, using {} from the port folder.": "Réparation automatique : chemin de la recette absent, {} du dossier du portage est utilisé.",
@@ -3634,12 +3663,7 @@
     "{} missing file": "{} fichier manquant",
     "{} missing files": "{} fichiers manquants",
     "{} unsafe path": "{} chemin non sûr",
-    "{} unsafe paths": "{} chemins non sûrs",
-    "This port has no Mac version, so it cannot be installed here.": "Ce portage n’a pas de version Mac, il ne peut donc pas être installé ici.",
-    "Unpacking {}": "Décompression de {}",
-    "Press Play to open it. The first time, it asks for your game folder and finishes its own setup.": "Appuyez sur Jouer pour l’ouvrir. La première fois, il demande le dossier du jeu et termine sa propre installation.",
-    "This port runs on Macs only.": "Ce portage ne fonctionne que sur Mac.",
-    "The app of {id} is not in its folder any more. Install it again; its saves and settings stay.": "L’app de {id} n’est plus dans son dossier. Réinstallez-la ; ses sauvegardes et réglages restent."
+    "{} unsafe paths": "{} chemins non sûrs"
   },
   "layout": {
     "Play button": "Bouton Jouer",
@@ -3721,6 +3745,18 @@
     "Give the preset a name.": "Donnez un nom au préréglage.",
     "That is enough presets. Delete one first.": "Il y a assez de préréglages. Supprimez-en un d'abord."
   },
+  "mac": {
+    "It needs an M{} chip or newer, and this Mac has an M{}.": "Il lui faut une puce M{} ou plus récente, et ce Mac a une M{}.",
+    "It needs macOS {} or newer, and this Mac has macOS {}. Update macOS in System Settings first.": "Il lui faut macOS {} ou plus récent, et ce Mac a macOS {}. Mettez d’abord macOS à jour dans Réglages Système.",
+    "Its makers ask for {} GB of memory and this Mac has {} GB, so expect stutters.": "Ses auteurs demandent {} Go de mémoire et ce Mac en a {} Go : attendez-vous à des saccades.",
+    "Apple silicon": "Apple silicon",
+    "The download could not be unpacked: {error}": "Le téléchargement n'a pas pu être décompressé : {error}",
+    "The recipe names no app.": "La recette n'indique aucune application.",
+    "The download has no {} in it. Its makers may have changed how they pack it.": "Le téléchargement ne contient pas {}. Ses auteurs ont peut-être changé leur façon de l’emballer.",
+    "macOS would not start this download, because its signature is damaged ({error}). Nothing was changed.": "macOS refuserait ce téléchargement, car sa signature est endommagée ({error}). Rien n’a été changé.",
+    "Device Utilization %": "Device Utilization %",
+    "In use system memory": "In use system memory"
+  },
   "mod_info": {
     "it is switched off in the port": "il est désactivé dans le portage",
     "Windows blocked it, often the virus check": "Windows l’a bloqué, souvent l’antivirus",
@@ -3786,6 +3822,7 @@
     "Removing old files…": "Retrait des anciens fichiers…",
     "{} added to {} ({})": "{} ajouté à {} ({})",
     " · {} kept or owned by another mod": " · {} gardé ou appartenant à un autre mod",
+    "No Mac port takes mods yet.": "Aucun portage Mac n’accepte encore les mods.",
     "Preparing the mod file…": "Préparation du fichier du mod…",
     "PengVIn loads its own native Linux .so mods from {} (the Mods page in PengVIn). Windows .dll/.asi mods do not work in PengVIn.": "PengVIn charge ses propres mods Linux natifs .so depuis {} (la page Mods de PengVIn). Les mods Windows .dll/.asi n’y fonctionnent pas.",
     "{} does not exist.": "{} n’existe pas.",
@@ -3858,8 +3895,7 @@
     "The ViceHook download did not contain ViceHook.dll.": "Le téléchargement de ViceHook ne contenait pas ViceHook.dll.",
     "ViceHook was not updated: {error}": "ViceHook n’a pas été mis à jour : {error}",
     "Finding the ViceHook loader release…": "Recherche de la version du chargeur ViceHook…",
-    "The archive carries an unsafe file path: {}": "L’archive contient un chemin de fichier non sûr : {}",
-    "No Mac port takes mods yet.": "Aucun portage Mac n’accepte encore les mods."
+    "The archive carries an unsafe file path: {}": "L’archive contient un chemin de fichier non sûr : {}"
   },
   "net": {
     "GitHub rate limit reached (60 requests an hour per connection).": "Limite de GitHub atteinte (60 requêtes par heure et par connexion).",
@@ -4393,6 +4429,9 @@
     "This port's project page has no list of reports the launcher can read.": "La page de ce port n'a pas de liste de signalements que le lanceur puisse lire."
   },
   "ports": {
+    "Windows and Linux only": "Windows et Linux seulement",
+    "Windows only": "Windows seulement",
+    "Apple": "Apple",
     "ViceLauncher could not find its own executable.": "ViceLauncher n’a pas trouvé son propre exécutable.",
     "Play {name}": "Jouer à {name}",
     "--run \"{port_id}\"": "--run \"{port_id}\"",
@@ -4400,9 +4439,7 @@
     "{} min ago": "il y a {} min",
     "{} h ago": "il y a {} h",
     "{} d ago": "il y a {} j",
-    "NATIVE LINUX": "LINUX NATIF",
-    "Windows and Linux only": "Windows et Linux seulement",
-    "Windows only": "Windows seulement"
+    "NATIVE LINUX": "LINUX NATIF"
   },
   "previous": {
     "{} is not in the port's folder.": "{} n'est pas dans le dossier du portage.",
@@ -4488,9 +4525,7 @@
     "That save is not valid.": "Cette sauvegarde n’est pas valide.",
     "That save is no longer in the library.": "Cette sauvegarde n’est plus dans la bibliothèque.",
     "That folder is the root of the drive.": "Ce dossier est la racine du disque.",
-    "Pictures": "Images",
     "Videos": "Vidéos",
-    "Music": "Musique",
     "{} holds the game, a port or launcher/user data. Pick a saves folder of its own.": "{} contient le jeu, un portage ou des données du lanceur ou de l’utilisateur. Choisissez un dossier réservé aux sauvegardes.",
     "There are no save files in there. Nothing was changed.": "Il n’y a pas de sauvegardes ici. Rien n’a changé.",
     "Could not replace {}: {error}. The saves there were not changed; close the game and try again.": "Impossible de remplacer {} : {error}. Les sauvegardes n’ont pas changé ; fermez le jeu et réessayez.",
@@ -4514,6 +4549,7 @@
   },
   "score": {
     "UNKNOWN": "UNKNOWN",
+    "APPLE": "APPLE",
     "Strong match": "Très adapté",
     "Should run": "Devrait tourner",
     "Borderline": "Limite",
@@ -4524,6 +4560,7 @@
     "Lit, major effects missing": "Éclairé, effets majeurs manquants",
     "Shapes drawn, mostly unlit": "Formes visibles, presque sans éclairage",
     "Black or broken": "Noir ou cassé",
+    "It has no Mac version, so its fit score is 0.": "Il n’a pas de version Mac, son score est donc 0.",
     "No playable build yet, so there is nothing to rate.": "Pas encore de version jouable : rien à noter.",
     "no GPU target listed": "aucun GPU visé indiqué",
     "{}-only build on your {} card": "version pour {} seulement, sur votre carte {}",
@@ -4551,6 +4588,7 @@
     "Built for {}, not your {} card.": "Fait pour {}, pas pour votre carte {}.",
     "Built for your {} card.": "Fait pour votre carte {}.",
     "Linux-only build; cannot run on Windows.": "Linux seulement ; ne tourne pas sous Windows.",
+    "It has no Mac version.": "Il n’a pas de version Mac.",
     "Has an install recipe in the launcher.": "A une recette d’installation dans le lanceur.",
     "No install recipe yet.": "Pas encore de recette d’installation.",
     "Already installed on this PC.": "Déjà installé sur ce PC.",
@@ -4558,9 +4596,7 @@
     "Driver": "Pilote",
     "Device:": "Device:",
     "Vendor:": "Vendor:",
-    "{vendor} GPU": "{vendor} GPU",
-    "It has no Mac version, so its fit score is 0.": "Il n’a pas de version Mac, son score est donc 0.",
-    "It has no Mac version.": "Il n’a pas de version Mac."
+    "{vendor} GPU": "{vendor} GPU"
   },
   "sessions": {
     "Every play is kept here: frame times, the time in each band, memory and what the build reported.": "Chaque partie est gardée ici : temps d’image, temps par plage, mémoire et ce que la version a signalé.",
@@ -4652,10 +4688,15 @@
     "the AppImage has no folder": "l’AppImage n’a pas de dossier",
     "APPIMAGE": "APPIMAGE",
     "APPDIR": "APPDIR",
-    "updating is not supported on this system": "la mise à jour n’est pas possible sur ce système",
+    "Move ViceLauncher to your Applications folder and open it there, then update again.": "Déplacez ViceLauncher dans le dossier Applications, ouvrez-le là, puis relancez la mise à jour.",
+    "the app has no folder": "l'application n'a pas de dossier",
+    "the app has no name": "l'application n'a pas de nom",
+    "the update has no ViceLauncher app in it": "la mise à jour ne contient pas l'application ViceLauncher",
+    "the update is damaged: {error}": "la mise à jour est endommagée : {error}",
     "no recipe for port {id}": "pas de recette pour le portage {id}",
     "your own copy, which you update yourself": "votre propre copie, que vous mettez à jour vous-même",
     "the version of your copy is not known · latest {}": "version de votre copie inconnue · dernière {}",
+    "{} is the newest": "{} est la plus récente",
     "{api}: invalid JSON: {error}": "{api} : JSON non valide : {error}",
     "this build comes from a file the launcher downloads; the recipe now names a different one": "cette version vient d’un fichier téléchargé par le lanceur ; la recette en indique maintenant un autre",
     "matches the file the recipe downloads": "correspond au fichier téléchargé par la recette",
@@ -4669,8 +4710,7 @@
     "This project or its latest release is gone. Repositories like these get taken down. Nothing was installed.": "Ce projet ou sa dernière version n’existe plus. Ces dépôts sont parfois retirés. Rien n’a été installé.",
     "{repo} has no releases yet, or its host returned none. Try again later.": "{repo} n’a pas encore de version, ou son hébergeur n’en a renvoyé aucune. Réessayez plus tard.",
     "No release of {repo} has a file this launcher knows how to install. The newest are: {}.": "Aucune version de {repo} n’a de fichier que ce lanceur sait installer. Les plus récentes : {}.",
-    "No release of {repo} matches \"{channel}\". The newest are: {}.": "Aucune version de {repo} ne correspond à \"{channel}\". Les plus récentes : {}.",
-    "Move ViceLauncher to your Applications folder and open it there, then update again.": "Déplacez ViceLauncher dans le dossier Applications, ouvrez-le là, puis relancez la mise à jour."
+    "No release of {repo} matches \"{channel}\". The newest are: {}.": "Aucune version de {repo} ne correspond à \"{channel}\". Les plus récentes : {}."
   },
   "virus": {
     "The virus check stopped": "L’analyse antivirus a arrêté",
@@ -4759,12 +4799,5 @@
   },
   "settings": {
     "expected a JSON object": "objet JSON attendu"
-  },
-  "mac": {
-    "It needs an M{} chip or newer, and this Mac has an M{}.": "Il lui faut une puce M{} ou plus récente, et ce Mac a une M{}.",
-    "It needs macOS {} or newer, and this Mac has macOS {}. Update macOS in System Settings first.": "Il lui faut macOS {} ou plus récent, et ce Mac a macOS {}. Mettez d’abord macOS à jour dans Réglages Système.",
-    "Its makers ask for {} GB of memory and this Mac has {} GB, so expect stutters.": "Ses auteurs demandent {} Go de mémoire et ce Mac en a {} Go : attendez-vous à des saccades.",
-    "The download has no {} in it. Its makers may have changed how they pack it.": "Le téléchargement ne contient pas {}. Ses auteurs ont peut-être changé leur façon de l’emballer.",
-    "macOS would not start this download, because its signature is damaged ({error}). Nothing was changed.": "macOS refuserait ce téléchargement, car sa signature est endommagée ({error}). Rien n’a été changé."
   }
 }

@@ -2045,7 +2045,9 @@ fn apply_state(row: &mut PortRow, workspace: &Path) {
     }
     row.installed = state_installed(&value);
     row.installed_ref = get_text(&value, "installedRef");
-    row.previous = crate::previous::kept_version(&workspace.join(&row.id));
+    // A Mac port that was put back can update itself to the kept version again.
+    row.previous = crate::previous::kept_version(&workspace.join(&row.id))
+        .filter(|kept| *kept != row.installed_ref);
     row.phase = phase;
     let installed_at = get_text(&value, "installedAt");
     row.installed_at = (!installed_at.is_empty()).then_some(installed_at);
