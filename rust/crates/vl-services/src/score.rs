@@ -118,12 +118,17 @@ pub fn mac_block(row: &PortRow) -> Option<String> {
     crate::mac::blocked(recipe, &crate::mac::this_mac())
 }
 
+/// On a Mac, the systems a port is made for instead. Nothing on Windows and Linux.
+pub fn other_system(row: &PortRow) -> Option<&'static str> {
+    row.not_for_mac().filter(|_| crate::mac::ON_MAC)
+}
+
 /// Whether this build can run on this PC (Score.SupportedHere).
 pub fn supported_here(row: &PortRow, rig: &Rig, windows: bool) -> bool {
     if windows && row.platform.eq_ignore_ascii_case("linux") {
         return false;
     }
-    if mac_block(row).is_some() {
+    if other_system(row).is_some() || mac_block(row).is_some() {
         return false;
     }
     !wrong_vendor(row, rig)
@@ -146,7 +151,10 @@ pub fn fit(row: &PortRow, rig: &Rig) -> i32 {
     if cfg!(target_os = "windows") && row.platform.eq_ignore_ascii_case("linux") {
         return 0;
     }
-    if mac_block(row).is_some() {
+    // On a Mac only the ports it can install get a score.
+    if crate::mac::ON_MAC
+        && (mac_block(row).is_some() || !row.recipe.as_ref().is_some_and(crate::mac::is_mac_port))
+    {
         return 0;
     }
     let gpu = if row.gpu_labels.is_empty() {
@@ -219,6 +227,12 @@ pub fn render_label(render: f64) -> &'static str {
 
 /// The sentence under the metric band. Mirrors Score.FitReason without the hardware note.
 pub fn fit_reason(row: &PortRow, rig: &Rig, fit: i32) -> String {
+    if other_system(row).is_some() {
+        return "It has no Mac version, so its fit score is 0.".to_owned();
+    }
+    if let Some(reason) = mac_block(row) {
+        return reason;
+    }
     if row.fps <= 0.0 {
         return "No playable build yet, so there is nothing to rate.".to_owned();
     }
@@ -354,7 +368,9 @@ pub fn pros_cons(row: &PortRow, rig: &Rig) -> (Vec<String>, Vec<String>) {
     if cfg!(target_os = "windows") && row.platform.eq_ignore_ascii_case("linux") {
         cons.push("Linux-only build; cannot run on Windows.".to_owned());
     }
-    if let Some(reason) = mac_block(row) {
+    if other_system(row).is_some() {
+        cons.push("It has no Mac version.".to_owned());
+    } else if let Some(reason) = mac_block(row) {
         cons.push(reason);
     }
     if row.recipe.is_some() {

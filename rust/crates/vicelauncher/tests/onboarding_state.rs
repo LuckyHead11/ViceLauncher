@@ -78,18 +78,12 @@ fn new_state() -> (OnboardingState, PathBuf) {
     (state, root)
 }
 
-#[cfg(target_os = "macos")]
-const AFTER_CHECK: OnboardingStep = OnboardingStep::Privacy;
-#[cfg(not(target_os = "macos"))]
-const AFTER_CHECK: OnboardingStep = OnboardingStep::Controller;
-
 #[test]
 fn step_metadata_is_ordered_complete_and_round_trips() {
-    let count = if cfg!(target_os = "macos") { 11 } else { 12 };
-    assert_eq!(OnboardingStep::ALL.len(), count);
+    assert_eq!(OnboardingStep::ALL.len(), 12);
     for (index, step) in OnboardingStep::ALL.into_iter().enumerate() {
         assert_eq!(step.index(), index);
-        assert_eq!(step.total(), count);
+        assert_eq!(step.total(), 12);
         assert!(!step.label().trim().is_empty());
         assert!(!step.title().trim().is_empty());
         assert!(!step.subtitle().trim().is_empty());
@@ -111,7 +105,6 @@ fn step_metadata_is_ordered_complete_and_round_trips() {
             OnboardingStep::Saves,
             OnboardingStep::Runtime,
             OnboardingStep::Check,
-            #[cfg(not(target_os = "macos"))]
             OnboardingStep::Controller,
             OnboardingStep::Privacy,
             OnboardingStep::Theme,
@@ -129,7 +122,10 @@ fn step_metadata_is_ordered_complete_and_round_trips() {
     assert_eq!(OnboardingStep::Folders.next(), Some(OnboardingStep::Saves));
     assert_eq!(OnboardingStep::Saves.next(), Some(OnboardingStep::Runtime));
     assert_eq!(OnboardingStep::Runtime.next(), Some(OnboardingStep::Check));
-    assert_eq!(OnboardingStep::Check.next(), Some(AFTER_CHECK));
+    assert_eq!(
+        OnboardingStep::Check.next(),
+        Some(OnboardingStep::Controller)
+    );
     assert_eq!(OnboardingStep::Privacy.next(), Some(OnboardingStep::Theme));
     assert_eq!(
         OnboardingStep::Theme.next(),
@@ -322,16 +318,12 @@ fn advance_and_back_are_animated_and_guarded() {
     assert!(state.advance());
     assert_eq!(state.step, OnboardingStep::Check);
     assert!(state.advance());
-    assert_eq!(state.step, AFTER_CHECK);
-    if cfg!(not(target_os = "macos")) {
-        assert!(state.advance());
-        assert_eq!(state.step, OnboardingStep::Privacy);
-    } else {
-        assert!(state.advance());
-    }
+    assert_eq!(state.step, OnboardingStep::Controller);
+    assert!(state.advance());
+    assert_eq!(state.step, OnboardingStep::Privacy);
 
     assert!(state.back());
-    assert_eq!(state.step, AFTER_CHECK);
+    assert_eq!(state.step, OnboardingStep::Controller);
     assert_eq!(state.step_anim_dir, -1);
 
     assert!(state.advance());

@@ -40,22 +40,6 @@ pub enum OnboardingStep {
 }
 
 impl OnboardingStep {
-    /// Mac ports read controllers by themselves, so there is nothing to turn on there.
-    #[cfg(target_os = "macos")]
-    pub const ALL: [Self; 11] = [
-        Self::Language,
-        Self::Welcome,
-        Self::Tour,
-        Self::Folders,
-        Self::Saves,
-        Self::Runtime,
-        Self::Check,
-        Self::Privacy,
-        Self::Theme,
-        Self::Accessibility,
-        Self::Features,
-    ];
-    #[cfg(not(target_os = "macos"))]
     pub const ALL: [Self; 12] = [
         Self::Language,
         Self::Welcome,
@@ -2327,7 +2311,14 @@ fn privacy_step(state: &OnboardingState, p: &Palette, cx: &mut Context<LauncherA
                     [
                         ("icons/cpu.svg", "Your PC's parts and how fast the port ran"),
                         ("icons/ports.svg", "Which port, and how far it got"),
-                        ("icons/monitor.svg", "Your Linux version or Steam Deck, if you use one"),
+                        (
+                            "icons/monitor.svg",
+                            if vl_services::mac::ON_MAC {
+                                "That you play on a Mac"
+                            } else {
+                                "Your Linux version or Steam Deck, if you use one"
+                            },
+                        ),
                     ],
                     PrivacyAnswer::Share,
                     state,

@@ -119,6 +119,14 @@ pub fn stderr_is_read() -> bool {
 #[cfg(not(target_os = "windows"))]
 pub fn stderr_is_read() -> bool {
     use std::io::IsTerminal;
+    // The dialog on a Mac waits for an answer, which a script that reads the error never gives.
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::unix::fs::FileTypeExt;
+        if std::fs::metadata("/dev/fd/2").is_ok_and(|file| file.file_type().is_fifo()) {
+            return true;
+        }
+    }
     std::io::stderr().is_terminal()
 }
 
@@ -147,7 +155,7 @@ pub fn show_failure(title: &str, text: &str) {
             "-e",
             "on run argv",
             "-e",
-            "display alert (item 1 of argv) message (item 2 of argv) as critical",
+            "display alert (item 1 of argv) message (item 2 of argv) as critical giving up after 300",
             "-e",
             "end run",
             "--",

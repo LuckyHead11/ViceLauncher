@@ -75,12 +75,7 @@ pub fn user_runners(local_root: &std::path::Path) -> Vec<Runner> {
 }
 
 pub fn load_catalog(layout: &AssetLayout) -> Result<Catalog, ServiceError> {
-    // No recipe but those of the Mac ports fits a Mac.
-    let mut recipes = if crate::mac::ON_MAC {
-        Vec::new()
-    } else {
-        load_recipe_files(&layout.recipes_dir())?
-    };
+    let mut recipes = load_recipe_files(&layout.recipes_dir())?;
 
     let runners_path = layout.runners_file();
     let raw = fs::read_to_string(&runners_path).map_err(|source| ServiceError::Io {
@@ -89,6 +84,13 @@ pub fn load_catalog(layout: &AssetLayout) -> Result<Catalog, ServiceError> {
     })?;
     let mut runners = parse_runners(&raw)
         .map_err(|error| ServiceError::Invalid(format!("{}: {error}", runners_path.display())))?;
+    // A Mac also lists the ports for Windows and Linux, after its own.
+    if crate::mac::ON_MAC
+        && let Ok(raw) = fs::read_to_string(runners_path.with_file_name("runners.json"))
+        && let Ok(others) = parse_runners(&raw)
+    {
+        runners.extend(others);
+    }
 
     if cfg!(target_os = "linux") {
         for recipe in &mut recipes {

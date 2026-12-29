@@ -274,6 +274,8 @@ fn find_config() -> Result<PathBuf, String> {
 pub fn is_running() -> bool {
     let wanted = if cfg!(target_os = "windows") {
         "steam.exe"
+    } else if crate::mac::ON_MAC {
+        "steam_osx"
     } else {
         "steam"
     };

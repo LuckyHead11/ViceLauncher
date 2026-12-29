@@ -179,6 +179,7 @@ pub fn install(
     mod_id: &str,
     progress: &Reporter,
 ) -> Result<String, String> {
+    no_mac_mods()?;
     let _guard = manifest_lock();
     must_be_closed(port_id)?;
     let wanted = mod_id.trim();
@@ -626,6 +627,14 @@ pub fn install(
     Ok(summary)
 }
 
+/// Mods are Windows and Linux libraries, which no Mac port loads.
+fn no_mac_mods() -> Result<(), String> {
+    if crate::mac::ON_MAC && !cfg!(test) {
+        return Err("No Mac port takes mods yet.".to_owned());
+    }
+    Ok(())
+}
+
 pub fn install_custom(
     local_root: &Path,
     settings: &Settings,
@@ -635,6 +644,7 @@ pub fn install_custom(
     name: &str,
     progress: &Reporter,
 ) -> Result<String, String> {
+    no_mac_mods()?;
     let _guard = manifest_lock();
     must_be_closed(port_id)?;
     progress.progress(None, "Preparing the mod file…");

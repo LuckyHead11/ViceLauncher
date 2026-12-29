@@ -1707,7 +1707,9 @@ pub(in crate::ui) fn measured_body(
             } else {
                 "—".to_owned()
             },
-            if has_build {
+            if vl_services::score::other_system(row).is_some() {
+                "no Mac version"
+            } else if has_build {
                 vl_services::score::fit_label(fit)
             } else {
                 "no playable build"
@@ -2533,7 +2535,12 @@ fn render_detail(
             p,
         ));
     }
-    if let Some(reason) = vl_services::score::mac_block(row) {
+    if vl_services::score::other_system(row).is_some() {
+        content = content.child(plain_notice(
+            "This port has no Mac version. It is listed so you can follow it, but it cannot be installed or started here.",
+            p,
+        ));
+    } else if let Some(reason) = vl_services::score::mac_block(row) {
         content = content.child(plain_notice(reason, p));
     } else if let Some(reason) = row
         .recipe
@@ -2752,6 +2759,7 @@ fn render_detail(
             !row.installed
                 && !installing
                 && !(cfg!(windows) && row.platform.eq_ignore_ascii_case("linux"))
+                && vl_services::score::other_system(row).is_none()
                 && row
                     .recipe
                     .as_ref()
@@ -3435,7 +3443,9 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
 
     let windows = cfg!(target_os = "windows");
     let blocked = |row: &PortRow| {
-        !row.installed && !vl_services::score::supported_here(row, &app.ports.rig, windows)
+        !row.installed
+            && vl_services::score::other_system(row).is_none()
+            && !vl_services::score::supported_here(row, &app.ports.rig, windows)
     };
     let blocked_count = rows_all.iter().filter(|row| blocked(row)).count();
     let mut all_actions = div()
@@ -3560,7 +3570,7 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
     for (index, row) in visible.iter().enumerate() {
         let selected = selected_id_ref.is_some_and(|id| id.eq_ignore_ascii_case(&row.id));
         let best = best_id.is_some_and(|id| id.eq_ignore_ascii_case(&row.id))
-            && cfg!(target_os = "windows");
+            && !cfg!(target_os = "linux");
         let arrival = format!("{page_seq}-{}", app.ports_filter.label());
         if split && (index == 0 || index == here) {
             let (title, count) = if index == 0 {

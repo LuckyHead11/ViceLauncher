@@ -611,6 +611,9 @@ pub fn install_with_result(
         .filter(|path| path.is_dir() || crate::mac::is_mac_port(&recipe));
 
     let validation = (|| -> Result<(), String> {
+        if crate::mac::ON_MAC && !cfg!(test) && !crate::mac::is_mac_port(&recipe) {
+            return Err("This port has no Mac version, so it cannot be installed here.".to_owned());
+        }
         if recipe.source.kind.trim() == "url" {
             // A hosted file needs no repository, only its URL.
         } else if matches!(recipe.source.kind.trim(), "git" | "release")
@@ -6823,6 +6826,9 @@ pub fn launch(
     let mac_port = crate::mac::is_mac_port(&recipe);
     if mac_port && !crate::mac::ON_MAC {
         return Err(format!("{id} runs on Macs only."));
+    }
+    if crate::mac::ON_MAC && !cfg!(test) && !mac_port {
+        return Err(format!("{id} has no Mac version."));
     }
     let exe_override = resolve_port_path(local_root, settings, id, &recipe.run.exe)
         .filter(|path| path.is_file() || (mac_port && path.is_dir()));

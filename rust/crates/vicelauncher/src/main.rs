@@ -191,6 +191,9 @@ fn install_port(port_id: &str, update: bool) -> Result<String, String> {
     if cfg!(target_os = "windows") && row.platform.eq_ignore_ascii_case("linux") {
         return Err(format!("{} runs on Linux only.", row.name));
     }
+    if vl_services::score::other_system(row).is_some() {
+        return Err(format!("{} has no Mac version.", row.name));
+    }
     let recipe = row
         .recipe
         .as_ref()

@@ -748,7 +748,7 @@ mod stop {
     }
 
     /// A process and everything it started that still runs.
-    #[cfg(target_os = "linux")]
+    #[cfg(not(target_os = "windows"))]
     pub fn family(pid: u32) -> Vec<u32> {
         left(&mut vec![pid], &[pid], std::process::id())
     }
@@ -926,6 +926,36 @@ mod win_focus {
     }
 }
 
+/// Hides a game and brings it back the way Cmd-H does, which needs no permission from the player.
+#[cfg(target_os = "macos")]
+mod mac_window {
+    use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication};
+
+    fn each(pid: u32, act: impl Fn(&NSRunningApplication) -> bool) -> bool {
+        let mut any = false;
+        for pid in super::stop::family(pid) {
+            if let Some(app) = i32::try_from(pid)
+                .ok()
+                .and_then(NSRunningApplication::runningApplicationWithProcessIdentifier)
+            {
+                any |= act(&app);
+            }
+        }
+        any
+    }
+
+    pub fn hide(pid: u32) -> bool {
+        each(pid, |app| app.hide())
+    }
+
+    pub fn show(pid: u32) -> bool {
+        each(pid, |app| {
+            app.unhide();
+            app.activateWithOptions(NSApplicationActivationOptions::ActivateAllWindows)
+        })
+    }
+}
+
 /// Asks the window manager about a game's window. Proton games have an X11 window on Wayland too.
 #[cfg(target_os = "linux")]
 mod x11_window {
@@ -1001,11 +1031,8 @@ pub fn minimize_game_window(pid: u32) -> bool {
     return pid != 0 && win_focus::minimize(pid);
     #[cfg(target_os = "linux")]
     return pid != 0 && x11_window::change(pid, true).is_some();
-    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
-    {
-        let _ = pid;
-        false
-    }
+    #[cfg(target_os = "macos")]
+    return pid != 0 && mac_window::hide(pid);
 }
 
 /// Brings a minimized game back to the front.
@@ -1014,7 +1041,11 @@ pub fn restore_game_window(pid: u32) {
     if pid != 0 {
         x11_window::change(pid, false);
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "macos")]
+    if pid != 0 {
+        mac_window::show(pid);
+    }
+    #[cfg(target_os = "windows")]
     focus_game_window(pid);
 }
 

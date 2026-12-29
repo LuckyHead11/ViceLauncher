@@ -308,6 +308,7 @@ impl LauncherApp {
             .rows
             .iter()
             .filter(|row| !(cfg!(windows) && row.platform.eq_ignore_ascii_case("linux")))
+            .filter(|row| vl_services::score::other_system(row).is_none())
             .filter(|row| row.recipe.as_ref().is_some_and(own_ports::supported))
             .map(|row| {
                 let own = vl_services::store::own_copy(&self.snapshot.settings, &row.id);

@@ -13,7 +13,7 @@ use super::widgets::{self, chart_ink, gradient_bar, with_alpha};
 const STAGE: f32 = 112.0;
 
 pub(super) fn render(updated: bool, p: &Palette) -> AnyElement {
-    let mut new = vec![
+    let new = vec![
         card(
             "Any controller, by itself",
             "PS5, PS4, Xbox, Switch, Steam and other controllers are found and ready to use.",
@@ -63,11 +63,6 @@ pub(super) fn render(updated: bool, p: &Palette) -> AnyElement {
             p,
         ),
     ];
-    // Mac ports read controllers by themselves and take no mods.
-    if vl_services::mac::ON_MAC {
-        new.remove(4);
-        new.drain(..2);
-    }
     let known = vec![
         card(
             "Finds the best port for your PC",

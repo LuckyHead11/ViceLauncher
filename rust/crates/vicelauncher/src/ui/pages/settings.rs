@@ -191,6 +191,21 @@ fn folder_row(
 }
 
 fn dependency_report() -> String {
+    // Asking a Mac for Git or Rust opens Apple's offer to install its developer tools.
+    if vl_services::mac::ON_MAC {
+        return vl_services::deps::check()
+            .iter()
+            .map(|item| {
+                format!(
+                    "{} {}: {}",
+                    if item.ok { "✓" } else { "✗" },
+                    item.name,
+                    item.detail
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+    }
     let mut lines = Vec::new();
     for (name, program, args) in [
         ("Git", "git", ["--version"].as_slice()),
@@ -847,7 +862,11 @@ fn page_general(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -
         .child(toggle_row(
             "homeReturns",
             "Hold HOME for 5 seconds to leave the game for the launcher",
-            "HOME on a Switch controller, the Xbox button or the PS button. The game is minimized and keeps running, and ViceLauncher comes to the front. Hold it again to go back. Not in Steam\u{2019}s Game Mode.",
+            if vl_services::mac::ON_MAC {
+                "HOME on a Switch controller, the Xbox button or the PS button. The game is hidden and keeps running, and ViceLauncher comes to the front. Hold it again to go back."
+            } else {
+                "HOME on a Switch controller, the Xbox button or the PS button. The game is minimized and keeps running, and ViceLauncher comes to the front. Hold it again to go back. Not in Steam\u{2019}s Game Mode."
+            },
             settings.boolean("homeReturns", true),
             p,
             cx,
@@ -910,7 +929,14 @@ fn page_general(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -
     .self_start();
     let in_steam = app.steam.has(None);
     let steam = card(p)
-        .child(card_title("Steam and Steam Deck", p))
+        .child(card_title(
+            if vl_services::mac::ON_MAC {
+                "Steam"
+            } else {
+                "Steam and Steam Deck"
+            },
+            p,
+        ))
         .child(
             div()
                 .mt(px(8.0))
@@ -1001,7 +1027,8 @@ fn page_general(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -
         .flex_col()
         .gap(px(12.0))
         .child(folders)
-        .child(editions)
+        // No Mac port can be told which editions someone owns.
+        .when(!vl_services::mac::ON_MAC, |page| page.child(editions))
         .child(opens_on)
         .child(port_starts)
         .child(steam)

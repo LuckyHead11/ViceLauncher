@@ -280,9 +280,43 @@ pub fn place(zip: &Path, dest: &Path, app: &Path, replaced: &[String]) -> Result
     result
 }
 
+/// How busy the graphics part of the chip is in percent, and the memory it uses in bytes.
+#[cfg(target_os = "macos")]
+pub fn graphics_use() -> (f64, f64) {
+    vl_platform::command("/usr/sbin/ioreg")
+        .args(["-r", "-d", "1", "-w", "0", "-c", "IOAccelerator"])
+        .output()
+        .map(|output| read_graphics_use(&String::from_utf8_lossy(&output.stdout)))
+        .unwrap_or_default()
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn read_graphics_use(text: &str) -> (f64, f64) {
+    let number = |name: &str| {
+        let after = text.split_once(&format!("\"{name}\"="))?.1;
+        let end = after
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(after.len());
+        after[..end].parse::<f64>().ok()
+    };
+    (
+        number("Device Utilization %")
+            .unwrap_or_default()
+            .min(100.0),
+        number("In use system memory").unwrap_or_default(),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn graphics_use_is_read_from_the_system() {
+        let text = r#""PerformanceStatistics" = {"In use system memory (driver)"=0,"Alloc system memory"=9,"Device Utilization %"=37,"In use system memory"=2147483648}"#;
+        assert_eq!(read_graphics_use(text), (37.0, 2_147_483_648.0));
+        assert_eq!(read_graphics_use(""), (0.0, 0.0));
+    }
 
     fn recipe(raw: &str) -> Recipe {
         vl_core::recipe::parse_recipe(raw).unwrap()

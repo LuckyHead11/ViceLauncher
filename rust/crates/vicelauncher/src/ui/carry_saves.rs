@@ -111,6 +111,7 @@ impl LauncherApp {
             .rows
             .iter()
             .filter(|row| !(cfg!(windows) && row.platform.eq_ignore_ascii_case("linux")))
+            .filter(|row| vl_services::score::other_system(row).is_none())
             .map(|row| (row.id.clone(), row.name.clone()))
             .collect()
     }

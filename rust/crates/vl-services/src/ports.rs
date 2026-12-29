@@ -163,7 +163,22 @@ impl PortRow {
 
     /// It has a build for Macs and nothing else.
     pub fn mac_only(&self) -> bool {
-        self.platform.eq_ignore_ascii_case("macos")
+        ["macos", "mac"]
+            .iter()
+            .any(|name| self.platform.eq_ignore_ascii_case(name))
+    }
+
+    /// The systems this port is made for, when a Mac is not one of them.
+    pub fn not_for_mac(&self) -> Option<&'static str> {
+        if self.mac_only() {
+            None
+        } else if self.linux_only() {
+            Some("Linux only")
+        } else if self.linux_good || self.linux_badge {
+            Some("Windows and Linux only")
+        } else {
+            Some("Windows only")
+        }
     }
 
     /// It has a build made for Linux, maybe next to one for Windows.
@@ -249,12 +264,7 @@ impl PortsSnapshot {
         assets: Option<&AssetLayout>,
     ) -> Self {
         let workspace = workspace_path(local_root, settings);
-        // PortWatch measures ports for Windows and Linux, so on a Mac the list is our own.
-        let cache = if crate::mac::ON_MAC {
-            Default::default()
-        } else {
-            read_watch_cache(local_root)
-        };
+        let cache = read_watch_cache(local_root);
         let claims = read_claims(local_root);
 
         // The list is exactly the PortWatch front-page list (top ten builds, with runners/
@@ -267,7 +277,7 @@ impl PortsSnapshot {
             _ => Vec::new(),
         };
         let live = !rows.is_empty();
-        if !live && !crate::mac::ON_MAC {
+        if !live {
             rows = fallback_portwatch(assets, &claims, catalog);
         }
         let installed = installed_port_ids(&workspace);
@@ -364,6 +374,11 @@ impl PortsSnapshot {
                 };
                 row.notice = notice_from_recipe(recipe)
                     .filter(|notice| !notice_dismissed(settings, &row.id, notice));
+                // Whatever PortWatch tested it on, it is a Mac app.
+                if crate::mac::is_mac_port(recipe) {
+                    row.platform = "macos".to_owned();
+                    row.gpu_labels = vec!["Apple".to_owned()];
+                }
                 row.recipe = Some(recipe.clone());
             }
         }
@@ -703,7 +718,6 @@ fn utc_date_label(seconds: i64) -> String {
     format!("{year:04}-{month:02}-{day:02}")
 }
 
-#[derive(Default)]
 pub(crate) struct WatchCache {
     pub(crate) tracker: Option<Value>,
     pub(crate) community: Option<Value>,

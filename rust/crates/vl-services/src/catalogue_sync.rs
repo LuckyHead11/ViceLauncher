@@ -208,10 +208,6 @@ pub fn refresh_ports_cached(
     force: bool,
 ) -> Result<String, String> {
     let catalog = load_catalog(assets);
-    // The Mac ports come with the launcher; there is no list to fetch.
-    if crate::mac::ON_MAC {
-        return finish_refresh(local_root, settings, assets, &catalog, progress, false);
-    }
     if !force && cache_fresh(local_root) {
         let cache = crate::ports::read_watch_cache(local_root);
         if let (Some(tracker), Some(community)) = (cache.tracker, cache.community) {

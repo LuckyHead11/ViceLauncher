@@ -3,8 +3,8 @@
 
 use std::time::Duration;
 
-/// Only Windows tells how busy the graphics card is so far.
-const CARD_MEASURED: bool = cfg!(target_os = "windows");
+/// Linux does not tell how busy the graphics card is so far.
+const CARD_MEASURED: bool = cfg!(not(target_os = "linux"));
 
 use crate::ui::language::{ParentElement, as_is};
 use gpui::prelude::*;

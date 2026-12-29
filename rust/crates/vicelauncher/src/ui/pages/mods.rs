@@ -27,6 +27,8 @@ fn sort_label(sort: ModSort) -> &'static str {
     }
 }
 
+/// What the page says on a Mac.
+pub const NO_MAC_MODS: &str = "Mods are made for Windows and Linux ports, and no Mac port takes them yet. You can look through them here.";
 const MENU_WIDTH: f32 = 236.0;
 const CARD_HEIGHT: f32 = 320.0;
 const CARD_GAP: f32 = 12.0;
@@ -54,6 +56,9 @@ fn nice(text: &str) -> String {
 /// Installed-manifest port ids plus the runner catalogue's ids, with catalogue display names.
 /// Installed ports as (id, name).
 pub fn installed_ports(app: &LauncherApp) -> Vec<(String, String)> {
+    if vl_services::mac::ON_MAC {
+        return Vec::new();
+    }
     fn push(ports: &mut Vec<(String, String)>, app: &LauncherApp, raw_id: &str) {
         let id = raw_id.trim();
         if id.is_empty()
@@ -177,6 +182,11 @@ fn add_file_button(p: &Palette, cx: &mut Context<LauncherApp>) -> Stateful<Div> 
     )
     .w_full()
     .on_click(cx.listener(move |this, _, _, cx| {
+        if vl_services::mac::ON_MAC {
+            this.show_info("No mods on a Mac yet", NO_MAC_MODS);
+            cx.notify();
+            return;
+        }
         let ports = installed_ports(this);
         if ports.is_empty() {
             this.show_info(
@@ -1450,7 +1460,8 @@ fn render_catalogue(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp
     let rows = total.div_ceil(columns);
     // What stands above the cards: the heading, the search row and the big picture.
     // shortcut: about right, the spare rows cover the rest; measure it if that part grows.
-    let head = if top_pick.is_some() { 430.0 } else { 154.0 };
+    let head = if top_pick.is_some() { 430.0 } else { 154.0 }
+        + if vl_services::mac::ON_MAC { 60.0 } else { 0.0 };
     let scrolled = -f32::from(app.mods_scroll.offset().y);
     // Not known before the page was drawn once; then as tall as a large screen.
     let window = match f32::from(app.mods_scroll.bounds().size.height) {
@@ -1549,6 +1560,9 @@ fn render_catalogue(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp
                 )
                 .child(widgets::meta_text(line, p)),
         )
+        .when(vl_services::mac::ON_MAC, |page| {
+            page.child(note_card(NO_MAC_MODS.to_owned(), p))
+        })
         .child(search_and_sort(app, p, cx))
         .map(|page| {
             if mine {
@@ -1876,7 +1890,9 @@ fn render_detail(
                 .copied()
         })
         .or_else(|| ranked.first().copied());
-    let install_copy = if ports.is_empty() {
+    let install_copy = if vl_services::mac::ON_MAC {
+        NO_MAC_MODS
+    } else if ports.is_empty() {
         "Install a port first; the mod goes into that port's own mods folder."
     } else {
         "Pick the port this mod should go into from the list."

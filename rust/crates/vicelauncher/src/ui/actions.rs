@@ -2605,6 +2605,11 @@ impl LauncherApp {
             }
         }
         if matches!(ext.as_str(), "zip" | "dll" | "asi" | "luau") || source.is_dir() {
+            if vl_services::mac::ON_MAC {
+                self.show_info("No mods on a Mac yet", super::pages::mods::NO_MAC_MODS);
+                cx.notify();
+                return;
+            }
             if super::pages::mods::installed_ports(self).is_empty() {
                 self.show_info(
                     "No installed port",
@@ -3059,8 +3064,10 @@ impl LauncherApp {
             .rows
             .iter()
             .filter(|row| {
+                // A Mac lists the ports for other systems too.
                 if !self.ports_show_incompatible
                     && !row.installed
+                    && vl_services::score::other_system(row).is_none()
                     && !vl_services::score::supported_here(row, &self.ports.rig, windows)
                 {
                     return false;
@@ -3165,6 +3172,12 @@ impl LauncherApp {
                     "Linux only",
                     "This is a native Linux build; install it on a Linux machine.",
                 )
+            };
+        }
+        if let Some(systems) = vl_services::score::other_system(row) {
+            return PortPrimary {
+                enabled: false,
+                ..button(systems, "This port has no Mac version.")
             };
         }
         if !row.installed && vl_services::score::mac_block(row).is_some() {
@@ -5882,10 +5895,9 @@ impl LauncherApp {
 
     pub fn pad_cycle_tab(&mut self, delta: i32, cx: &mut Context<Self>) {
         let current = self.shell.active_tab;
-        let tabs = Tab::shown();
-        let index = tabs.iter().position(|tab| *tab == current).unwrap_or(0) as i32;
-        let count = tabs.len() as i32;
-        let next = tabs[((index + delta).rem_euclid(count)) as usize];
+        let index = Tab::ALL.iter().position(|tab| *tab == current).unwrap_or(0) as i32;
+        let count = Tab::ALL.len() as i32;
+        let next = Tab::ALL[((index + delta).rem_euclid(count)) as usize];
         self.request_select_tab(next, cx);
     }
 

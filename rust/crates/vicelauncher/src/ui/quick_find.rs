@@ -303,9 +303,6 @@ impl LauncherApp {
             ("Statistics", "icons/chart.svg", Tab::Statistics),
             ("Settings", "icons/sliders.svg", Tab::Settings),
         ] {
-            if !tab.is_shown() {
-                continue;
-            }
             add(
                 2,
                 "page tab open go",

@@ -1068,7 +1068,7 @@ impl LauncherApp {
             });
 
         let mut tabs = div().flex().items_center().h_full();
-        for tab in Tab::shown() {
+        for tab in Tab::ALL {
             let active = self.shell.active_tab == tab;
             let hovered = self.hovered_tab == Some(tab);
             let hover_target = if active { 0.35_f32 } else { 0.55_f32 };

@@ -960,7 +960,12 @@ impl Monitor {
             let (percent, bytes) = self.gpu.sample();
             (percent, bytes.max(0.0) / GIB)
         };
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(target_os = "macos")]
+        let (gpu_percent, vram_used_gb) = {
+            let (percent, bytes) = crate::mac::graphics_use();
+            (percent, bytes / GIB)
+        };
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
         let (gpu_percent, vram_used_gb) = (0.0, 0.0);
         #[cfg(target_os = "windows")]
         let title = root_pid.and_then(|root| foreground_title_in_tree(root, &self.sys));

@@ -13,6 +13,8 @@ mod joycons;
 mod linux;
 #[cfg(target_os = "linux")]
 mod linux_ble;
+#[cfg(target_os = "macos")]
+mod macos;
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 mod pairing;
 pub mod profiles;
@@ -112,27 +114,6 @@ enum Command {
     Stop,
 }
 
-#[cfg(not(any(target_os = "windows", target_os = "linux")))]
-struct EmptySource;
-#[cfg(not(any(target_os = "windows", target_os = "linux")))]
-impl PadSource for EmptySource {
-    fn poll(&mut self) -> Vec<engine::PolledPad> {
-        Vec::new()
-    }
-}
-
-#[cfg(not(any(target_os = "windows", target_os = "linux")))]
-struct EmptySink;
-#[cfg(not(any(target_os = "windows", target_os = "linux")))]
-impl VirtualSink for EmptySink {
-    fn apply(
-        &mut self,
-        _outputs: &[vl_core::controller::OutputState],
-        _keys: &[vl_core::controller::Key],
-    ) {
-    }
-}
-
 #[cfg(target_os = "windows")]
 fn platform_backends(local_root: &Path) -> (Box<dyn PadSource>, Box<dyn VirtualSink>) {
     win::backends(local_root)
@@ -143,9 +124,9 @@ fn platform_backends(local_root: &Path) -> (Box<dyn PadSource>, Box<dyn VirtualS
     linux::backends(local_root)
 }
 
-#[cfg(not(any(target_os = "windows", target_os = "linux")))]
+#[cfg(target_os = "macos")]
 fn platform_backends(_local_root: &Path) -> (Box<dyn PadSource>, Box<dyn VirtualSink>) {
-    (Box::new(EmptySource), Box::new(EmptySink))
+    (Box::new(macos::Source::new()), Box::new(macos::Sink))
 }
 
 /// The setting for who reads the controllers: `auto`, `steam`, `launcher` or `port`.

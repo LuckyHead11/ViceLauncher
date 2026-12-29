@@ -354,6 +354,8 @@ pub(crate) fn steam_roots() -> Vec<PathBuf> {
             .filter(|value| !value.is_empty())
             .map(PathBuf::from)
             .unwrap_or_else(|| home.join(".local").join("share"));
+        #[cfg(target_os = "macos")]
+        candidates.push(home.join("Library/Application Support/Steam"));
         candidates.extend([
             home.join(".local/share/Steam"),
             home.join(".steam/steam"),

@@ -248,8 +248,13 @@ fn check_platform() -> Result<(), String> {
 fn check_assets(layout: &AssetLayout) -> Result<(), String> {
     let absent = env::temp_dir().join(format!("vl-selftest-absent-{}", std::process::id()));
     let fallback = AssetLayout::from_root(&absent);
+    let runners = if crate::mac::ON_MAC {
+        "runners-macos.json"
+    } else {
+        "runners.json"
+    };
     let fallback_ok = fallback.recipes_dir() == absent.join("Data").join("Recipes")
-        && fallback.runners_file() == absent.join("Data").join("runners.json")
+        && fallback.runners_file() == absent.join("Data").join(runners)
         && fallback.data_dir() == absent.join("Data");
     let dev_or_package_ok = layout.recipes_dir().is_dir() && layout.runners_file().is_file();
     if dev_or_package_ok && fallback_ok {

@@ -45,7 +45,7 @@ mkdir -p "$APP/Contents/MacOS" "$RES"
 cp "$BINARY" "$APP/Contents/MacOS/vicelauncher"
 chmod 755 "$APP/Contents/MacOS/vicelauncher"
 cp -R "$HERE/Recipes" "$HERE/Data" "$RES/"
-cp "$HERE/runners-macos.json" "$HERE/game-builds.json" "$HERE/src/logo.png" \
+cp "$HERE/runners-macos.json" "$HERE/runners.json" "$HERE/game-builds.json" "$HERE/src/logo.png" \
     "$HERE/src/logo-christmas.png" "$HERE/LICENSE" "$RES/"
 
 ICONS="$STAGE/AppIcon.iconset"

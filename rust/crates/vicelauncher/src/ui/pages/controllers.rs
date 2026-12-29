@@ -1755,7 +1755,11 @@ fn setup_page(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
         .gap(px(12.0))
         .child(title(
             "Setup",
-            "What this PC needs so changed buttons reach your games.",
+            if vl_services::mac::ON_MAC {
+                "How the launcher uses your controller."
+            } else {
+                "What this PC needs so changed buttons reach your games."
+            },
             p,
         ))
         .child(
@@ -1805,8 +1809,11 @@ fn setup_page(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                 }),
         );
     page = page
-        .child(truekeys_card(app, p, cx))
-        .child(reader_card(app, p, cx));
+        // TrueKeys is a mod for Windows and Linux ports, and Mac ports always read by themselves.
+        .when(!vl_services::mac::ON_MAC, |page| {
+            page.child(truekeys_card(app, p, cx))
+                .child(reader_card(app, p, cx))
+        });
     for driver in &app.controllers_drivers {
         page = page.child(driver_row(driver, p, cx));
     }
@@ -2206,6 +2213,22 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
         .gap(px(12.0))
         .children(pair_banner(&app.controllers_view, auto_pair(app), p, cx))
         .when(!note.is_empty(), |this| this.child(notice(note, p, cx)))
+        // The virtual controller that carries changed buttons into a game needs a driver, which
+        // macOS only takes from programs that Apple has approved.
+        .when(
+            vl_services::mac::ON_MAC
+                && !matches!(
+                    app.controllers_page,
+                    ControllersPage::Live | ControllersPage::Setup
+                ),
+            |this| {
+                this.child(notice(
+                    "Mac ports read your controller themselves, so what you change here does not reach them. Change buttons in the port's own settings.",
+                    p,
+                    cx,
+                ))
+            },
+        )
         .child(widgets::rise(
             page,
             format!("controllers-in-{}", app.controllers_page.label()),
