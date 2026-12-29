@@ -228,6 +228,12 @@ fn check_platform() -> Result<(), String> {
             Os::Windows => {
                 caps.xinput && !caps.proton_launch && !caps.steam_shortcuts && !caps.appimage_update
             }
+            Os::MacOs => {
+                !caps.xinput
+                    && !caps.proton_launch
+                    && !caps.steam_shortcuts
+                    && !caps.appimage_update
+            }
             Os::Linux => {
                 !caps.xinput && caps.proton_launch && caps.steam_shortcuts && caps.appimage_update
             }

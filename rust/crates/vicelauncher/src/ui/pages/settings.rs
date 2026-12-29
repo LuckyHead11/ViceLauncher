@@ -1229,6 +1229,8 @@ fn page_updates(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -
             "Check every download for viruses",
             if cfg!(target_os = "windows") {
                 "Microsoft Defender looks at each port and mod before it is installed."
+            } else if vl_services::mac::ON_MAC {
+                "ClamAV looks at each port before it is installed, if it is on this Mac. The port's signature is always checked."
             } else {
                 "ClamAV looks at each port and mod before it is installed. It has to be on this PC."
             },
@@ -1404,6 +1406,8 @@ fn page_runtime(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -
         .child(help(
             if cfg!(target_os = "windows") {
             "An install can ask for Git, Rust, the Microsoft Visual C++ runtime or DXC. Missing pieces can be installed here in one click, or are fetched automatically when an install asks for them. The NVIDIA shader heap, which LARP ports crash without, is also fixed when the launcher starts, after one permission prompt, if your Windows account is an administrator."
+        } else if vl_services::mac::ON_MAC {
+            "Most Mac ports run through Rosetta, which Apple gives away. Each port sets up everything else by itself the first time you open it."
         } else {
             "An install can ask for Git, Rust or other tools. Missing pieces can be installed here, or are fetched automatically when an install asks for them."
         },

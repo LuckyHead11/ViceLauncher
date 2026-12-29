@@ -36,7 +36,7 @@ impl Notifier {
     }
 
     /// Starts the notifier. There is no tray icon here, so `on_command` is never called.
-    #[cfg(target_os = "linux")]
+    #[cfg(not(target_os = "windows"))]
     pub fn start(on_command: impl Fn(TrayCommand) + Send + 'static) -> Option<Self> {
         drop(on_command);
         Some(Self {})
@@ -50,6 +50,24 @@ impl Notifier {
         crate::spawn_detached(
             std::process::Command::new("notify-send")
                 .args(["--app-name=ViceLauncher", "--expire-time=6000", "--"])
+                .args([title, body])
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null()),
+        )
+        .ok();
+        #[cfg(target_os = "macos")]
+        crate::spawn_detached(
+            std::process::Command::new("/usr/bin/osascript")
+                .args([
+                    "-e",
+                    "on run argv",
+                    "-e",
+                    "display notification (item 2 of argv) with title (item 1 of argv)",
+                    "-e",
+                    "end run",
+                    "--",
+                ])
                 .args([title, body])
                 .stdin(std::process::Stdio::null())
                 .stdout(std::process::Stdio::null())
@@ -122,7 +140,25 @@ pub fn show_failure(title: &str, text: &str) {
     }
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "macos")]
+pub fn show_failure(title: &str, text: &str) {
+    let _ = std::process::Command::new("/usr/bin/osascript")
+        .args([
+            "-e",
+            "on run argv",
+            "-e",
+            "display alert (item 1 of argv) message (item 2 of argv) as critical",
+            "-e",
+            "end run",
+            "--",
+        ])
+        .args([title, text])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status();
+}
+
+#[cfg(target_os = "linux")]
 pub fn show_failure(title: &str, text: &str) {
     let _ = crate::command("notify-send")
         .args([title, text])
@@ -183,7 +219,8 @@ pub fn capture_screen_to(target: &Path) -> bool {
     false
 }
 
-#[cfg(target_os = "windows")]
+/// macOS asks for the right to record the screen, in the middle of the game, so nothing is taken.
+#[cfg(not(target_os = "linux"))]
 pub fn capture_screen_to(_target: &Path) -> bool {
     false
 }

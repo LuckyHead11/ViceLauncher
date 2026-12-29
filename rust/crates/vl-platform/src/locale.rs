@@ -20,8 +20,33 @@ pub fn locale() -> String {
     String::from_utf16_lossy(&name[..length])
 }
 
-#[cfg(not(target_os = "windows"))]
+/// A program opened from Finder gets no LANG, so a Mac is asked for its first language.
+#[cfg(target_os = "macos")]
 pub fn locale() -> String {
+    std::process::Command::new("/usr/bin/defaults")
+        .args(["read", "-g", "AppleLanguages"])
+        .output()
+        .ok()
+        .and_then(|output| first_language(&String::from_utf8_lossy(&output.stdout)))
+        .unwrap_or_else(from_environment)
+}
+
+/// The first entry of `( "de-DE", "en-US" )`.
+#[cfg(any(target_os = "macos", test))]
+fn first_language(list: &str) -> Option<String> {
+    list.split(['(', ')', ',', '"', '\n'])
+        .map(str::trim)
+        .find(|part| !part.is_empty())
+        .map(str::to_owned)
+}
+
+#[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+pub fn locale() -> String {
+    from_environment()
+}
+
+#[cfg(not(target_os = "windows"))]
+fn from_environment() -> String {
     ["LC_ALL", "LC_MESSAGES", "LANG"]
         .iter()
         .filter_map(|name| std::env::var(name).ok())
@@ -29,8 +54,18 @@ pub fn locale() -> String {
         .unwrap_or_default()
 }
 
-#[cfg(all(test, target_os = "windows"))]
+#[cfg(test)]
 mod tests {
+    #[test]
+    fn a_mac_names_its_first_language() {
+        let first = super::first_language("(\n    \"pt-BR\",\n    \"en-US\"\n)\n");
+        assert_eq!(first.as_deref(), Some("pt-BR"));
+        // Without a region it comes unquoted.
+        assert_eq!(super::first_language("(\n    de\n)").as_deref(), Some("de"));
+        assert_eq!(super::first_language("(\n)\n"), None);
+    }
+
+    #[cfg(target_os = "windows")]
     #[test]
     fn windows_names_its_language() {
         assert!(super::locale().contains('-'), "{}", super::locale());

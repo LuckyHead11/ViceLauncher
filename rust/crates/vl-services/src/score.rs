@@ -37,6 +37,8 @@ fn vendor_family(raw: &str) -> String {
         "AMD".to_owned()
     } else if text.contains("INTEL") || text.contains("ARC") {
         "INTEL".to_owned()
+    } else if text.starts_with("APPLE") {
+        "APPLE".to_owned()
     } else {
         text
     }
@@ -110,9 +112,18 @@ pub fn wrong_vendor(row: &PortRow, rig: &Rig) -> bool {
         && !targets.iter().any(|target| target == &vendor)
 }
 
+/// Why a Mac port cannot run on this Mac.
+pub fn mac_block(row: &PortRow) -> Option<String> {
+    let recipe = row.recipe.as_ref().filter(|_| crate::mac::ON_MAC)?;
+    crate::mac::blocked(recipe, &crate::mac::this_mac())
+}
+
 /// Whether this build can run on this PC (Score.SupportedHere).
 pub fn supported_here(row: &PortRow, rig: &Rig, windows: bool) -> bool {
     if windows && row.platform.eq_ignore_ascii_case("linux") {
+        return false;
+    }
+    if mac_block(row).is_some() {
         return false;
     }
     !wrong_vendor(row, rig)
@@ -133,6 +144,9 @@ pub fn fit(row: &PortRow, rig: &Rig) -> i32 {
         return 0;
     }
     if cfg!(target_os = "windows") && row.platform.eq_ignore_ascii_case("linux") {
+        return 0;
+    }
+    if mac_block(row).is_some() {
         return 0;
     }
     let gpu = if row.gpu_labels.is_empty() {
@@ -340,6 +354,9 @@ pub fn pros_cons(row: &PortRow, rig: &Rig) -> (Vec<String>, Vec<String>) {
     if cfg!(target_os = "windows") && row.platform.eq_ignore_ascii_case("linux") {
         cons.push("Linux-only build; cannot run on Windows.".to_owned());
     }
+    if let Some(reason) = mac_block(row) {
+        cons.push(reason);
+    }
     if row.recipe.is_some() {
         pros.push("Has an install recipe in the launcher.".to_owned());
     } else {
@@ -458,9 +475,9 @@ pub fn cpu_name() -> String {
             })
             .unwrap_or_else(|| "Unknown CPU".to_owned())
     }
-    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+    #[cfg(target_os = "macos")]
     {
-        "Unknown CPU".to_owned()
+        crate::mac::chip_name()
     }
 }
 
@@ -886,6 +903,26 @@ fn platform_adapters() -> Vec<(String, u64)> {
         adapters.push((name, vram));
     }
     adapters
+}
+
+/// A Mac has one chip and one pool of memory for everything.
+#[cfg(target_os = "macos")]
+fn platform_adapters() -> Vec<(String, u64)> {
+    vec![(
+        crate::mac::chip_name(),
+        u64::from(crate::mac::this_mac().ram_gb) << 30,
+    )]
+}
+
+#[cfg(target_os = "macos")]
+fn platform_rig(_preferred_adapter: Option<&str>) -> Rig {
+    let memory = crate::mac::this_mac().ram_gb as i32;
+    Rig {
+        gpu_name: crate::mac::chip_name(),
+        gpu_vendor: "APPLE".to_owned(),
+        vram_gb: memory,
+        ram_gb: memory,
+    }
 }
 
 #[cfg(target_os = "linux")]

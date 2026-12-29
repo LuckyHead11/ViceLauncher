@@ -434,7 +434,7 @@ fn documents_dir() -> Option<String> {
             .ok()
             .map(|profile| format!("{profile}\\Documents"))
     }
-    #[cfg(target_os = "linux")]
+    #[cfg(not(target_os = "windows"))]
     {
         std::env::var("HOME")
             .ok()

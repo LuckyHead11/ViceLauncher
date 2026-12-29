@@ -37,7 +37,7 @@ pub fn local_offset_seconds(unix: i64) -> i64 {
     local_ticks / 10_000_000 - ticks / 10_000_000
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 #[allow(unsafe_code)]
 pub fn local_offset_seconds(unix: i64) -> i64 {
     let when = unix as libc::time_t;
@@ -50,11 +50,6 @@ pub fn local_offset_seconds(unix: i64) -> i64 {
             tm.tm_gmtoff
         }
     }
-}
-
-#[cfg(not(any(target_os = "windows", target_os = "linux")))]
-pub fn local_offset_seconds(_unix: i64) -> i64 {
-    0
 }
 
 #[cfg(test)]

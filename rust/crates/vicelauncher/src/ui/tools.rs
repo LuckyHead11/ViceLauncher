@@ -848,6 +848,9 @@ pub fn render(app: &mut LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>)
             )),
         );
     }
+    // A Mac port repairs itself, prepares its own shaders and has its options in its own app.
+    let mac = vl_services::store::recipe_for_id(&app.snapshot.catalog, &id)
+        .is_some_and(|recipe| vl_services::mac::is_mac_port(&recipe));
     let folders = group("icons/folder.svg", p.warn, "Folders", folders, p);
 
     // ---- where it comes from ----
@@ -914,6 +917,11 @@ pub fn render(app: &mut LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>)
                 widgets::rise(card, format!("tools-in-{side}-{at}"), at * 2 + side)
             }))
     };
+    let right = if mac {
+        vec![folders, source]
+    } else {
+        vec![start, folders, source]
+    };
     let content = if app.window_width.get() >= WIDE {
         let mut left: Vec<Div> = live.into_iter().collect();
         left.extend([fix, saves, shortcuts]);
@@ -922,10 +930,17 @@ pub fn render(app: &mut LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>)
             .items_start()
             .gap(px(16.0))
             .child(column(0, left))
-            .child(column(1, vec![start, folders, source]))
+            .child(column(1, right))
     } else {
         let mut all: Vec<Div> = live.into_iter().collect();
-        all.extend([fix, saves, start, shortcuts, folders, source]);
+        all.extend([fix, saves]);
+        // How it starts comes before the shortcuts here.
+        let mut right = right;
+        if !mac {
+            all.push(right.remove(0));
+        }
+        all.push(shortcuts);
+        all.extend(right);
         div().flex().child(column(0, all))
     };
     let body = div()

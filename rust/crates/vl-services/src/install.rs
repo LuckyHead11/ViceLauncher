@@ -598,11 +598,17 @@ pub fn install_with_result(
         .map(str::trim)
         .filter(|folder| !folder.is_empty())
         .map(str::to_owned);
+    // A Mac port asks for the game folder itself, so the launcher needs none and links nothing.
+    let game_folder_raw = if crate::mac::is_mac_port(&recipe) {
+        Some(String::new())
+    } else {
+        game_folder_raw
+    };
     let game_root = game_folder_raw
         .as_deref()
         .map(crate::store::expand_env)
         .map(PathBuf::from)
-        .filter(|path| path.is_dir());
+        .filter(|path| path.is_dir() || crate::mac::is_mac_port(&recipe));
 
     let validation = (|| -> Result<(), String> {
         if recipe.source.kind.trim() == "url" {
@@ -923,6 +929,9 @@ fn run_install(
     );
     log.builds.set(builds);
     log.stage(1.0, 10.0);
+    if crate::mac::is_mac_port(recipe) {
+        return install_mac_port(local_root, settings, port_id, recipe, log);
+    }
     let own = crate::store::own_copy(settings, port_id);
     if let Some(own) = &own {
         if !crate::own_ports::can_update(recipe) {
@@ -1130,6 +1139,63 @@ others
         snapshot,
         release,
     })
+}
+
+/// Fetches a Mac port and puts its app in place. The app does the rest of its setup itself.
+#[cfg(target_os = "macos")]
+fn install_mac_port(
+    local_root: &Path,
+    settings: &Settings,
+    port_id: &str,
+    recipe: &Recipe,
+    log: &mut InstallLog<'_>,
+) -> Result<InstallOutcome, String> {
+    let mac = crate::mac::this_mac();
+    if let Some(reason) = crate::mac::blocked(recipe, &mac) {
+        return Err(reason);
+    }
+    if let Some(note) = crate::mac::short_of_memory(recipe, &mac) {
+        log.line(note);
+    }
+    crate::store::ensure_port_dirs(local_root, settings, port_id);
+    log.stage(5.0, 85.0);
+    let fetched = fetch_release_archive(local_root, settings, port_id, recipe, log)?;
+    log.cancel.check()?;
+    log.stage(85.0, 99.0);
+    log.progress(None, format!("Unpacking {}", fetched.asset.name));
+    let dest = crate::store::app_dir(local_root, settings, port_id);
+    let app = resolve_port_path(local_root, settings, port_id, &recipe.run.exe)
+        .ok_or("This port's recipe names no app.")?;
+    let replaced: Vec<String> = recipe
+        .extra
+        .get("macReplaces")
+        .and_then(|value| serde_json::from_value(value.clone()).ok())
+        .unwrap_or_default();
+    crate::mac::place(&fetched.file, &dest, &app, &replaced)?;
+    log.line("Press Play to open it. The first time, it asks for your game folder and finishes its own setup.");
+    Ok(InstallOutcome {
+        installed_ref: Some(fetched.asset.tag.clone()),
+        ref_kind: "release".to_owned(),
+        exe: Some(app.to_string_lossy().into_owned()),
+        work_dir: Some(dest.to_string_lossy().into_owned()),
+        snapshot: json!([]),
+        release: InstallRelease {
+            tag: fetched.asset.tag,
+            notes: fetched.asset.notes,
+            url: fetched.asset.html_url,
+        },
+    })
+}
+
+#[cfg(not(target_os = "macos"))]
+fn install_mac_port(
+    _local_root: &Path,
+    _settings: &Settings,
+    _port_id: &str,
+    _recipe: &Recipe,
+    _log: &mut InstallLog<'_>,
+) -> Result<InstallOutcome, String> {
+    Err("This port runs on Macs only.".to_owned())
 }
 
 fn resolve_port_path(
@@ -6551,6 +6617,9 @@ fn script_host(exe: &str, args: &str) -> (String, String) {
         );
         return ("cmd.exe".to_owned(), format!("/c \"{line}\""));
     }
+    if crate::mac::ON_MAC && crate::mac::is_app(Path::new(exe)) {
+        return crate::mac::start_command(Path::new(exe));
+    }
     if lower.ends_with(".ps1") {
         let line = format!(
             "-NoProfile -ExecutionPolicy Bypass -File \"{exe}\"{}",
@@ -6751,8 +6820,17 @@ pub fn launch(
         bring_old_saves(local_root, settings, &recipe, id, old, progress);
     }
 
-    let exe_override =
-        resolve_port_path(local_root, settings, id, &recipe.run.exe).filter(|path| path.is_file());
+    let mac_port = crate::mac::is_mac_port(&recipe);
+    if mac_port && !crate::mac::ON_MAC {
+        return Err(format!("{id} runs on Macs only."));
+    }
+    let exe_override = resolve_port_path(local_root, settings, id, &recipe.run.exe)
+        .filter(|path| path.is_file() || (mac_port && path.is_dir()));
+    if mac_port && exe_override.is_none() {
+        return Err(format!(
+            "The app of {id} is not in its folder any more. Install it again; its saves and settings stay."
+        ));
+    }
     let exe = if let Some(path) = exe_override {
         path
     } else {
@@ -9464,7 +9542,7 @@ mod tests {
             "run-test.cmd",
             "@echo off\r\necho 75 fps, 13.3 ms/frame\r\necho hello warning here\r\nping -n 3 127.0.0.1 >nul\r\necho 75 fps, 13.3 ms/frame\r\nexit /b 0\r\n",
         );
-        #[cfg(target_os = "linux")]
+        #[cfg(unix)]
         let (script_name, script) = (
             "run-test.sh",
             "#!/bin/sh\necho '75 fps, 13.3 ms/frame'\necho 'hello warning here'\nsleep 2\necho '75 fps, 13.3 ms/frame'\nexit 0\n",

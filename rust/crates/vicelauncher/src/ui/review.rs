@@ -122,7 +122,7 @@ impl LauncherApp {
 
     pub fn review_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
         let key = event.keystroke.key.as_str();
-        let ctrl = event.keystroke.modifiers.control;
+        let ctrl = super::app::shortcut_key(&event.keystroke.modifiers);
         let Some(view) = self.review_view.as_mut() else {
             return;
         };
@@ -180,7 +180,7 @@ impl LauncherApp {
                     .or_else(|| (key.chars().count() == 1).then_some(key));
                 if let Some(text) = typed
                     && !ctrl
-                    && !event.keystroke.modifiers.alt
+                    && !super::app::alt_blocks(&event.keystroke.modifiers)
                     && let Some(field) = view.active_field
                 {
                     let target = if field == 0 {

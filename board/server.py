@@ -330,7 +330,7 @@ ISSUES = {"crash", "fps", "stutter", "black", "missing", "stretched", "lighting"
           "controller", "loading"}
 # How far a build got, in the trackers' own words.
 REACHED = {"menu", "prologue", "ingame", "mission"}
-OSES = {"windows", "linux"}
+OSES = {"windows", "linux", "macos"}
 MAX_MODS = 100
 MOD_DAYS = 30        # a mod counts as used when it ran in the last month
 MOD_PLAYERS = 20     # below this many players with mods, testers' reports give the better order
@@ -663,7 +663,7 @@ def heartbeat(conn: sqlite3.Connection, body: dict, now: int) -> None:
     install = ident(body.get("install"), "install")
     os_name = text(body.get("os"), 12, "os").lower()
     if os_name not in OSES:
-        raise Bad(400, "os must be windows or linux")
+        raise Bad(400, "os must be windows, linux or macos")
     version = text(body.get("version"), 20, "version")
     # Linux only: which distribution ran it. Windows sends nothing here, and nothing is invented.
     distro = text(body.get("distro"), 40, "distro")
@@ -1259,7 +1259,7 @@ def hardware(conn: sqlite3.Connection, now: int | None = None) -> dict:
             pairs.items(), key=lambda kv: (-kv[1], kv[0][0], kv[0][1]))[:20]
     ]
 
-    os_counts = {"windows": 0, "linux": 0}
+    os_counts = {"windows": 0, "linux": 0, "macos": 0}
     for machine in machines:
         if machine["os"] in os_counts:
             os_counts[machine["os"]] += 1
@@ -1464,7 +1464,7 @@ def review(conn: sqlite3.Connection, body: dict, now: int) -> dict:
         "created_at": now,
     }
     if row["os"] not in OSES:
-        raise Bad(400, "os must be windows or linux")
+        raise Bad(400, "os must be windows, linux or macos")
     if row["reached"] is not None and row["reached"] not in REACHED:
         raise Bad(400, "reached is not one of the known stages")
 
@@ -1697,6 +1697,8 @@ def release_kind(name: str) -> str:
         if low.endswith(end):
             return kind
     if low.endswith(".zip"):
+        if "macos" in low:
+            return "mac"
         return "portable" if "win" in low else "linux-zip"
     return ""
 
@@ -1727,11 +1729,12 @@ def releases() -> dict | None:
                                   "bytes": int(asset.get("size") or 0),
                                   "downloads": int(asset.get("download_count") or 0)})
             windows = sum(f["downloads"] for f in files if f["kind"] in ("installer", "portable"))
+            mac = sum(f["downloads"] for f in files if f["kind"] == "mac")
             total = sum(f["downloads"] for f in files)
             out.append({"version": (release.get("tag_name") or "").lstrip("v"),
                         "at": release.get("published_at") or "",
                         "url": release.get("html_url") or "",
-                        "downloads": total, "windows": windows, "linux": total - windows,
+                        "downloads": total, "windows": windows, "linux": total - windows - mac, "mac": mac,
                         "files": files})
         if out:
             _rel["body"] = {"total": sum(r["downloads"] for r in out), "latest": out[0],
@@ -2038,7 +2041,7 @@ def share_session(conn: sqlite3.Connection, body: dict, now: int) -> dict:
 
     os_name = text(body.get("os"), 12, "os").lower() or "windows"
     if os_name not in OSES:
-        raise Bad(400, "os must be windows or linux")
+        raise Bad(400, "os must be windows, linux or macos")
     whole = 1 if body.get("whole") else 0
 
     shot, shot_type = None, ""

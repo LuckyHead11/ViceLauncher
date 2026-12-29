@@ -75,7 +75,12 @@ pub fn user_runners(local_root: &std::path::Path) -> Vec<Runner> {
 }
 
 pub fn load_catalog(layout: &AssetLayout) -> Result<Catalog, ServiceError> {
-    let mut recipes = load_recipe_files(&layout.recipes_dir())?;
+    // No recipe but those of the Mac ports fits a Mac.
+    let mut recipes = if crate::mac::ON_MAC {
+        Vec::new()
+    } else {
+        load_recipe_files(&layout.recipes_dir())?
+    };
 
     let runners_path = layout.runners_file();
     let raw = fs::read_to_string(&runners_path).map_err(|source| ServiceError::Io {

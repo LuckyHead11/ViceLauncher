@@ -133,7 +133,7 @@ const VB = (() => {
   /* ------------------------------------------------------- small pieces */
 
   function osName(os) {
-    return os === "windows" ? "Windows" : os === "linux" ? "Linux" : "Unknown";
+    return os === "windows" ? "Windows" : os === "linux" ? "Linux" : os === "macos" ? "Mac" : "Unknown";
   }
   function rating(value, count) {
     const box = el("span", "rating");

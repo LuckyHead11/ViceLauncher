@@ -88,7 +88,33 @@ pub fn say(text: &str) -> String {
 }
 
 fn translated(text: &str) -> Option<String> {
-    CURRENT.with_borrow_mut(|(_, translator)| translator.as_mut()?.translate(text))
+    let found = CURRENT.with_borrow_mut(|(_, translator)| translator.as_mut()?.translate(text));
+    if vl_services::mac::ON_MAC {
+        for_mac(found.as_deref().unwrap_or(text)).or(found)
+    } else {
+        found
+    }
+}
+
+/// The texts are written for a PC. On a Mac they name the Mac and its Command key.
+fn for_mac(text: &str) -> Option<String> {
+    let mut out = String::with_capacity(text.len() + 4);
+    let mut rest = text;
+    while !rest.is_empty() {
+        let end = rest
+            .find(|c: char| !c.is_alphanumeric())
+            .unwrap_or(rest.len());
+        let (word, after) = rest.split_at(end);
+        out.push_str(match word {
+            "PC" => "Mac",
+            "Ctrl" | "Strg" => "Cmd",
+            word => word,
+        });
+        let gap = after.chars().next().map_or(0, char::len_utf8);
+        out.push_str(&after[..gap]);
+        rest = &after[gap..];
+    }
+    (out != text).then_some(out)
 }
 
 /// Text that is shown as it is: what the player types, and what ports, mods and people wrote.
@@ -98,7 +124,7 @@ pub fn as_is(text: impl Into<SharedString>) -> Text {
 
 fn in_language(child: impl IntoElement) -> AnyElement {
     let mut child = child.into_any_element();
-    if CURRENT.with_borrow(|(_, translator)| translator.is_none()) {
+    if !vl_services::mac::ON_MAC && CURRENT.with_borrow(|(_, translator)| translator.is_none()) {
         return child;
     }
     let text = child
@@ -348,6 +374,21 @@ impl Translator {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn texts_name_the_mac_and_its_keys() {
+        let mac = |text: &str| for_mac(text);
+        assert_eq!(mac("On this PC.").as_deref(), Some("On this Mac."));
+        assert_eq!(
+            mac("Find anything  ·  Ctrl K").as_deref(),
+            Some("Find anything  ·  Cmd K")
+        );
+        assert_eq!(
+            mac("Strg+K, für deinen PC").as_deref(),
+            Some("Cmd+K, für deinen Mac")
+        );
+        assert_eq!(mac("PCI-Steckplatz, 电脑"), None);
+    }
 
     #[test]
     fn the_language_of_the_pc_is_recognised() {

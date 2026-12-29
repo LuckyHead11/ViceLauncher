@@ -364,6 +364,8 @@ pub fn find_game_folder(timeout: Duration) -> Option<String> {
             }
         }
     }
+    #[cfg(target_os = "macos")]
+    roots.push(PathBuf::from("/Volumes"));
     #[cfg(windows)]
     let skip = [
         "Windows",
@@ -393,6 +395,11 @@ pub fn find_game_folder(timeout: Duration) -> Option<String> {
         "Windows",
         "System Volume Information",
         "lost+found",
+        // macOS asks for permission before a program may look into these.
+        "Library",
+        "Pictures",
+        "Music",
+        "Movies",
     ];
     find_game_in_roots(&roots, &skip, timeout)
 }
@@ -571,7 +578,13 @@ fn same_filesystem(a: &Path, b: &Path) -> bool {
         .eq_ignore_ascii_case(&volume_root(b).to_string_lossy())
 }
 
-#[cfg(unix)]
+/// Nothing is linked for a Mac port, so its folder can be on any drive.
+#[cfg(target_os = "macos")]
+fn same_filesystem(_a: &Path, _b: &Path) -> bool {
+    true
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
 fn same_filesystem(a: &Path, b: &Path) -> bool {
     use std::os::unix::fs::MetadataExt;
     let left = fs::metadata(existing_ancestor(a)).ok();
@@ -587,7 +600,7 @@ fn same_filesystem(_a: &Path, _b: &Path) -> bool {
     true
 }
 
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn existing_ancestor(path: &Path) -> PathBuf {
     let mut current = path.to_path_buf();
     loop {

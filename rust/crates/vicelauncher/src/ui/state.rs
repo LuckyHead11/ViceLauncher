@@ -82,6 +82,15 @@ impl Tab {
         Tab::Settings,
     ];
 
+    /// The tabs this system has. Mac ports take no mods and read controllers by themselves.
+    pub fn shown() -> Vec<Tab> {
+        Self::ALL.into_iter().filter(|tab| tab.is_shown()).collect()
+    }
+
+    pub fn is_shown(self) -> bool {
+        !(vl_services::mac::ON_MAC && matches!(self, Self::Mods | Self::Controllers))
+    }
+
     pub fn id(self) -> &'static str {
         match self {
             Self::Play => "play",
@@ -208,6 +217,7 @@ impl ShellState {
             .string("startTab")
             .and_then(Tab::from_setting)
             .or_else(|| settings.last_tab().and_then(Tab::from_setting))
+            .filter(|tab| tab.is_shown())
             .unwrap_or(Tab::Play);
 
         let selected_port = settings

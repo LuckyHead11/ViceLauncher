@@ -531,7 +531,9 @@ fn runs_on(row: &PortRow) -> String {
     } else {
         row.gpu_labels.join(", ")
     };
-    let system = if row.linux_only() {
+    let system = if row.mac_only() {
+        "Mac"
+    } else if row.linux_only() {
         "Linux only"
     } else if row.linux_good || row.linux_badge {
         "Windows and Linux"
@@ -564,7 +566,9 @@ fn row_labels(row: &PortRow, p: &Palette) -> Vec<(String, u32)> {
     if labels.is_empty() {
         labels.push(("Any card".to_owned(), p.muted));
     }
-    if row.linux_only() {
+    if row.mac_only() {
+        labels.push(("Mac".to_owned(), ink));
+    } else if row.linux_only() {
         labels.push(("Linux only".to_owned(), ink));
     } else if row.linux_good || row.linux_badge {
         labels.push(("Linux".to_owned(), ink));
@@ -1156,7 +1160,8 @@ fn metric_cell(
 }
 
 /// A quiet bordered line for facts that need no answer.
-fn plain_notice(text: &'static str, p: &Palette) -> Div {
+fn plain_notice(text: impl Into<SharedString>, p: &Palette) -> Div {
+    let text: SharedString = text.into();
     div()
         .mb(px(12.0))
         .max_w(px(1200.0))
@@ -2148,6 +2153,10 @@ pub(in crate::ui) fn copy_body(
                             "Microsoft Defender checks the port before it is installed."
                                 .to_owned()
                         }
+                        None if row.mac_only() => {
+                            "macOS must accept the port's signature before it is installed."
+                                .to_owned()
+                        }
                         None => "ClamAV checks the port before it is installed, if you have it."
                             .to_owned(),
                     }),
@@ -2524,6 +2533,16 @@ fn render_detail(
             p,
         ));
     }
+    if let Some(reason) = vl_services::score::mac_block(row) {
+        content = content.child(plain_notice(reason, p));
+    } else if let Some(reason) = row
+        .recipe
+        .as_ref()
+        .filter(|_| row.mac_only())
+        .and_then(|recipe| vl_services::mac::short_of_memory(recipe, &vl_services::mac::this_mac()))
+    {
+        content = content.child(plain_notice(reason, p));
+    }
     if row.recipe.is_none() {
         content = content.child(support_warning(local, p));
     }
@@ -2548,7 +2567,7 @@ fn render_detail(
         cx,
     );
     let mut launch_group = div().relative().flex().items_center().child(launch_button);
-    if primary.does == PrimaryDoes::Launch {
+    if primary.does == PrimaryDoes::Launch && !row.mac_only() {
         let toggle_id = row.id.clone();
         let out_id = row.id.clone();
         launch_group = launch_group.child(
@@ -2642,21 +2661,24 @@ fn render_detail(
         .flex_wrap()
         .items_center()
         .child(launch_group)
-        .child(
-            widgets::secondary_icon_button("port-options", "icons/sliders.svg", "Options", p)
-                .ml(px(8.0))
-                .on_click({
-                    let id = row.id.clone();
-                    cx.listener(move |this, _, _, cx| {
-                        this.launch_menu = None;
-                        this.search_target = None;
-                        this.open_options(&id, cx);
-                        super::super::pad::reset_focus();
-                        cx.notify();
+        // A Mac port has its options in its own app.
+        .when(!row.mac_only(), |this| {
+            this.child(
+                widgets::secondary_icon_button("port-options", "icons/sliders.svg", "Options", p)
+                    .ml(px(8.0))
+                    .on_click({
+                        let id = row.id.clone();
+                        cx.listener(move |this, _, _, cx| {
+                            this.launch_menu = None;
+                            this.search_target = None;
+                            this.open_options(&id, cx);
+                            super::super::pad::reset_focus();
+                            cx.notify();
+                        })
                     })
-                })
-                .pad_focus(),
-        );
+                    .pad_focus(),
+            )
+        });
     primary_row = primary_row
         .child(
             widgets::ghost_button(

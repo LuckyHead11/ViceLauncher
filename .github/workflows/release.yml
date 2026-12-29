@@ -199,8 +199,42 @@ jobs:
             dist/ViceLauncher-${{ needs.meta.outputs.version }}-linux-x86_64.rpm
             dist/ViceLauncher-${{ needs.meta.outputs.version }}-linux-x86_64-SHA256SUMS.txt
 
+  macos:
+    needs: meta
+    if: needs.meta.outputs.run == 'true'
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+      MACOSX_DEPLOYMENT_TARGET: "15.0"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the launcher
+        working-directory: rust
+        run: cargo build --release --locked -p vicelauncher
+
+      - name: Build the Mac app
+        run: ./scripts/build-macos.sh --version "$VERSION"
+
+      - name: Verify what was built
+        run: |
+          mkdir check
+          ditto -x -k "dist/ViceLauncher-${VERSION}-macos-arm64.zip" check
+          codesign --verify --strict check/ViceLauncher.app
+          APP="check/ViceLauncher.app/Contents/MacOS/vicelauncher"
+          test "$("$APP" --version)" = "ViceLauncher ${VERSION}"
+          HOME="$(mktemp -d)" "$APP" --selftest
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: |
+            dist/ViceLauncher-${{ needs.meta.outputs.version }}-macos-arm64.zip
+            dist/ViceLauncher-${{ needs.meta.outputs.version }}-macos-arm64-SHA256SUMS.txt
+
   publish:
-    needs: [meta, windows, linux]
+    needs: [meta, windows, linux, macos]
     if: needs.meta.outputs.run == 'true'
     runs-on: ubuntu-latest
     env:
@@ -230,4 +264,6 @@ jobs:
             "assets/linux/ViceLauncher-${V}-linux-x86_64.zip" \
             "assets/linux/ViceLauncher-${V}-linux-x86_64.deb" \
             "assets/linux/ViceLauncher-${V}-linux-x86_64.rpm" \
-            "assets/linux/ViceLauncher-${V}-linux-x86_64-SHA256SUMS.txt"
+            "assets/linux/ViceLauncher-${V}-linux-x86_64-SHA256SUMS.txt" \
+            "assets/macos/ViceLauncher-${V}-macos-arm64.zip" \
+            "assets/macos/ViceLauncher-${V}-macos-arm64-SHA256SUMS.txt"

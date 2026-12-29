@@ -187,7 +187,12 @@ fn app_release_info(root: &Value) -> AppUpdateInfo {
     }
     let assets = parse_app_assets(root);
     let in_appimage = std::env::var_os("APPIMAGE").is_some_and(|value| !value.is_empty());
-    let Some(picked) = select_app_asset(&assets, cfg!(target_os = "linux"), in_appimage) else {
+    let picked = if crate::mac::ON_MAC {
+        select_mac_asset(&assets)
+    } else {
+        select_app_asset(&assets, cfg!(target_os = "linux"), in_appimage)
+    };
+    let Some(picked) = picked else {
         return AppUpdateInfo::default();
     };
     let name = root
@@ -352,9 +357,25 @@ pub enum Applied {
 pub fn can_update_itself() -> bool {
     if cfg!(target_os = "windows") {
         std::env::current_exe().is_ok_and(|exe| was_installed(&exe))
+    } else if cfg!(target_os = "macos") {
+        std::env::current_exe().is_ok_and(|exe| own_bundle(&exe).is_some())
     } else {
         std::env::var_os("APPIMAGE").is_some_and(|value| !value.is_empty())
     }
+}
+
+/// The `.app` this program runs from. Not when macOS runs a temporary copy, which it does for an
+/// app that was opened where it was downloaded.
+fn own_bundle(exe: &Path) -> Option<PathBuf> {
+    if exe
+        .components()
+        .any(|part| part.as_os_str() == "AppTranslocation")
+    {
+        return None;
+    }
+    let bundle = exe.ancestors().nth(3)?;
+    (crate::mac::is_app(bundle) && exe.starts_with(bundle.join("Contents/MacOS")))
+        .then(|| bundle.to_path_buf())
 }
 
 /// The installer leaves its uninstaller beside the program. The portable version has none, and
@@ -503,9 +524,65 @@ fn apply_platform(setup: &Path) -> Result<Applied, String> {
     })
 }
 
-#[cfg(not(any(target_os = "windows", target_os = "linux")))]
-fn apply_platform(_setup: &Path) -> Result<Applied, String> {
-    Err("updating is not supported on this system".to_owned())
+#[cfg(target_os = "macos")]
+fn apply_platform(setup: &Path) -> Result<Applied, String> {
+    use std::os::unix::process::CommandExt;
+
+    let bundle = std::env::current_exe()
+        .ok()
+        .and_then(|exe| own_bundle(&exe))
+        .ok_or(
+            "Move ViceLauncher to your Applications folder and open it there, then update again.",
+        )?;
+    swap_bundle(setup, &bundle)?;
+    let _ = fs::remove_file(setup);
+    let mut again = std::process::Command::new("/bin/sh");
+    again
+        .args([
+            "-c",
+            "n=0; while kill -0 \"$1\" 2>/dev/null && [ $n -lt 200 ]; do sleep 0.2; n=$((n+1)); done; exec /usr/bin/open \"$2\"",
+            "sh",
+        ])
+        .arg(std::process::id().to_string())
+        .arg(&bundle)
+        .current_dir("/")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .process_group(0);
+    Ok(match again.spawn() {
+        Ok(_) => Applied::Restarting,
+        Err(_) => Applied::NextStart,
+    })
+}
+
+/// Puts the app from `zip` in the place of `bundle`. The old one comes back when that fails.
+#[cfg(target_os = "macos")]
+fn swap_bundle(zip: &Path, bundle: &Path) -> Result<(), String> {
+    let folder = bundle.parent().ok_or("the app has no folder")?;
+    let name = bundle.file_name().ok_or("the app has no name")?;
+    // Beside the app, so that both renames stay on one disk.
+    let work = folder.join(format!(".vicelauncher-update-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&work);
+    let result = (|| {
+        fs::create_dir_all(work.join("new"))
+            .map_err(|error| format!("{}: {error}", folder.display()))?;
+        crate::mac::unpack(zip, &work.join("new"))?;
+        let fresh = work.join("new").join("ViceLauncher.app");
+        if !fresh.join("Contents/MacOS/vicelauncher").is_file() {
+            return Err("the update has no ViceLauncher app in it".to_owned());
+        }
+        crate::mac::check_signature(&fresh)
+            .map_err(|error| format!("the update is damaged: {error}"))?;
+        let old = work.join("old.app");
+        fs::rename(bundle, &old).map_err(|error| format!("{}: {error}", bundle.display()))?;
+        fs::rename(&fresh, folder.join(name)).map_err(|error| {
+            let _ = fs::rename(&old, bundle);
+            format!("{}: {error}", bundle.display())
+        })
+    })();
+    let _ = fs::remove_dir_all(&work);
+    result
 }
 
 fn resolve_port_repo(
@@ -604,7 +681,40 @@ pub fn check_port_update(
         recipe.extra.remove("clone");
         return check_repo_update(local_root, settings, &recipe, &copy, port_id, installed_ref);
     }
-    result
+    result.map(|info| updated_by_itself(local_root, settings, &recipe, port_id, info))
+}
+
+/// Mac ports bring an updater of their own. When one has already fetched the newest version, that
+/// is written down and there is nothing left to offer.
+fn updated_by_itself(
+    local_root: &Path,
+    settings: &Settings,
+    recipe: &Recipe,
+    port_id: &str,
+    mut info: PortUpdateInfo,
+) -> PortUpdateInfo {
+    if !info.update_available || !crate::mac::is_mac_port(recipe) {
+        return info;
+    }
+    let app = crate::store::port_path(
+        local_root,
+        settings,
+        port_id,
+        Path::new(recipe.run.exe.trim()),
+    );
+    if crate::mac::app_version(&app)
+        .is_some_and(|version| crate::mac::is_version(&info.latest, &version))
+    {
+        info.update_available = false;
+        info.version_detail = format!("{} is the newest", info.latest);
+        let _ = crate::store::update_state(
+            local_root,
+            settings,
+            port_id,
+            &[("installedRef", Value::String(info.latest.clone()))],
+        );
+    }
+    info
 }
 
 /// GitHub answers 60 questions an hour, and every port is one. So an answer is kept a few minutes,
@@ -958,6 +1068,17 @@ fn asset_digest(item: &Value) -> Option<String> {
         .map(str::trim)
         .filter(|digest| !digest.is_empty())
         .map(str::to_owned)
+}
+
+/// The Mac version, and nothing when a release has none.
+fn select_mac_asset(assets: &[AssetChoice]) -> Option<AssetChoice> {
+    assets
+        .iter()
+        .find(|asset| {
+            let lower = asset.name.to_ascii_lowercase();
+            lower.contains("macos") && lower.ends_with(".zip")
+        })
+        .cloned()
 }
 
 fn select_app_asset(assets: &[AssetChoice], linux: bool, in_appimage: bool) -> Option<AssetChoice> {

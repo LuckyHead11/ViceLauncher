@@ -13,6 +13,14 @@ impl AssetLayout {
 
     /// Walks `start` and its ancestors, returning the first folder with recipes and runners.
     pub fn discover(start: &Path) -> Option<Self> {
+        // A Mac app keeps its data in Contents/Resources, beside the program's own folder.
+        #[cfg(target_os = "macos")]
+        if let Some(contents) = start.parent() {
+            let layout = Self::from_root(contents.join("Resources"));
+            if layout.recipes_dir().is_dir() && layout.runners_file().is_file() {
+                return Some(layout);
+            }
+        }
         for ancestor in start.ancestors() {
             let layout = Self::from_root(ancestor);
             if layout.recipes_dir().is_dir() && layout.runners_file().is_file() {
@@ -35,12 +43,19 @@ impl AssetLayout {
         }
     }
 
+    /// The Mac ports are in a file of their own: older launchers read `runners.json` too, and
+    /// would offer them on Windows and Linux.
     pub fn runners_file(&self) -> PathBuf {
-        let direct = self.root.join("runners.json");
+        let name = if crate::mac::ON_MAC {
+            "runners-macos.json"
+        } else {
+            "runners.json"
+        };
+        let direct = self.root.join(name);
         if direct.is_file() {
             direct
         } else {
-            self.root.join("Data").join("runners.json")
+            self.root.join("Data").join(name)
         }
     }
 

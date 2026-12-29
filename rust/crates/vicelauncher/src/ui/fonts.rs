@@ -51,6 +51,8 @@ pub fn init(names: &[String]) {
         "DejaVu Sans Mono"
     } else if has("Liberation Mono") {
         "Liberation Mono"
+    } else if has("Menlo") {
+        "Menlo"
     } else {
         "monospace"
     };

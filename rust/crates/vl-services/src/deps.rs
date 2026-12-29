@@ -20,10 +20,12 @@ pub struct DepItem {
     pub installable: bool,
 }
 
-const IDS: [&str; 6] = ["git", "rust", "vcredist", "dxc", NV_HEAP, FRAMES];
+const IDS: [&str; 7] = ["git", "rust", "vcredist", "dxc", NV_HEAP, FRAMES, ROSETTA];
 
 /// What reads the frame rates of ports that do not tell their own.
 pub const FRAMES: &str = "frames";
+/// Apple's translator for Intel programs, which most Mac ports run through.
+const ROSETTA: &str = "rosetta";
 
 /// A driver setting that LARP ports crash or refuse to start without on NVIDIA cards.
 pub const NV_HEAP: &str = "nvheap";
@@ -74,6 +76,7 @@ fn dep_name(id: &str) -> &'static str {
         "dxc" => "DirectX Shader Compiler",
         NV_HEAP => "NVIDIA shader heap",
         FRAMES => "Frame counter",
+        ROSETTA => "Rosetta 2",
         _ => "Dependency",
     }
 }
@@ -112,6 +115,9 @@ fn installable_for(id: &str, winget: bool) -> bool {
 /// True when this PC can install `id` automatically.
 pub fn can_install(id: &str) -> bool {
     let id = id.trim().to_ascii_lowercase();
+    if crate::mac::ON_MAC || id == ROSETTA {
+        return crate::mac::ON_MAC && id == ROSETTA;
+    }
     if !IDS.contains(&id.as_str()) {
         return false;
     }
@@ -121,6 +127,46 @@ pub fn can_install(id: &str) -> bool {
 /// Checks what a source build or a run may need. The NVIDIA setting is listed only on a PC with
 /// an NVIDIA card.
 pub fn check() -> Vec<DepItem> {
+    #[cfg(target_os = "macos")]
+    return vec![check_rosetta()];
+    #[cfg(not(target_os = "macos"))]
+    check_tools()
+}
+
+#[cfg(target_os = "macos")]
+fn check_rosetta() -> DepItem {
+    if crate::mac::has_rosetta() {
+        item(ROSETTA, true, "Installed", true)
+    } else {
+        item(
+            ROSETTA,
+            false,
+            "Not installed. WinMac and larp-macos need it. Installing it accepts Apple's license for it.",
+            true,
+        )
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn install_rosetta(progress: &Reporter) -> Result<String, String> {
+    progress.progress(None, "Installing Rosetta 2 from Apple");
+    let output = vl_platform::command("/usr/sbin/softwareupdate")
+        .args(["--install-rosetta", "--agree-to-license"])
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|error| format!("softwareupdate did not start: {error}"))?;
+    if crate::mac::has_rosetta() {
+        Ok("Rosetta 2 installed.".to_owned())
+    } else {
+        Err(format!(
+            "Rosetta 2 was not installed. {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ))
+    }
+}
+
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+fn check_tools() -> Vec<DepItem> {
     let winget = cfg!(target_os = "windows") && has_winget();
     let mut items = vec![
         check_git(winget),
@@ -566,6 +612,10 @@ pub fn install(id: &str, progress: &Reporter) -> Result<String, String> {
             "{} is already installed ({}).",
             current.name, current.detail
         ));
+    }
+    #[cfg(target_os = "macos")]
+    if id == ROSETTA {
+        return install_rosetta(progress);
     }
     #[cfg(not(target_os = "windows"))]
     match id.as_str() {

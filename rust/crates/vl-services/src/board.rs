@@ -1216,6 +1216,8 @@ fn base64(bytes: &[u8]) -> String {
 pub fn os_name() -> &'static str {
     if cfg!(target_os = "windows") {
         "windows"
+    } else if cfg!(target_os = "macos") {
+        "macos"
     } else {
         "linux"
     }

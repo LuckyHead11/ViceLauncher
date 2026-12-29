@@ -348,11 +348,12 @@ mod platform {
         vec![DriverStatus {
             id: "virtual",
             title: "Virtual gamepad".to_owned(),
-            ok: false,
+            ok: true,
             installable: false,
-            detail: "Virtual controllers are only supported on Windows and Linux.".to_owned(),
+            detail: "Mac ports read your controller themselves, so nothing has to be set up."
+                .to_owned(),
             action: None,
-            note: String::new(),
+            note: "Connect it in System Settings, Bluetooth.".to_owned(),
         }]
     }
 

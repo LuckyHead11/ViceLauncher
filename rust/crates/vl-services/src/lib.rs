@@ -20,6 +20,7 @@ pub mod festive;
 pub mod frames;
 pub mod install;
 pub mod layout;
+pub mod mac;
 pub mod markdown;
 pub mod mcp;
 pub mod mirrors;

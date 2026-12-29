@@ -20,12 +20,20 @@ fn temp_data(tag: &str) -> PathBuf {
     dir
 }
 
+fn launcher_folder(data: &Path) -> std::path::PathBuf {
+    if cfg!(target_os = "macos") {
+        data.join("home/Library/Application Support/ViceLauncher")
+    } else {
+        data.join("ViceLauncher")
+    }
+}
+
 fn run_with_data(args: &[&str], data: &Path) -> std::process::Output {
     let mut command = Command::new(env!("CARGO_BIN_EXE_vicelauncher"));
     command.args(args);
     #[cfg(target_os = "windows")]
     command.env("LOCALAPPDATA", data);
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     command
         .env("XDG_DATA_HOME", data)
         .env("HOME", data.join("home"));
@@ -80,7 +88,7 @@ fn selftest_is_headless_and_writes_log() {
     let stdout = String::from_utf8_lossy(&out.stdout).replace("\r\n", "\n");
     assert!(stdout.ends_with("ALL PASS\n"), "{stdout}");
 
-    let log = data.join("ViceLauncher").join("selftest.log");
+    let log = launcher_folder(&data).join("selftest.log");
     assert!(log.is_file(), "missing {}", log.display());
     let saved = fs::read_to_string(&log).unwrap();
     assert!(saved.trim_end().ends_with("ALL PASS"), "{saved}");
@@ -153,7 +161,7 @@ fn selftest_outside_assets_fails_and_still_writes_log() {
     command.arg("--selftest");
     #[cfg(target_os = "windows")]
     command.env("LOCALAPPDATA", &data);
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     command
         .env("XDG_DATA_HOME", &data)
         .env("HOME", data.join("home"));
@@ -169,7 +177,7 @@ fn selftest_outside_assets_fails_and_still_writes_log() {
     let stdout = String::from_utf8_lossy(&out.stdout).replace("\r\n", "\n");
     assert!(stdout.contains("FAIL  "), "{stdout}");
     assert!(stdout.ends_with("1 FAILED\n"), "{stdout}");
-    let log = data.join("ViceLauncher").join("selftest.log");
+    let log = launcher_folder(&data).join("selftest.log");
     let saved = fs::read_to_string(&log).expect("failure should still write the log");
     assert!(saved.contains("FAIL  "), "{saved}");
     assert!(saved.trim_end().ends_with("1 FAILED"), "{saved}");

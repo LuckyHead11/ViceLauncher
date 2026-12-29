@@ -379,10 +379,10 @@ pub(super) fn review_row(review: &Review, first: bool, p: &Palette) -> Div {
         .iter()
         .map(|issue| label_of(&ISSUES, issue))
         .collect();
-    let system = if review.os == "linux" {
-        "Linux"
-    } else {
-        "Windows"
+    let system = match review.os.as_str() {
+        "linux" => "Linux",
+        "macos" => "Mac",
+        _ => "Windows",
     };
     let small = |text: String| {
         div()

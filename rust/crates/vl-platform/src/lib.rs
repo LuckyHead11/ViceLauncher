@@ -16,6 +16,7 @@ use std::process::Command;
 pub enum Os {
     Windows,
     Linux,
+    MacOs,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,8 +46,17 @@ pub const CAPABILITIES: Capabilities = Capabilities {
     appimage_update: true,
 };
 
-#[cfg(not(any(target_os = "windows", target_os = "linux")))]
-compile_error!("ViceLauncher targets Windows and Linux");
+#[cfg(target_os = "macos")]
+pub const CAPABILITIES: Capabilities = Capabilities {
+    os: Os::MacOs,
+    proton_launch: false,
+    steam_shortcuts: false,
+    xinput: false,
+    appimage_update: false,
+};
+
+#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+compile_error!("ViceLauncher targets Windows, Linux and macOS");
 
 pub fn current_os() -> Os {
     CAPABILITIES.os
@@ -86,6 +96,15 @@ pub fn data_home() -> PathBuf {
         return PathBuf::from(home).join(".local").join("share");
     }
     env::temp_dir()
+}
+
+#[cfg(target_os = "macos")]
+pub fn data_home() -> PathBuf {
+    env::var_os("HOME")
+        .filter(|value| !value.is_empty())
+        .map_or_else(env::temp_dir, |home| {
+            PathBuf::from(home).join("Library/Application Support")
+        })
 }
 
 /// A command that never opens a console window of its own: the launcher is a GUI program, so on
@@ -137,8 +156,14 @@ pub fn tool_path() -> Option<String> {
     env::join_paths(dirs).ok()?.into_string().ok()
 }
 
-/// Starts a program nobody waits for. It is still reaped, so Linux keeps no zombie behind.
+/// The desktop's own program for opening a file, folder or link.
 #[cfg(target_os = "linux")]
+const OPENER: &str = "xdg-open";
+#[cfg(target_os = "macos")]
+const OPENER: &str = "/usr/bin/open";
+
+/// Starts a program nobody waits for. It is still reaped, so no zombie stays behind.
+#[cfg(unix)]
 pub(crate) fn spawn_detached(command: &mut Command) -> std::io::Result<()> {
     let mut child = command.spawn()?;
     std::thread::spawn(move || {
@@ -160,9 +185,9 @@ pub fn open_path(path: &Path) -> Result<(), String> {
             .map(|_| ())
             .map_err(|error| format!("could not open {}: {error}", path.display()))
     }
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     {
-        spawn_detached(Command::new("xdg-open").arg(path))
+        spawn_detached(Command::new(OPENER).arg(path))
             .map_err(|error| format!("could not open {}: {error}", path.display()))
     }
 }
@@ -188,9 +213,9 @@ pub fn open_url(url: &str) -> Result<(), String> {
             .map(|_| ())
             .map_err(|error| format!("could not open the link: {error}"))
     }
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     {
-        spawn_detached(Command::new("xdg-open").arg(url))
+        spawn_detached(Command::new(OPENER).arg(url))
             .map_err(|error| format!("could not open {url}: {error}"))
     }
 }
@@ -300,16 +325,69 @@ $s.TargetPath=$env:VL_TARGET;$s.Arguments=$env:VL_ARGS;$s.WorkingDirectory=$env:
         }
         Ok(file)
     }
+    #[cfg(target_os = "macos")]
+    {
+        mac_shortcut(&desktop, &safe, target, args, working_dir)
+    }
+}
+
+/// Finder starts programs as `.app` folders, so a shortcut is a small one that runs the launcher.
+#[cfg(target_os = "macos")]
+fn mac_shortcut(
+    desktop: &Path,
+    name: &str,
+    target: &Path,
+    args: &str,
+    working_dir: &Path,
+) -> Result<PathBuf, String> {
+    use std::os::unix::fs::PermissionsExt;
+    let app = desktop.join(format!("{name}.app"));
+    let programs = app.join("Contents/MacOS");
+    let failed = |error: std::io::Error| format!("could not write {}: {error}", app.display());
+    std::fs::create_dir_all(&programs).map_err(failed)?;
+    let quoted = |path: &Path| format!("'{}'", path.to_string_lossy().replace('\'', "'\\''"));
+    let script = programs.join("play");
+    std::fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\ncd {} 2>/dev/null\nexec {} {args}\n",
+            quoted(working_dir),
+            quoted(target)
+        ),
+    )
+    .map_err(failed)?;
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).map_err(failed)?;
+    let shown = name
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
+    std::fs::write(
+        app.join("Contents/Info.plist"),
+        format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>play</string>
+<key>CFBundleIdentifier</key><string>io.github.luckyhead11.ViceLauncher.shortcut</string>
+<key>CFBundleName</key><string>{shown}</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>LSUIElement</key><true/>
+</dict></plist>
+"#
+        ),
+    )
+    .map_err(failed)?;
+    Ok(app)
 }
 
 /// Gives a child process its own process group/session so stopping it also stops its children.
 pub fn isolate_process_group(command: &mut std::process::Command) {
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
         command.process_group(0);
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(unix))]
     {
         let _ = command;
     }
@@ -339,7 +417,7 @@ pub fn stop_processes(roots: &[u32]) -> Result<(), String> {
 }
 
 /// Every process whose ancestor is one of `known`, given all `(pid, parent)` pairs.
-#[cfg(any(test, target_os = "linux"))]
+#[cfg(any(test, unix))]
 fn descendants(known: &[u32], links: &[(u32, u32)]) -> Vec<u32> {
     let mut found: Vec<u32> = Vec::new();
     let mut queue = known.to_vec();
@@ -569,9 +647,22 @@ mod stop {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 mod stop {
     use std::time::{Duration, Instant};
+
+    /// How long a program has to close by itself before it is ended.
+    const PATIENCE: Duration = if cfg!(target_os = "macos") {
+        // A Mac port that is ended in the middle of its work can hang the graphics chip.
+        Duration::from_secs(8)
+    } else {
+        Duration::from_millis(700)
+    };
+    const GIVE_UP: Duration = if cfg!(target_os = "macos") {
+        Duration::from_secs(14)
+    } else {
+        Duration::from_secs(4)
+    };
 
     struct Entry {
         pid: u32,
@@ -580,6 +671,29 @@ mod stop {
         ended: bool,
     }
 
+    #[cfg(target_os = "macos")]
+    fn table() -> Vec<Entry> {
+        let Ok(output) = std::process::Command::new("/bin/ps")
+            .args(["-axo", "pid=,ppid=,pgid=,stat="])
+            .output()
+        else {
+            return Vec::new();
+        };
+        String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .filter_map(|line| {
+                let mut fields = line.split_whitespace();
+                Some(Entry {
+                    pid: fields.next()?.parse().ok()?,
+                    parent: fields.next()?.parse().ok()?,
+                    group: fields.next()?.parse().ok()?,
+                    ended: fields.next()?.starts_with('Z'),
+                })
+            })
+            .collect()
+    }
+
+    #[cfg(target_os = "linux")]
     fn table() -> Vec<Entry> {
         let Ok(entries) = std::fs::read_dir("/proc") else {
             return Vec::new();
@@ -602,8 +716,9 @@ mod stop {
     }
 
     fn signal(pids: &[u32], flag: &str) {
+        // The kill of a Mac does not know "--", and process ids are never negative here.
         let _ = std::process::Command::new("kill")
-            .args([flag, "--"])
+            .arg(flag)
             .args(pids.iter().map(u32::to_string))
             .stderr(std::process::Stdio::null())
             .status();
@@ -633,6 +748,7 @@ mod stop {
     }
 
     /// A process and everything it started that still runs.
+    #[cfg(target_os = "linux")]
     pub fn family(pid: u32) -> Vec<u32> {
         left(&mut vec![pid], &[pid], std::process::id())
     }
@@ -647,10 +763,10 @@ mod stop {
                 return Ok(());
             }
             let waited = begun.elapsed();
-            if waited > Duration::from_secs(4) {
+            if waited > GIVE_UP {
                 return Err("The game was told to close, but the system is still waiting for it. This happens when the graphics driver hangs. Give it a moment and try again.".to_owned());
             }
-            if waited > Duration::from_millis(700) {
+            if waited > PATIENCE {
                 signal(&left, "-KILL");
             } else if !asked {
                 signal(&left, "-TERM");
@@ -667,7 +783,7 @@ pub fn suspend_process(pid: u32) -> Result<(), String> {
     {
         win_suspend::call(pid, true)
     }
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     {
         signal_process(pid, "STOP")
     }
@@ -679,7 +795,7 @@ pub fn resume_process(pid: u32) -> Result<(), String> {
     {
         win_suspend::call(pid, false)
     }
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     {
         signal_process(pid, "CONT")
     }
@@ -973,14 +1089,14 @@ mod win_suspend {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 fn signal_process(pid: u32, signal: &str) -> Result<(), String> {
     // kill(2) treats 0 as the caller's group and wraps -1 to every process; reject both.
     if pid == 0 || pid > i32::MAX as u32 {
         return Err(format!("process {pid} could not be signalled"));
     }
     let status = std::process::Command::new("kill")
-        .args(["-s", signal, "--", &pid.to_string()])
+        .args(["-s", signal, &pid.to_string()])
         .status()
         .map_err(|error| format!("could not signal process {pid}: {error}"))?;
     if status.success() {
@@ -1045,6 +1161,12 @@ fn desktop_dir() -> Option<PathBuf> {
             return Some(path);
         }
         Some(home.join("Desktop"))
+    }
+    #[cfg(target_os = "macos")]
+    {
+        env::var_os("HOME")
+            .filter(|value| !value.is_empty())
+            .map(|home| PathBuf::from(home).join("Desktop"))
     }
 }
 
@@ -1177,7 +1299,7 @@ mod tests {
             .args(["/C", "ping -n 6 127.0.0.1 > nul"])
             .spawn()
             .expect("spawn child");
-        #[cfg(target_os = "linux")]
+        #[cfg(unix)]
         let mut child = std::process::Command::new("sleep")
             .arg("5")
             .spawn()
@@ -1221,7 +1343,7 @@ mod tests {
         assert_eq!(stop_process_tree(pid), Ok(()));
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     #[test]
     fn stopping_reaches_a_game_whose_starter_has_already_ended() {
         let mut command = std::process::Command::new("sh");
@@ -1242,7 +1364,7 @@ mod tests {
         assert!(stat.is_err() || stat.is_ok_and(|text| text.contains(") Z")));
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     #[test]
     fn stop_process_tree_ends_an_isolated_child_group() {
         let mut command = std::process::Command::new("sh");

@@ -6,6 +6,7 @@ on:
       - 'rust/**'
       - 'Recipes/**'
       - 'runners.json'
+      - 'runners-macos.json'
       - 'Data/**'
       - 'Languages/**'
       - 'src/Theme/**'
@@ -15,6 +16,7 @@ on:
       - 'rust/**'
       - 'Recipes/**'
       - 'runners.json'
+      - 'runners-macos.json'
       - 'Data/**'
       - 'Languages/**'
       - 'src/Theme/**'
@@ -29,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-24.04]
+        os: [windows-latest, ubuntu-24.04, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     defaults:

@@ -497,11 +497,11 @@ impl LauncherApp {
             return;
         }
         let key = event.keystroke.key.as_str();
-        if self.quick_find.is_some() && !(key == "k" && event.keystroke.modifiers.control) {
+        if self.quick_find.is_some() && !(key == "k" && shortcut_key(&event.keystroke.modifiers)) {
             self.quick_find_key(event, cx);
             return;
         }
-        if key == "k" && event.keystroke.modifiers.control && !self.controller_capturing {
+        if key == "k" && shortcut_key(&event.keystroke.modifiers) && !self.controller_capturing {
             self.toggle_quick_find(cx);
             return;
         }
@@ -548,7 +548,7 @@ impl LauncherApp {
                 }
                 cx.notify();
             }
-            "v" if event.keystroke.modifiers.control => {
+            "v" if shortcut_key(&event.keystroke.modifiers) => {
                 if let Some(pasted) = cx.read_from_clipboard().and_then(|item| item.text()) {
                     if let Some(text) = self.search_text(target) {
                         text.push_str(pasted.trim());
@@ -563,8 +563,8 @@ impl LauncherApp {
                     .as_deref()
                     .or_else(|| (key.chars().count() == 1).then_some(key));
                 if let Some(typed) = typed
-                    && !event.keystroke.modifiers.control
-                    && !event.keystroke.modifiers.alt
+                    && !shortcut_key(&event.keystroke.modifiers)
+                    && !alt_blocks(&event.keystroke.modifiers)
                 {
                     if let Some(text) = self.search_text(target) {
                         text.push_str(typed);
@@ -1060,9 +1060,15 @@ impl LauncherApp {
             MouseButton::Left,
             cx.listener(|_, _: &MouseDownEvent, window, _| window.start_window_move()),
         );
+        #[cfg(target_os = "macos")]
+        let left = left
+            .pl(px(MAC_BUTTONS))
+            .on_mouse_down(MouseButton::Left, |event, window, _| {
+                drag_mac_window(event, window);
+            });
 
         let mut tabs = div().flex().items_center().h_full();
-        for tab in Tab::ALL {
+        for tab in Tab::shown() {
             let active = self.shell.active_tab == tab;
             let hovered = self.hovered_tab == Some(tab);
             let hover_target = if active { 0.35_f32 } else { 0.55_f32 };
@@ -1239,15 +1245,30 @@ impl LauncherApp {
                 .flex()
                 .justify_end()
                 .items_center();
+            #[cfg(target_os = "macos")]
+            {
+                right = right.child(
+                    div()
+                        .flex_1()
+                        .h_full()
+                        .on_mouse_down(MouseButton::Left, |event, window, _| {
+                            drag_mac_window(event, window)
+                        }),
+                );
+            }
             if let Some(button) = stop_button {
                 right = right.child(button);
             }
-            right.child(window_controls_linux(
-                p,
-                _maximized,
-                Self::allow_main_close,
-                cx,
-            ))
+            #[cfg(not(target_os = "macos"))]
+            {
+                right = right.child(window_controls_linux(
+                    p,
+                    _maximized,
+                    Self::allow_main_close,
+                    cx,
+                ));
+            }
+            right
         };
 
         div()
@@ -1920,7 +1941,35 @@ fn window_control_button(
         .child(svg().path(icon).size(px(12.0)).text_color(rgb(p.text)))
 }
 
-#[cfg(not(target_os = "windows"))]
+/// The room macOS needs for its own three window buttons.
+#[cfg(target_os = "macos")]
+const MAC_BUTTONS: f32 = 84.0;
+
+/// Moves the window with the header, and does what the player set for a double click on a title.
+#[cfg(target_os = "macos")]
+fn drag_mac_window(event: &MouseDownEvent, window: &mut Window) {
+    if event.click_count == 2 {
+        window.titlebar_double_click();
+    } else {
+        window.start_window_move();
+    }
+}
+
+/// Whether the key that goes with shortcuts is held: Command on a Mac, Ctrl elsewhere.
+pub(super) fn shortcut_key(modifiers: &gpui::Modifiers) -> bool {
+    if vl_services::mac::ON_MAC {
+        modifiers.platform
+    } else {
+        modifiers.control
+    }
+}
+
+/// Whether Alt keeps a key from typing. On a Mac, Option types characters such as @ and {.
+pub(super) fn alt_blocks(modifiers: &gpui::Modifiers) -> bool {
+    modifiers.alt && !vl_services::mac::ON_MAC
+}
+
+#[cfg(target_os = "linux")]
 pub(super) fn window_controls_linux<T: 'static>(
     p: &Palette,
     maximized: bool,
@@ -2147,7 +2196,7 @@ impl Render for LauncherApp {
             {
                 root = root.child(window_overlay(p, window.is_maximized()));
             }
-            #[cfg(not(target_os = "windows"))]
+            #[cfg(target_os = "linux")]
             {
                 root = root.child(div().absolute().top(px(8.0)).right(px(8.0)).child(
                     window_controls_linux(p, window.is_maximized(), Self::allow_main_close, cx),
@@ -2401,6 +2450,17 @@ fn window_size(settings: &vl_core::settings::Settings) -> gpui::Size<gpui::Pixel
     )
 }
 
+#[cfg(target_os = "macos")]
+gpui::actions!(vicelauncher, [QuitLauncher]);
+
+/// macOS gives a program without this menu no way to quit from the keyboard.
+#[cfg(target_os = "macos")]
+fn mac_menu(cx: &mut App) {
+    cx.bind_keys([gpui::KeyBinding::new("cmd-q", QuitLauncher, None)]);
+    cx.set_menus([gpui::Menu::new("ViceLauncher")
+        .items([gpui::MenuItem::action("Quit ViceLauncher", QuitLauncher)])]);
+}
+
 pub fn run_with_demo(demo: bool) {
     let local_root = vl_platform::app_local_root();
     let exe_dir = env::current_exe()
@@ -2429,6 +2489,8 @@ pub fn run_with_demo(demo: bool) {
         .with_quit_mode(QuitMode::LastWindowClosed)
         .run(move |cx: &mut App| {
             super::fonts::init(&cx.text_system().all_font_names());
+            #[cfg(target_os = "macos")]
+            mac_menu(cx);
             cx.set_reduce_motion(reduce_motion);
             let bounds = Bounds::centered(None, start_size, cx);
             cx.open_window(
@@ -2444,8 +2506,9 @@ pub fn run_with_demo(demo: bool) {
                     icon: window_icon,
                     titlebar: Some(TitlebarOptions {
                         title: Some("ViceLauncher".into()),
-                        appears_transparent: cfg!(target_os = "windows"),
-                        ..Default::default()
+                        appears_transparent: cfg!(any(target_os = "windows", target_os = "macos")),
+                        traffic_light_position: cfg!(target_os = "macos")
+                            .then(|| gpui::point(px(18.0), px(19.0))),
                     }),
                     ..Default::default()
                 },
@@ -2453,6 +2516,15 @@ pub fn run_with_demo(demo: bool) {
                     let app = cx.new(|cx| LauncherApp::new(snapshot, demo, cx));
                     let handle = window.window_handle();
                     app.update(cx, |app, _| app.main_window = Some(handle));
+                    #[cfg(target_os = "macos")]
+                    {
+                        let weak = app.downgrade();
+                        cx.on_action(move |_: &QuitLauncher, cx| {
+                            if weak.update(cx, |app, cx| app.quit(cx)).is_err() {
+                                cx.quit();
+                            }
+                        });
+                    }
                     let weak = app.downgrade();
                     window.on_window_should_close(&*cx, move |window, cx| {
                         weak.update(cx, |app, cx| app.allow_main_close(window, cx))

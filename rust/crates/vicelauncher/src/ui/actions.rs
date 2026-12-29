@@ -3167,6 +3167,12 @@ impl LauncherApp {
                 )
             };
         }
+        if !row.installed && vl_services::score::mac_block(row).is_some() {
+            return PortPrimary {
+                enabled: false,
+                ..button("Not for this Mac", "The port's page says what it needs.")
+            };
+        }
         if self.queued_install_position(&row.id).is_some() {
             return PortPrimary {
                 does: PrimaryDoes::Cancel,
@@ -3227,7 +3233,7 @@ impl LauncherApp {
                 }
             };
         }
-        if self.snapshot.settings.game_folder().is_none() {
+        if self.snapshot.settings.game_folder().is_none() && !row.mac_only() {
             return PortPrimary {
                 enabled: false,
                 ..button("Install", "Pick your GTA VI game folder in Settings first.")
@@ -4964,7 +4970,7 @@ impl LauncherApp {
         let modifiers = event.keystroke.modifiers;
         // AltGr arrives as Ctrl+Alt and types a character.
         let alt_gr = modifiers.control && modifiers.alt && event.keystroke.key_char.is_some();
-        let ctrl = modifiers.control && !alt_gr;
+        let ctrl = super::app::shortcut_key(&modifiers) && !alt_gr;
         let Some(dialog) = self.dialog.as_mut() else {
             return;
         };
@@ -5162,7 +5168,7 @@ impl LauncherApp {
                     .or_else(|| (key.chars().count() == 1).then_some(key));
                 if let Some(text) = typed
                     && !ctrl
-                    && (alt_gr || !modifiers.alt)
+                    && (alt_gr || !super::app::alt_blocks(&modifiers))
                     && dialog.action.is_some()
                     && let Some(field) = dialog.fields.get_mut(dialog.active_field)
                 {
@@ -5876,9 +5882,10 @@ impl LauncherApp {
 
     pub fn pad_cycle_tab(&mut self, delta: i32, cx: &mut Context<Self>) {
         let current = self.shell.active_tab;
-        let index = Tab::ALL.iter().position(|tab| *tab == current).unwrap_or(0) as i32;
-        let count = Tab::ALL.len() as i32;
-        let next = Tab::ALL[((index + delta).rem_euclid(count)) as usize];
+        let tabs = Tab::shown();
+        let index = tabs.iter().position(|tab| *tab == current).unwrap_or(0) as i32;
+        let count = tabs.len() as i32;
+        let next = tabs[((index + delta).rem_euclid(count)) as usize];
         self.request_select_tab(next, cx);
     }
 

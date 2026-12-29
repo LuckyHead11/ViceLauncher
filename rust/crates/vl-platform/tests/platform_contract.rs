@@ -65,6 +65,20 @@ fn platform_capabilities_match_the_target_os() {
             }
         );
     }
+    #[cfg(target_os = "macos")]
+    {
+        assert_eq!(current_os(), Os::MacOs);
+        assert_eq!(
+            capabilities(),
+            Capabilities {
+                os: Os::MacOs,
+                proton_launch: false,
+                steam_shortcuts: false,
+                xinput: false,
+                appimage_update: false,
+            }
+        );
+    }
     #[cfg(target_os = "linux")]
     {
         assert_eq!(current_os(), Os::Linux);

@@ -161,6 +161,11 @@ impl PortRow {
         self.platform.eq_ignore_ascii_case("linux")
     }
 
+    /// It has a build for Macs and nothing else.
+    pub fn mac_only(&self) -> bool {
+        self.platform.eq_ignore_ascii_case("macos")
+    }
+
     /// It has a build made for Linux, maybe next to one for Windows.
     pub fn is_native_linux(&self) -> bool {
         self.linux_only()
@@ -244,7 +249,12 @@ impl PortsSnapshot {
         assets: Option<&AssetLayout>,
     ) -> Self {
         let workspace = workspace_path(local_root, settings);
-        let cache = read_watch_cache(local_root);
+        // PortWatch measures ports for Windows and Linux, so on a Mac the list is our own.
+        let cache = if crate::mac::ON_MAC {
+            Default::default()
+        } else {
+            read_watch_cache(local_root)
+        };
         let claims = read_claims(local_root);
 
         // The list is exactly the PortWatch front-page list (top ten builds, with runners/
@@ -257,7 +267,7 @@ impl PortsSnapshot {
             _ => Vec::new(),
         };
         let live = !rows.is_empty();
-        if !live {
+        if !live && !crate::mac::ON_MAC {
             rows = fallback_portwatch(assets, &claims, catalog);
         }
         let installed = installed_port_ids(&workspace);
@@ -569,6 +579,13 @@ pub fn workspace_path(local_root: &Path, settings: &Settings) -> PathBuf {
     if let Some(root) = settings.workspace_root() {
         return PathBuf::from(root);
     }
+    // The build tools of some Mac ports stop at the space in "Application Support".
+    #[cfg(target_os = "macos")]
+    if local_root == vl_platform::app_local_root()
+        && let Some(home) = std::env::var_os("HOME").filter(|home| !home.is_empty())
+    {
+        return PathBuf::from(home).join("ViceLauncher").join("ports");
+    }
     #[cfg(target_os = "windows")]
     if let Some(game) = settings.game_folder()
         && let Some(std::path::Component::Prefix(prefix)) = Path::new(game).components().next()
@@ -686,6 +703,7 @@ fn utc_date_label(seconds: i64) -> String {
     format!("{year:04}-{month:02}-{day:02}")
 }
 
+#[derive(Default)]
 pub(crate) struct WatchCache {
     pub(crate) tracker: Option<Value>,
     pub(crate) community: Option<Value>,

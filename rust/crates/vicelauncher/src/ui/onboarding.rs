@@ -40,6 +40,22 @@ pub enum OnboardingStep {
 }
 
 impl OnboardingStep {
+    /// Mac ports read controllers by themselves, so there is nothing to turn on there.
+    #[cfg(target_os = "macos")]
+    pub const ALL: [Self; 11] = [
+        Self::Language,
+        Self::Welcome,
+        Self::Tour,
+        Self::Folders,
+        Self::Saves,
+        Self::Runtime,
+        Self::Check,
+        Self::Privacy,
+        Self::Theme,
+        Self::Accessibility,
+        Self::Features,
+    ];
+    #[cfg(not(target_os = "macos"))]
     pub const ALL: [Self; 12] = [
         Self::Language,
         Self::Welcome,
@@ -56,20 +72,10 @@ impl OnboardingStep {
     ];
 
     pub fn index(self) -> usize {
-        match self {
-            Self::Language => 0,
-            Self::Welcome => 1,
-            Self::Tour => 2,
-            Self::Folders => 3,
-            Self::Saves => 4,
-            Self::Runtime => 5,
-            Self::Check => 6,
-            Self::Controller => 7,
-            Self::Privacy => 8,
-            Self::Theme => 9,
-            Self::Accessibility => 10,
-            Self::Features => 11,
-        }
+        Self::ALL
+            .iter()
+            .position(|step| *step == self)
+            .unwrap_or_default()
     }
 
     pub fn total(self) -> usize {
@@ -3001,8 +3007,8 @@ impl LauncherApp {
         let asking = state.privacy_ask;
         let selected = state.selected_count();
         let key = event.keystroke.key.as_str();
-        let ctrl = event.keystroke.modifiers.control;
-        let alt = event.keystroke.modifiers.alt;
+        let ctrl = super::app::shortcut_key(&event.keystroke.modifiers);
+        let alt = super::app::alt_blocks(&event.keystroke.modifiers);
 
         match key {
             "escape" => {

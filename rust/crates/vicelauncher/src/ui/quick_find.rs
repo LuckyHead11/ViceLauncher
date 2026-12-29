@@ -303,6 +303,9 @@ impl LauncherApp {
             ("Statistics", "icons/chart.svg", Tab::Statistics),
             ("Settings", "icons/sliders.svg", Tab::Settings),
         ] {
+            if !tab.is_shown() {
+                continue;
+            }
             add(
                 2,
                 "page tab open go",
@@ -361,14 +364,17 @@ impl LauncherApp {
 
     pub(super) fn quick_find_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
         let count = self.quick_hits().len();
-        let paste = event.keystroke.modifiers.control && event.keystroke.key == "v";
+        let paste =
+            super::app::shortcut_key(&event.keystroke.modifiers) && event.keystroke.key == "v";
         let pasted = paste
             .then(|| cx.read_from_clipboard().and_then(|item| item.text()))
             .flatten();
         let Some(find) = self.quick_find.as_mut() else {
             return;
         };
-        let modified = event.keystroke.modifiers.control != event.keystroke.modifiers.alt;
+        let modifiers = &event.keystroke.modifiers;
+        // AltGr arrives as Ctrl+Alt and types a character.
+        let modified = super::app::shortcut_key(modifiers) != super::app::alt_blocks(modifiers);
         match event.keystroke.key.as_str() {
             "escape" => self.quick_find = None,
             "up" => find.selected = find.selected.checked_sub(1).unwrap_or(count.max(1) - 1),
