@@ -42,6 +42,7 @@ pub mod save_manager;
 pub mod save_progress;
 pub mod saves_ops;
 pub mod score;
+mod self_replace;
 pub mod selftest;
 pub mod session_shots;
 pub mod sessions;

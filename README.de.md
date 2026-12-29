@@ -254,8 +254,8 @@ Wähle dann einen Port, drücke **Installieren** und danach **Spielen**. Der ers
 ## Aktualisieren
 
 - **Ports** zeigen eine Taste zum Aktualisieren mit den Versionshinweisen. **Einstellungen, Updates** kann regelmäßig prüfen und sie für dich aktualisieren.
-- **Der unter Windows installierte Launcher und das AppImage** aktualisieren sich selbst und starten danach die neue Version. Ein großes Update zeigt die Änderungen auf einer ganzen Seite, eine Fehlerbehebung in einem kleinen Fenster.
-- **Das portable Zip, `.deb`, `.rpm` und das Tarball** tun das nicht. Lade das neue Paket und installiere es genauso.
+- **Der unter Windows installierte Launcher, das portable Zip, das AppImage und das Tarball** aktualisieren sich selbst und starten danach die neue Version. Ein großes Update zeigt die Änderungen auf einer ganzen Seite, eine Fehlerbehebung in einem kleinen Fenster.
+- **Die Pakete `.deb` und `.rpm`** tun das nicht. Lade das neue Paket und installiere es genauso.
 
 Du kommst von 2.6 oder älter? Einstellungen, Ports und Spielstände werden aus denselben Ordnern gelesen wie zuvor.
 

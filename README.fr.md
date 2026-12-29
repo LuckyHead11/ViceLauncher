@@ -254,8 +254,8 @@ Choisissez ensuite un portage, appuyez sur **Installer**, puis sur **Jouer**. Le
 ## Mise à jour
 
 - **Les portages** affichent un bouton de mise à jour avec les notes de version. **Paramètres, Mises à jour** peut vérifier régulièrement et les mettre à jour pour vous.
-- **Le lanceur installé sous Windows et l’AppImage** se mettent à jour seuls et ouvrent ensuite la nouvelle version. Une mise à jour majeure montre les changements en pleine page, un correctif dans une petite fenêtre.
-- **Le zip portable, `.deb`, `.rpm` et le tarball** ne le font pas. Téléchargez le nouveau paquet et installez-le de la même façon.
+- **Le lanceur installé sous Windows, le zip portable, l’AppImage et le tarball** se mettent à jour seuls et ouvrent ensuite la nouvelle version. Une mise à jour majeure montre les changements en pleine page, un correctif dans une petite fenêtre.
+- **Les paquets `.deb` et `.rpm`** ne le font pas. Téléchargez le nouveau paquet et installez-le de la même façon.
 
 Vous venez de la 2.6 ou plus ancienne ? Réglages, portages et sauvegardes sont lus dans les mêmes dossiers qu’avant.
 

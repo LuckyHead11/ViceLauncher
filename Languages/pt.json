@@ -4253,6 +4253,12 @@
     "Vendor:": "Vendor:",
     "{vendor} GPU": "{vendor} GPU"
   },
+  "self_replace": {
+    "the package has no ViceLauncher in it": "o pacote não contém o ViceLauncher",
+    "the new version does not run on this PC: {error}": "a nova versão não funciona neste PC: {error}",
+    "the new version does not run on this PC": "a nova versão não funciona neste PC",
+    "the program has no folder": "o programa não tem pasta"
+  },
   "sessions": {
     "Every play is kept here: frame times, the time in each band, memory and what the build reported.": "Cada partida fica aqui: tempos de quadro, tempo em cada faixa, memória e o que a versão relatou.",
     "Nothing kept yet. Play a port and its report lands here.": "Nada ainda. Jogue um port e o relatório aparece aqui.",
