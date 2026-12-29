@@ -28,6 +28,7 @@ use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use tokio::sync::OnceCell;
 #[cfg(target_os = "windows")]
 use tokio::time::timeout;
 #[cfg(target_os = "windows")]
@@ -134,9 +135,18 @@ impl Switch2Source {
             .name("vl-switch2-ble".to_owned())
             .spawn(move || match ble_runtime() {
                 Ok(runtime) => runtime.block_on(async {
+                    // One for every try. On Linux each manager opens a connection to the system
+                    // bus that btleplug does not close again, and a user only gets so many.
+                    let manager = OnceCell::new();
                     // Bluetooth may be off or still starting: keep trying until it answers.
                     while !thread_stop.load(Ordering::SeqCst) {
-                        run_ble(thread_shared.clone(), link.clone(), thread_stop.clone()).await;
+                        run_ble(
+                            &manager,
+                            thread_shared.clone(),
+                            link.clone(),
+                            thread_stop.clone(),
+                        )
+                        .await;
                         for _ in 0..10 {
                             if thread_stop.load(Ordering::SeqCst) {
                                 break;
@@ -296,8 +306,13 @@ fn may_power_on() -> bool {
     cfg!(target_os = "linux") && !ASKED.swap(true, Ordering::SeqCst)
 }
 
-async fn run_ble(shared: Arc<Mutex<SharedBle>>, link: Arc<PairLink>, stop: Arc<AtomicBool>) {
-    let manager = match Manager::new().await {
+async fn run_ble(
+    manager: &OnceCell<Manager>,
+    shared: Arc<Mutex<SharedBle>>,
+    link: Arc<PairLink>,
+    stop: Arc<AtomicBool>,
+) {
+    let manager = match manager.get_or_try_init(Manager::new).await {
         Ok(manager) => manager,
         Err(error) => {
             set_note(&shared, format!("Bluetooth LE is unavailable: {error}"));
