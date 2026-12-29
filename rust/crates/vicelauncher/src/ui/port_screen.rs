@@ -59,6 +59,7 @@ impl LauncherApp {
         self.tools = None;
         self.save_manager = None;
         self.find_view = None;
+        self.layout_view = None;
         self.search_target = None;
         self.open_dropdown = None;
         self.launch_menu = None;
@@ -88,6 +89,7 @@ impl LauncherApp {
             || self.tools.is_some()
             || self.save_manager.is_some()
             || self.find_view.is_some()
+            || self.layout_view.is_some()
     }
 }
 

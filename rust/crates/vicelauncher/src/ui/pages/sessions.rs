@@ -68,7 +68,7 @@ fn big(text: impl Into<SharedString>, p: &Palette) -> Div {
         .whitespace_nowrap()
 }
 
-fn fps_text(value: f64) -> String {
+pub(in crate::ui) fn fps_text(value: f64) -> String {
     if value > 0.0 {
         format!("{value:.0} fps")
     } else {
@@ -98,7 +98,7 @@ fn hoverable(id: &str, chart: AnyElement, columns: Vec<String>, p: &Palette) -> 
 }
 
 /// Play time, one bar per day or week.
-pub(super) fn play_bars(buckets: &[PlayBucket], height: f32, p: &Palette) -> Div {
+pub(in crate::ui) fn play_bars(buckets: &[PlayBucket], height: f32, p: &Palette) -> Div {
     let most = buckets
         .iter()
         .map(|bucket| bucket.seconds)
@@ -569,37 +569,7 @@ fn fps_trend(
     p: &Palette,
 ) -> Option<Div> {
     let group = groups.first()?;
-    let mut runs: Vec<&SessionReport> = reports
-        .iter()
-        .filter(|report| report.port_id == group.port_id && report.avg_fps > 0.0)
-        .collect();
-    if runs.len() < 2 {
-        return None;
-    }
-    runs.sort_by(|a, b| a.started.total_cmp(&b.started));
-    let peak = runs.iter().map(|run| run.avg_fps).fold(0.0, f64::max);
-    let last = runs.len() - 1;
-    let chart = chart_element(ChartSpec {
-        // Half a column in, so every point sits in the middle of the column that names it.
-        points: runs
-            .iter()
-            .enumerate()
-            .map(|(index, run)| (index as f64 + 0.5, run.avg_fps))
-            .collect(),
-        span: runs.len() as f64,
-        max: (peak * 1.15).max(10.0),
-        height: 150.0,
-        stroke: widgets::chart_ink(p),
-        grid: p.line,
-        reference: None,
-        average: None,
-        low: None,
-        marks: Vec::new(),
-    });
-    let names = runs
-        .iter()
-        .map(|run| format!("{}: {:.0} fps on average", run.started_short, run.avg_fps))
-        .collect();
+    let body = trend_body(reports, &group.port_id, 150.0, p)?;
     Some(
         widgets::panel_card(p, 16.0)
             .flex_1()
@@ -611,20 +581,84 @@ fn fps_trend(
             .child(widgets::eyebrow("AVERAGE FPS, RUN BY RUN", p))
             .child(
                 div()
-                    .flex()
-                    .justify_between()
-                    .gap(px(8.0))
+                    .truncate()
                     .text_size(px(13.0))
+                    .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(p.text))
-                    .child(
-                        div()
-                            .min_w(px(0.0))
-                            .truncate()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(group.name.clone()),
-                    )
-                    .child(format!("latest {}", fps_text(runs[last].avg_fps))),
+                    .child(group.name.clone()),
             )
+            .child(body),
+    )
+}
+
+/// The runs of one port as a line; `None` with fewer than two measured ones.
+pub(in crate::ui) fn trend_body(
+    reports: &[SessionReport],
+    port_id: &str,
+    height: f32,
+    p: &Palette,
+) -> Option<Div> {
+    let mut runs: Vec<&SessionReport> = reports
+        .iter()
+        .filter(|report| report.port_id.eq_ignore_ascii_case(port_id) && report.avg_fps > 0.0)
+        .collect();
+    if runs.len() < 2 {
+        return None;
+    }
+    runs.sort_by(|a, b| a.started.total_cmp(&b.started));
+    let peak = runs
+        .iter()
+        .map(|run| run.avg_fps.max(run.generated_fps))
+        .fold(0.0, f64::max);
+    let last = runs.len() - 1;
+    // Half a column in, so every point sits in the middle of the column that names it.
+    let points = |value: fn(&SessionReport) -> f64| -> Vec<(f64, f64)> {
+        runs.iter()
+            .enumerate()
+            .map(|(index, run)| (index as f64 + 0.5, value(run)))
+            .collect()
+    };
+    let (span, max) = (runs.len() as f64, (peak * 1.15).max(10.0));
+    let chart = chart_element(ChartSpec {
+        points: points(|run| run.avg_fps),
+        span,
+        max,
+        height,
+        stroke: widgets::chart_ink(p),
+        grid: p.line,
+        reference: None,
+        average: None,
+        low: None,
+        marks: Vec::new(),
+    });
+    let made = runs.iter().any(|run| run.generated_fps >= 0.5);
+    let chart = if made {
+        with_dashed(chart, points(|run| run.generated_fps), span, max, p.warn)
+    } else {
+        chart
+    };
+    let names = runs
+        .iter()
+        .map(|run| {
+            let own = format!("{}: {:.0} fps on average", run.started_short, run.avg_fps);
+            if run.generated_fps >= 0.5 {
+                format!("{own} and {:.0} generated frames", run.generated_fps)
+            } else {
+                own
+            }
+        })
+        .collect();
+    Some(
+        div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(px(8.0))
+            .child(if made {
+                frame_legend(runs[last].avg_fps, runs[last].generated_fps, p)
+            } else {
+                widgets::meta_text(format!("latest {}", fps_text(runs[last].avg_fps)), p)
+            })
             .child(hoverable("fps-trend", chart, names, p))
             .child(
                 div()
@@ -637,7 +671,7 @@ fn fps_trend(
 }
 
 /// The word and its colour for how even a run was.
-fn steadiness_tag(report: &SessionReport, p: &Palette) -> Option<Div> {
+pub(in crate::ui) fn steadiness_tag(report: &SessionReport, p: &Palette) -> Option<Div> {
     let steady = sessions::steadiness(report)?;
     let color = match steady {
         Steadiness::Smooth => p.success,
@@ -665,6 +699,19 @@ fn frame_points(report: &SessionReport) -> Vec<(f64, f64)> {
         .collect()
 }
 
+/// The generated frames over time, or nothing for a session without any.
+fn generated_points(report: &SessionReport) -> Vec<(f64, f64)> {
+    if report.samples.iter().all(|sample| sample.generated < 0.5) {
+        return Vec::new();
+    }
+    report
+        .samples
+        .iter()
+        .filter(|sample| sample.at.is_finite() && sample.generated.is_finite())
+        .map(|sample| (sample.at, sample.generated))
+        .collect()
+}
+
 fn session_row(
     app: &LauncherApp,
     report: &SessionReport,
@@ -673,14 +720,21 @@ fn session_row(
 ) -> gpui::Stateful<Div> {
     let key = report.key.clone();
     let points = frame_points(report);
-    let peak = points.iter().map(|&(_, fps)| fps).fold(0.0, f64::max);
+    let generated = generated_points(report);
+    let peak = points
+        .iter()
+        .chain(&generated)
+        .map(|&(_, fps)| fps)
+        .fold(0.0, f64::max);
     let line = div().flex_none().w(px(110.0)).h(px(36.0));
     let line = if points.len() >= 2 {
         let end = points.last().map_or(0.0, |&(at, _)| at);
-        line.child(chart_element(ChartSpec {
+        let span = report.seconds.max(end).max(1.0);
+        let max = (peak * 1.08).max(10.0);
+        let chart = chart_element(ChartSpec {
             points,
-            span: report.seconds.max(end).max(1.0),
-            max: (peak * 1.08).max(10.0),
+            span,
+            max,
             height: 36.0,
             stroke: widgets::chart_ink(p),
             grid: p.panel,
@@ -688,7 +742,8 @@ fn session_row(
             average: None,
             low: None,
             marks: Vec::new(),
-        }))
+        });
+        line.child(with_dashed(chart, generated, span, max, p.warn))
     } else {
         line.flex()
             .items_center()
@@ -1015,6 +1070,17 @@ fn overlay(
         low: None,
         marks: Vec::new(),
     });
+    with_dashed(under, two, span, max, colors.1)
+}
+
+/// The chart with a second, dashed line on the same scales.
+fn with_dashed(
+    chart: AnyElement,
+    points: Vec<(f64, f64)>,
+    span: f64,
+    max: f64,
+    color: u32,
+) -> AnyElement {
     let over = canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
@@ -1026,17 +1092,16 @@ fn overlay(
                         px(height - 1.0 - (y / max) as f32 * (height - 2.0)),
                     )
             };
-            let mut points = two.iter();
-            let Some(start) = points.next().filter(|_| two.len() >= 2) else {
+            if points.len() < 2 {
                 return;
-            };
+            }
             let mut line = PathBuilder::stroke(px(2.0)).dash_array(&[px(6.0), px(3.0)]);
-            line.move_to(at(start));
-            for next in points {
+            line.move_to(at(&points[0]));
+            for next in &points[1..] {
                 line.line_to(at(next));
             }
             if let Ok(path) = line.build() {
-                window.paint_path(path, rgb(colors.1));
+                window.paint_path(path, rgb(color));
             }
         },
     )
@@ -1047,9 +1112,46 @@ fn overlay(
     div()
         .relative()
         .w_full()
-        .child(under)
+        .child(chart)
         .child(over)
         .into_any_element()
+}
+
+/// Names the two lines of a chart that shows generated frames beside the game's own.
+pub(in crate::ui) fn frame_legend(fps: f64, generated: f64, p: &Palette) -> Div {
+    let mark = |color: u32, parts: usize| {
+        let mut mark = div().flex_none().w(px(20.0)).flex().justify_between();
+        for _ in 0..parts {
+            mark = mark.child(
+                div()
+                    .w(px(if parts == 1 { 20.0 } else { 8.0 }))
+                    .h(px(4.0))
+                    .rounded(px(2.0))
+                    .bg(rgb(color)),
+            );
+        }
+        mark
+    };
+    let entry = |mark: Div, text: String| {
+        div()
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .child(mark)
+            .child(widgets::meta_text(text, p))
+    };
+    div()
+        .flex()
+        .flex_wrap()
+        .gap(px(16.0))
+        .child(entry(
+            mark(widgets::chart_ink(p), 1),
+            format!("FPS {fps:.0}"),
+        ))
+        .child(entry(
+            mark(p.warn, 2),
+            format!("Generated frames {generated:.0}"),
+        ))
 }
 
 fn render_compare(
@@ -1175,6 +1277,17 @@ fn render_compare(
             fps_text(second.avg_fps),
             more(first.avg_fps, second.avg_fps),
         ))
+        .when(
+            first.generated_fps.max(second.generated_fps) >= 0.5,
+            |table| {
+                table.child(line(
+                    "Generated frames",
+                    fps_text(first.generated_fps),
+                    fps_text(second.generated_fps),
+                    None,
+                ))
+            },
+        )
         .child(line(
             "Slowest 1%",
             fps_text(first.low1_fps),
@@ -1261,36 +1374,50 @@ fn peak_text(peak: f64) -> String {
     sessions::optional_decimal_text(peak)
 }
 
-fn chart_block(report: &SessionReport, p: &Palette) -> Div {
+pub(in crate::ui) fn chart_block(report: &SessionReport, height: f32, p: &Palette) -> Div {
     let points = frame_points(report);
     if points.len() < 2 {
         return div()
             .w_full()
-            .h(px(128.0))
+            .h(px(height.min(128.0)))
             .flex()
             .items_center()
             .justify_center()
             .child(widgets::meta_text("No FPS data in this session", p));
     }
+    let generated = generated_points(report);
     let peak = points.iter().map(|&(_, fps)| fps).fold(0.0, f64::max);
+    let highest = generated.iter().map(|&(_, fps)| fps).fold(peak, f64::max);
     let end = points.last().map_or(0.0, |&(at, _)| at);
     let span = report.seconds.max(end).max(1.0);
+    let max = (highest * 1.08).max(10.0);
     // Each column names the reading nearest to its middle.
     const COLUMNS: usize = 90;
     let names = (0..COLUMNS)
         .filter_map(|index| {
             let middle = (index as f64 + 0.5) / COLUMNS as f64 * span;
-            points
+            report
+                .samples
                 .iter()
-                .min_by(|a, b| (a.0 - middle).abs().total_cmp(&(b.0 - middle).abs()))
-                .map(|&(at, fps)| format!("{}: {fps:.0} fps", sessions::clock_text(at)))
+                .min_by(|a, b| (a.at - middle).abs().total_cmp(&(b.at - middle).abs()))
+                .map(|sample| {
+                    let time = sessions::clock_text(sample.at);
+                    if generated.is_empty() {
+                        format!("{time}: {:.0} fps", sample.fps)
+                    } else {
+                        format!(
+                            "{time}: {:.0} fps and {:.0} generated frames",
+                            sample.fps, sample.generated
+                        )
+                    }
+                })
         })
         .collect();
     let chart = chart_element(ChartSpec {
         points,
         span,
-        max: (peak * 1.08).max(10.0),
-        height: 220.0,
+        max,
+        height,
         stroke: widgets::chart_ink(p),
         grid: p.line,
         reference: Some((report.median_fps, widgets::chart_ink(p), 0.95)),
@@ -1298,6 +1425,9 @@ fn chart_block(report: &SessionReport, p: &Palette) -> Div {
         low: Some((report.low1_fps, p.danger, 150.0 / 255.0)),
         marks: report.shot_seconds.clone(),
     });
+    let legend =
+        (!generated.is_empty()).then(|| frame_legend(report.avg_fps, report.generated_fps, p));
+    let chart = with_dashed(chart, generated, span, max, p.warn);
     let marks = match report.shot_seconds.len() {
         0 => String::new(),
         1 => "1 screenshot, marked at the bottom".to_owned(),
@@ -1308,6 +1438,7 @@ fn chart_block(report: &SessionReport, p: &Palette) -> Div {
         .flex()
         .flex_col()
         .gap(px(4.0))
+        .children(legend)
         .child(
             div()
                 .flex()
@@ -1736,7 +1867,7 @@ fn render_detail(
     }
     if !report.has_frames() {
         caveats.push(
-            "The launcher could not read the frames and this build did not print frame times, so only the time, memory and notes are here."
+            "The launcher could not read the frames and this build did not print frame times, so only the time, memory and notes are here. The frame counter in Settings, Runtime reads the frames of every port."
                 .to_owned(),
         );
     }
@@ -1756,7 +1887,7 @@ fn render_detail(
         .px(px(16.0))
         .pt(px(8.0))
         .pb(px(12.0))
-        .child(chart_block(report, p));
+        .child(chart_block(report, 220.0, p));
     let fps_sub = report.has_frames().then(|| {
         format!(
             "average {:.1} fps · the slowest 1% ran at {:.1} fps",

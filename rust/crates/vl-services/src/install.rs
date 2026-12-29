@@ -223,6 +223,8 @@ struct InstallLog<'a> {
     clean: usize,
     /// Why a download could not be checked for viruses.
     unchecked: Option<String>,
+    /// Takes what an update replaces, to go back to it later.
+    keeper: Option<crate::previous::Keeper>,
 }
 
 /// A line in which cargo or git says how far it is: percent and what it is doing.
@@ -273,6 +275,7 @@ impl<'a> InstallLog<'a> {
             builds: Cell::new(false),
             clean: 0,
             unchecked: None,
+            keeper: None,
         }
     }
 
@@ -674,6 +677,10 @@ pub fn install_with_result(
     }
 
     log.line(format!("Installing {id} from {}", recipe.repo.trim()));
+    if was_runnable && crate::store::own_copy(settings, id).is_none() {
+        let port = crate::store::port_dir(local_root, settings, id);
+        log.keeper = crate::previous::Keeper::new(port, &recipe, &state);
+    }
     let game_root = game_root.expect("validated above");
     let game_root_raw = game_folder_raw.expect("validated above");
 
@@ -691,6 +698,11 @@ pub fn install_with_result(
     match result {
         Ok(outcome) => {
             let snapshot = outcome.snapshot;
+            if let Some(keeper) = log.keeper.take()
+                && let Err(error) = keeper.finish(outcome.installed_ref.as_deref().unwrap_or(""))
+            {
+                log.line(format!("The version before this one was not kept: {error}"));
+            }
             update_state(
                 local_root,
                 settings,
@@ -727,6 +739,7 @@ pub fn install_with_result(
                         "scanNote",
                         log.unchecked.clone().map_or(Value::Null, Value::String),
                     ),
+                    (crate::previous::LEFT, Value::Null),
                 ],
             )?;
             if let (Some(own), Some(version)) = (
@@ -761,6 +774,13 @@ pub fn install_with_result(
             Ok(result)
         }
         Err(error) => {
+            if let Some(keeper) = log.keeper.take()
+                && let Err(error) = keeper.roll_back()
+            {
+                log.line(format!(
+                    "The version from before could not be put back: {error}"
+                ));
+            }
             let cancelled = cancel.is_cancelled();
             let error = if cancelled {
                 INSTALL_CANCELLED.to_owned()
@@ -999,16 +1019,24 @@ count_text(result.symlinked, "file")));
     let mut release = InstallRelease::default();
     log.stage(10.0, if builds { 25.0 } else { 75.0 });
     let (installed_ref, ref_kind) = match kind {
-        "url" => (
-            Some(install_url(local_root, settings, port_id, recipe, log)?),
-            "url".to_owned(),
-        ),
+        "url" => {
+            if builds && let Some(keeper) = &mut log.keeper {
+                keeper.keep_built(&app)?;
+            }
+            (
+                Some(install_url(local_root, settings, port_id, recipe, log)?),
+                "url".to_owned(),
+            )
+        }
         "release" => {
             let installed = install_release(local_root, settings, port_id, recipe, log)?;
             release = installed.release;
             (Some(installed.installed_ref), "release".to_owned())
         }
         "git" => {
+            if let Some(keeper) = &mut log.keeper {
+                keeper.keep_checkout(&app)?;
+            }
             install_git(local_root, settings, port_id, recipe, log)?;
             // What an earlier build left in target came from source that was checked then.
             for entry in fs::read_dir(&app).into_iter().flatten().flatten() {
@@ -1204,7 +1232,7 @@ fn install_url(
         unpack_port(local_root, settings, port_id, recipe, &file, &dest, log)?;
     } else {
         log.progress(None, format!("Placing {name}"));
-        place_single(&file, &dest, &name)?;
+        place_program(&file, &dest, &name, log)?;
     }
     Ok(newest.map_or_else(|| format!("board:{name}"), |(_, tag)| tag))
 }
@@ -1389,7 +1417,7 @@ fn install_release(
         // Under the name the recipe starts, also when the release names it otherwise.
         let glob = recipe.source.asset.trim();
         let plain = !glob.contains(['*', '?', '|', '[']) && glob.to_lowercase().ends_with(".exe");
-        place_single(&file, &dest, if plain { glob } else { &file_name })?;
+        place_program(&file, &dest, if plain { glob } else { &file_name }, log)?;
     }
     Ok(ReleaseInstall {
         installed_ref: asset.tag,
@@ -1562,9 +1590,11 @@ fn unpack_port(
     let program = resolve_port_path(local_root, settings, port_id, &recipe.run.exe);
     // Folders of the player's own copy can hold files of theirs, so they are filled, not replaced.
     let own = crate::store::own_copy(settings, port_id).is_some();
-    let result = replacing_program(dest, program.as_deref(), || {
-        extract_flat(file, dest, own, log)
+    let mut keeper = log.keeper.take();
+    let result = replacing_program(dest, program.as_deref(), &mut keeper, |keeper| {
+        extract_flat(file, dest, own, keeper, log)
     });
+    log.keeper = keeper;
     crate::mods_actions::restore_port_files(local_root, settings, port_id, kept.as_deref());
     result
 }
@@ -1575,7 +1605,8 @@ fn unpack_port(
 fn replacing_program(
     dest: &Path,
     program: Option<&Path>,
-    unpack: impl FnOnce() -> Result<(), String>,
+    keeper: &mut Option<crate::previous::Keeper>,
+    unpack: impl FnOnce(&mut Option<crate::previous::Keeper>) -> Result<(), String>,
 ) -> Result<(), String> {
     let Some(program) = program.filter(|path| {
         path.extension()
@@ -1583,7 +1614,7 @@ fn replacing_program(
             && path.starts_with(dest)
             && path.is_file()
     }) else {
-        return unpack();
+        return unpack(keeper);
     };
     let aside = program.with_extension("exe.old");
     let _ = fs::remove_file(&aside);
@@ -1593,10 +1624,21 @@ fn replacing_program(
             program.display()
         )
     })?;
-    let result = unpack();
-    if program.is_file() {
+    let mut result = unpack(keeper);
+    if result.is_err()
+        && let Some(keeper) = keeper.take()
+        && let Err(error) = keeper.roll_back()
+    {
+        result = result.map_err(|first| format!("{first} {error}"));
+    }
+    let renamed = result.is_ok() && find_port_executable(dest, program).is_some();
+    if let Some(keeper) = keeper
+        && (program.is_file() || renamed)
+    {
+        keeper.keep_program(&aside, program)?;
+    } else if program.is_file() {
         let _ = fs::remove_file(&aside);
-    } else if result.is_err() || find_port_executable(dest, program).is_none() {
+    } else if !renamed {
         fs::rename(&aside, program).map_err(|error| format!("{}: {error}", program.display()))?;
     }
     result
@@ -1632,6 +1674,19 @@ fn bring_old_saves(
         Ok(()) => progress.log("Copied the saves of the older version."),
         Err(error) => progress.log(format!("The older saves were not copied: {error}")),
     }
+}
+
+/// Like [`place_single`], for the port itself: the file it replaces is kept.
+fn place_program(
+    file: &Path,
+    dest: &Path,
+    name: &str,
+    log: &mut InstallLog<'_>,
+) -> Result<(), String> {
+    if let Some(keeper) = &mut log.keeper {
+        keeper.set_aside(&dest.join(name))?;
+    }
+    place_single(file, dest, name)
 }
 
 fn place_single(file: &Path, dest: &Path, name: &str) -> Result<(), String> {
@@ -3125,6 +3180,7 @@ pub(crate) fn install_linux_dep(id: &str, progress: &Reporter) -> Result<(), Str
     match id {
         "git" => ensure_linux_tools(&["git".to_owned()], &mut log),
         "rust" => ensure_linux_rust(&mut log).map(|_| ()),
+        crate::deps::FRAMES => ensure_linux_tools(&["mangohud".to_owned()], &mut log),
         _ => Err(format!("unknown dependency: {id}")),
     }
     .map_err(|error| error.replace(", then press Retry install", ""))
@@ -3133,6 +3189,7 @@ pub(crate) fn install_linux_dep(id: &str, progress: &Reporter) -> Result<(), Str
 #[cfg(not(target_os = "windows"))]
 fn linux_tool_package(tool: &str, family: &str) -> Option<&'static str> {
     let (fedora, debian, arch, suse) = match tool {
+        "mangohud" => ("mangohud", "mangohud", "mangohud", "mangohud"),
         "cc" | "gcc" | "clang" => ("gcc", "gcc", "gcc", "gcc"),
         "git" => ("git", "git", "git", "git"),
         "c++" => ("gcc-c++", "g++", "gcc", "gcc-c++"),
@@ -4558,6 +4615,7 @@ fn extract_flat(
     zip_path: &Path,
     dest: &Path,
     merge: bool,
+    keeper: &mut Option<crate::previous::Keeper>,
     log: &mut InstallLog<'_>,
 ) -> Result<(), String> {
     log.cancel.check()?;
@@ -4680,7 +4738,9 @@ fn extract_flat(
                     .map_err(|error| format!("{}: {error}", target.display()))?;
                 continue;
             }
-            if fs::symlink_metadata(&target).is_ok() {
+            if let Some(keeper) = keeper {
+                keeper.set_aside(&target)?;
+            } else if fs::symlink_metadata(&target).is_ok() {
                 remove_path(&target)?;
             }
             if let Err(error) = fs::rename(&entry, &target) {
@@ -6598,7 +6658,7 @@ fn sync_shared_saves(
     }
 }
 
-fn copy_newer(from: &Path, to: &Path) -> Result<(), String> {
+pub(crate) fn copy_newer(from: &Path, to: &Path) -> Result<(), String> {
     let mut stack = vec![from.to_path_buf()];
     fs::create_dir_all(to).map_err(|error| format!("{}: {error}", to.display()))?;
     while let Some(dir) = stack.pop() {
@@ -7057,6 +7117,10 @@ pub fn launch(
     } else {
         (exe, args)
     };
+    #[cfg(not(target_os = "windows"))]
+    if settings.boolean(crate::frames::SETTING, true) {
+        crate::frames::prepare(&logs, &mut env);
+    }
     let report_env: Vec<(String, String)> = env
         .iter()
         .map(|(key, value)| (key.clone(), value.clone()))
@@ -7601,10 +7665,15 @@ fn find_port_executable(port: &Path, expected: &Path) -> Option<PathBuf> {
         "dotnet",
     ];
     let mut best: Option<(i32, u64, PathBuf)> = None;
-    // Windows' own programs in the port's Proton folder.
-    let prefix = port.join("compatdata");
+    // Windows' own programs in the port's Proton folder, and the version before this one.
+    let not_here = [
+        "compatdata",
+        crate::previous::FOLDER,
+        crate::previous::STAGE,
+    ]
+    .map(|folder| port.join(folder));
     for path in all_files(port) {
-        if path.starts_with(&prefix) {
+        if not_here.iter().any(|folder| path.starts_with(folder)) {
             continue;
         }
         if !path
@@ -9922,31 +9991,33 @@ mod tests {
         fs::write(game.join("GTA6.exe"), "a much larger file than any other").unwrap();
 
         // An unpack that fails, or brings no program, leaves the old one in place.
-        assert!(replacing_program(&app, Some(&program), || Err("no".to_owned())).is_err());
-        assert!(replacing_program(&app, Some(&program), || Ok(())).is_ok());
+        assert!(
+            replacing_program(&app, Some(&program), &mut None, |_| Err("no".to_owned())).is_err()
+        );
+        assert!(replacing_program(&app, Some(&program), &mut None, |_| Ok(())).is_ok());
         assert_eq!(fs::read_to_string(&program).unwrap(), "old");
 
         // One that is kept elsewhere is not the package's to replace.
         let elsewhere = port.join("other").join("launcher.exe");
         fs::create_dir_all(elsewhere.parent().unwrap()).unwrap();
         fs::write(&elsewhere, "mine").unwrap();
-        let seen = || {
+        let seen = |_: &mut Option<crate::previous::Keeper>| {
             assert!(elsewhere.is_file());
             Ok(())
         };
-        replacing_program(&app, Some(&elsewhere), seen).unwrap();
+        replacing_program(&app, Some(&elsewhere), &mut None, seen).unwrap();
         fs::remove_dir_all(port.join("other")).unwrap();
         // Proton's programs do not count as the port's.
         let prefix = port.join("compatdata").join("pfx");
         fs::create_dir_all(&prefix).unwrap();
         fs::write(prefix.join("larp.exe"), "wine").unwrap();
 
-        let unpack = || {
+        let unpack = |_: &mut Option<crate::previous::Keeper>| {
             fs::write(app.join("larp-engine.exe"), "new").unwrap();
             fs::write(app.join("crashreporter.exe"), "helper file").unwrap();
             Ok(())
         };
-        replacing_program(&app, Some(&program), unpack).unwrap();
+        replacing_program(&app, Some(&program), &mut None, unpack).unwrap();
         assert!(!program.exists());
         assert_eq!(
             find_port_executable(&port, Path::new("app\\larp.exe")),
@@ -10067,6 +10138,7 @@ mod tests {
             &zip,
             &dest,
             true,
+            &mut None,
             &mut InstallLog::new(&reporter, &log_path),
         )
         .unwrap();

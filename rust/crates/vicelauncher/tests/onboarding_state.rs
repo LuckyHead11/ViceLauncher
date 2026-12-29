@@ -80,10 +80,10 @@ fn new_state() -> (OnboardingState, PathBuf) {
 
 #[test]
 fn step_metadata_is_ordered_complete_and_round_trips() {
-    assert_eq!(OnboardingStep::ALL.len(), 11);
+    assert_eq!(OnboardingStep::ALL.len(), 12);
     for (index, step) in OnboardingStep::ALL.into_iter().enumerate() {
         assert_eq!(step.index(), index);
-        assert_eq!(step.total(), 11);
+        assert_eq!(step.total(), 12);
         assert!(!step.label().trim().is_empty());
         assert!(!step.title().trim().is_empty());
         assert!(!step.subtitle().trim().is_empty());
@@ -104,6 +104,7 @@ fn step_metadata_is_ordered_complete_and_round_trips() {
             OnboardingStep::Folders,
             OnboardingStep::Saves,
             OnboardingStep::Runtime,
+            OnboardingStep::Check,
             OnboardingStep::Controller,
             OnboardingStep::Privacy,
             OnboardingStep::Theme,
@@ -120,8 +121,9 @@ fn step_metadata_is_ordered_complete_and_round_trips() {
     assert_eq!(OnboardingStep::Welcome.next(), Some(OnboardingStep::Tour));
     assert_eq!(OnboardingStep::Folders.next(), Some(OnboardingStep::Saves));
     assert_eq!(OnboardingStep::Saves.next(), Some(OnboardingStep::Runtime));
+    assert_eq!(OnboardingStep::Runtime.next(), Some(OnboardingStep::Check));
     assert_eq!(
-        OnboardingStep::Runtime.next(),
+        OnboardingStep::Check.next(),
         Some(OnboardingStep::Controller)
     );
     assert_eq!(OnboardingStep::Privacy.next(), Some(OnboardingStep::Theme));
@@ -314,6 +316,8 @@ fn advance_and_back_are_animated_and_guarded() {
     assert!(state.advance());
     assert_eq!(state.step, OnboardingStep::Runtime);
     assert!(state.advance());
+    assert_eq!(state.step, OnboardingStep::Check);
+    assert!(state.advance());
     assert_eq!(state.step, OnboardingStep::Controller);
     assert!(state.advance());
     assert_eq!(state.step, OnboardingStep::Privacy);
@@ -430,12 +434,21 @@ fn an_updated_launcher_goes_through_setup_with_its_old_choices_filled_in() {
     assert!(state.news && !state.updated);
     assert_eq!(state.folders_problem(), None);
     assert!(state.advance());
+    assert_eq!(state.step, OnboardingStep::Check);
+    assert!(state.advance());
     assert_eq!(state.step, OnboardingStep::Saves);
-    assert!(!state.advance());
-    assert!(state.back());
+    assert!(state.at_end() && !state.advance());
+    assert!(state.back() && state.back());
     assert_eq!(state.step, OnboardingStep::Welcome);
-    state.only_saves();
-    assert!(!state.back());
+    state.only(OnboardingStep::Saves);
+    assert!(state.at_end() && !state.back());
+
+    // Whoever has seen the saves page before only gets the look at this PC.
+    settings.set("newsVersion", 1.into());
+    let mut state = OnboardingState::new(&root, &settings, &[], &[]);
+    assert!(state.news && state.advance());
+    assert_eq!(state.step, OnboardingStep::Check);
+    assert!(state.at_end() && !state.advance());
 
     settings.set("newsVersion", vl_services::onboarding::NEWS_VERSION.into());
     assert_eq!(vl_services::onboarding::setup_due(&settings), None);
@@ -450,6 +463,19 @@ fn a_new_launcher_keeps_the_first_run_words_and_checks() {
     assert!(state.advance());
     assert_eq!(state.title(), "Welcome to ViceLauncher");
     assert!(state.folders_problem().is_some());
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_skipped_setup_still_looks_at_the_pc() {
+    let (mut state, root) = new_state();
+    assert!(state.advance() && state.advance());
+    state.skip_to_check();
+    assert_eq!(state.step, OnboardingStep::Check);
+    assert!(state.at_end() && !state.advance());
+    assert!(state.back());
+    assert_eq!(state.step, OnboardingStep::Tour);
+    assert!(!state.at_end());
     let _ = fs::remove_dir_all(root);
 }
 

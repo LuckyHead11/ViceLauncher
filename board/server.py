@@ -30,6 +30,8 @@ VERSION = "3.0.9"
 
 ONLINE_WINDOW = 10 * 60      # seen in the last ten minutes
 PLAYING_WINDOW = 5 * 60      # and named a port in the last five
+# A port changes fast, so its verdict only counts the reviews of the last seven days.
+VERDICT_WINDOW = 7 * 86400
 BOARD_CACHE_SECONDS = 15
 SNAPSHOT_STEP = 15 * 60      # one point every quarter of an hour
 RETENTION = 30 * 86400       # a month of history, no more
@@ -883,12 +885,13 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
                (SELECT count(*) FROM install i
                  WHERE i.playing_port = p.id AND i.last_seen >= :online) AS online,
                (SELECT count(*) FROM review r WHERE r.port = p.id) AS reviews,
+               (SELECT count(*) FROM review r
+                 WHERE r.port = p.id AND r.created_at >= :cut) AS week_reviews,
                (SELECT avg(r.verdict) FROM review r
-                 WHERE r.port = p.id AND r.created_at >= :cut) AS recent_verdict,
-               (SELECT avg(r.verdict) FROM review r WHERE r.port = p.id) AS verdict
+                 WHERE r.port = p.id AND r.created_at >= :cut) AS verdict
           FROM port p
         """,
-        {"playing": playing_since, "online": online_since, "cut": now - 15 * 86400},
+        {"playing": playing_since, "online": online_since, "cut": now - VERDICT_WINDOW},
     ).fetchall()
 
     issues: dict[str, dict[str, int]] = {}
@@ -992,6 +995,7 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
             "playing": 0,
             "hours": round(hours_by_port.get(port_id, 0) / 3600, 1),
             "reviews": 0,
+            "week_reviews": 0,
             "verdict": None,
             "issues": {},
             "shipped": True,
@@ -1019,9 +1023,8 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
             "online": row["online"],
             "playing": row["playing"],
             "reviews": row["reviews"],
-            "verdict": round(row["recent_verdict"] if row["recent_verdict"] is not None
-                             else row["verdict"], 1)
-            if (row["recent_verdict"] is not None or row["verdict"] is not None) else None,
+            "week_reviews": row["week_reviews"],
+            "verdict": round(row["verdict"], 1) if row["verdict"] is not None else None,
             "issues": issues.get(port_id, {}),
             "last_review": last_review.get(port_id),
             "avg_fps": round(avg_fps[port_id], 1) if port_id in avg_fps else None,
@@ -1118,7 +1121,8 @@ def hardware_insights(rows: list) -> list[str]:
         if not card:
             continue
         item = by_gpu.setdefault(card, {"verdicts": [], "fps": []})
-        item["verdicts"].append(row["verdict"] or 0)
+        if row["verdict"]:
+            item["verdicts"].append(row["verdict"])
         if row["fps"] and row["fps"] > 1:
             item["fps"].append(row["fps"])
             port = by_port.setdefault(row["port"], {}).setdefault(card, [])
@@ -1128,7 +1132,7 @@ def hardware_insights(rows: list) -> list[str]:
              for card, v in by_gpu.items() if len(v["verdicts"]) >= 2]
     if rated:
         card, average, n = max(rated, key=lambda item: (item[1], item[2]))
-        out.append(f"{card} reports the best verdict so far: {average:.1f} of 5 over {n} reviews.")
+        out.append(f"{card} reports the best verdict this week: {average:.1f} of 5 over {n} reviews.")
 
     fast = [(card, _mean(v["fps"]), len(v["fps"]))
             for card, v in by_gpu.items() if v["fps"]]
@@ -1181,7 +1185,7 @@ def gpu_family(name: str) -> str:
     return "Other"
 
 
-def hardware(conn: sqlite3.Connection) -> dict:
+def hardware(conn: sqlite3.Connection, now: int | None = None) -> dict:
     """Every sharing launcher's machine: which GPU and CPU run the most ports, and how they did."""
     machines = conn.execute(
         "SELECT id, os, cpu, ram_gb, gpu FROM install WHERE gpu <> '' OR cpu <> ''").fetchall()
@@ -1191,7 +1195,8 @@ def hardware(conn: sqlite3.Connection) -> dict:
         machine_ports.setdefault(row["install_id"], set()).add(row["port"])
 
     reviews = conn.execute(
-        "SELECT port, gpu, cpu, verdict, fps, resolution FROM review").fetchall()
+        "SELECT port, gpu, cpu, CASE WHEN created_at >= ? THEN verdict END AS verdict, fps,"
+        " resolution FROM review", ((now or int(time.time())) - VERDICT_WINDOW,)).fetchall()
 
     def review_stats(field: str) -> dict:
         found: dict[str, dict] = {}
@@ -1200,8 +1205,9 @@ def hardware(conn: sqlite3.Connection) -> dict:
             if not name:
                 continue
             item = found.setdefault(name, {"n": 0, "sum": 0, "fps": []})
-            item["n"] += 1
-            item["sum"] += row["verdict"] or 0
+            if row["verdict"]:
+                item["n"] += 1
+                item["sum"] += row["verdict"]
             if row["fps"]:
                 item["fps"].append(row["fps"])
         return found
@@ -1267,7 +1273,8 @@ def hardware(conn: sqlite3.Connection) -> dict:
     for row in reviews:
         name = gpu_family(row["gpu"])
         item = families_found.setdefault(name, {"name": name, "machines": 0, "verdict": [], "fps": []})
-        item["verdict"].append(row["verdict"] or 0)
+        if row["verdict"]:
+            item["verdict"].append(row["verdict"])
         if row["fps"] and row["fps"] > 1:
             item["fps"].append(row["fps"])
     families = [
@@ -1389,7 +1396,8 @@ def reviews_summary(conn: sqlite3.Connection, now: int) -> dict:
     total = conn.execute("SELECT count(*) FROM review").fetchone()[0]
 
     verdict = {str(score): 0 for score in range(1, 6)}
-    for row in conn.execute("SELECT verdict, count(*) AS n FROM review GROUP BY verdict"):
+    for row in conn.execute("SELECT verdict, count(*) AS n FROM review WHERE created_at >= ?"
+                            " GROUP BY verdict", (now - VERDICT_WINDOW,)):
         verdict[str(row["verdict"])] = row["n"]
 
     today = now // 86400
@@ -1908,21 +1916,24 @@ def port_detail(conn: sqlite3.Connection, port: str, now: int) -> dict:
             name = key(row)
             if not name:
                 continue
-            item = found.setdefault(name, {"name": name, "reviews": 0, "sum": 0, "fps": [],
-                                           "last": 0})
+            item = found.setdefault(name, {"name": name, "reviews": 0, "rated": 0, "sum": 0,
+                                           "fps": [], "last": 0})
             item["reviews"] += 1
-            item["sum"] += row["verdict"]
+            if row["created_at"] >= now - VERDICT_WINDOW:
+                item["rated"] += 1
+                item["sum"] += row["verdict"]
             item["last"] = max(item["last"], row["created_at"])
             if row["fps"] and row["fps"] > 1:
                 item["fps"].append(row["fps"])
-        return [{"name": i["name"], "reviews": i["reviews"],
-                 "verdict": round(i["sum"] / i["reviews"], 1),
+        return [{"name": i["name"], "reviews": i["reviews"], "rated": i["rated"],
+                 "verdict": round(i["sum"] / i["rated"], 1) if i["rated"] else None,
                  "fps": round(_mean(i["fps"]), 1) if i["fps"] else None, "last": i["last"]}
                 for i in found.values()]
 
     verdict = {str(score): 0 for score in range(1, 6)}
     for row in rows:
-        verdict[str(row["verdict"])] = verdict.get(str(row["verdict"]), 0) + 1
+        if row["created_at"] >= now - VERDICT_WINDOW:
+            verdict[str(row["verdict"])] = verdict.get(str(row["verdict"]), 0) + 1
     # A slot the board recorded without this port in it is a zero.
     grid = week_grid(conn.execute(
         "SELECT s.at AS at, coalesce(p.playing, 0) AS n FROM snapshot s"

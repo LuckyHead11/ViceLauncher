@@ -124,6 +124,7 @@ fn toggle_row(
             "autoSaveBefore" => "Before each Play",
             "autoSaveAfter" => "After each session",
             "sessionReports" => "Keep a report of every play session",
+            vl_services::frames::SETTING => "Measure the frame rate of every port",
             "sessionSystem" => "Sample CPU, RAM and VRAM during a session",
             "sessionScreenshots" => "Take screenshots while a port runs",
             "proxyEnabled" => "Use a proxy for the launcher's HTTP and HTTPS traffic",
@@ -1040,6 +1041,40 @@ fn page_appearance(
             p, cx,
         ));
 
+    let arrange =
+        |id: &'static str, icon, label: &'static str, page, cx: &mut Context<LauncherApp>| {
+            widgets::secondary_icon_button(id, icon, label, p)
+                .on_click(cx.listener(move |this, _, _, cx| this.edit_layout(page, cx)))
+                .pad_focus()
+        };
+    let layouts = card(p)
+        .child(card_title("Layout of your pages", p))
+        .child(div().mt(px(4.0)).child(help(
+            "Drag the panels where you want them, make them larger or smaller, and save presets. Any port can have a layout of its own.",
+            p,
+        )))
+        .child(
+            div()
+                .mt(px(12.0))
+                .flex()
+                .flex_wrap()
+                .gap(px(8.0))
+                .child(arrange(
+                    "settings-layout-play",
+                    "icons/play.svg",
+                    "Arrange the Play page",
+                    vl_services::layout::Page::Play,
+                    cx,
+                ))
+                .child(arrange(
+                    "settings-layout-port",
+                    "icons/ports.svg",
+                    "Arrange the port page",
+                    vl_services::layout::Page::Port,
+                    cx,
+                )),
+        );
+
     let language = card(p)
         .child(card_title("Language", p))
         .child(div().mt(px(8.0)).child(super::super::dropdown::language(
@@ -1060,6 +1095,7 @@ fn page_appearance(
         .gap(px(12.0))
         .child(language)
         .child(theme)
+        .child(layouts)
         .when(in_season, |this| this.child(winter))
 }
 
@@ -1374,10 +1410,12 @@ fn page_runtime(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -
             p,
         ));
     for dep in &app.deps {
-        let tone = if dep.ok {
-            widgets::Tone::Success
+        let (word, tone) = if dep.ok {
+            ("READY", widgets::Tone::Success)
+        } else if dep.id == vl_services::deps::FRAMES {
+            ("OPTIONAL", widgets::Tone::Neutral)
         } else {
-            widgets::Tone::Danger
+            ("MISSING", widgets::Tone::Danger)
         };
         let mut row = div()
             .flex()
@@ -1397,11 +1435,7 @@ fn page_runtime(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -
                             .flex_none()
                             .w(px(76.0))
                             .flex()
-                            .child(widgets::status_chip(
-                                if dep.ok { "READY" } else { "MISSING" },
-                                tone,
-                                p,
-                            )),
+                            .child(widgets::status_chip(word, tone, p)),
                     )
                     .child(
                         div()
@@ -1462,6 +1496,19 @@ fn page_runtime(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.refresh_deps(cx);
                 }))
+                .pad_focus(),
+            )
+            .child(
+                widgets::secondary_icon_button_sized(
+                    "runtime-pc-check",
+                    "icons/monitor.svg",
+                    "Check my whole PC",
+                    p,
+                    12.5,
+                    12.0,
+                    6.0,
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.open_pc_check(cx)))
                 .pad_focus(),
             )
             .child(
@@ -2025,6 +2072,17 @@ fn page_statistics(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>
             p, cx,
         ))
         .child(toggle_row(
+            vl_services::frames::SETTING,
+            "Measure the frame rate of every port",
+            if cfg!(windows) {
+                "Reads the frames with PresentMon and shows generated frames apart from real ones. It needs the frame counter from Settings, Runtime. Off, or without it, only ports that tell their frame rate have one."
+            } else {
+                "Reads the frames with MangoHud, which stays hidden. If you use MangoHud yourself, your own settings stay as they are. Off, or without it, only ports that tell their frame rate have one."
+            },
+            settings.boolean(vl_services::frames::SETTING, true),
+            p, cx,
+        ))
+        .child(toggle_row(
             "sessionSystem",
                     "Sample CPU, RAM and VRAM during a session",
             "Every five seconds. Their peaks and the CPU average go in the report.",
@@ -2361,7 +2419,10 @@ fn page_heading(page: SettingsPage) -> (&'static str, &'static str) {
             "General",
             "The folders and what happens when you press Play.",
         ),
-        SettingsPage::Appearance => ("Appearance", "Language, themes and seasonal decorations."),
+        SettingsPage::Appearance => (
+            "Appearance",
+            "Language, themes, page layouts and seasonal decorations.",
+        ),
         SettingsPage::Accessibility => (
             "Accessibility",
             "Motion, contrast, status colours, text weight and background effects.",

@@ -142,6 +142,9 @@ pub struct PortRow {
     /// Days until it leaves this list, for a port PortWatch dropped in the last week.
     #[serde(skip)]
     pub leaves_in: Option<i64>,
+    /// The version an update replaced, kept to go back to.
+    #[serde(skip)]
+    pub previous: Option<String>,
 }
 
 impl PortRow {
@@ -217,6 +220,7 @@ impl Default for PortRow {
             recipe: None,
             notice: None,
             leaves_in: None,
+            previous: None,
         }
     }
 }
@@ -2009,6 +2013,7 @@ fn apply_state(row: &mut PortRow, workspace: &Path) {
     }
     row.installed = state_installed(&value);
     row.installed_ref = get_text(&value, "installedRef");
+    row.previous = crate::previous::kept_version(&workspace.join(&row.id));
     row.phase = phase;
     let installed_at = get_text(&value, "installedAt");
     row.installed_at = (!installed_at.is_empty()).then_some(installed_at);

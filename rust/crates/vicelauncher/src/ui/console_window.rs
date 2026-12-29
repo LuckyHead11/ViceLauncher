@@ -136,8 +136,16 @@ fn card(p: &Palette) -> Div {
         .flex_col()
 }
 
-fn chart(values: &[f64], max: f64, color: u32, grid: u32, height: f32) -> AnyElement {
-    let values = values.to_vec();
+/// `second` is a dashed line on the same scale, or empty.
+fn chart(
+    values: &[f64],
+    second: &[f64],
+    max: f64,
+    colors: (u32, u32),
+    grid: u32,
+    height: f32,
+) -> AnyElement {
+    let lines = [(values.to_vec(), colors.0), (second.to_vec(), colors.1)];
     let max = max.max(1.0);
     canvas(
         |_, _, _| {},
@@ -158,21 +166,26 @@ fn chart(values: &[f64], max: f64, color: u32, grid: u32, height: f32) -> AnyEle
             if let Ok(path) = grid_builder.build() {
                 window.paint_path(path, rgb(grid));
             }
-            if values.len() < 2 {
-                return;
-            }
-            let mut line = PathBuilder::stroke(px(1.6));
-            for (index, value) in values.iter().enumerate() {
-                let x = index as f32 / (values.len() - 1) as f32 * width;
-                let y = h - 1.5 - (value / max).clamp(0.0, 1.0) as f32 * (h - 3.0);
-                if index == 0 {
-                    line.move_to(at(x, y));
-                } else {
-                    line.line_to(at(x, y));
+            for (place, (values, color)) in lines.iter().enumerate() {
+                if values.len() < 2 {
+                    continue;
                 }
-            }
-            if let Ok(path) = line.build() {
-                window.paint_path(path, rgb(color));
+                let mut line = PathBuilder::stroke(px(1.6));
+                if place == 1 {
+                    line = line.dash_array(&[px(6.0), px(3.0)]);
+                }
+                for (index, value) in values.iter().enumerate() {
+                    let x = index as f32 / (values.len() - 1) as f32 * width;
+                    let y = h - 1.5 - (value / max).clamp(0.0, 1.0) as f32 * (h - 3.0);
+                    if index == 0 {
+                        line.move_to(at(x, y));
+                    } else {
+                        line.line_to(at(x, y));
+                    }
+                }
+                if let Ok(path) = line.build() {
+                    window.paint_path(path, rgb(*color));
+                }
             }
         },
     )
@@ -181,7 +194,15 @@ fn chart(values: &[f64], max: f64, color: u32, grid: u32, height: f32) -> AnyEle
     .into_any_element()
 }
 
-fn plot(values: &[f64], max: f64, max_label: &str, color: u32, p: &Palette, height: f32) -> Div {
+fn plot(
+    values: &[f64],
+    second: &[f64],
+    max: f64,
+    max_label: &str,
+    color: u32,
+    p: &Palette,
+    height: f32,
+) -> Div {
     div()
         .mt(px(8.0))
         .flex()
@@ -200,12 +221,14 @@ fn plot(values: &[f64], max: f64, max_label: &str, color: u32, p: &Palette, heig
                 .child(max_label.to_owned())
                 .child("0"),
         )
-        .child(
-            div()
-                .flex_1()
-                .min_w(px(0.0))
-                .child(chart(values, max, color, p.line, height)),
-        )
+        .child(div().flex_1().min_w(px(0.0)).child(chart(
+            values,
+            second,
+            max,
+            (color, p.warn),
+            p.line,
+            height,
+        )))
 }
 
 fn stat_cell(label: &'static str, value: String, p: &Palette) -> Div {
@@ -247,7 +270,7 @@ fn system_card(
                 .child(title),
         )
         .child(mono(value, 13.5, p.text).mt(px(4.0)))
-        .child(plot(history, 100.0, "100%", color, p, 48.0))
+        .child(plot(history, &[], 100.0, "100%", color, p, 48.0))
         .child(
             div()
                 .mt(px(4.0))
@@ -312,7 +335,15 @@ fn elapsed_text(seconds: f64) -> String {
 fn dashboard(snap: &ConsoleSnapshot, p: &Palette) -> Div {
     let extra = super::palette_extra::extra(p.id);
     let fps_current = snap.fps_current.max(0.0);
-    let fps_ceiling = (fps_current * 1.2 / 30.0).ceil() * 30.0;
+    let has_generated = snap.generated_samples.iter().any(|value| *value >= 0.5);
+    // Both lines have to fit, also when the scene just got heavier.
+    let highest = if has_generated {
+        let all = snap.fps_samples.iter().chain(&snap.generated_samples);
+        all.copied().fold(fps_current, f64::max)
+    } else {
+        fps_current
+    };
+    let fps_ceiling = (highest * 1.2 / 30.0).ceil() * 30.0;
     let fps_max = 60.0_f32.max(fps_ceiling as f32);
     let frame_ms = if fps_current > 0.0 {
         format!("{:.1} ms / frame", 1000.0 / fps_current)
@@ -379,8 +410,20 @@ fn dashboard(snap: &ConsoleSnapshot, p: &Palette) -> Div {
                     .child(mono(frame_ms, 11.0, p.muted)),
             ),
     );
+    if has_generated {
+        fps_card = fps_card.child(super::pages::sessions::frame_legend(
+            fps_current,
+            snap.generated_current,
+            p,
+        ));
+    }
     fps_card = fps_card.child(plot(
         &snap.fps_samples,
+        if has_generated {
+            &snap.generated_samples
+        } else {
+            &[]
+        },
         fps_max as f64,
         &format!("{fps_max:.0}"),
         widgets::chart_ink(p),
@@ -409,7 +452,7 @@ fn dashboard(snap: &ConsoleSnapshot, p: &Palette) -> Div {
                     snap.elapsed_seconds.max(0.0)
                 )
             } else {
-                "Waiting for the port's frame-rate line.".to_owned()
+                "Waiting for the first frames.".to_owned()
             }),
     );
     fps_card = fps_card.child(

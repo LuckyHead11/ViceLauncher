@@ -514,10 +514,23 @@ def main() -> int:
     check("a port page counts its runs",
           sum(item["runs"] for item in detail["lengths"]) >= 1 and detail["players_ever"] >= 1,
           str(detail["lengths"]))
-    check("a port page counts every review once",
-          sum(detail["verdict"].values()) == conn.execute(
-              "SELECT count(*) FROM review WHERE port = 'darner'").fetchone()[0],
-          str(detail["verdict"]))
+    newest = conn.execute(
+        "SELECT max(created_at) FROM review WHERE port = 'darner'").fetchone()[0]
+    of_week = conn.execute("SELECT count(*), avg(verdict) FROM review WHERE port = 'darner'"
+                           " AND created_at >= ?", (newest - 7 * 86400,)).fetchone()
+    detail = server.port_detail(conn, "darner", newest)
+    row = port_row(server.board(conn, newest), "darner")
+    check("a verdict counts every review of the last seven days",
+          of_week[0] > 0 and sum(detail["verdict"].values()) == of_week[0] == row["week_reviews"]
+          and row["verdict"] == round(of_week[1], 1), str(detail["verdict"]))
+    late = newest + 7 * 86400 + 1
+    detail = server.port_detail(conn, "darner", late)
+    row = port_row(server.board(conn, late), "darner")
+    check("and none that is older",
+          sum(detail["verdict"].values()) == 0 and row["verdict"] is None and row["reviews"] > 0
+          and all(card["verdict"] is None for card in detail["cards"])
+          and all(card["verdict"] is None for card in server.hardware(conn, late)["gpu"])
+          and sum(server.reviews_summary(conn, late)["verdict"].values()) == 0, str(row["verdict"]))
     try:
         server.port_detail(conn, "nobody-made-this", next_day + 60)
         check("an unknown port has no page", False)

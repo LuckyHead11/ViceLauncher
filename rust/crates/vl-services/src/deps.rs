@@ -20,7 +20,10 @@ pub struct DepItem {
     pub installable: bool,
 }
 
-const IDS: [&str; 5] = ["git", "rust", "vcredist", "dxc", NV_HEAP];
+const IDS: [&str; 6] = ["git", "rust", "vcredist", "dxc", NV_HEAP, FRAMES];
+
+/// What reads the frame rates of ports that do not tell their own.
+pub const FRAMES: &str = "frames";
 
 /// A driver setting that LARP ports crash or refuse to start without on NVIDIA cards.
 pub const NV_HEAP: &str = "nvheap";
@@ -70,6 +73,7 @@ fn dep_name(id: &str) -> &'static str {
         "vcredist" => "Visual C++ runtime",
         "dxc" => "DirectX Shader Compiler",
         NV_HEAP => "NVIDIA shader heap",
+        FRAMES => "Frame counter",
         _ => "Dependency",
     }
 }
@@ -89,7 +93,7 @@ fn installable_for(id: &str, winget: bool) -> bool {
     {
         let _ = winget;
         match id {
-            "git" => crate::install::can_install_linux_packages(),
+            "git" | FRAMES => crate::install::can_install_linux_packages(),
             "rust" => true,
             // Microsoft publishes the Linux one for this processor type only.
             "dxc" => cfg!(target_arch = "x86_64"),
@@ -100,7 +104,7 @@ fn installable_for(id: &str, winget: bool) -> bool {
     match id {
         "git" => winget,
         // Rust falls back to rustup-init.exe; vcredist and dxc download directly.
-        "rust" | "vcredist" | "dxc" | NV_HEAP => true,
+        "rust" | "vcredist" | "dxc" | NV_HEAP | FRAMES => true,
         _ => false,
     }
 }
@@ -125,7 +129,97 @@ pub fn check() -> Vec<DepItem> {
         check_dxc(winget),
     ];
     items.extend(check_nv_heap());
+    items.push(check_frames(winget));
     items
+}
+
+/// Which of the frame counter's steps are done.
+#[cfg(target_os = "windows")]
+fn check_frames(winget: bool) -> DepItem {
+    let (ok, detail) = if crate::frames::can_read() {
+        (true, "PresentMon reads the frame rate of every port")
+    } else if crate::frames::program_path().is_file() && frames_allowed_note().is_file() {
+        (
+            true,
+            "Ready after you sign out of Windows and in again once. Until then, only ports that tell their frame rate have one.",
+        )
+    } else if vl_platform::is_administrator() {
+        (
+            false,
+            "Optional. Shows the frame rate of every port, and generated frames apart from real ones. Windows asks for permission once. Without it, only ports that tell their frame rate have one.",
+        )
+    } else {
+        (
+            false,
+            "Optional. Shows the frame rate of every port, and generated frames apart from real ones. Your Windows account is not an administrator, so it needs the password of one. Without it, only ports that tell their frame rate have one.",
+        )
+    };
+    item(FRAMES, ok, detail, installable_for(FRAMES, winget))
+}
+
+#[cfg(not(target_os = "windows"))]
+fn check_frames(winget: bool) -> DepItem {
+    if crate::frames::can_read() {
+        return item(
+            FRAMES,
+            true,
+            "MangoHud reads the frame rate of every port",
+            false,
+        );
+    }
+    let detail = missing_detail(
+        FRAMES,
+        "Optional. MangoHud shows the frame rate of every port. Without it, only ports that tell their frame rate have one.",
+        winget,
+    );
+    item(FRAMES, false, detail, installable_for(FRAMES, winget))
+}
+
+/// Left once Windows has put the player in the group: that counts from the next sign-in.
+#[cfg(target_os = "windows")]
+fn frames_allowed_note() -> PathBuf {
+    crate::frames::program_path().with_file_name("allowed")
+}
+
+/// Lets the person who uses the launcher read frames. An administrator with another account may
+/// be the one who says yes, so the prompt's program is told whom it is about.
+#[cfg(target_os = "windows")]
+const FRAMES_SCRIPT: &str = "$ErrorActionPreference = 'Stop'; \
+$me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value; \
+$add = \"try { Add-LocalGroupMember -SID 'S-1-5-32-559' -Member '$me' -ErrorAction Stop } catch [Microsoft.PowerShell.Commands.MemberExistsException] { }\"; \
+$run = Start-Process -FilePath \"$PSHOME\\powershell.exe\" -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList \"-NoProfile -NonInteractive -Command `\"$add`\"\"; \
+exit $run.ExitCode";
+
+#[cfg(target_os = "windows")]
+fn install_frames(progress: &Reporter) -> Result<String, String> {
+    const URL: &str = "https://github.com/GameTechDev/PresentMon/releases/download/v2.6.1/PresentMon-2.6.1-x64.exe";
+    const SHA256: &str = "809c339627136cb618b1c702a330045614d90bed42a9a4c74f0d817d8142845a";
+    let program = crate::frames::program_path();
+    if !program.is_file() {
+        let folder = program.parent().ok_or("PresentMon has no folder.")?;
+        fs::create_dir_all(folder).map_err(|error| format!("{}: {error}", folder.display()))?;
+        let part = program.with_extension("download");
+        download_with_progress(URL, &part, "PresentMon", progress)?;
+        if let Err(error) = crate::updater::verify_sha256_file(&part, SHA256) {
+            let _ = fs::remove_file(&part);
+            return Err(error);
+        }
+        fs::rename(&part, &program).map_err(|error| format!("{}: {error}", program.display()))?;
+    }
+    if crate::frames::can_read() {
+        return Ok("Frame counter ready.".to_owned());
+    }
+    progress.progress(None, "Waiting for the Windows administrator prompt…");
+    let mut command = vl_platform::command("powershell");
+    command.args(["-NoProfile", "-NonInteractive", "-Command", FRAMES_SCRIPT]);
+    match run_streaming(command, progress) {
+        Ok((0, _)) => {
+            let note = frames_allowed_note();
+            fs::write(&note, "").map_err(|error| format!("{}: {error}", note.display()))?;
+            Ok("Frame counter ready. Sign out of Windows and in again once, then it counts the frames of every port.".to_owned())
+        }
+        _ => Err("Windows was not given permission, so frame rates work as before: only ports that tell theirs have one.".to_owned()),
+    }
 }
 
 fn check_nv_heap() -> Option<DepItem> {
@@ -430,7 +524,7 @@ fn missing_detail(_id: &str, reason: &str, _winget: bool) -> String {
 fn missing_detail(id: &str, reason: &str, winget: bool) -> String {
     let how = match id {
         _ if !installable_for(id, winget) => linux_hint(id),
-        "git" => "The launcher installs it and asks for your password once.",
+        "git" | FRAMES => "The launcher installs it and asks for your password once.",
         "rust" => "The launcher gets it with rustup (about 200 MB), no password needed.",
         _ => "The launcher downloads it from Microsoft, no password needed.",
     };
@@ -449,6 +543,7 @@ fn linux_hint(id: &str) -> &'static str {
         "vcredist" => {
             "The Visual C++ runtime is Windows-only; Linux builds use the system libraries."
         }
+        FRAMES => "Install the package mangohud with your package manager.",
         "dxc" => {
             "Install the DirectX Shader Compiler from https://github.com/microsoft/DirectXShaderCompiler/releases or your distro's dxcompiler package."
         }
@@ -490,6 +585,7 @@ pub fn install(id: &str, progress: &Reporter) -> Result<String, String> {
         "vcredist" => install_vcredist(progress),
         "dxc" => install_dxc(progress),
         NV_HEAP => install_nv_heap(progress),
+        FRAMES => install_frames(progress),
         _ => Err(format!("unknown dependency: {id}")),
     }
 }

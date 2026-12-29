@@ -108,6 +108,9 @@ pub struct LauncherApp {
     pub(super) input_focus: FocusHandle,
     pub(super) tools: Option<ToolsView>,
     pub(super) find_view: Option<super::find_ports::FindView>,
+    pub(super) layout_view: Option<super::layout_editor::LayoutView>,
+    /// The less common buttons on a port's page are shown.
+    pub(super) port_more: bool,
     pub(super) ports_filter: PortsFilter,
     pub(super) ports_sort: PortsSort,
     pub(super) ports_show_incompatible: bool,
@@ -363,6 +366,8 @@ impl LauncherApp {
             input_focus,
             tools: None,
             find_view: None,
+            layout_view: None,
+            port_more: false,
             ports_filter: PortsFilter::All,
             ports_sort: PortsSort::Fit,
             ports_show_incompatible: true,
@@ -506,6 +511,9 @@ impl LauncherApp {
                 self.controller_finding = false;
                 cx.notify();
             }
+            return;
+        }
+        if self.layout_view.is_some() && self.layout_key(event, cx) {
             return;
         }
         if key == "escape" && self.back_step(cx) {
@@ -1548,6 +1556,8 @@ impl LauncherApp {
             "tools".to_owned()
         } else if self.find_view.is_some() {
             "find".to_owned()
+        } else if self.layout_view.is_some() {
+            "layout".to_owned()
         } else {
             let part = match self.shell.active_tab {
                 Tab::Controllers => self.controllers_page.label(),
@@ -2202,6 +2212,8 @@ impl Render for LauncherApp {
             "tools"
         } else if self.find_view.is_some() {
             "find"
+        } else if self.layout_view.is_some() {
+            "layout"
         } else {
             ""
         };
@@ -2278,6 +2290,8 @@ impl Render for LauncherApp {
             super::tools::render(self, p, cx)
         } else if self.find_view.is_some() {
             super::find_ports::render(self, p, cx)
+        } else if self.layout_view.is_some() {
+            super::layout_editor::render(self, p, cx)
         } else {
             match self.shell.active_tab {
                 Tab::Play => pages::play::render(self, p, cx),

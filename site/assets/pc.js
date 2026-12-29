@@ -18,7 +18,9 @@
     const exact = pool.filter((r) => same(r.gpu, now));
     const line = VB.series(now);
     const near = line ? pool.filter((r) => !same(r.gpu, now) && VB.series(r.gpu) === line) : [];
-    const typical = mean(pool.map((r) => r.verdict)) || 3;
+    /* Ports change fast, so a verdict only counts the last seven days. */
+    const week = (list) => list.filter((r) => r.at * 1000 > Date.now() - 7 * 86400000);
+    const typical = mean(week(pool).map((r) => r.verdict)) || 3;
     const alive = new Map(board.ports.map((p) => [p.id, p]));
 
     const rows = [];
@@ -27,17 +29,17 @@
       const mine = exact.filter((r) => r.port === id), like = near.filter((r) => r.port === id);
       if (!mine.length && !like.length) continue;
       /* The same card counts in full, its series for a third, and one typical review steadies it. */
-      const weight = mine.length + like.length * 0.33 + 1;
-      const score = (mine.reduce((t, r) => t + r.verdict, 0) + like.reduce((t, r) => t + r.verdict, 0) * 0.33 + typical) / weight;
+      const own = week(mine), close = week(like), weight = own.length + close.length * 0.33 + 1;
+      const score = weight > 1 ? (own.reduce((t, r) => t + r.verdict, 0) + close.reduce((t, r) => t + r.verdict, 0) * 0.33 + typical) / weight : null;
       const rate = (list) => mean(list.filter((r) => r.fps > 1).map((r) => r.fps));
       rows.push({ id, name: port.name, score, mine: mine.length, like: like.length, fps: rate(mine) ?? rate(like), own: rate(mine) !== null, playing: port.playing });
     }
     const machines = (hardware?.cards || hardware?.gpu || []).filter((g) => same(g.name, now));
     const count = machines.reduce((t, g) => t + g.machines, 0);
-    const best = rows.slice().sort((a, b) => b.score - a.score)[0];
+    const best = rows.filter((r) => r.score).sort((a, b) => b.score - a.score)[0];
     const fps = mean(exact.filter((r) => r.fps > 1).map((r) => r.fps));
     const cells = [
-      [best ? best.name : "–", "best bet", best ? "likely " + one(best.score) + " of 5" : "nobody has reviewed with it"],
+      [best ? best.name : "–", "best bet", best ? "likely " + one(best.score) + " of 5" : "no review with it this week"],
       [n(exact.length), exact.length === 1 ? "review from this card" : "reviews from this card", line ? n(near.length) + " more from the " + line + " series" : ""],
       [fps ? n(fps) : "–", "average fps", fps ? "in any port" : "no frame rate given yet"],
       [n(count), "launchers with it", hardware ? "of " + n(hardware.machines) : ""],

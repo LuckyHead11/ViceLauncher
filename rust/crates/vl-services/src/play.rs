@@ -45,13 +45,12 @@ impl PlaySnapshot {
             1 => "1 person in this port".to_owned(),
             count => format!("{count} people in this port"),
         };
-        let reviews = match port.verdict {
-            Some(verdict) if port.reviews > 0 => format!(
-                "{} review{} · {verdict:.1}/5",
-                port.reviews,
-                if port.reviews == 1 { "" } else { "s" }
-            ),
-            _ => "no reviews yet".to_owned(),
+        let reviews = match self.community.week(id, crate::store::now_unix()) {
+            Some(week) if week.count == 1 => {
+                format!("1 review this week · {:.1}/5", week.verdict)
+            }
+            Some(week) => format!("{} reviews this week · {:.1}/5", week.count, week.verdict),
+            None => "no reviews this week".to_owned(),
         };
         format!("{playing}   ·   {reviews}")
     }
@@ -303,11 +302,11 @@ mod tests {
         }]);
         assert_eq!(
             snapshot.live_line("LARP"),
-            "3 people in this port   ·   1 review · 4.0/5"
+            "3 people in this port   ·   no reviews this week"
         );
         assert_eq!(
             snapshot.live_line("other"),
-            "nobody in this port right now   ·   no reviews yet"
+            "nobody in this port right now   ·   no reviews this week"
         );
     }
 

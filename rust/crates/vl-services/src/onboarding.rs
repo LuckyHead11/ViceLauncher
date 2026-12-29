@@ -18,7 +18,7 @@ const READY_PORTS: &str = "Ready. Ports will be installed in subfolders here.";
 pub const SETUP_VERSION: i64 = 1;
 const SETUP_KEY: &str = "setupVersion";
 /// Raise it when an update has something new that everyone should see once.
-pub const NEWS_VERSION: i64 = 1;
+pub const NEWS_VERSION: i64 = 2;
 const NEWS_KEY: &str = "newsVersion";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,6 +42,11 @@ pub fn setup_due(settings: &Settings) -> Option<SetupKind> {
     } else {
         None
     }
+}
+
+/// The page for carrying saves over came with version 1.
+pub fn knows_saves_page(settings: &Settings) -> bool {
+    settings.integer(NEWS_KEY, 0) >= 1
 }
 
 /// Setup is done and the folders in use stay exactly as they are.

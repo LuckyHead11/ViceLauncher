@@ -238,6 +238,7 @@ pub struct DialogField {
 pub enum DialogAction {
     /// Options typed or pasted for a custom import.
     CustomOptions,
+    SaveLayoutPreset,
     CaptureSave {
         port_id: String,
     },
@@ -854,6 +855,9 @@ impl LauncherApp {
                             self.snapshot.settings = settings;
                         }
                         handled = true;
+                    }
+                    if task.starts_with("dep:") {
+                        self.start_pc_check(cx);
                     }
                     if task == "onboarding-packs" {
                         let deps = vl_services::deps::check();
@@ -1620,6 +1624,7 @@ impl LauncherApp {
                 | "sessionReports"
                 | "sessionScreenshots"
                 | "sessionSystem"
+                | vl_services::frames::SETTING
                 | "autoSaveBackups"
                 | "autoSaveBefore"
                 | "notifyNewPorts"
@@ -2389,6 +2394,24 @@ impl LauncherApp {
         );
     }
 
+    /// Puts the version back that the last update replaced, or the newer one after that.
+    pub fn go_back_port(&mut self, port_id: &str, cx: &mut Context<Self>) {
+        let catalog = self.snapshot.catalog.clone();
+        let local_root = self.snapshot.local_root.clone();
+        let settings = self.snapshot.settings.clone();
+        let id = port_id.to_owned();
+        self.start_task(
+            &format!("go-back:{port_id}"),
+            format!("Changing the version of {}", port_name(self, port_id)),
+            Some(port_id),
+            RefreshKind::Ports,
+            cx,
+            move |reporter| {
+                vl_services::previous::go_back(&local_root, &settings, &catalog, &id, reporter)
+            },
+        );
+    }
+
     /// Lets the player show where a port is that they put on this PC themselves.
     pub fn pick_port_folder(&mut self, port_id: &str, cx: &mut Context<Self>) {
         let settings = &self.snapshot.settings;
@@ -2886,7 +2909,15 @@ impl LauncherApp {
                             &row.installed_ref,
                         );
                         match info {
-                            Ok(info) if info.update_available => {}
+                            // Nobody wants the version back they just went back from.
+                            Ok(info)
+                                if info.update_available
+                                    && !vl_services::previous::went_back_from(
+                                        &local_root,
+                                        &settings,
+                                        &row.id,
+                                        &info.latest,
+                                    ) => {}
                             Ok(_) => continue,
                             Err(_) => {
                                 unchecked.push(row.name);
@@ -4654,6 +4685,7 @@ impl LauncherApp {
         self.options_view = None;
         self.save_manager = None;
         self.find_view = None;
+        self.layout_view = None;
         self.tools = Some(ToolsView {
             port_id: port_id.to_owned(),
             port_name: name,
@@ -4773,6 +4805,21 @@ impl LauncherApp {
             }),
         }
         reports
+    }
+
+    /// Opens the Mods page on a port's own mods.
+    pub(super) fn show_mods_of(&mut self, port_id: &str, cx: &mut Context<Self>) {
+        self.launch_menu = None;
+        self.mods_chosen_port = Some(port_id.to_owned());
+        self.mods_detail = None;
+        self.mod_settings = None;
+        self.select_app_tab(Tab::Mods, cx);
+    }
+
+    /// Opens a session's report from another page.
+    pub(super) fn show_session(&mut self, key: &str, cx: &mut Context<Self>) {
+        self.select_app_tab(Tab::Statistics, cx);
+        self.open_session(key, cx);
     }
 
     pub fn open_session(&mut self, key: &str, cx: &mut Context<Self>) {
@@ -5441,6 +5488,7 @@ impl LauncherApp {
                     }
                 }
             }
+            DialogAction::SaveLayoutPreset => self.save_layout_preset(&value(0), cx),
             DialogAction::SaveModSet { port_id } => {
                 match vl_services::mod_sets::save(&self.snapshot.local_root, &port_id, &value(0)) {
                     Ok(message) => {
@@ -5807,6 +5855,7 @@ impl LauncherApp {
         self.options_view = None;
         self.save_manager = None;
         self.find_view = None;
+        self.layout_view = None;
         self.close_controller_mapping(cx);
         self.sessions_compare.clear();
         if tab == Tab::Play {

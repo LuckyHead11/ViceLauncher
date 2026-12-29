@@ -2,27 +2,29 @@ use super::super::pad::PadFocusExt;
 use crate::ui::language::ParentElement;
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, Context, Div, FontWeight, PathBuilder, Role, SharedString, Stateful, Styled,
-    canvas, div, point, px, rgb,
+    AnyElement, Context, Div, FontWeight, PathBuilder, Role, SharedString, Styled, canvas, div,
+    point, px, rgb,
 };
 
-use super::super::actions::{BOARD_SITE, PrimaryAction, PrimaryDoes, REPO_URL};
+use super::super::actions::{PrimaryAction, PrimaryDoes, REPO_URL};
 use super::super::app::LauncherApp;
 use super::super::palette::Palette;
-use super::super::state::Tab;
 use super::super::widgets::{self, Glow};
+use vl_services::layout::{Page, Target};
 use vl_services::play::{BoardActivity, ReleaseItem};
 use vl_services::ports::{self, PortRow};
 use vl_services::sessions;
 
-const SIDE_WIDTH: f32 = 320.0;
 /// One button id for each row of Your ports, which is also how many rows there are.
-const PORT_BUTTONS: [&str; 5] = [
+const PORT_BUTTONS: [&str; 8] = [
     "play-mine-0",
     "play-mine-1",
     "play-mine-2",
     "play-mine-3",
     "play-mine-4",
+    "play-mine-5",
+    "play-mine-6",
+    "play-mine-7",
 ];
 
 fn mono(text: impl Into<SharedString>, size: f32, p: &Palette) -> Div {
@@ -40,34 +42,7 @@ fn meta(text: impl Into<SharedString>, size: f32, p: &Palette) -> Div {
         .child(text.into())
 }
 
-fn small_ghost(
-    id: &'static str,
-    label: impl Into<SharedString>,
-    font_size: f32,
-    p: &Palette,
-) -> Stateful<Div> {
-    let label = label.into();
-    div()
-        .id(id)
-        .role(Role::Button)
-        .aria_label(label.clone())
-        .cursor_pointer()
-        .flex()
-        .items_center()
-        .justify_center()
-        .min_h(px(32.0))
-        .px(px(4.0))
-        .py(px(4.0))
-        .rounded(px(6.0))
-        .text_size(px(super::super::widgets::type_size(font_size)))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(rgb(p.text))
-        .hover(|style| style.bg(rgb(p.panel2)).opacity(0.9))
-        .active(|style| style.opacity(0.72))
-        .child(label)
-}
-
-fn stat_value(value: String, label: &'static str, p: &Palette) -> Div {
+pub(in crate::ui) fn stat_value(value: String, label: &'static str, p: &Palette) -> Div {
     div()
         .flex_1()
         .min_w(px(0.0))
@@ -83,7 +58,7 @@ fn stat_value(value: String, label: &'static str, p: &Palette) -> Div {
         )
 }
 
-fn activity_chart(activity: &BoardActivity, p: &Palette) -> AnyElement {
+fn activity_chart(activity: &BoardActivity, height: f32, p: &Palette) -> AnyElement {
     let online = activity.online.clone();
     let playing = activity.playing.clone();
     let peak = activity.peak.max(4) as f64;
@@ -177,7 +152,7 @@ fn activity_chart(activity: &BoardActivity, p: &Palette) -> AnyElement {
             div()
                 .relative()
                 .w_full()
-                .h(px(120.0))
+                .h(px(height))
                 .child(lines)
                 .child(columns),
         )
@@ -325,7 +300,7 @@ fn suggestions<'a>(
 }
 
 /// How much was played in the last seven days, one bar for each.
-fn week_card(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> Div {
+pub(in crate::ui) fn week_body(app: &LauncherApp, height: f32, p: &Palette) -> Div {
     let now = vl_services::store::now_unix();
     let days = sessions::play_buckets(&app.sessions.reports, now, 7, 1);
     let total: f64 = days.iter().map(|day| day.seconds).sum();
@@ -339,16 +314,10 @@ fn week_card(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> D
             if runs == 1 { "" } else { "s" }
         ),
     };
-    side_card(p)
-        .child(section_head(
-            "YOUR WEEK",
-            small_ghost("play-week-more", "Statistics", 11.0, p)
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.request_select_tab(Tab::Statistics, cx);
-                }))
-                .pad_focus(),
-            p,
-        ))
+    div()
+        .size_full()
+        .flex()
+        .flex_col()
         .child(
             div()
                 .text_size(px(32.0))
@@ -363,38 +332,11 @@ fn week_card(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> D
         )
         .child(widgets::meta_text(line, p))
         .child(div().flex_1().min_h(px(12.0)))
-        .child(super::sessions::play_bars(&days, 88.0, p))
-}
-
-/// Two cards side by side, or one above the other where the window is too narrow for both.
-fn pair(narrow: bool, main: Div, side: Div) -> Div {
-    let row = div().relative().w_full().flex().gap(px(16.0));
-    if narrow {
-        row.flex_col()
-            .child(main.flex_none().w_full())
-            .child(side.w_full())
-    } else {
-        row.items_stretch().child(main).child(side)
-    }
-}
-
-fn side_card(p: &Palette) -> Div {
-    widgets::panel_card(p, 16.0)
-        .flex_none()
-        .w(px(SIDE_WIDTH))
-        .p(px(16.0))
-        .flex()
-        .flex_col()
-}
-
-fn section_head(title: &'static str, action: impl IntoElement, p: &Palette) -> Div {
-    div()
-        .w_full()
-        .flex()
-        .items_center()
-        .justify_between()
-        .child(widgets::eyebrow(title, p))
-        .child(action)
+        .child(super::sessions::play_bars(
+            &days,
+            (height - 96.0).max(48.0),
+            p,
+        ))
 }
 
 /// The part of a list row that opens the port, with whatever button the row has beside it.
@@ -443,14 +385,16 @@ fn list_row(
 }
 
 /// Every installed port but the one on top, each ready to start from here.
-fn ports_card(
+pub(in crate::ui) fn ports_body(
     app: &LauncherApp,
-    mine: &[&PortRow],
+    height: f32,
     p: &Palette,
     cx: &mut Context<LauncherApp>,
 ) -> Div {
-    let mut list = div().w_full().mt(px(8.0)).flex().flex_col().gap(px(4.0));
-    for (row, button_id) in mine.iter().zip(PORT_BUTTONS) {
+    let mine = my_ports(&app.ports.rows, shown_port(app).map(|row| row.id.as_str()));
+    let fits = ((height / 56.0) as usize).clamp(1, PORT_BUTTONS.len());
+    let mut list = div().w_full().flex().flex_col().gap(px(4.0));
+    for (row, button_id) in mine.iter().take(fits).zip(PORT_BUTTONS) {
         let mut facts = vec![
             row.last_run_utc
                 .as_deref()
@@ -481,61 +425,53 @@ fn ports_card(
             cx,
         ));
     }
-    let left = mine.len().saturating_sub(PORT_BUTTONS.len());
-    let more = if left > 0 {
-        format!("All ports, {left} more installed")
-    } else {
-        "All ports".to_owned()
-    };
-    let card = widgets::panel_card(p, 16.0)
-        .flex_1()
-        .min_w(px(0.0))
-        .p(px(16.0))
-        .flex()
-        .flex_col()
-        .child(section_head(
-            "YOUR PORTS",
-            small_ghost("play-all-ports", more, 11.0, p)
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.request_select_tab(Tab::Ports, cx);
-                }))
-                .pad_focus(),
-            p,
-        ));
     if mine.is_empty() {
-        card.child(div().mt(px(8.0)).child(widgets::empty_note(
+        return widgets::empty_note(
             "icons/ports.svg",
             "Other ports you install show up here, ready to start.",
             p,
-        )))
-    } else {
-        card.child(list)
+        );
     }
+    let left = mine.len().saturating_sub(fits);
+    list.when(left > 0, |list| {
+        list.child(
+            widgets::meta_text(format!("{left} more in Ports"), p)
+                .px(px(12.0))
+                .pt(px(4.0)),
+        )
+    })
 }
 
-fn try_card(
-    picks: &[(&'static str, &PortRow)],
-    waiting: bool,
+pub(in crate::ui) fn try_body(
+    app: &LauncherApp,
     p: &Palette,
     cx: &mut Context<LauncherApp>,
 ) -> Div {
-    let card = side_card(p).child(widgets::eyebrow("WORTH TRYING", p));
+    let now = vl_services::store::now_unix();
+    let shown = shown_port(app).map(|row| row.id.as_str());
+    let picks = suggestions(&app.ports.rows, shown, |id| {
+        app.play
+            .community
+            .week(&app.board_id(id), now)
+            .filter(|week| week.count >= 5)
+            .map(|week| week.verdict)
+    });
     if picks.is_empty() {
-        return card.child(div().mt(px(8.0)).child(meta(
-            if waiting {
+        return meta(
+            if app.ports.rows.is_empty() {
                 "Suggestions appear once the list of ports arrives."
             } else {
                 "You have every port that can be installed from here."
             },
             11.0,
             p,
-        )));
+        );
     }
-    let mut list = div().w_full().mt(px(8.0)).flex().flex_col().gap(px(4.0));
+    let mut list = div().w_full().flex().flex_col().gap(px(4.0));
     for (reason, row) in picks {
         let line = match row.score {
             Some(score) if score > 0 => format!("{reason}   ·   fit {score}"),
-            _ => (*reason).to_owned(),
+            _ => reason.to_owned(),
         };
         list = list.child(list_row(
             SharedString::from(format!("play-try-{}", row.id)),
@@ -546,41 +482,36 @@ fn try_card(
             cx,
         ));
     }
-    card.child(list)
+    list
 }
 
-/// First-open entrance for Play's cards: the same rise-and-fade stagger as the other tabs.
-fn entrance(
-    el: impl Styled + IntoElement + 'static,
-    page_seq: u64,
-    slot: usize,
-    name: &str,
-) -> impl IntoElement {
-    widgets::rise(el, format!("play-in-{page_seq}-{slot}-{name}"), slot)
-}
-
-pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> AnyElement {
-    let page_seq = app.page_anim_seq.get();
-    let narrow = app.window_width.get() < 1160.0;
-    let mut slot = 0usize;
-    let cached = &app.play;
-    let recent = app.snapshot.settings.recent_ports();
-    let play_row = recent
+/// The port on top of the page: the last played, else the installed or listed one that fits best.
+pub(in crate::ui) fn shown_port(app: &LauncherApp) -> Option<&PortRow> {
+    let best = |installed: bool| {
+        app.ports
+            .rows
+            .iter()
+            .filter(|row| row.installed || !installed)
+            .max_by_key(|row| row.score.unwrap_or(0))
+    };
+    app.snapshot
+        .settings
+        .recent_ports()
         .iter()
         .find_map(|id| app.ports.find(id))
-        .or_else(|| {
-            app.ports
-                .rows
-                .iter()
-                .filter(|row| row.installed)
-                .max_by_key(|row| row.score.unwrap_or(0))
-        })
-        .or_else(|| {
-            app.ports
-                .rows
-                .iter()
-                .max_by_key(|row| row.score.unwrap_or(0))
-        });
+        .or_else(|| best(true))
+        .or_else(|| best(false))
+}
+
+/// The port on top with its Play button.
+pub(in crate::ui) fn continue_body(
+    app: &LauncherApp,
+    p: &Palette,
+    cx: &mut Context<LauncherApp>,
+) -> Div {
+    let cached = &app.play;
+    let recent = app.snapshot.settings.recent_ports();
+    let play_row = shown_port(app);
     let play_id = play_row.map(|row| row.id.as_str());
 
     let cache_matches = !cached.title.is_empty()
@@ -655,10 +586,9 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                 hint.to_owned(),
                 button,
                 cached
-                    .board_port(&row.id)
-                    .filter(|port| port.reviews > 0)
-                    .and_then(|port| port.verdict)
-                    .map_or_else(|| "—".to_owned(), |verdict| format!("{verdict:.1} / 5")),
+                    .community
+                    .week(&app.board_id(&row.id), vl_services::store::now_unix())
+                    .map_or_else(|| "—".to_owned(), |week| format!("{:.1} / 5", week.verdict)),
                 last,
                 time,
                 !row.repo.is_empty(),
@@ -900,72 +830,42 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                 (last, "LAST PLAYED"),
                 (time, "TIME PLAYED"),
                 (live, "PLAYING NOW"),
-                (board, "BOARD RATING"),
+                (board, "RATING THIS WEEK"),
             ]
             .map(|(value, label)| stat_value(value, label, p)),
         );
     let score = play_row
         .filter(|row| row.has_build())
         .and_then(|row| row.score);
-    let last_card = div()
-        .relative()
-        .flex_1()
-        .min_w(px(0.0))
-        .rounded(px(16.0))
-        .bg(rgb(p.play_card))
-        .map(|card| widgets::raised(card, p))
+    div()
+        .size_full()
+        .flex()
+        .flex_col()
         .child(
             div()
-                .size_full()
-                .p(px(24.0))
                 .flex()
-                .flex_col()
-                .child(
-                    div()
-                        .flex()
-                        .items_start()
-                        .child(left)
-                        .child(super::super::art::fit_gauge(score, 104.0, p).ml(px(24.0))),
-                )
-                .child(div().flex_1())
-                .child(stats),
-        );
-    let top = entrance(
-        pair(narrow, last_card, week_card(app, p, cx)),
-        page_seq,
-        slot,
-        "top",
-    );
-    slot += 1;
-
-    let mine = my_ports(&app.ports.rows, play_id);
-    let picks = suggestions(&app.ports.rows, play_id, |id| {
-        cached
-            .board_port(id)
-            .filter(|port| port.reviews >= 5)
-            .and_then(|port| port.verdict)
-    });
-    let ports_section = entrance(
-        pair(
-            narrow,
-            ports_card(app, &mine, p, cx),
-            try_card(&picks, app.ports.rows.is_empty(), p, cx),
+                .items_start()
+                .child(left)
+                .child(super::super::art::fit_gauge(score, 104.0, p).ml(px(24.0))),
         )
-        .mt(px(16.0)),
-        page_seq,
-        slot,
-        "ports",
-    );
-    slot += 1;
+        .child(div().flex_1())
+        .child(stats)
+}
 
-    // Vice Board activity + trending.
+/// Players online and in a game over the last two days.
+pub(in crate::ui) fn board_body(
+    app: &LauncherApp,
+    height: f32,
+    p: &Palette,
+    cx: &mut Context<LauncherApp>,
+) -> Div {
     let (activity_line, chart) = if let Some(activity) = &app.play.activity {
         (
             format!(
                 "{} online   ·   {} playing   ·   peak {}",
                 activity.online_now, activity.playing_now, activity.peak
             ),
-            activity_chart(activity, p),
+            activity_chart(activity, (height - 68.0).max(80.0), p),
         )
     } else {
         (
@@ -1010,31 +910,8 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                 .into_any_element(),
         )
     };
-    let board_header = div()
-        .flex()
-        .items_center()
-        .justify_between()
-        .child(widgets::eyebrow("VICE BOARD · LAST 48 HOURS", p))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .child(meta(activity_line, 11.0, p))
-                .child(
-                    div().ml(px(8.0)).child(
-                        small_ghost("play-board-link", "Vice Board ↗", 11.0, p)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                if let Err(error) = vl_platform::open_url(BOARD_SITE) {
-                                    this.show_info("Could not open the link", error);
-                                    cx.notify();
-                                }
-                            }))
-                            .pad_focus(),
-                    ),
-                ),
-        );
     let legend = div()
-        .mt(px(8.0))
+        .mb(px(8.0))
         .flex()
         .items_center()
         .justify_between()
@@ -1059,24 +936,17 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                         .bg(rgb(p.chart_pink)),
                 )
                 .child(meta("Playing", 11.0, p)),
-        );
-    let board_card = entrance(
-        widgets::card(p)
-            .flex_1()
-            .min_w(px(0.0))
-            .rounded(px(16.0))
-            .px(px(16.0))
-            .py(px(12.0))
-            .child(board_header)
-            .child(div().mt(px(8.0)).child(chart))
-            .child(legend),
-        page_seq,
-        slot,
-        "board",
-    );
-    slot += 1;
+        )
+        .child(meta(activity_line, 11.0, p));
+    div().w_full().child(legend).child(chart)
+}
 
-    let mut trend_rows = div().mt(px(8.0)).flex().flex_col();
+pub(in crate::ui) fn trending_body(
+    app: &LauncherApp,
+    p: &Palette,
+    cx: &mut Context<LauncherApp>,
+) -> Div {
+    let mut trend_rows = div().w_full().flex().flex_col();
     if app.play.trending.is_empty() && app.tasks.contains_key("bg:play-refresh") {
         trend_rows = trend_rows.child(widgets::skeleton_rows("trend-loading", 3, 24.0, p));
     } else if app.play.trending.is_empty() {
@@ -1141,192 +1011,144 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
             );
         }
     }
-    let trending_card = entrance(
-        widgets::card(p)
-            .flex_none()
-            .when(!narrow, |card| card.w(px(SIDE_WIDTH)))
-            .when(narrow, |card| card.w_full())
-            .rounded(px(16.0))
-            .px(px(16.0))
-            .py(px(12.0))
+    trend_rows
+}
+
+/// The news of the launcher itself.
+pub(in crate::ui) fn releases_body(
+    app: &LauncherApp,
+    p: &Palette,
+    cx: &mut Context<LauncherApp>,
+) -> Div {
+    if app.play.releases.is_empty() {
+        return widgets::meta_text("The news appear once the launcher has read them.", p);
+    }
+    let mut list = div().w_full().flex().flex_col();
+    for (
+        index,
+        ReleaseItem {
+            tag,
+            name,
+            date,
+            body,
+            url,
+        },
+    ) in app.play.releases.iter().enumerate()
+    {
+        let expanded = app.expanded_release == Some(index);
+        let head = div()
+            .id(SharedString::from(format!("release-head-{}", index)))
+            .role(Role::Button)
+            .aria_label(format!("Toggle release notes for {name}"))
+            .cursor_pointer()
             .flex()
-            .flex_col()
-            .child(widgets::eyebrow("TRENDING · LAST 24 HOURS", p))
-            .child(trend_rows),
-        page_seq,
-        slot,
-        "trending",
-    );
-    slot += 1;
-
-    let board_section = div()
-        .mt(px(16.0))
-        .flex()
-        .gap(px(16.0))
-        .when(narrow, |row| row.flex_col())
-        .child(board_card)
-        .child(trending_card);
-
-    // What's new.
-    let mut whats_new = div().mt(px(16.0));
-    if !app.play.releases.is_empty() {
-        whats_new = whats_new.child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .child(widgets::eyebrow("WHAT'S NEW", p))
-                .child(
-                    div()
-                        .id("all-releases")
-                        .role(Role::Button)
-                        .aria_label("All releases")
-                        .cursor_pointer()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .min_h(px(32.0))
-                        .px(px(4.0))
-                        .py(px(0.0))
-                        .rounded(px(6.0))
-                        .text_size(px(11.0))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(p.muted))
-                        .hover(|style| style.bg(rgb(p.panel2)).opacity(0.86))
-                        .child("All releases ↗")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            let url = format!("{REPO_URL}/releases");
-                            if let Err(error) = vl_platform::open_url(&url) {
-                                this.show_info("Could not open the releases page", error);
-                                cx.notify();
-                            }
-                        }))
-                        .pad_focus_ring(6.0),
-                ),
-        );
-        let mut list = div().flex().flex_col();
-        for (
-            index,
-            ReleaseItem {
-                tag,
-                name,
-                date,
-                body,
-                url,
-            },
-        ) in app.play.releases.iter().enumerate()
-        {
-            let expanded = app.expanded_release == Some(index);
-            let head = div()
-                .id(SharedString::from(format!("release-head-{}", index)))
-                .role(Role::Button)
-                .aria_label(format!("Toggle release notes for {name}"))
-                .cursor_pointer()
-                .flex()
-                .items_center()
-                .w_full()
-                .px(px(8.0))
-                .py(px(4.0))
-                .rounded(px(10.0))
-                .hover(|style| style.bg(rgb(p.panel2)))
-                .child(
-                    div()
-                        .flex_none()
-                        .mr(px(12.0))
-                        .font_family(super::super::fonts::mono())
-                        .text_size(px(11.0))
-                        .text_color(rgb(p.text))
-                        .child(tag.clone()),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w(px(0.0))
-                        .overflow_hidden()
-                        .whitespace_nowrap()
-                        .text_ellipsis()
-                        .text_size(px(13.0))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(p.text))
-                        .child(name.clone()),
-                )
-                .child(
-                    div()
-                        .flex_none()
-                        .ml(px(8.0))
-                        .text_size(px(11.0))
-                        .text_color(rgb(p.muted))
-                        .child(if date.is_empty() {
-                            String::new()
-                        } else {
-                            format!("· {date}")
-                        }),
-                )
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.expanded_release = if this.expanded_release == Some(index) {
-                        None
+            .items_center()
+            .w_full()
+            .px(px(8.0))
+            .py(px(4.0))
+            .rounded(px(10.0))
+            .hover(|style| style.bg(rgb(p.panel2)))
+            .child(
+                div()
+                    .flex_none()
+                    .mr(px(12.0))
+                    .font_family(super::super::fonts::mono())
+                    .text_size(px(11.0))
+                    .text_color(rgb(p.text))
+                    .child(tag.clone()),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
+                    .text_size(px(13.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(p.text))
+                    .child(name.clone()),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .ml(px(8.0))
+                    .text_size(px(11.0))
+                    .text_color(rgb(p.muted))
+                    .child(if date.is_empty() {
+                        String::new()
                     } else {
-                        Some(index)
-                    };
-                    cx.notify();
-                }))
-                .pad_focus();
-            let mut note_row = div().mb(px(4.0)).flex().flex_col().child(head);
-            if expanded {
-                let body_text = strip_release_body(body);
-                if !body_text.is_empty() {
-                    note_row = note_row.child(
-                        div()
-                            .mt(px(4.0))
-                            .mx(px(4.0))
-                            .mb(px(8.0))
-                            .text_size(px(13.0))
-                            .text_color(rgb(p.text))
-                            .child(body_text),
-                    );
-                }
-                let release_url = if url.trim().is_empty() {
-                    format!("{REPO_URL}/releases")
+                        format!("· {date}")
+                    }),
+            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.expanded_release = if this.expanded_release == Some(index) {
+                    None
                 } else {
-                    url.clone()
+                    Some(index)
                 };
+                cx.notify();
+            }))
+            .pad_focus();
+        let mut note_row = div().mb(px(4.0)).flex().flex_col().child(head);
+        if expanded {
+            let body_text = strip_release_body(body);
+            if !body_text.is_empty() {
                 note_row = note_row.child(
                     div()
-                        .id(SharedString::from(format!("release-open-{index}")))
-                        .role(Role::Button)
-                        .aria_label("Open release on GitHub")
-                        .cursor_pointer()
+                        .mt(px(4.0))
                         .mx(px(4.0))
-                        .mb(px(4.0))
-                        .text_size(px(11.0))
-                        .font_weight(FontWeight::SEMIBOLD)
+                        .mb(px(8.0))
+                        .text_size(px(13.0))
                         .text_color(rgb(p.text))
-                        .hover(|style| style.opacity(0.8))
-                        .child("Open on GitHub ↗")
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if let Err(error) = vl_platform::open_url(&release_url) {
-                                this.show_info("Could not open the release", error);
-                                cx.notify();
-                            }
-                        }))
-                        .pad_focus(),
+                        .child(body_text),
                 );
             }
-            list = list.child(note_row);
+            let release_url = if url.trim().is_empty() {
+                format!("{REPO_URL}/releases")
+            } else {
+                url.clone()
+            };
+            note_row = note_row.child(
+                div()
+                    .id(SharedString::from(format!("release-open-{index}")))
+                    .role(Role::Button)
+                    .aria_label("Open release on GitHub")
+                    .cursor_pointer()
+                    .mx(px(4.0))
+                    .mb(px(4.0))
+                    .text_size(px(11.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(p.text))
+                    .hover(|style| style.opacity(0.8))
+                    .child("Open on GitHub ↗")
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if let Err(error) = vl_platform::open_url(&release_url) {
+                            this.show_info("Could not open the release", error);
+                            cx.notify();
+                        }
+                    }))
+                    .pad_focus(),
+            );
         }
-        whats_new = whats_new.child(entrance(
-            widgets::card(p)
-                .mt(px(8.0))
-                .rounded(px(16.0))
-                .px(px(8.0))
-                .py(px(4.0))
-                .child(list),
-            page_seq,
-            slot,
-            "releases",
-        ));
+        list = list.child(note_row);
     }
+    list
+}
 
+pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> AnyElement {
+    let layout = vl_services::layout::current(&app.snapshot.settings, &Target::Play);
+    let width = (app.window_width.get() - 88.0).min(1180.0);
+    let grid = super::super::panels::grid(
+        app,
+        Page::Play,
+        &layout,
+        width,
+        shown_port(app),
+        &format!("play-{}", app.page_anim_seq.get()),
+        p,
+        cx,
+    );
     div()
         .relative()
         .size_full()
@@ -1345,20 +1167,14 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                         .w_full()
                         .flex()
                         .justify_center()
-                        .pl(px(44.0))
-                        .pr(px(44.0))
-                        .pt(px(24.0))
-                        .pb(px(24.0))
+                        .px(px(44.0))
+                        .py(px(24.0))
                         .child(
-                            div()
-                                .w_full()
-                                .max_w(px(1180.0))
-                                .flex()
-                                .flex_col()
-                                .child(top)
-                                .child(ports_section)
-                                .child(board_section)
-                                .child(whats_new),
+                            div().w_full().max_w(px(1180.0)).child(grid).child(
+                                div().mt(px(16.0)).flex().justify_center().child(
+                                    super::super::panels::customize_button(Page::Play, p, cx),
+                                ),
+                            ),
                         ),
                 ),
         )

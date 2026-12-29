@@ -58,7 +58,7 @@ fn verdict_name(verdict: i64) -> &'static str {
         .map_or("Not rated", |(_, label)| label)
 }
 
-fn figure(value: String, label: impl Into<SharedString>, p: &Palette) -> Div {
+pub(super) fn figure(value: String, label: impl Into<SharedString>, p: &Palette) -> Div {
     div()
         .min_w(px(96.0))
         .child(
@@ -79,12 +79,12 @@ fn figure(value: String, label: impl Into<SharedString>, p: &Palette) -> Div {
 
 /// What players and the port's own project page say goes wrong, to tell a problem of the port
 /// from one of this PC. `None` when there is nothing to say and nothing to look up.
-pub fn problems_card(
+pub(super) fn problems_body(
     app: &LauncherApp,
     row: &vl_services::ports::PortRow,
     p: &Palette,
     cx: &mut Context<LauncherApp>,
-) -> Option<Div> {
+) -> Option<super::panels::Body> {
     let reviews = app.play.community.reviews_of(&app.board_id(&row.id));
     let found = app
         .port_issues
@@ -105,48 +105,29 @@ pub fn problems_card(
     };
     let busy = app.task_running("port-issues");
     let id = row.id.clone();
-    let mut card = widgets::panel_card(p, 12.0)
-        .w_full()
-        .mb(px(12.0))
-        .p(px(16.0))
-        .bg(rgb(p.play_card))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(12.0))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w(px(0.0))
-                        .text_size(px(13.0))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(p.text))
-                        .child("Is it me or the port?"),
-                )
-                .when(has_page && busy, |line| {
-                    line.child(widgets::meta_text("Looking\u{2026}", p))
-                })
-                .when(has_page && !busy, |line| {
-                    line.child(
-                        widgets::secondary_icon_button(
-                            "port-issues",
-                            "icons/search.svg",
-                            if found.is_some() {
-                                "Look again"
-                            } else {
-                                "Look up known problems"
-                            },
-                            p,
-                        )
-                        .flex_none()
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.load_port_issues(&id, cx);
-                        }))
-                        .pad_focus(),
-                    )
-                }),
-        );
+    let action = has_page.then(|| {
+        if busy {
+            return widgets::meta_text("Looking\u{2026}", p).into_any_element();
+        }
+        widgets::ghost_button_sized(
+            "port-issues",
+            if found.is_some() {
+                "Look again"
+            } else {
+                "Look up known problems"
+            },
+            p,
+            11.0,
+            4.0,
+            4.0,
+        )
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.load_port_issues(&id, cx);
+        }))
+        .pad_focus()
+        .into_any_element()
+    });
+    let mut card = div().w_full();
     let total = reviews.len();
     if total > 0 {
         let mut counts: Vec<(&str, usize)> = ISSUES
@@ -197,7 +178,7 @@ pub fn problems_card(
         }
     }
     let Some(found) = found else {
-        return Some(card);
+        return Some((action, card));
     };
     card = card.child(small(if found.is_empty() {
         "There are no open reports on the port's own page.".to_owned()
@@ -259,7 +240,7 @@ pub fn problems_card(
     if count > 6 {
         card = card.child(small(format!("And {} more.", count - 6)));
     }
-    Some(card)
+    Some((action, card))
 }
 
 /// What this PC measured in the player's own sessions of a port.
@@ -281,12 +262,11 @@ pub fn own_numbers(
     if group.avg_fps <= 0.0 {
         return None;
     }
-    let mut figures = div()
-        .mt(px(12.0))
-        .flex()
-        .flex_wrap()
-        .gap(px(20.0))
-        .child(figure(format!("{:.0} fps", group.avg_fps), "Average", p));
+    let mut figures = div().flex().flex_wrap().gap(px(20.0)).child(figure(
+        format!("{:.0} fps", group.avg_fps),
+        "Average",
+        p,
+    ));
     if group.low1_fps > 0.0 {
         figures = figures.child(figure(format!("{:.0} fps", group.low1_fps), "1% low", p));
     }
@@ -301,97 +281,32 @@ pub fn own_numbers(
         figures = figures.child(figure(score.to_string(), "Your score", p));
     }
     Some(
-        widgets::panel_card(p, 12.0)
-            .w_full()
-            .mb(px(12.0))
-            .p(px(16.0))
-            .bg(rgb(p.play_card))
-            .child(
-                div()
-                    .text_size(px(13.0))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(p.text))
-                    .child("What you get on this PC"),
-            )
-            .child(figures)
-            .child(
-                div()
-                    .mt(px(8.0))
-                    .text_size(px(11.0))
-                    .text_color(rgb(p.muted))
-                    .child(format!(
-                        "From {} of yours, the last one {}.",
-                        count_text(runs.len(), "session"),
-                        group.last_short
-                    )),
-            ),
+        div().child(figures).child(
+            div()
+                .mt(px(8.0))
+                .text_size(px(11.0))
+                .text_color(rgb(p.muted))
+                .child(format!(
+                    "From {} of yours, the last one {}.",
+                    count_text(runs.len(), "session"),
+                    group.last_short
+                )),
+        ),
     )
 }
 
-/// "Users with your hardware typically get", with the button to all reviews of the port. Without
-/// enough frame rates to go by, only the button is left, and nothing at all without reviews.
-pub fn hardware_box(
-    app: &LauncherApp,
-    port_id: &str,
-    port_name: &str,
-    p: &Palette,
-    cx: &mut Context<LauncherApp>,
-) -> Option<Div> {
+/// What players with hardware like this PC's get; `None` without enough frame rates to go by.
+pub(super) fn typical_body(app: &LauncherApp, port_id: &str, p: &Palette) -> Option<Div> {
     let community = &app.play.community;
     let gpu = app.ports.rig.gpu_name.trim();
-    let count = community.reviews_of(port_id).len();
-    let typical = community.typical(port_id, gpu).and_then(|typical| {
-        let fps = typical
-            .fps
-            .filter(|fps| fps.count >= vl_services::community::ENOUGH)?;
-        Some((typical, fps))
-    });
-    if typical.is_none() && count == 0 {
-        return None;
-    }
-    let mut card = widgets::panel_card(p, 12.0)
-        .w_full()
-        .mb(px(12.0))
-        .p(px(16.0))
-        .bg(rgb(p.play_card));
-    let (id, name) = (port_id.to_owned(), port_name.to_owned());
-    card = card.child(
-        div()
-            .flex()
-            .items_center()
-            .gap(px(12.0))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .text_size(px(13.0))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(p.text))
-                    .child(if typical.is_some() {
-                        "Users with your hardware typically get:"
-                    } else {
-                        "What other players say"
-                    }),
-            )
-            .when(count > 0, |row| {
-                row.child(
-                    widgets::secondary_icon_button(
-                        "port-reviews",
-                        "icons/star.svg",
-                        match count {
-                            1 => "Read the review".to_owned(),
-                            count => format!("Read all {count} reviews"),
-                        },
-                        p,
-                    )
-                    .flex_none()
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.open_reviews(&id, &name, cx);
-                    }))
-                    .pad_focus(),
-                )
-            }),
-    );
+    let (typical, fps) = community
+        .typical(port_id, gpu, vl_services::store::now_unix())
+        .and_then(|typical| {
+            let fps = typical
+                .fps
+                .filter(|fps| fps.count >= vl_services::community::ENOUGH)?;
+            Some((typical, fps))
+        })?;
     let note = |text: String| {
         div()
             .mt(px(8.0))
@@ -400,10 +315,7 @@ pub fn hardware_box(
             .text_color(rgb(p.muted))
             .child(text)
     };
-    let Some((typical, fps)) = typical else {
-        return Some(card);
-    };
-    let mut figures = div().mt(px(12.0)).flex().flex_wrap().gap(px(20.0));
+    let mut figures = div().flex().flex_wrap().gap(px(20.0));
     figures = figures.child(figure(
         format!("{:.0} fps", fps.middle),
         format!("Typical, {}", count_text(fps.count, "report")),
@@ -420,9 +332,9 @@ pub fn hardware_box(
         figures = figures.child(figure(format!("{low:.0} fps"), "1% low", p));
     }
     if let Some(verdict) = typical.verdict {
-        figures = figures.child(figure(format!("{verdict:.1} / 5"), "Rating", p));
+        figures = figures.child(figure(format!("{verdict:.1} / 5"), "Rating this week", p));
     }
-    card = card.child(figures);
+    let mut card = div().w_full().child(figures);
     if !typical.issues.is_empty() {
         let common = typical
             .issues
@@ -451,7 +363,7 @@ pub fn hardware_box(
     ))))
 }
 
-fn review_row(review: &Review, first: bool, p: &Palette) -> Div {
+pub(super) fn review_row(review: &Review, first: bool, p: &Palette) -> Div {
     let mut facts = Vec::new();
     if let Some(fps) = review.fps {
         facts.push(format!("{fps:.0} fps"));

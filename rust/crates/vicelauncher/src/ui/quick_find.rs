@@ -14,7 +14,7 @@ use super::widgets;
 const MOST: usize = 9;
 
 /// Every setting by the words on its row, the page it is on, and other words people try.
-pub const SETTINGS: [(&str, SettingsPage, &str); 37] = [
+pub const SETTINGS: [(&str, SettingsPage, &str); 38] = [
     ("Game folder", SettingsPage::General, "gta vi path location"),
     (
         "Ports folder",
@@ -76,6 +76,11 @@ pub const SETTINGS: [(&str, SettingsPage, &str); 37] = [
         "Theme",
         SettingsPage::Appearance,
         "colour color dark light nord dracula look",
+    ),
+    (
+        "Layout of your pages",
+        SettingsPage::Appearance,
+        "panels widgets arrange customize customise drag drop grid resize preset play page port",
     ),
     (
         "Christmas decorations",

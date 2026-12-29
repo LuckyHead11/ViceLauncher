@@ -138,7 +138,7 @@ const VB = (() => {
   function rating(value, count) {
     const box = el("span", "rating");
     if (!value) {
-      box.append(el("span", "none", "No reviews"));
+      box.append(el("span", "none", "None this week"));
       return box;
     }
     const bar = el("i");
@@ -683,7 +683,7 @@ const VB = (() => {
   /* How the verdicts are spread, from 5 down to 1. */
   function spread(host, verdict, click, on) {
     const total = [1, 2, 3, 4, 5].reduce((t, k) => t + (verdict[k] || 0), 0);
-    if (!total) return empty(host, "No reviews yet.");
+    if (!total) return empty(host, "No reviews this week.");
     const box = el("div", "spread");
     for (const k of [5, 4, 3, 2, 1]) {
       const count = verdict[k] || 0;

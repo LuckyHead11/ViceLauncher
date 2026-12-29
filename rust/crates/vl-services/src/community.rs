@@ -10,6 +10,8 @@ use vl_core::settings::Settings;
 const REVIEWS_CACHE: &str = "board-reviews.json";
 const SESSIONS_CACHE: &str = "board-sessions.json";
 const TTL_SECS: i64 = 60 * 60;
+/// A port changes fast, so a rating only counts reviews of the last seven days.
+pub const VERDICT_SECS: i64 = 7 * 24 * 60 * 60;
 /// With fewer reports than this from the very same card, close cards count too.
 pub const ENOUGH: usize = 3;
 
@@ -57,6 +59,7 @@ pub struct Typical {
     pub fps: Option<Spread>,
     /// The slowest 1% of the frames in shared sessions.
     pub low1: Option<f64>,
+    /// From the reviews of the last week.
     pub verdict: Option<f64>,
     /// Issue ids and in how many reviews they are, most common first.
     pub issues: Vec<(String, usize)>,
@@ -69,6 +72,39 @@ pub struct Spread {
     pub middle: f64,
     pub low: f64,
     pub high: f64,
+}
+
+/// The reviews of a port from the last week.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Week {
+    pub count: usize,
+    pub verdict: f64,
+    /// How many gave one star, two stars and so on.
+    pub stars: [usize; 5],
+}
+
+fn week_of<'a>(reviews: impl IntoIterator<Item = &'a Review>, now: i64) -> Option<Week> {
+    let mut stars = [0; 5];
+    for review in reviews {
+        if review.at >= now - VERDICT_SECS
+            && let Some(count) = usize::try_from(review.verdict - 1)
+                .ok()
+                .and_then(|at| stars.get_mut(at))
+        {
+            *count += 1;
+        }
+    }
+    let count = stars.iter().sum();
+    let sum: usize = stars
+        .iter()
+        .zip(1..)
+        .map(|(count, star)| count * star)
+        .sum();
+    (count > 0).then(|| Week {
+        count,
+        verdict: sum as f64 / count as f64,
+        stars,
+    })
 }
 
 /// Reads the reviews and sessions into the cache.
@@ -155,8 +191,49 @@ impl Community {
         found
     }
 
+    /// How players rate a port now; `None` without a review in the last week.
+    pub fn week(&self, port: &str, now: i64) -> Option<Week> {
+        week_of(self.reviews_of(port), now)
+    }
+
+    /// The newest reviews of every port.
+    pub fn newest(&self, count: usize) -> Vec<&Review> {
+        let mut all: Vec<&Review> = self.reviews.iter().collect();
+        all.sort_by_key(|review| std::cmp::Reverse(review.at));
+        all.truncate(count);
+        all
+    }
+
+    /// The middle FPS each graphics card gets in a port, with how many reports it comes from,
+    /// the most reported card first.
+    pub fn cards(&self, port: &str) -> Vec<(String, f64, usize)> {
+        let mut found: BTreeMap<String, Vec<f64>> = BTreeMap::new();
+        let reviews = self
+            .reviews
+            .iter()
+            .filter_map(|review| Some((&review.port, &review.gpu, review.fps?)));
+        let runs = self
+            .runs
+            .iter()
+            .map(|run| (&run.port, &run.gpu, run.median));
+        for (on, gpu, fps) in reviews.chain(runs) {
+            if on.eq_ignore_ascii_case(port) && !gpu.is_empty() {
+                found.entry(gpu.clone()).or_default().push(fps);
+            }
+        }
+        let mut cards: Vec<(String, f64, usize)> = found
+            .into_iter()
+            .filter_map(|(gpu, values)| {
+                let spread = spread(values)?;
+                Some((gpu, spread.middle, spread.count))
+            })
+            .collect();
+        cards.sort_by(|a, b| b.2.cmp(&a.2).then(b.1.total_cmp(&a.1)));
+        cards
+    }
+
     /// `None` when nobody with this card or a close one said anything about the port.
-    pub fn typical(&self, port: &str, gpu: &str) -> Option<Typical> {
+    pub fn typical(&self, port: &str, gpu: &str, now: i64) -> Option<Typical> {
         let mine = models(gpu);
         let same = |name: &str, cards: &[Model]| {
             gpu.trim().eq_ignore_ascii_case(name) || shares(&mine, cards)
@@ -195,11 +272,6 @@ impl Community {
             .map(|(id, count)| (id.to_owned(), count))
             .collect();
         issues.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
-        let verdicts: Vec<f64> = reviews
-            .iter()
-            .filter(|review| review.verdict > 0)
-            .map(|review| review.verdict as f64)
-            .collect();
         Some(Typical {
             similar,
             reviews: reviews.len(),
@@ -218,8 +290,7 @@ impl Community {
                     .collect(),
             )
             .map(|low| low.middle),
-            verdict: (!verdicts.is_empty())
-                .then(|| verdicts.iter().sum::<f64>() / verdicts.len() as f64),
+            verdict: week_of(reviews, now).map(|week| week.verdict),
             issues,
         })
     }
@@ -389,7 +460,7 @@ mod tests {
             {"port": "cnf", "machine": "NVIDIA GeForce RTX 5070 \u{b7} CPU \u{b7} 32 GB", "median": 0.0, "low1": 0.0}
         ]});
         let of = |reviews: &[Value], runs: &Value| {
-            parse(&json!({"reviews": reviews}), runs).typical("CNF", "NVIDIA GeForce RTX 5070")
+            parse(&json!({"reviews": reviews}), runs).typical("CNF", "NVIDIA GeForce RTX 5070", 10)
         };
         // Two reports and an unmeasured session are too few, so the 5080 counts too.
         let wide = of(&reviews, &runs).unwrap();
@@ -412,5 +483,23 @@ mod tests {
 
         reviews.drain(..3);
         assert!(of(&reviews, &json!({})).is_none());
+    }
+
+    #[test]
+    fn a_rating_counts_the_last_week_only() {
+        let now = 100 * 24 * 60 * 60;
+        let review = |verdict: i64, days: i64| json!({"port": "cnf", "gpu": "Card", "fps": 30 * verdict, "verdict": verdict, "at": now - days * 24 * 60 * 60});
+        let all = parse(
+            &json!({"reviews": [review(5, 1), review(2, 6), review(1, 8), review(1, 60)]}),
+            &json!({}),
+        );
+        let week = all.week("CNF", now).unwrap();
+        assert_eq!((week.count, week.verdict), (2, 3.5));
+        assert_eq!(week.stars, [0, 1, 0, 0, 1]);
+        assert_eq!(all.typical("cnf", "Card", now).unwrap().verdict, Some(3.5));
+        assert_eq!(all.week("cnf", now + VERDICT_SECS), None);
+        assert_eq!(all.week("darner", now), None);
+        assert_eq!(all.newest(1)[0].verdict, 5);
+        assert_eq!(all.cards("cnf"), [("Card".to_owned(), 45.0, 4)]);
     }
 }

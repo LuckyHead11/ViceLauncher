@@ -100,7 +100,7 @@ impl LauncherApp {
     pub(super) fn open_carry_saves(&mut self, cx: &mut Context<Self>) {
         let mut state =
             OnboardingState::new(&self.snapshot.local_root, &self.snapshot.settings, &[], &[]);
-        state.only_saves();
+        state.only(super::onboarding::OnboardingStep::Saves);
         self.onboarding = Some(state);
         super::pad::reset_focus();
         cx.notify();
@@ -588,33 +588,180 @@ pub(super) fn step(
 
 // ------------------------------------------------------------------ new in this version
 
-const NEWS: [(&str, &str, &str); 4] = [
+const NEWS: [(&str, &str, &str); 5] = [
     (
-        "icons/ports.svg",
-        "Ports from Americas Launcher",
-        "Start them from here with the same saves, cache and options.",
+        "icons/monitor.svg",
+        "ViceLauncher on the Mac",
+        "The launcher now runs on macOS too, with WinMac, larp-macos and BareMetalVI.",
+    ),
+    (
+        "icons/cpu.svg",
+        "A check of your PC",
+        "Shows what would stop a port or slow it down, and how to fix it.",
     ),
     (
         "icons/sliders.svg",
-        "Import any port yourself",
-        "Pick its folder, saves, cache and options one by one.",
+        "Pages you arrange yourself",
+        "Drag and resize the panels of Play and of the ports' pages, and save presets. Any port can have its own layout.",
     ),
     (
-        "icons/controller.svg",
-        "Gyro aiming on a button",
-        "Hold it or press it once, and aim by moving the controller.",
+        "icons/refresh.svg",
+        "Go back after a bad update",
+        "The version before an update is kept. One press on the port's page brings it back, and your saves stay.",
     ),
     (
-        "icons/star.svg",
-        "TrueKeys for keyboard and mouse",
-        "Real keys instead of a pretend controller. Under Input, Setup.",
+        "icons/chart.svg",
+        "Frame rates for every port",
+        "Also for ports that show none. Real and generated frames are two lines in one chart.",
     ),
 ];
 
-/// The first page after an update, which leads to the saves.
+/// An icon, a heading, and the changes under it.
+type NewsGroup = (
+    &'static str,
+    &'static str,
+    &'static [(&'static str, &'static str)],
+);
+
+/// Every bigger change from 3.0.1 to 3.0.9.
+const SINCE_3_0: [NewsGroup; 6] = [
+    (
+        "icons/ports.svg",
+        "PORTS",
+        &[
+            (
+                "Native or Classic",
+                "Pick the engine of Tequila, Suspect and Vodka Continued above the Play button.",
+            ),
+            (
+                "Ports you already have",
+                "Start them from any folder, or bring them over from Americas Launcher.",
+            ),
+            (
+                "Suspect 3 and newer victory-bogdy",
+                "victory-bogdy now comes from its makers, with all of its options.",
+            ),
+            (
+                "Ports that leave PortWatch",
+                "They stay in your list for a week, or for good if you want.",
+            ),
+            (
+                "Is it me or the port?",
+                "A port's page shows the problems other players report.",
+            ),
+        ],
+    ),
+    (
+        "icons/controller.svg",
+        "CONTROLLERS AND KEYS",
+        &[
+            (
+                "Almost every controller",
+                "PlayStation 4, Steam Controllers, older Nintendo ones and most other brands.",
+            ),
+            (
+                "Gyro aiming on a button",
+                "Hold it or press it once, and aim by moving the controller.",
+            ),
+            (
+                "Steam Input",
+                "Choose if Steam, the launcher or the port reads your controller.",
+            ),
+            (
+                "TrueKeys for keyboard and mouse",
+                "Real keys instead of a pretend controller. Under Input, Setup.",
+            ),
+        ],
+    ),
+    (
+        "icons/save.svg",
+        "SAVES AND SETTINGS",
+        &[
+            (
+                "Carry over your saves",
+                "From another launcher or port, with how far each one is in the story.",
+            ),
+            (
+                "Your save folder counts",
+                "Ports now really use the folder you pick.",
+            ),
+            (
+                "Copy settings between ports",
+                "Give your other ports the same picture and controls, and undo it if you like.",
+            ),
+            (
+                "Editions you own",
+                "Turn on the Ultimate Edition once, for every port that can use it.",
+            ),
+        ],
+    ),
+    (
+        "icons/chart.svg",
+        "HOW IT RUNS",
+        &[
+            (
+                "Your own numbers first",
+                "Statistics ranks your ports by how they run on your PC.",
+            ),
+            (
+                "Compare by your frame rate",
+                "Two ports side by side, with the speed you had in both.",
+            ),
+            (
+                "DLSS and frame generation",
+                "Missing files are fetched for Vodka Continued, VODKA and Tequila.",
+            ),
+            (
+                "Graphics in the ports list",
+                "Each port's graphics score stands next to its frame rate.",
+            ),
+        ],
+    ),
+    (
+        "icons/mods.svg",
+        "MODS",
+        &[
+            (
+                "Mod settings",
+                "Change a mod with switches and values instead of looking for its file.",
+            ),
+            (
+                "Did my mod load?",
+                "After you played, a mod says if the port loaded it.",
+            ),
+            (
+                "Big mods",
+                "Mods with thousands of files no longer freeze the launcher.",
+            ),
+        ],
+    ),
+    (
+        "icons/star.svg",
+        "THE LAUNCHER",
+        &[
+            (
+                "Seven languages",
+                "Also German, Spanish, French, Portuguese, Russian and Chinese.",
+            ),
+            (
+                "Clearer error pages",
+                "They start with the first error and say what to try.",
+            ),
+            (
+                "Screenshot size",
+                "Session screenshots can be as large as the game.",
+            ),
+            (
+                "Calm movement",
+                "Bars and sliders glide to their new value.",
+            ),
+        ],
+    ),
+];
+
+/// The first page after an update, which leads to the look at this PC.
 pub(super) fn news_page(
     app: &LauncherApp,
-    state: &OnboardingState,
     festive: bool,
     p: &Palette,
     cx: &mut Context<LauncherApp>,
@@ -656,7 +803,7 @@ pub(super) fn news_page(
                 .line_height(px(30.0))
                 .font_weight(FontWeight::BOLD)
                 .text_color(rgb(p.text))
-                .child("Your saves can come with you"),
+                .child("Everything new since 3.0"),
         )
         .child(
             div()
@@ -665,7 +812,7 @@ pub(super) fn news_page(
                 .text_size(px(16.0))
                 .line_height(px(24.0))
                 .text_color(rgb(p.muted))
-                .child("Played in another launcher or port? Go on here where you stopped. Nothing is taken away from the other one."),
+                .child("First a quick look at your PC, so you know that it is ready to play. It takes a few seconds and changes nothing."),
         )
         .child(
             div()
@@ -675,8 +822,8 @@ pub(super) fn news_page(
                 .items_center()
                 .gap(px(8.0))
                 .child(app.primary_button_ext(
-                    "news-saves",
-                    "Carry over my saves",
+                    "news-check",
+                    "Check my PC",
                     None,
                     p,
                     16.0,
@@ -685,102 +832,51 @@ pub(super) fn news_page(
                     Some(220.0),
                     PrimaryAction::OnboardingNext,
                     cx,
-                ))
-                .child(
-                    widgets::ghost_button("news-skip", "Not now", p)
-                        .on_click(cx.listener(|this, _, _, cx| this.onboarding_enter(cx)))
-                        .pad_focus(),
-                ),
+                )),
         );
 
-    let mut found = onboarding::card(p).child(widgets::eyebrow("FOUND ON THIS PC", p));
-    match &state.saves.found {
-        None => {
-            found = found.child(widgets::meta_text("Looking for saves\u{2026}", p));
-        }
-        Some(all) if all.sources.is_empty() => {
-            found = found.child(widgets::meta_text(
-                "No saves yet. You can choose a folder or a zip on the next page.",
-                p,
-            ));
-        }
-        Some(all) => {
-            for (index, source) in all.sources.iter().take(3).enumerate() {
-                found = found.child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(8.0))
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(12.0))
-                                .text_size(px(13.0))
-                                .text_color(rgb(p.text))
-                                .child(
-                                    div()
-                                        .flex_1()
-                                        .min_w(px(0.0))
-                                        .truncate()
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .child(source.name.clone()),
-                                )
-                                .child(div().flex_none().child(story_text(source))),
-                        )
-                        .children(story_bar(format!("news-story-{index}"), source, p)),
-                );
-            }
-            if all.sources.len() > 3 {
-                found = found.child(widgets::meta_text(
-                    format!("And {} more", all.sources.len() - 3),
-                    p,
-                ));
-            }
-        }
-    }
-    let mut also = div()
-        .flex()
-        .flex_col()
+    let mut new = onboarding::card(p)
         .gap(px(16.0))
-        .child(widgets::eyebrow("ALSO NEW", p));
+        .child(widgets::eyebrow("NEW IN THIS VERSION", p));
     for (icon, head, line) in NEWS {
-        also = also.child(
+        new = new.child(
             div()
                 .flex()
                 .gap(px(12.0))
-                .child(
-                    svg()
-                        .flex_none()
-                        .mt(px(2.0))
-                        .path(icon)
-                        .size(px(16.0))
-                        .text_color(rgb(widgets::chart_ink(p))),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w(px(0.0))
-                        .text_size(px(13.0))
-                        .line_height(px(18.0))
-                        .child(
-                            div()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(rgb(p.text))
-                                .child(head),
-                        )
-                        .child(div().text_color(rgb(p.muted)).child(line)),
-                ),
+                .child(news_icon(icon, p))
+                .child(news_text(head, line, p).flex_1().min_w(px(0.0))),
         );
     }
-    let right = div()
-        .flex_1()
-        .min_w(px(0.0))
+    let mut since = div()
+        .w_full()
         .flex()
         .flex_col()
-        .gap(px(24.0))
-        .child(onboarding::enter(2, "news", found))
-        .child(onboarding::enter(4, "news", also));
+        .gap(px(32.0))
+        .child(widgets::eyebrow("SINCE 3.0", p));
+    for groups in SINCE_3_0.chunks(3) {
+        let mut row = div().w_full().flex().items_start().gap(px(32.0));
+        for (icon, title, changes) in groups {
+            let mut group = div()
+                .flex_1()
+                .min_w(px(0.0))
+                .flex()
+                .flex_col()
+                .gap(px(12.0))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.0))
+                        .child(news_icon(icon, p).mt(px(0.0)))
+                        .child(widgets::eyebrow(*title, p)),
+                );
+            for (head, line) in *changes {
+                group = group.child(news_text(head, line, p));
+            }
+            row = row.child(group);
+        }
+        since = since.child(row);
+    }
     div()
         .flex_1()
         .min_w(px(0.0))
@@ -805,16 +901,51 @@ pub(super) fn news_page(
                                 .w_full()
                                 .max_w(px(1080.0))
                                 .flex()
-                                .items_center()
-                                .gap(px(56.0))
+                                .flex_col()
+                                .gap(px(40.0))
                                 .child(
                                     div()
-                                        .flex_1()
-                                        .min_w(px(0.0))
-                                        .child(onboarding::enter(0, "news", left)),
+                                        .w_full()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(56.0))
+                                        .child(
+                                            div()
+                                                .flex_1()
+                                                .min_w(px(0.0))
+                                                .child(onboarding::enter(0, "news", left)),
+                                        )
+                                        .child(
+                                            div()
+                                                .flex_1()
+                                                .min_w(px(0.0))
+                                                .child(onboarding::enter(2, "news", new)),
+                                        ),
                                 )
-                                .child(right),
+                                .child(onboarding::enter(4, "news", since)),
                         ),
                 ),
         )
+}
+
+fn news_icon(icon: &'static str, p: &Palette) -> gpui::Svg {
+    svg()
+        .flex_none()
+        .mt(px(2.0))
+        .path(icon)
+        .size(px(16.0))
+        .text_color(rgb(widgets::chart_ink(p)))
+}
+
+fn news_text(head: &'static str, line: &'static str, p: &Palette) -> Div {
+    div()
+        .text_size(px(13.0))
+        .line_height(px(18.0))
+        .child(
+            div()
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(p.text))
+                .child(head),
+        )
+        .child(div().text_color(rgb(p.muted)).child(line))
 }

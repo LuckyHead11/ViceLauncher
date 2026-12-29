@@ -66,7 +66,7 @@
       { key: "stay", label: "Come back", num: true, low: true, about: "Of the people who ran it, how many ran it three times or more", cell: (r) => has(r.stay) ? r.stay + "%" : null },
       { key: "avg_fps", label: "Fps", num: true, about: "Average frame rate from reviews", cell: (r) => r.avg_fps ? n(r.avg_fps) : null },
       { key: "tested", label: "Progress", num: true, low: true, about: "How far the port has come, from PortWatch", cell: (r) => r.tested ? r.tested + "%" : null },
-      { key: "verdict", label: "Verdict", get: (r) => r.reviews ? r.verdict : null, num: true, about: "Average of its reviews, out of five", cell: (r) => rating(r.verdict, r.reviews) },
+      { key: "verdict", label: "Verdict", num: true, about: "Average of the reviews of the last seven days, out of five", cell: (r) => rating(r.verdict, r.week_reviews) },
     ];
     list = VB.table($("ports"), { cols, rows: [], sort: { key: stats ? "week" : "playing" }, limit: 15, empty: "No port matches that." });
     show();

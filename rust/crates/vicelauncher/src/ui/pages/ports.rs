@@ -15,8 +15,8 @@ use super::super::actions::{
 use super::super::app::LauncherApp;
 use super::super::palette::Palette;
 use super::super::palette_extra::{ThemeExtra, extra};
-use super::super::state::Tab;
 use super::super::widgets;
+use vl_services::layout::{Page, Target};
 use vl_services::ports::PortRow;
 
 /// Rounding of a row in the list, and of the gold line around the best one.
@@ -1269,7 +1269,11 @@ fn support_warning(local: bool, p: &Palette) -> Div {
     )
 }
 
-fn version_line(label: &'static str, value: impl Into<SharedString>, p: &Palette) -> Div {
+pub(in crate::ui) fn version_line(
+    label: &'static str,
+    value: impl Into<SharedString>,
+    p: &Palette,
+) -> Div {
     div()
         .flex()
         .items_center()
@@ -1356,7 +1360,7 @@ fn updates_text(
 }
 
 /// This port next to another one, with the better number of each pair picked out.
-fn compare_card(
+pub(in crate::ui) fn compare_body(
     app: &LauncherApp,
     row: &PortRow,
     p: &Palette,
@@ -1386,35 +1390,29 @@ fn compare_card(
             )
         }))
         .collect();
-    let mut card = widgets::panel_card(p, 16.0)
-        .mb(px(16.0))
-        .max_w(px(1200.0))
-        .p(px(16.0))
-        .flex()
-        .flex_col()
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .child(widgets::eyebrow("COMPARE WITH", p))
-                .child(super::super::dropdown::choice(
-                    app,
-                    "port-compare",
-                    220.0,
-                    other.map_or("Pick a port".to_owned(), |other| other.name.clone()),
-                    "Compare with another port",
-                    options,
-                    p,
-                    cx,
-                    move |this, index, cx| {
-                        this.compare_with = index
-                            .checked_sub(1)
-                            .and_then(|index| ids.get(index).cloned());
-                        cx.notify();
-                    },
-                )),
-        );
+    let mut card = div().w_full().flex().flex_col().child(
+        div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .child(widgets::meta_text("Compare with", p))
+            .child(super::super::dropdown::choice(
+                app,
+                "port-compare",
+                220.0,
+                other.map_or("Pick a port".to_owned(), |other| other.name.clone()),
+                "Compare with another port",
+                options,
+                p,
+                cx,
+                move |this, index, cx| {
+                    this.compare_with = index
+                        .checked_sub(1)
+                        .and_then(|index| ids.get(index).cloned());
+                    cx.notify();
+                },
+            )),
+    );
     let Some(other) = other else {
         return card;
     };
@@ -1560,6 +1558,810 @@ fn higher(left: f64, right: f64) -> Winner {
     }
 }
 
+/// What PortWatch measured, and why it fits this PC or not.
+pub(in crate::ui) fn measured_body(
+    app: &LauncherApp,
+    row: &PortRow,
+    p: &Palette,
+    cx: &mut Context<LauncherApp>,
+) -> Div {
+    let theme = extra(p.id);
+    let reduce_motion = cx.reduce_motion();
+    let anim_seq = app.ports_anim_seq.get();
+    let has_build = row.has_build();
+    let fit = row.score.unwrap_or(0);
+    let progress_cell = {
+        let target = (96.0 * row.percent.clamp(0.0, 100.0) / 100.0) as f32;
+        div()
+            .flex_1()
+            .min_w(px(108.0))
+            .mb(px(4.0))
+            .px(px(12.0))
+            .border_l_1()
+            .border_color(rgb(p.line))
+            .flex()
+            .flex_col()
+            .child(field_label("PROGRESS", p))
+            .child(if row.percent > 0.0 {
+                let percent = row.percent;
+                div()
+                    .font_family(super::super::fonts::mono())
+                    .text_size(px(22.0))
+                    .line_height(px(32.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(p.text))
+                    .with_animation(
+                        SharedString::from(format!("port-progress-text-{}-{}", row.id, anim_seq)),
+                        Animation::new(Duration::from_millis(620))
+                            .with_easing(progress_ease)
+                            .with_max_fps(60.0),
+                        move |el, t| el.child(count_percent(percent * t as f64)),
+                    )
+                    .into_any_element()
+            } else {
+                div()
+                    .font_family(super::super::fonts::mono())
+                    .text_size(px(22.0))
+                    .line_height(px(32.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(p.muted))
+                    .child("—")
+                    .into_any_element()
+            })
+            .child(
+                div()
+                    .w(px(96.0))
+                    .h(px(4.0))
+                    .mt(px(4.0))
+                    .mb(px(4.0))
+                    .rounded(px(2.0))
+                    .overflow_hidden()
+                    .bg(rgb(p.panel2))
+                    .child(
+                        div()
+                            .relative()
+                            .h_full()
+                            .w(px(0.0))
+                            .overflow_hidden()
+                            .rounded(px(2.0))
+                            .child(widgets::gradient_strip_rounded(
+                                theme.progress,
+                                90.0,
+                                2.0,
+                                false,
+                                p,
+                            ))
+                            .when(!reduce_motion, |this| {
+                                this.child(
+                                    div()
+                                        .absolute()
+                                        .top(px(0.0))
+                                        .bottom(px(0.0))
+                                        .left(px(-36.0))
+                                        .w(px(36.0))
+                                        .child(sheen_strip())
+                                        .with_animation(
+                                            SharedString::from(format!(
+                                                "port-progress-glint-{}-{}",
+                                                row.id, anim_seq
+                                            )),
+                                            Animation::new(Duration::from_millis(620))
+                                                .with_easing(progress_ease)
+                                                .with_max_fps(60.0),
+                                            |el, t| el.left(px(-36.0 + 150.0 * t)),
+                                        ),
+                                )
+                            })
+                            .with_animation(
+                                SharedString::from(format!(
+                                    "port-progress-{}-{}",
+                                    row.id, anim_seq
+                                )),
+                                Animation::new(Duration::from_millis(620))
+                                    .with_easing(progress_ease)
+                                    .with_max_fps(60.0),
+                                move |el, delta| el.w(px(target * delta)),
+                            ),
+                    ),
+            )
+            .child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(rgb(p.muted))
+                    .child("to a finished port"),
+            )
+    };
+    let (memory_value, memory_sub, memory_strong) = if row.vram_gb > 0.0 {
+        (
+            format!("{} GB", vl_services::score::gb_text(row.vram_gb)),
+            if row.ram_gb > 0.0 {
+                format!("VRAM · {} GB RAM", vl_services::score::gb_text(row.ram_gb))
+            } else {
+                "VRAM used on the test rig".to_owned()
+            },
+            true,
+        )
+    } else if row.ram_gb > 0.0 {
+        (
+            format!("{} GB", vl_services::score::gb_text(row.ram_gb)),
+            "RAM used on the test rig".to_owned(),
+            true,
+        )
+    } else {
+        ("—".to_owned(), "not measured".to_owned(), false)
+    };
+    let metrics = div()
+        .w_full()
+        .max_w(px(1200.0))
+        .flex()
+        .flex_wrap()
+        .child(metric_cell(
+            "FIT FOR THIS PC",
+            if has_build {
+                fit.to_string()
+            } else {
+                "—".to_owned()
+            },
+            if has_build {
+                vl_services::score::fit_label(fit)
+            } else {
+                "no playable build"
+            },
+            has_build,
+            true,
+            p,
+        ))
+        .child(progress_cell)
+        .child(metric_cell(
+            "SPEED",
+            if has_build {
+                if row.fps > 0.0 {
+                    format!("{:.0} fps", row.fps)
+                } else {
+                    "—".to_owned()
+                }
+            } else {
+                "—".to_owned()
+            },
+            if !has_build {
+                "no playable build"
+            } else if row.fps > 0.0 {
+                "on the test rig"
+            } else {
+                "not measured"
+            },
+            has_build && row.fps > 0.0,
+            false,
+            p,
+        ))
+        .child(metric_cell(
+            "GRAPHICS",
+            if has_build && row.render > 0.0 {
+                format!("{:.0}%", row.render * 100.0)
+            } else {
+                "—".to_owned()
+            },
+            if has_build {
+                vl_services::score::render_label(row.render)
+            } else {
+                "no playable build"
+            },
+            has_build,
+            false,
+            p,
+        ))
+        .child(metric_cell(
+            "MEMORY USE",
+            memory_value,
+            memory_sub,
+            memory_strong,
+            false,
+            p,
+        ));
+    div().w_full().child(metrics).child(
+        div()
+            .mt(px(8.0))
+            .max_w(px(720.0))
+            .text_size(px(11.0))
+            .text_color(rgb(p.muted))
+            .child(vl_services::score::fit_reason(row, &app.ports.rig, fit)),
+    )
+}
+
+/// Width of the version field, which fits the narrowest place of the panel.
+const COPY_FIELD: f32 = 214.0;
+
+/// The installed copy: its version, updates, folder and malware check.
+pub(in crate::ui) fn copy_body(
+    app: &LauncherApp,
+    row: &PortRow,
+    p: &Palette,
+    cx: &mut Context<LauncherApp>,
+) -> Div {
+    let update_info = app
+        .port_updates
+        .iter()
+        .find(|(id, _)| id.eq_ignore_ascii_case(&row.id))
+        .map(|(_, info)| info.clone());
+    let pinned = super::super::actions::pinned_tag(&app.snapshot.settings, &row.id);
+    let needs_update = app.port_needs_update(row);
+    let checking = app.port_checking(row);
+
+    let latest_text = update_info
+        .as_ref()
+        .map(|info| {
+            if info.latest.trim().is_empty() {
+                "not checked yet".to_owned()
+            } else {
+                vl_services::updater::short(&info.latest)
+            }
+        })
+        .unwrap_or_else(|| "not checked yet".to_owned());
+    let update_text = updates_text(
+        &pinned,
+        checking,
+        needs_update,
+        row.installed,
+        update_info.as_ref(),
+    );
+    {
+        let mut side = div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .child(field_label("VERSION", p))
+            .child(version_line(
+                "Installed",
+                if !row.installed {
+                    "not installed".to_owned()
+                } else if row.installed_ref.trim().is_empty() {
+                    "version unknown".to_owned()
+                } else {
+                    vl_services::updater::short(row.installed_ref.trim())
+                },
+                p,
+            ))
+            .child(version_line("Latest", latest_text.clone(), p));
+        if !pinned.is_empty() {
+            side = side.child(version_line("Pinned", pinned.clone(), p));
+        }
+        if row.installed {
+            side = side.child(version_line(
+                "Shaders",
+                if row.shaders_prepared {
+                    "prepared"
+                } else {
+                    "made while you play"
+                },
+                p,
+            ));
+        }
+        if let Some(previous) = row.previous.as_ref().filter(|_| {
+            row.installed && vl_services::store::own_copy(&app.snapshot.settings, &row.id).is_none()
+        }) {
+            let id = row.id.clone();
+            side = side
+                .child(
+                    widgets::secondary_button_sized(
+                        "port-go-back",
+                        format!("Go back to {}", vl_services::updater::short(previous)),
+                        p,
+                        13.0,
+                        12.0,
+                        5.0,
+                    )
+                    .mt(px(8.0))
+                    .self_start()
+                    .on_click(cx.listener(move |this, _, _, cx| this.go_back_port(&id, cx)))
+                    .pad_focus(),
+                )
+                .child(
+                    div()
+                        .mt(px(4.0))
+                        .text_size(px(11.0))
+                        .text_color(rgb(p.muted))
+                        .child("Kept from before the last update, so nothing is downloaded. Your saves stay as they are."),
+                );
+        }
+        if row
+            .recipe
+            .as_ref()
+            .is_some_and(|recipe| recipe.source.kind.eq_ignore_ascii_case("release"))
+        {
+            let id = row.id.clone();
+            side = side
+                .child(match update_info.as_ref().filter(|info| !info.releases.is_empty()) {
+                    Some(info) => {
+                        let tags: Vec<String> = info
+                            .releases
+                            .iter()
+                            .map(|release| release.tag.clone())
+                            .collect();
+                        let options = std::iter::once((
+                            format!("Latest ({latest_text})"),
+                            pinned.is_empty(),
+                        ))
+                        .chain(tags.iter().map(|tag| (tag.clone(), *tag == pinned)))
+                        .collect();
+                        super::super::dropdown::choice(
+                            app,
+                            "port-version",
+                            COPY_FIELD,
+                            if pinned.is_empty() {
+                                format!("Latest ({latest_text})")
+                            } else {
+                                pinned.clone()
+                            },
+                            "Choose the release to install",
+                            options,
+                            p,
+                            cx,
+                            move |this, index, cx| {
+                                let tag = index
+                                    .checked_sub(1)
+                                    .and_then(|index| tags.get(index))
+                                    .cloned()
+                                    .unwrap_or_default();
+                                this.pin_port_version(&id, &tag, cx);
+                            },
+                        )
+                        .mt(px(8.0))
+                        .into_any_element()
+                    }
+                    None => div()
+                        .id("port-check-update")
+                        .role(Role::Button)
+                        .aria_label("Check for a newer release")
+                        .cursor_pointer()
+                        .mt(px(8.0))
+                        .hover(|style| style.opacity(0.85))
+                        .child(widgets::field_box(
+                            if update_info.is_some() {
+                                format!("Latest ({latest_text})")
+                            } else {
+                                "Check for releases".to_owned()
+                            },
+                            COPY_FIELD,
+                            true,
+                            p,
+                        ))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.check_port_update_action(&id, cx);
+                        })).pad_focus()
+                        .into_any_element(),
+                })
+                .child(
+                    div()
+                        .mt(px(4.0))
+                        .text_size(px(11.0))
+                        .text_color(rgb(p.muted))
+                        .child("The next install takes the newest stable release and its default build. Changing versions can break saves or settings."),
+                );
+        } else {
+            side = side.child(
+                div()
+                    .mt(px(4.0))
+                    .text_size(px(11.0))
+                    .text_color(rgb(p.muted))
+                    .child(if row.recipe.is_none() {
+                        "No install recipe, so there is no release list."
+                    } else {
+                        "This port installs a fixed package; there is no release list to choose from."
+                    }),
+            );
+        }
+        side = side.child(side_divider(p));
+        let game = app
+            .snapshot
+            .settings
+            .game_folder()
+            .map(str::to_owned)
+            .unwrap_or_else(|| "not set, open Settings and pick it".to_owned());
+        side = side
+            .child(field_label("GAME FOLDER", p))
+            .child(
+                div()
+                    .mb(px(4.0))
+                    .font_family(super::super::fonts::mono())
+                    .text_size(px(11.0))
+                    .text_color(rgb(if app.snapshot.settings.game_folder().is_some() {
+                        p.muted
+                    } else {
+                        p.warn
+                    }))
+                    .id("port-game-folder")
+                    .truncate()
+                    .tooltip(tip(game.clone(), p))
+                    .child(game),
+            )
+            .child(side_divider(p))
+            .child(field_label("UPDATES", p))
+            .child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(rgb(p.muted))
+                    .child(update_text),
+            )
+            .child(
+                div()
+                    .mt(px(4.0))
+                    .flex()
+                    .items_center()
+                    .gap(px(4.0))
+                    .child(
+                        widgets::ghost_button_sized(
+                            "port-pin-version",
+                            "Pick version …",
+                            p,
+                            11.0,
+                            2.0,
+                            2.0,
+                        )
+                        .on_click(cx.listener({
+                            let id = row.id.clone();
+                            let releases = update_info
+                                .as_ref()
+                                .map(|info| info.releases.clone())
+                                .unwrap_or_default();
+                            move |this, _, window, cx| {
+                                let current = this
+                                    .snapshot
+                                    .settings
+                                    .raw("portVersions")
+                                    .and_then(|value| value.as_object())
+                                    .and_then(|map| {
+                                        map.iter()
+                                            .find(|(key, _)| key.eq_ignore_ascii_case(&id))
+                                            .and_then(|(_, value)| value.as_str())
+                                    })
+                                    .unwrap_or("")
+                                    .to_owned();
+                                let mut choices = vec![(
+                                    "Latest stable (follow releases)".to_owned(),
+                                    String::new(),
+                                )];
+                                for release in &releases {
+                                    let label = if release.name.trim().is_empty()
+                                        || release.name.eq_ignore_ascii_case(&release.tag)
+                                    {
+                                        release.tag.clone()
+                                    } else {
+                                        format!("{} · {}", release.tag, release.name.trim())
+                                    };
+                                    choices.push((label, release.tag.clone()));
+                                }
+                                let dialog = DialogState::prompt(
+                                    "Pin a release",
+                                    if releases.is_empty() {
+                                        "Enter a release tag, or leave empty to follow the recipe's newest stable release. Press the Latest row to check and list releases first."
+                                    } else {
+                                        "Pick a release below or type a tag. Leave empty to follow the recipe's newest stable release."
+                                    },
+                                    &["Release tag"],
+                                    &[&current],
+                                    "Save",
+                                    DialogAction::PickVersion { port_id: id.clone() },
+                                )
+                                .with_choices(choices);
+                                this.open_dialog(dialog, window, cx);
+                            }
+                        })).pad_focus(),
+                    )
+                    .child(
+                        widgets::ghost_button_sized(
+                            "port-pin-asset",
+                            "Asset …",
+                            p,
+                            11.0,
+                            2.0,
+                            2.0,
+                        )
+                        .on_click(cx.listener({
+                            let id = row.id.clone();
+                            move |this, _, window, cx| {
+                                let current = this
+                                    .snapshot
+                                    .settings
+                                    .raw("portAssets")
+                                    .and_then(|value| value.as_object())
+                                    .and_then(|map| {
+                                        map.iter()
+                                            .find(|(key, _)| key.eq_ignore_ascii_case(&id))
+                                            .and_then(|(_, value)| value.as_str())
+                                    })
+                                    .unwrap_or("")
+                                    .to_owned();
+                                let mut choices = vec![(
+                                    "Let the recipe pick".to_owned(),
+                                    String::new(),
+                                )];
+                                let mut seen_names = std::collections::HashSet::new();
+                                if let Some(info) = this
+                                    .port_updates
+                                    .iter()
+                                    .find(|(key, _)| key.eq_ignore_ascii_case(&id))
+                                    .map(|(_, info)| info)
+                                {
+                                    for release in &info.releases {
+                                        for asset in &release.assets {
+                                            if asset.name.trim().is_empty()
+                                                || !seen_names.insert(asset.name.to_lowercase())
+                                            {
+                                                continue;
+                                            }
+                                            let size = if asset.size >= 1 << 20 {
+                                                format!(
+                                                    "{:.1} MB",
+                                                    asset.size as f64 / (1u64 << 20) as f64
+                                                )
+                                            } else {
+                                                String::new()
+                                            };
+                                            let label = if size.is_empty() {
+                                                asset.name.clone()
+                                            } else {
+                                                format!("{}  ·  {size}", asset.name)
+                                            };
+                                            choices.push((label, asset.name.clone()));
+                                        }
+                                    }
+                                }
+                                let dialog = DialogState::prompt(
+                                    "Preferred release asset",
+                                    if choices.len() > 1 {
+                                        "Pick an asset from the checked releases, or type its file name. Leave empty to let the recipe pick."
+                                    } else {
+                                        "Enter the asset file name to always pick from releases (for example a specific AMD/NVIDIA or Windows/Linux zip), or leave empty to let the recipe pick. Press the Latest row first to list release assets."
+                                    },
+                                    &["Asset file name"],
+                                    &[&current],
+                                    "Save",
+                                    DialogAction::PinAsset { port_id: id.clone() },
+                                )
+                                .with_choices(choices);
+                                this.open_dialog(dialog, window, cx);
+                            }
+                        })).pad_focus(),
+                    ),
+            )
+            .child(side_divider(p))
+            .child(field_label("STATE", p))
+            .child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(rgb(p.muted))
+                    .child(state_line(row)),
+            )
+            .child(side_divider(p))
+            .child(field_label("MALWARE CHECK", p))
+            .child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(rgb(p.muted))
+                    .child(match row.scanned_at.as_deref().map(vl_services::ports::ago_text) {
+                        Some(ago) => format!("No threats found · checked {ago}"),
+                        None if row.installed && !row.scan_note.is_empty() => {
+                            format!("Not checked, because {}.", row.scan_note)
+                        }
+                        None if row.installed => "Not checked yet.".to_owned(),
+                        None if cfg!(target_os = "windows") => {
+                            "Microsoft Defender checks the port before it is installed."
+                                .to_owned()
+                        }
+                        None => "ClamAV checks the port before it is installed, if you have it."
+                            .to_owned(),
+                    }),
+            )
+            .when(row.installed, |side| side.child(
+                widgets::secondary_button_sized("port-scan", "Scan now", p, 13.0, 12.0, 5.0)
+                    .mt(px(8.0))
+                    .self_start()
+                    .on_click({
+                        let id = row.id.clone();
+                        cx.listener(move |this, _, _, cx| this.scan_port(&id, cx))
+                    }).pad_focus(),
+            ));
+        side
+    }
+}
+
+fn summary_of(row: &PortRow) -> String {
+    if !row.summary.trim().is_empty() {
+        row.summary.trim().to_owned()
+    } else if let Some(recipe) = &row.recipe {
+        let notes = recipe.notes.trim();
+        if !notes.is_empty() && !vl_services::ports::is_placeholder_notes(notes) {
+            notes.to_owned()
+        } else {
+            String::new()
+        }
+    } else {
+        String::new()
+    }
+}
+
+pub(in crate::ui) fn about_body(app: &LauncherApp, row: &PortRow, p: &Palette) -> Div {
+    let summary = summary_of(row);
+    let (derived_pros, derived_cons) = vl_services::score::pros_cons(row, &app.ports.rig);
+    let pros = if !row.highlights.is_empty() {
+        row.highlights.clone()
+    } else {
+        derived_pros
+    };
+    let cons = if !row.blockers.is_empty() {
+        row.blockers.clone()
+    } else {
+        derived_cons
+    };
+    let mut left = div().min_w(px(0.0)).flex().flex_col();
+    if !summary.is_empty() {
+        left = left.child(
+            div()
+                .whitespace_normal()
+                .line_height(px(19.0))
+                .text_size(px(13.0))
+                .text_color(rgb(p.text))
+                .child(as_is(summary.clone())),
+        );
+    }
+    if !pros.is_empty() || !cons.is_empty() {
+        let mut lists = div()
+            .mt(px(16.0))
+            .w_full()
+            .flex()
+            .items_start()
+            .gap(px(24.0));
+        if !pros.is_empty() {
+            lists = lists.child(about_list("PROS", &pros, p.success, p));
+        }
+        if !cons.is_empty() {
+            lists = lists.child(about_list("CONS", &cons, p.warn, p));
+        }
+        left = left.child(lists);
+    }
+    left
+}
+
+pub(in crate::ui) fn options_body(
+    app: &LauncherApp,
+    row: &PortRow,
+    p: &Palette,
+    cx: &mut Context<LauncherApp>,
+) -> Div {
+    let summary = summary_of(row);
+    let mut content = div().w_full();
+    if let Some(recipe) = &row.recipe {
+        let root = app.snapshot.local_root.clone();
+        let settings = app.snapshot.settings.clone();
+        let prefs = vl_services::store::load_prefs(&root, &settings, &row.id);
+        let options = vl_services::store::load_options(&root, &settings, &row.id);
+        let effective_flags =
+            vl_services::store::effective_flags(&root, &settings, &row.id, recipe);
+        let total = effective_flags.len();
+        let changed = effective_flags
+            .iter()
+            .filter(|flag| {
+                let key = flag.key.trim();
+                options.keys().any(|name| {
+                    name.eq_ignore_ascii_case(key)
+                        || name.eq_ignore_ascii_case(&format!("{key}:value"))
+                })
+            })
+            .count();
+        let rig = &app.ports.rig;
+        let rec = vl_services::option_menu::recommended_for(recipe, rig);
+        let options_summary = if total == 0 {
+            "No documented flags for this build. Launch arguments and environment variables stay in Tools."
+                .to_owned()
+        } else if changed == 0 && prefs.active_preset.trim().is_empty() {
+            format!(
+                "{} · using recipe defaults",
+                vl_core::count_text(total, "setting")
+            )
+        } else if !prefs.active_preset.trim().is_empty() {
+            format!(
+                "{} · preset {} · {changed} changed",
+                vl_core::count_text(total, "setting"),
+                prefs.active_preset.trim()
+            )
+        } else {
+            format!(
+                "{} · {changed} changed from defaults",
+                vl_core::count_text(total, "setting")
+            )
+        };
+        let rec_line = if rec.summary.is_empty() {
+            "Open the options menu to pick choices, raw values or presets.".to_owned()
+        } else {
+            format!(
+                "Recommended for {}: {}",
+                if rig.gpu_name.trim().is_empty() {
+                    "your PC"
+                } else {
+                    rig.gpu_name.trim()
+                },
+                rec.summary
+                    .iter()
+                    .take(3)
+                    .map(|(label, value)| format!("{label} {value}"))
+                    .collect::<Vec<_>>()
+                    .join(" · ")
+            )
+        };
+        let port_id = row.id.clone();
+        content = content.child(
+            div().flex().flex_col().gap(px(8.0)).child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(12.0))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .min_w(px(0.0))
+                            .child(
+                                div()
+                                    .mt(px(4.0))
+                                    .text_size(px(11.0))
+                                    .text_color(rgb(p.muted))
+                                    .child(options_summary),
+                            )
+                            .child(
+                                div()
+                                    .mt(px(4.0))
+                                    .text_size(px(11.0))
+                                    .text_color(rgb(p.muted))
+                                    .child(rec_line),
+                            ),
+                    )
+                    .child(
+                        widgets::secondary_icon_button(
+                            "port-open-options",
+                            "icons/sliders.svg",
+                            "Open options",
+                            p,
+                        )
+                        .flex_none()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.open_options(&port_id, cx);
+                            this.search_target = None;
+                            this.launch_menu = None;
+                            super::super::pad::reset_focus();
+                            cx.notify();
+                        }))
+                        .pad_focus(),
+                    ),
+            ),
+        );
+        let recipe_notes = recipe.notes.trim();
+        if !recipe_notes.is_empty()
+            && !vl_services::ports::is_placeholder_notes(recipe_notes)
+            && recipe_notes != summary
+        {
+            content = content.child(
+                div()
+                    .mt(px(8.0))
+                    .max_w(px(720.0))
+                    .text_size(px(11.0))
+                    .text_color(rgb(p.muted))
+                    .child(as_is(recipe_notes.to_owned())),
+            );
+        }
+    } else {
+        content = content.child(
+            div()
+                .mt(px(8.0))
+                .text_size(px(11.0))
+                .text_color(rgb(p.muted))
+                .child("No install recipe for this port in this build."),
+        );
+    }
+
+    content
+}
+
 fn render_detail(
     app: &LauncherApp,
     row: &PortRow,
@@ -1568,7 +2370,6 @@ fn render_detail(
     cx: &mut Context<LauncherApp>,
 ) -> (Div, Div) {
     let theme = extra(p.id);
-    let reduce_motion = cx.reduce_motion();
     let local = app
         .ports
         .installed_only
@@ -1855,38 +2656,7 @@ fn render_detail(
                     })
                 })
                 .pad_focus(),
-        )
-        .when(row.installed, |this| {
-            this.child(
-                widgets::secondary_icon_button("port-mods", "icons/mods.svg", "Mods", p)
-                    .ml(px(8.0))
-                    .on_click({
-                        let id = row.id.clone();
-                        cx.listener(move |this, _, _, cx| {
-                            this.launch_menu = None;
-                            this.mods_chosen_port = Some(id.clone());
-                            this.mods_detail = None;
-                            this.mod_settings = None;
-                            this.select_app_tab(Tab::Mods, cx);
-                        })
-                    })
-                    .pad_focus(),
-            )
-        });
-    if row.installed {
-        primary_row = primary_row.child(
-            widgets::secondary_icon_button("port-saves", "icons/save.svg", "Save manager", p)
-                .ml(px(8.0))
-                .on_click({
-                    let id = row.id.clone();
-                    cx.listener(move |this, _, _, cx| {
-                        this.open_save_manager(&id);
-                        cx.notify();
-                    })
-                })
-                .pad_focus(),
         );
-    }
     primary_row = primary_row
         .child(
             widgets::ghost_button(
@@ -1922,63 +2692,6 @@ fn render_detail(
         // Deferred so later siblings in the detail panel cannot paint over the menu.
         primary_row = primary_row.child(gpui::deferred(launch_dropdown(&row.id, p, cx)));
     }
-    head = head.child(primary_row);
-    if let Some(position) = queue_pos {
-        head = head.child(
-            div()
-                .mb(px(8.0))
-                .text_size(px(11.0))
-                .text_color(rgb(p.muted))
-                .child(if position == 1 {
-                    "Starts as soon as the current download finishes.".to_owned()
-                } else {
-                    format!("Position {position} in the install queue.")
-                }),
-        );
-    } else if let Some(progress) = app.port_progress(&row.id) {
-        let detail = app
-            .tasks
-            .iter()
-            .find(|(task, _)| task.ends_with(&format!(":{}", row.id)))
-            .map(|(_, task)| {
-                if task.detail.trim().is_empty() {
-                    task.label.to_string()
-                } else {
-                    format!("{} · {}", task.label, task.detail)
-                }
-            })
-            .unwrap_or_else(|| "Working…".to_owned());
-        let bar_id = SharedString::from(format!("port-detail-bar-{}", row.id));
-        let line = match progress {
-            PortProgress::Determinate(value) => {
-                format!("{}% · {detail}", value.round() as i64)
-            }
-            PortProgress::Indeterminate => detail,
-        };
-        let bar = install_bar(
-            match progress {
-                PortProgress::Determinate(value) => Some(value),
-                PortProgress::Indeterminate => None,
-            },
-            bar_id,
-            p,
-            theme,
-        );
-        head = head.child(
-            div()
-                .mb(px(8.0))
-                .flex()
-                .flex_col()
-                .child(
-                    div()
-                        .text_size(px(11.0))
-                        .text_color(rgb(p.text))
-                        .child(line),
-                )
-                .child(bar),
-        );
-    }
-
     // A failed or stopped install leaves a folder worth looking at.
     let has_folder = row.installed || matches!(row.phase.as_str(), "Failed" | "Cancelled");
     let mut secondary_row = div()
@@ -1988,6 +2701,18 @@ fn render_detail(
         .mt(px(4.0))
         .mb(px(16.0))
         .items_center()
+        .when(row.installed, |bar| {
+            bar.child(
+                widgets::ghost_icon_button("port-mods", "icons/mods.svg", "Mods", p)
+                    .on_click({
+                        let id = row.id.clone();
+                        cx.listener(move |this, _, _, cx| {
+                            this.show_mods_of(&id, cx);
+                        })
+                    })
+                    .pad_focus(),
+            )
+        })
         .when(has_folder, |bar| {
             let id = row.id.clone();
             bar.child(
@@ -2089,17 +2814,15 @@ fn render_detail(
         })
         .pad_focus(),
     );
-    if !row.repo.trim().is_empty()
-        || row
-            .recipe
-            .as_ref()
-            .is_some_and(|r| !r.homepage.trim().is_empty())
-    {
+    if row.installed {
         secondary_row = secondary_row.child(
-            widgets::secondary_icon_button("port-github", "icons/github.svg", "GitHub", p)
+            widgets::ghost_icon_button("port-saves", "icons/save.svg", "Save manager", p)
                 .on_click({
                     let id = row.id.clone();
-                    cx.listener(move |this, _, _, cx| this.open_repo(&id, cx))
+                    cx.listener(move |this, _, _, cx| {
+                        this.open_save_manager(&id);
+                        cx.notify();
+                    })
                 })
                 .pad_focus(),
         );
@@ -2178,312 +2901,113 @@ fn render_detail(
                 }).pad_focus(),
         );
     }
-    content = content.child(secondary_row);
-
-    if row.playtime_seconds >= 60.0 {
-        content = content.child(
+    if !row.repo.trim().is_empty()
+        || row
+            .recipe
+            .as_ref()
+            .is_some_and(|r| !r.homepage.trim().is_empty())
+    {
+        primary_row = primary_row.child(
+            widgets::secondary_icon_button("port-github", "icons/github.svg", "GitHub", p)
+                .ml(px(8.0))
+                .on_click({
+                    let id = row.id.clone();
+                    cx.listener(move |this, _, _, cx| this.open_repo(&id, cx))
+                })
+                .pad_focus(),
+        );
+    }
+    let more_open = app.port_more || !row.installed;
+    if row.installed {
+        primary_row = primary_row.child(
+            widgets::ghost_icon_button(
+                "port-more",
+                "icons/chevron-down.svg",
+                if app.port_more { "Less" } else { "More" },
+                p,
+            )
+            .ml(px(8.0))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.port_more = !this.port_more;
+                cx.notify();
+            }))
+            .pad_focus(),
+        );
+    }
+    primary_row = primary_row.child(
+        div()
+            .ml(px(8.0))
+            .child(super::super::panels::customize_button(Page::Port, p, cx)),
+    );
+    head = head.child(primary_row);
+    if more_open {
+        head = head.child(widgets::drop_open(
+            secondary_row,
+            format!("port-more-{}", row.id),
+        ));
+    }
+    if let Some(position) = queue_pos {
+        head = head.child(
             div()
-                .mb(px(4.0))
+                .mb(px(8.0))
                 .text_size(px(11.0))
                 .text_color(rgb(p.muted))
-                .child(format!(
-                    "{} played  ·  {}",
-                    vl_services::sessions::duration_text(row.playtime_seconds),
-                    vl_core::count_text(row.runs.max(0) as usize, "run")
-                )),
+                .child(if position == 1 {
+                    "Starts as soon as the current download finishes.".to_owned()
+                } else {
+                    format!("Position {position} in the install queue.")
+                }),
         );
-    }
-
-    if let Some((text, progress, title)) = &row.save_story {
-        content = content.child(
+    } else if let Some(progress) = app.port_progress(&row.id) {
+        let detail = app
+            .tasks
+            .iter()
+            .find(|(task, _)| task.ends_with(&format!(":{}", row.id)))
+            .map(|(_, task)| {
+                if task.detail.trim().is_empty() {
+                    task.label.to_string()
+                } else {
+                    format!("{} · {}", task.label, task.detail)
+                }
+            })
+            .unwrap_or_else(|| "Working…".to_owned());
+        let bar_id = SharedString::from(format!("port-detail-bar-{}", row.id));
+        let line = match progress {
+            PortProgress::Determinate(value) => {
+                format!("{}% · {detail}", value.round() as i64)
+            }
+            PortProgress::Indeterminate => detail,
+        };
+        let bar = install_bar(
+            match progress {
+                PortProgress::Determinate(value) => Some(value),
+                PortProgress::Indeterminate => None,
+            },
+            bar_id,
+            p,
+            theme,
+        );
+        head = head.child(
             div()
-                .mb(px(12.0))
-                .max_w(px(420.0))
+                .mb(px(8.0))
+                .flex()
+                .flex_col()
                 .child(
                     div()
-                        .flex()
-                        .gap(px(8.0))
                         .text_size(px(11.0))
-                        .text_color(rgb(p.muted))
-                        .child(
-                            div()
-                                .flex_none()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(rgb(p.text))
-                                .child(format!("Your story: {text}")),
-                        )
-                        .child(div().min_w(px(0.0)).truncate().child(title.clone())),
+                        .text_color(rgb(p.text))
+                        .child(line),
                 )
-                .child(
-                    widgets::progress_track(
-                        "port-story".into(),
-                        Some(progress * 100.0),
-                        4.0,
-                        super::super::palette_extra::extra(p.id).progress,
-                        p,
-                    )
-                    .mt(px(4.0)),
-                ),
+                .child(bar),
         );
     }
 
-    let shader = if !row.installed {
-        None
-    } else if row.shaders_prepared {
-        Some("Shaders are prepared for this build.")
-    } else {
-        Some(
-            "Shaders are not prepared for this build. The first launch compiles them as it plays; Prepare shaders does it in one go.",
-        )
-    };
-    content = content.children(shader.map(|line| {
-        div()
-            .mb(px(12.0))
-            .text_size(px(11.0))
-            .text_color(rgb(p.muted))
-            .child(line)
-    }));
-
-    content = content.children(super::super::reviews::own_numbers(app, row, p));
-    content = content.children(super::super::reviews::hardware_box(
-        app,
-        &app.board_id(&row.id),
-        &row.name,
-        p,
-        cx,
-    ));
-
-    // ---- metrics band (BuildStatusBand) ----
-    let has_build = row.has_build();
-    let fit = row.score.unwrap_or(0);
-    let progress_cell = {
-        let target = (96.0 * row.percent.clamp(0.0, 100.0) / 100.0) as f32;
-        div()
-            .flex_1()
-            .min_w(px(108.0))
-            .mb(px(4.0))
-            .px(px(12.0))
-            .border_l_1()
-            .border_color(rgb(p.line))
-            .flex()
-            .flex_col()
-            .child(field_label("PROGRESS", p))
-            .child(if row.percent > 0.0 {
-                let percent = row.percent;
-                div()
-                    .font_family(super::super::fonts::mono())
-                    .text_size(px(22.0))
-                    .line_height(px(32.0))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(p.text))
-                    .with_animation(
-                        SharedString::from(format!("port-progress-text-{}-{}", row.id, anim_seq)),
-                        Animation::new(Duration::from_millis(620))
-                            .with_easing(progress_ease)
-                            .with_max_fps(60.0),
-                        move |el, t| el.child(count_percent(percent * t as f64)),
-                    )
-                    .into_any_element()
-            } else {
-                div()
-                    .font_family(super::super::fonts::mono())
-                    .text_size(px(22.0))
-                    .line_height(px(32.0))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(p.muted))
-                    .child("—")
-                    .into_any_element()
-            })
-            .child(
-                div()
-                    .w(px(96.0))
-                    .h(px(4.0))
-                    .mt(px(4.0))
-                    .mb(px(4.0))
-                    .rounded(px(2.0))
-                    .overflow_hidden()
-                    .bg(rgb(p.panel2))
-                    .child(
-                        div()
-                            .relative()
-                            .h_full()
-                            .w(px(0.0))
-                            .overflow_hidden()
-                            .rounded(px(2.0))
-                            .child(widgets::gradient_strip_rounded(
-                                theme.progress,
-                                90.0,
-                                2.0,
-                                false,
-                                p,
-                            ))
-                            .when(!reduce_motion, |this| {
-                                this.child(
-                                    div()
-                                        .absolute()
-                                        .top(px(0.0))
-                                        .bottom(px(0.0))
-                                        .left(px(-36.0))
-                                        .w(px(36.0))
-                                        .child(sheen_strip())
-                                        .with_animation(
-                                            SharedString::from(format!(
-                                                "port-progress-glint-{}-{}",
-                                                row.id, anim_seq
-                                            )),
-                                            Animation::new(Duration::from_millis(620))
-                                                .with_easing(progress_ease)
-                                                .with_max_fps(60.0),
-                                            |el, t| el.left(px(-36.0 + 150.0 * t)),
-                                        ),
-                                )
-                            })
-                            .with_animation(
-                                SharedString::from(format!(
-                                    "port-progress-{}-{}",
-                                    row.id, anim_seq
-                                )),
-                                Animation::new(Duration::from_millis(620))
-                                    .with_easing(progress_ease)
-                                    .with_max_fps(60.0),
-                                move |el, delta| el.w(px(target * delta)),
-                            ),
-                    ),
-            )
-            .child(
-                div()
-                    .text_size(px(11.0))
-                    .text_color(rgb(p.muted))
-                    .child("to a finished port"),
-            )
-    };
-    let (memory_value, memory_sub, memory_strong) = if row.vram_gb > 0.0 {
-        (
-            format!("{} GB", vl_services::score::gb_text(row.vram_gb)),
-            if row.ram_gb > 0.0 {
-                format!("VRAM · {} GB RAM", vl_services::score::gb_text(row.ram_gb))
-            } else {
-                "VRAM used on the test rig".to_owned()
-            },
-            true,
-        )
-    } else if row.ram_gb > 0.0 {
-        (
-            format!("{} GB", vl_services::score::gb_text(row.ram_gb)),
-            "RAM used on the test rig".to_owned(),
-            true,
-        )
-    } else {
-        ("—".to_owned(), "not measured".to_owned(), false)
-    };
-    let metrics = div()
-        .w_full()
-        .max_w(px(1200.0))
-        .flex()
-        .flex_wrap()
-        .child(metric_cell(
-            "FIT FOR THIS PC",
-            if has_build {
-                fit.to_string()
-            } else {
-                "—".to_owned()
-            },
-            if has_build {
-                vl_services::score::fit_label(fit)
-            } else {
-                "no playable build"
-            },
-            has_build,
-            true,
-            p,
-        ))
-        .child(progress_cell)
-        .child(metric_cell(
-            "SPEED",
-            if has_build {
-                if row.fps > 0.0 {
-                    format!("{:.0} fps", row.fps)
-                } else {
-                    "—".to_owned()
-                }
-            } else {
-                "—".to_owned()
-            },
-            if !has_build {
-                "no playable build"
-            } else if row.fps > 0.0 {
-                "on the test rig"
-            } else {
-                "not measured"
-            },
-            has_build && row.fps > 0.0,
-            false,
-            p,
-        ))
-        .child(metric_cell(
-            "GRAPHICS",
-            if has_build && row.render > 0.0 {
-                format!("{:.0}%", row.render * 100.0)
-            } else {
-                "—".to_owned()
-            },
-            if has_build {
-                vl_services::score::render_label(row.render)
-            } else {
-                "no playable build"
-            },
-            has_build,
-            false,
-            p,
-        ))
-        .child(metric_cell(
-            "MEMORY USE",
-            memory_value,
-            memory_sub,
-            memory_strong,
-            false,
-            p,
-        ));
-    content = content.child(
-        div()
-            .w_full()
-            .border_t_1()
-            .border_b_1()
-            .border_color(rgb(p.line))
-            .py(px(12.0))
-            .mb(px(16.0))
-            .flex()
-            .flex_col()
-            .when(!local, |band| {
-                band.child(
-                    widgets::eyebrow("WHAT PORTWATCH MEASURED", p)
-                        .ml(px(12.0))
-                        .mb(px(8.0)),
-                )
-            })
-            .child(metrics)
-            .child(
-                div()
-                    .mt(px(8.0))
-                    .max_w(px(720.0))
-                    .text_size(px(11.0))
-                    .text_color(rgb(p.muted))
-                    .child(vl_services::score::fit_reason(row, &app.ports.rig, fit)),
-            ),
-    );
-
-    content = content.children(super::super::reviews::problems_card(app, row, p, cx));
-    content = content.child(compare_card(app, row, p, cx));
-
-    // ---- about this build (BuildBody / BuildAbout / BuildSideCard) ----
     let update_info = app
         .port_updates
         .iter()
         .find(|(id, _)| id.eq_ignore_ascii_case(&row.id))
         .map(|(_, info)| info.clone());
-    let pinned = super::super::actions::pinned_tag(&app.snapshot.settings, &row.id);
     let needs_update = app.port_needs_update(row);
-    let checking = app.port_checking(row);
 
     // C# BuildUpdateBox: an installed, unpinned port whose check found a newer build.
     if needs_update && let Some(info) = update_info.as_ref() {
@@ -2558,571 +3082,19 @@ fn render_detail(
         content = content.child(update_card);
     }
 
-    let latest_text = update_info
-        .as_ref()
-        .map(|info| {
-            if info.latest.trim().is_empty() {
-                "not checked yet".to_owned()
-            } else {
-                vl_services::updater::short(&info.latest)
-            }
-        })
-        .unwrap_or_else(|| "not checked yet".to_owned());
-    let update_text = updates_text(
-        &pinned,
-        checking,
-        needs_update,
-        row.installed,
-        update_info.as_ref(),
-    );
-    let side = {
-        let mut side = widgets::panel_card(p, 16.0)
-            .flex_none()
-            .w(px(300.0))
-            .px(px(16.0))
-            .py(px(12.0))
-            .flex()
-            .flex_col()
-            .child(field_label("VERSION", p))
-            .child(version_line(
-                "Installed",
-                if !row.installed {
-                    "not installed".to_owned()
-                } else if row.installed_ref.trim().is_empty() {
-                    "version unknown".to_owned()
-                } else {
-                    vl_services::updater::short(row.installed_ref.trim())
-                },
-                p,
-            ))
-            .child(version_line("Latest", latest_text.clone(), p));
-        if !pinned.is_empty() {
-            side = side.child(version_line("Pinned", pinned.clone(), p));
-        }
-        if row
-            .recipe
-            .as_ref()
-            .is_some_and(|recipe| recipe.source.kind.eq_ignore_ascii_case("release"))
-        {
-            let id = row.id.clone();
-            side = side
-                .child(match update_info.as_ref().filter(|info| !info.releases.is_empty()) {
-                    Some(info) => {
-                        let tags: Vec<String> = info
-                            .releases
-                            .iter()
-                            .map(|release| release.tag.clone())
-                            .collect();
-                        let options = std::iter::once((
-                            format!("Latest ({latest_text})"),
-                            pinned.is_empty(),
-                        ))
-                        .chain(tags.iter().map(|tag| (tag.clone(), *tag == pinned)))
-                        .collect();
-                        super::super::dropdown::choice(
-                            app,
-                            "port-version",
-                            268.0,
-                            if pinned.is_empty() {
-                                format!("Latest ({latest_text})")
-                            } else {
-                                pinned.clone()
-                            },
-                            "Choose the release to install",
-                            options,
-                            p,
-                            cx,
-                            move |this, index, cx| {
-                                let tag = index
-                                    .checked_sub(1)
-                                    .and_then(|index| tags.get(index))
-                                    .cloned()
-                                    .unwrap_or_default();
-                                this.pin_port_version(&id, &tag, cx);
-                            },
-                        )
-                        .mt(px(8.0))
-                        .into_any_element()
-                    }
-                    None => div()
-                        .id("port-check-update")
-                        .role(Role::Button)
-                        .aria_label("Check for a newer release")
-                        .cursor_pointer()
-                        .mt(px(8.0))
-                        .hover(|style| style.opacity(0.85))
-                        .child(widgets::field_box(
-                            if update_info.is_some() {
-                                format!("Latest ({latest_text})")
-                            } else {
-                                "Check for releases".to_owned()
-                            },
-                            268.0,
-                            true,
-                            p,
-                        ))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.check_port_update_action(&id, cx);
-                        })).pad_focus()
-                        .into_any_element(),
-                })
-                .child(
-                    div()
-                        .mt(px(4.0))
-                        .text_size(px(11.0))
-                        .text_color(rgb(p.muted))
-                        .child("The next install takes the newest stable release and its default build. Changing versions can break saves or settings."),
-                );
-        } else {
-            side = side.child(
-                div()
-                    .mt(px(4.0))
-                    .text_size(px(11.0))
-                    .text_color(rgb(p.muted))
-                    .child(if row.recipe.is_none() {
-                        "No install recipe, so there is no release list."
-                    } else {
-                        "This port installs a fixed package; there is no release list to choose from."
-                    }),
-            );
-        }
-        side = side.child(side_divider(p));
-        let game = app
-            .snapshot
-            .settings
-            .game_folder()
-            .map(str::to_owned)
-            .unwrap_or_else(|| "not set, open Settings and pick it".to_owned());
-        side = side
-            .child(field_label("GAME FOLDER", p))
-            .child(
-                div()
-                    .mb(px(4.0))
-                    .font_family(super::super::fonts::mono())
-                    .text_size(px(11.0))
-                    .text_color(rgb(if app.snapshot.settings.game_folder().is_some() {
-                        p.muted
-                    } else {
-                        p.warn
-                    }))
-                    .id("port-game-folder")
-                    .truncate()
-                    .tooltip(tip(game.clone(), p))
-                    .child(game),
-            )
-            .child(side_divider(p))
-            .child(field_label("UPDATES", p))
-            .child(
-                div()
-                    .text_size(px(11.0))
-                    .text_color(rgb(p.muted))
-                    .child(update_text),
-            )
-            .child(
-                div()
-                    .mt(px(4.0))
-                    .flex()
-                    .items_center()
-                    .gap(px(4.0))
-                    .child(
-                        widgets::ghost_button_sized(
-                            "port-pin-version",
-                            "Pick version …",
-                            p,
-                            11.0,
-                            2.0,
-                            2.0,
-                        )
-                        .on_click(cx.listener({
-                            let id = row.id.clone();
-                            let releases = update_info
-                                .as_ref()
-                                .map(|info| info.releases.clone())
-                                .unwrap_or_default();
-                            move |this, _, window, cx| {
-                                let current = this
-                                    .snapshot
-                                    .settings
-                                    .raw("portVersions")
-                                    .and_then(|value| value.as_object())
-                                    .and_then(|map| {
-                                        map.iter()
-                                            .find(|(key, _)| key.eq_ignore_ascii_case(&id))
-                                            .and_then(|(_, value)| value.as_str())
-                                    })
-                                    .unwrap_or("")
-                                    .to_owned();
-                                let mut choices = vec![(
-                                    "Latest stable (follow releases)".to_owned(),
-                                    String::new(),
-                                )];
-                                for release in &releases {
-                                    let label = if release.name.trim().is_empty()
-                                        || release.name.eq_ignore_ascii_case(&release.tag)
-                                    {
-                                        release.tag.clone()
-                                    } else {
-                                        format!("{} · {}", release.tag, release.name.trim())
-                                    };
-                                    choices.push((label, release.tag.clone()));
-                                }
-                                let dialog = DialogState::prompt(
-                                    "Pin a release",
-                                    if releases.is_empty() {
-                                        "Enter a release tag, or leave empty to follow the recipe's newest stable release. Press the Latest row to check and list releases first."
-                                    } else {
-                                        "Pick a release below or type a tag. Leave empty to follow the recipe's newest stable release."
-                                    },
-                                    &["Release tag"],
-                                    &[&current],
-                                    "Save",
-                                    DialogAction::PickVersion { port_id: id.clone() },
-                                )
-                                .with_choices(choices);
-                                this.open_dialog(dialog, window, cx);
-                            }
-                        })).pad_focus(),
-                    )
-                    .child(
-                        widgets::ghost_button_sized(
-                            "port-pin-asset",
-                            "Asset …",
-                            p,
-                            11.0,
-                            2.0,
-                            2.0,
-                        )
-                        .on_click(cx.listener({
-                            let id = row.id.clone();
-                            move |this, _, window, cx| {
-                                let current = this
-                                    .snapshot
-                                    .settings
-                                    .raw("portAssets")
-                                    .and_then(|value| value.as_object())
-                                    .and_then(|map| {
-                                        map.iter()
-                                            .find(|(key, _)| key.eq_ignore_ascii_case(&id))
-                                            .and_then(|(_, value)| value.as_str())
-                                    })
-                                    .unwrap_or("")
-                                    .to_owned();
-                                let mut choices = vec![(
-                                    "Let the recipe pick".to_owned(),
-                                    String::new(),
-                                )];
-                                let mut seen_names = std::collections::HashSet::new();
-                                if let Some(info) = this
-                                    .port_updates
-                                    .iter()
-                                    .find(|(key, _)| key.eq_ignore_ascii_case(&id))
-                                    .map(|(_, info)| info)
-                                {
-                                    for release in &info.releases {
-                                        for asset in &release.assets {
-                                            if asset.name.trim().is_empty()
-                                                || !seen_names.insert(asset.name.to_lowercase())
-                                            {
-                                                continue;
-                                            }
-                                            let size = if asset.size >= 1 << 20 {
-                                                format!(
-                                                    "{:.1} MB",
-                                                    asset.size as f64 / (1u64 << 20) as f64
-                                                )
-                                            } else {
-                                                String::new()
-                                            };
-                                            let label = if size.is_empty() {
-                                                asset.name.clone()
-                                            } else {
-                                                format!("{}  ·  {size}", asset.name)
-                                            };
-                                            choices.push((label, asset.name.clone()));
-                                        }
-                                    }
-                                }
-                                let dialog = DialogState::prompt(
-                                    "Preferred release asset",
-                                    if choices.len() > 1 {
-                                        "Pick an asset from the checked releases, or type its file name. Leave empty to let the recipe pick."
-                                    } else {
-                                        "Enter the asset file name to always pick from releases (for example a specific AMD/NVIDIA or Windows/Linux zip), or leave empty to let the recipe pick. Press the Latest row first to list release assets."
-                                    },
-                                    &["Asset file name"],
-                                    &[&current],
-                                    "Save",
-                                    DialogAction::PinAsset { port_id: id.clone() },
-                                )
-                                .with_choices(choices);
-                                this.open_dialog(dialog, window, cx);
-                            }
-                        })).pad_focus(),
-                    ),
-            )
-            .child(side_divider(p))
-            .child(field_label("STATE", p))
-            .child(
-                div()
-                    .text_size(px(11.0))
-                    .text_color(rgb(p.muted))
-                    .child(state_line(row)),
-            )
-            .child(side_divider(p))
-            .child(field_label("MALWARE CHECK", p))
-            .child(
-                div()
-                    .text_size(px(11.0))
-                    .text_color(rgb(p.muted))
-                    .child(match row.scanned_at.as_deref().map(vl_services::ports::ago_text) {
-                        Some(ago) => format!("No threats found · checked {ago}"),
-                        None if row.installed && !row.scan_note.is_empty() => {
-                            format!("Not checked, because {}.", row.scan_note)
-                        }
-                        None if row.installed => "Not checked yet.".to_owned(),
-                        None if cfg!(target_os = "windows") => {
-                            "Microsoft Defender checks the port before it is installed."
-                                .to_owned()
-                        }
-                        None => "ClamAV checks the port before it is installed, if you have it."
-                            .to_owned(),
-                    }),
-            )
-            .when(row.installed, |side| side.child(
-                widgets::secondary_button_sized("port-scan", "Scan now", p, 13.0, 12.0, 5.0)
-                    .mt(px(8.0))
-                    .self_start()
-                    .on_click({
-                        let id = row.id.clone();
-                        cx.listener(move |this, _, _, cx| this.scan_port(&id, cx))
-                    }).pad_focus(),
-            ));
-        side
-    };
-    let summary = if !row.summary.trim().is_empty() {
-        row.summary.trim().to_owned()
-    } else if let Some(recipe) = &row.recipe {
-        let notes = recipe.notes.trim();
-        if !notes.is_empty() && !vl_services::ports::is_placeholder_notes(notes) {
-            notes.to_owned()
-        } else {
-            String::new()
-        }
-    } else {
-        String::new()
-    };
-    let (derived_pros, derived_cons) = vl_services::score::pros_cons(row, &app.ports.rig);
-    let pros = if !row.highlights.is_empty() {
-        row.highlights.clone()
-    } else {
-        derived_pros
-    };
-    let cons = if !row.blockers.is_empty() {
-        row.blockers.clone()
-    } else {
-        derived_cons
-    };
-    // Rail 344, padding 28 and 46: below 820 the side card moves under the text.
-    let narrow = app.window_width.get() - rail_width(app) - 48.0 < 820.0;
-    let mut left = div().min_w(px(0.0)).flex().flex_col().child(
-        div()
-            .mb(px(8.0))
-            .child(widgets::eyebrow("ABOUT THIS BUILD", p)),
-    );
-    if !summary.is_empty() {
-        left = left.child(
-            div()
-                .whitespace_normal()
-                .line_height(px(19.0))
-                .text_size(px(13.0))
-                .text_color(rgb(p.text))
-                .child(as_is(summary.clone())),
-        );
-    }
-    if !pros.is_empty() || !cons.is_empty() {
-        let mut lists = div()
-            .mt(px(16.0))
-            .w_full()
-            .flex()
-            .items_start()
-            .gap(px(24.0));
-        if !pros.is_empty() {
-            lists = lists.child(about_list("PROS", &pros, p.success, p));
-        }
-        if !cons.is_empty() {
-            lists = lists.child(about_list("CONS", &cons, p.warn, p));
-        }
-        left = left.child(lists);
-    }
-    content = content.child(
-        div()
-            .max_w(px(1080.0))
-            .flex()
-            .when(narrow, |this| this.flex_col().gap(px(16.0)))
-            .when(!narrow, |this| this.items_start().gap(px(24.0)))
-            .child(left.when(!narrow, |this| this.flex_1()))
-            .child(side),
-    );
-
-    // ---- options (BuildOptionsBlock) ----
-    content = content.child(div().my(px(24.0)).child(widgets::divider(p)));
-    content = content.child(
-        div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .child(widgets::eyebrow("OPTIONS · APPLIED AT LAUNCH", p))
-            .child(mini_action("port-copy-log", "Copy log", p, cx, {
-                let id = row.id.clone();
-                move |this, _, cx| this.copy_port_log(&id, cx)
-            })),
-    );
-    if let Some(recipe) = &row.recipe {
-        let root = app.snapshot.local_root.clone();
-        let settings = app.snapshot.settings.clone();
-        let prefs = vl_services::store::load_prefs(&root, &settings, &row.id);
-        let options = vl_services::store::load_options(&root, &settings, &row.id);
-        let effective_flags =
-            vl_services::store::effective_flags(&root, &settings, &row.id, recipe);
-        let total = effective_flags.len();
-        let changed = effective_flags
-            .iter()
-            .filter(|flag| {
-                let key = flag.key.trim();
-                options.keys().any(|name| {
-                    name.eq_ignore_ascii_case(key)
-                        || name.eq_ignore_ascii_case(&format!("{key}:value"))
-                })
-            })
-            .count();
-        let rig = &app.ports.rig;
-        let rec = vl_services::option_menu::recommended_for(recipe, rig);
-        let options_summary = if total == 0 {
-            "No documented flags for this build. Launch arguments and environment variables stay in Tools."
-                .to_owned()
-        } else if changed == 0 && prefs.active_preset.trim().is_empty() {
-            format!(
-                "{} · using recipe defaults",
-                vl_core::count_text(total, "setting")
-            )
-        } else if !prefs.active_preset.trim().is_empty() {
-            format!(
-                "{} · preset {} · {changed} changed",
-                vl_core::count_text(total, "setting"),
-                prefs.active_preset.trim()
-            )
-        } else {
-            format!(
-                "{} · {changed} changed from defaults",
-                vl_core::count_text(total, "setting")
-            )
-        };
-        let rec_line = if rec.summary.is_empty() {
-            "Open the options menu to pick choices, raw values or presets.".to_owned()
-        } else {
-            format!(
-                "Recommended for {}: {}",
-                if rig.gpu_name.trim().is_empty() {
-                    "your PC"
-                } else {
-                    rig.gpu_name.trim()
-                },
-                rec.summary
-                    .iter()
-                    .take(3)
-                    .map(|(label, value)| format!("{label} {value}"))
-                    .collect::<Vec<_>>()
-                    .join(" · ")
-            )
-        };
-        let port_id = row.id.clone();
-        content = content.child(
-            div()
-                .mt(px(12.0))
-                .max_w(px(760.0))
-                .rounded(px(16.0))
-                .bg(rgb(p.panel))
-                .border_1()
-                .border_color(rgb(p.line))
-                .p(px(16.0))
-                .flex()
-                .flex_col()
-                .gap(px(8.0))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .gap(px(12.0))
-                        .child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .min_w(px(0.0))
-                                .child(
-                                    div()
-                                        .text_size(px(13.0))
-                                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                                        .text_color(rgb(p.text))
-                                        .child("Launch options"),
-                                )
-                                .child(
-                                    div()
-                                        .mt(px(4.0))
-                                        .text_size(px(11.0))
-                                        .text_color(rgb(p.muted))
-                                        .child(options_summary),
-                                )
-                                .child(
-                                    div()
-                                        .mt(px(4.0))
-                                        .text_size(px(11.0))
-                                        .text_color(rgb(p.muted))
-                                        .child(rec_line),
-                                ),
-                        )
-                        .child(
-                            widgets::secondary_icon_button(
-                                "port-open-options",
-                                "icons/sliders.svg",
-                                "Open options",
-                                p,
-                            )
-                            .flex_none()
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.open_options(&port_id, cx);
-                                this.search_target = None;
-                                this.launch_menu = None;
-                                super::super::pad::reset_focus();
-                                cx.notify();
-                            }))
-                            .pad_focus(),
-                        ),
-                ),
-        );
-        let recipe_notes = recipe.notes.trim();
-        if !recipe_notes.is_empty()
-            && !vl_services::ports::is_placeholder_notes(recipe_notes)
-            && recipe_notes != summary
-        {
-            content = content.child(
-                div()
-                    .mt(px(8.0))
-                    .max_w(px(720.0))
-                    .text_size(px(11.0))
-                    .text_color(rgb(p.muted))
-                    .child(as_is(recipe_notes.to_owned())),
-            );
-        }
-    } else {
-        content = content.child(
-            div()
-                .mt(px(8.0))
-                .text_size(px(11.0))
-                .text_color(rgb(p.muted))
-                .child("No install recipe for this port in this build."),
-        );
-    }
+    let width = app.window_width.get() - rail_width(app) - 48.0;
+    let layout =
+        vl_services::layout::current(&app.snapshot.settings, &Target::Port(row.id.clone()));
+    content = content.child(super::super::panels::grid(
+        app,
+        Page::Port,
+        &layout,
+        width,
+        Some(row),
+        &format!("port-{}-{anim_seq}", row.id),
+        p,
+        cx,
+    ));
 
     (head, content)
 }

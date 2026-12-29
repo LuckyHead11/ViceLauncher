@@ -1074,6 +1074,35 @@ fn desktop_from_user_dirs(text: &str, home: &Path) -> Option<PathBuf> {
     None
 }
 
+/// Whether Windows lets this program see the frames of other ones. Administrators may, and members
+/// of the group "Performance Log Users" from the next time they sign in.
+#[cfg(target_os = "windows")]
+#[allow(unsafe_code)]
+pub fn may_read_frames() -> bool {
+    use windows_sys::Win32::Security::{
+        CheckTokenMembership, CreateWellKnownSid, SECURITY_MAX_SID_SIZE,
+        WinBuiltinPerfLoggingUsersSid,
+    };
+    use windows_sys::Win32::UI::Shell::IsUserAnAdmin;
+    // Aligned like the structure Windows writes here.
+    let mut sid = [0u32; SECURITY_MAX_SID_SIZE as usize / 4];
+    let mut size = size_of_val(&sid) as u32;
+    let mut member = 0;
+    let sid_ptr = sid.as_mut_ptr().cast();
+    // SAFETY: the buffer has the largest size an identifier can have, and both outlive the calls.
+    unsafe {
+        IsUserAnAdmin() != 0
+            || (CreateWellKnownSid(
+                WinBuiltinPerfLoggingUsersSid,
+                std::ptr::null_mut(),
+                sid_ptr,
+                &mut size,
+            ) != 0
+                && CheckTokenMembership(std::ptr::null_mut(), sid_ptr, &mut member) != 0
+                && member != 0)
+    }
+}
+
 /// Whether the person using this PC can say yes to a Windows administrator prompt. Without
 /// administrator rights the prompt asks for the password of someone who has them.
 #[cfg(target_os = "windows")]

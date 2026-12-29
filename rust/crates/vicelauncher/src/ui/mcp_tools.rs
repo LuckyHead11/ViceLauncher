@@ -590,7 +590,7 @@ impl LauncherApp {
                     "running": stats.running,
                     "port": stats.port_id,
                     "elapsed_seconds": stats.elapsed_seconds,
-                    "fps": {"current": stats.fps_current, "average": stats.fps_avg, "median": stats.fps_median, "max": stats.fps_max, "low_1_percent": stats.fps_low1, "low_5_percent": stats.fps_low5},
+                    "fps": {"current": stats.fps_current, "average": stats.fps_avg, "median": stats.fps_median, "max": stats.fps_max, "low_1_percent": stats.fps_low1, "low_5_percent": stats.fps_low5, "generated": stats.generated_current, "generated_average": stats.generated_avg},
                     "bands": stats.bands.iter().map(|(label, share)| json!({"band": label, "share": share})).collect::<Vec<_>>(),
                     "cpu_percent": stats.cpu_percent,
                     "gpu_percent": stats.gpu_percent,

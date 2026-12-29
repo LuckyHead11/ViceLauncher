@@ -30,6 +30,8 @@ pub struct FrameSample {
     pub fps: f64,
     pub low5: Option<f64>,
     pub low1: Option<f64>,
+    /// Frames a second that frame generation adds to `fps`.
+    pub generated: f64,
     pub frames: i64,
 }
 
@@ -63,6 +65,7 @@ pub struct SessionReport {
     pub median_fps: f64,
     pub low5_fps: f64,
     pub low1_fps: f64,
+    pub generated_fps: f64,
     pub frames: i64,
     pub peak_working_set: i64,
     pub peak_paged: i64,
@@ -270,6 +273,7 @@ fn parse_samples(obj: &Map<String, Value>) -> Vec<FrameSample> {
                         fps,
                         low5: num(sample, &["low5", "low5_fps", "low5Fps"]),
                         low1: num(sample, &["low1", "low1_fps", "low1Fps"]),
+                        generated: num_or(sample, &["generated"], 0.0).max(0.0),
                         frames: num(sample, &["frames"])
                             .map(|value| value.max(0.0) as i64)
                             .unwrap_or(0),
@@ -363,6 +367,7 @@ fn parse_report(value: &Value, folder: &str, file_stem: &str) -> Option<SessionR
         median_fps: num_or(obj, &["medianFps", "median_fps"], 0.0),
         low5_fps: num_or(obj, &["low5Fps", "low5_fps"], 0.0),
         low1_fps: num_or(obj, &["low1Fps", "low1_fps"], 0.0),
+        generated_fps: num_or(obj, &["generatedFps", "generated_fps"], 0.0),
         frames,
         peak_working_set,
         peak_paged,

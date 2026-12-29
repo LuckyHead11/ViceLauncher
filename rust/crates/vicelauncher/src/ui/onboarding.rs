@@ -15,6 +15,7 @@ use vl_core::settings::Settings;
 use vl_services::controllers::drivers::DriverStatus;
 use vl_services::deps::DepItem;
 use vl_services::onboarding::{self, GameFolderCheck, PrivacyAnswer, SetupKind};
+use vl_services::pc_check::Check;
 
 use super::actions::{BOARD_SITE, PrimaryAction};
 use super::app::LauncherApp;
@@ -30,6 +31,7 @@ pub enum OnboardingStep {
     Folders,
     Saves,
     Runtime,
+    Check,
     Controller,
     Privacy,
     Theme,
@@ -38,13 +40,14 @@ pub enum OnboardingStep {
 }
 
 impl OnboardingStep {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Language,
         Self::Welcome,
         Self::Tour,
         Self::Folders,
         Self::Saves,
         Self::Runtime,
+        Self::Check,
         Self::Controller,
         Self::Privacy,
         Self::Theme,
@@ -60,11 +63,12 @@ impl OnboardingStep {
             Self::Folders => 3,
             Self::Saves => 4,
             Self::Runtime => 5,
-            Self::Controller => 6,
-            Self::Privacy => 7,
-            Self::Theme => 8,
-            Self::Accessibility => 9,
-            Self::Features => 10,
+            Self::Check => 6,
+            Self::Controller => 7,
+            Self::Privacy => 8,
+            Self::Theme => 9,
+            Self::Accessibility => 10,
+            Self::Features => 11,
         }
     }
 
@@ -91,6 +95,7 @@ impl OnboardingStep {
             Self::Folders => "Your game",
             Self::Saves => "Your saves",
             Self::Runtime => "What ports need",
+            Self::Check => "Your PC",
             Self::Controller => "Controller",
             Self::Privacy => "Anonymous stats",
             Self::Theme => "Look",
@@ -107,6 +112,7 @@ impl OnboardingStep {
             Self::Folders => "Where is your game?",
             Self::Saves => "Carry over your saves",
             Self::Runtime => "What ports need to run",
+            Self::Check => "Is your PC ready?",
             Self::Controller => "Turn on your controller",
             Self::Privacy => "Share how ports run?",
             Self::Theme => "Choose your look",
@@ -130,6 +136,9 @@ impl OnboardingStep {
             }
             Self::Runtime => {
                 "Ticked parts are installed for you. Without the recommended ones some ports do not start."
+            }
+            Self::Check => {
+                "A quick look before you play, so nothing gets in the way later. Nothing is changed or sent."
             }
             Self::Controller => {
                 "The launcher keeps looking and connects it by itself. No controller? Just continue."
@@ -181,7 +190,9 @@ impl OnboardingStep {
                 "You are up to date",
                 "Your ports, saves and play time are right where you left them.",
             ),
-            Self::Language | Self::Saves | Self::Controller | Self::Accessibility => return None,
+            Self::Language | Self::Saves | Self::Check | Self::Controller | Self::Accessibility => {
+                return None;
+            }
         })
     }
 
@@ -251,8 +262,15 @@ pub struct OnboardingState {
     pub updated: bool,
     /// Setup was done before: only what is new and the saves page are shown.
     pub news: bool,
-    /// The player opened the saves page by a button.
+    /// The last page of `news`.
+    news_end: OnboardingStep,
+    /// The player opened one page by a button.
     pub by_hand: bool,
+    /// What the look at this PC found; `None` while it goes on.
+    pub checks: Option<Vec<Check>>,
+    pub check_seq: u64,
+    /// Where setup was left with a skip, which still shows the look at this PC once.
+    pub skipped_from: Option<OnboardingStep>,
     pub(super) saves: super::carry_saves::CarryView,
     /// The game and ports folder that were already in use.
     saved_folders: Option<(String, String)>,
@@ -313,7 +331,15 @@ impl OnboardingState {
             folder_dialog_open: false,
             updated,
             news,
+            news_end: if onboarding::knows_saves_page(settings) {
+                OnboardingStep::Check
+            } else {
+                OnboardingStep::Saves
+            },
             by_hand: false,
+            checks: None,
+            check_seq: 0,
+            skipped_from: None,
             saves: Default::default(),
             saved_folders,
         };
@@ -337,14 +363,15 @@ impl OnboardingState {
                     .copied()
                     // Someone without administrator rights cannot finish this one.
                     .unwrap_or_else(|| {
-                        dep.id != vl_services::deps::NV_HEAP || vl_platform::is_administrator()
+                        let asks = [vl_services::deps::NV_HEAP, vl_services::deps::FRAMES];
+                        !asks.contains(&dep.id.as_str()) || vl_platform::is_administrator()
                     });
             packs.push(PackItem {
                 kind: PackKind::Dep,
                 id: dep.id.clone(),
                 name: dep.name.clone(),
                 detail: dep.detail.clone(),
-                optional: false,
+                optional: dep.id == vl_services::deps::FRAMES,
                 installed: dep.ok,
                 installable,
                 checked,
@@ -540,17 +567,32 @@ impl OnboardingState {
         true
     }
 
-    /// Nothing but the saves page, for whoever comes back to it.
-    pub fn only_saves(&mut self) {
+    /// Nothing but one page, for whoever comes back to it.
+    pub fn only(&mut self, step: OnboardingStep) {
         self.news = true;
+        self.news_end = step;
         self.by_hand = true;
-        self.step = OnboardingStep::Saves;
+        self.step = step;
+    }
+
+    /// Setup is skipped, but not the look at this PC.
+    pub fn skip_to_check(&mut self) {
+        self.skipped_from = Some(self.step);
+        self.go_to(OnboardingStep::Check, 1);
+    }
+
+    /// Continuing from here opens the launcher.
+    pub fn at_end(&self) -> bool {
+        self.step == OnboardingStep::Features
+            || self.skipped_from.is_some()
+            || (self.news && self.step == self.news_end)
     }
 
     pub fn advance(&mut self) -> bool {
         let next = match self.step {
-            OnboardingStep::Welcome if self.news => Some(OnboardingStep::Saves),
-            _ if self.news => None,
+            _ if self.at_end() => None,
+            OnboardingStep::Welcome if self.news => Some(OnboardingStep::Check),
+            OnboardingStep::Check if self.news => Some(OnboardingStep::Saves),
             step => step.next(),
         };
         let Some(next) = next else {
@@ -574,10 +616,15 @@ impl OnboardingState {
             self.go_to(OnboardingStep::Privacy, -1);
             return true;
         }
+        if let Some(step) = self.skipped_from.take() {
+            self.go_to(step, -1);
+            return true;
+        }
         let previous = match self.step {
-            OnboardingStep::Saves if self.by_hand => None,
+            _ if self.by_hand => None,
             OnboardingStep::Welcome if self.news => None,
-            OnboardingStep::Saves if self.news => Some(OnboardingStep::Welcome),
+            OnboardingStep::Check if self.news => Some(OnboardingStep::Welcome),
+            OnboardingStep::Saves if self.news => Some(OnboardingStep::Check),
             step => step.previous(),
         };
         let Some(previous) = previous else {
@@ -633,7 +680,7 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
     let page = if language {
         language_page(app, state, festive, p, cx)
     } else if welcome && state.news {
-        super::carry_saves::news_page(app, state, festive, p, cx)
+        super::carry_saves::news_page(app, festive, p, cx)
     } else if welcome {
         welcome_page(app, state, festive, p, cx)
     } else {
@@ -652,9 +699,10 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
         .min_h(px(0.0))
         .w_full()
         .flex()
-        .when(!language && !welcome && !state.news, |row| {
-            row.child(rail(state, festive, p, cx, reduce))
-        })
+        .when(
+            !language && !welcome && !state.news && state.skipped_from.is_none(),
+            |row| row.child(rail(state, festive, p, cx, reduce)),
+        )
         .child(page);
     div()
         .relative()
@@ -1329,7 +1377,9 @@ fn step_page(
                 .child(
                     div()
                         .w_full()
-                        .when(state.news, |page| page.max_w(px(CONTENT_WIDTH)).mx_auto())
+                        .when(state.news || state.skipped_from.is_some(), |page| {
+                            page.max_w(px(CONTENT_WIDTH)).mx_auto()
+                        })
                         .child(animated_step(content.into_any_element(), state, reduce)),
                 ),
         )
@@ -1365,6 +1415,7 @@ fn step_content(
         OnboardingStep::Folders => folders_step(state, p, cx),
         OnboardingStep::Saves => super::carry_saves::step(state, p, cx),
         OnboardingStep::Runtime => runtime_step(app, state, p, cx),
+        OnboardingStep::Check => super::pc_check::step(app, state, p, cx),
         OnboardingStep::Controller => controller_step(app, p, cx),
         OnboardingStep::Privacy if state.privacy_ask => privacy_ask_step(p, cx),
         OnboardingStep::Privacy => privacy_step(state, p, cx),
@@ -1741,7 +1792,12 @@ fn path_field(
         .pad_focus_ring(10.0)
 }
 
-fn status_line(icon: &'static str, tone: Tone, text: impl Into<SharedString>, p: &Palette) -> Div {
+pub(super) fn status_line(
+    icon: &'static str,
+    tone: Tone,
+    text: impl Into<SharedString>,
+    p: &Palette,
+) -> Div {
     let color = widgets::tone_color(tone, p);
     let text_color = if tone == Tone::Neutral {
         p.muted
@@ -2847,6 +2903,11 @@ fn footer(
             "Share anonymously".to_owned(),
             PrimaryAction::OnboardingShare,
         ),
+        OnboardingStep::Check if state.skipped_from.is_some() => (
+            "onboarding-next",
+            "Open ViceLauncher".to_owned(),
+            PrimaryAction::OnboardingNext,
+        ),
         _ if install => (
             "onboarding-install",
             format!("Install {packs} selected"),
@@ -2861,7 +2922,7 @@ fn footer(
             "onboarding-next",
             match (state.by_hand, state.news) {
                 (true, _) => "Done",
-                (_, true) => "Open ViceLauncher",
+                (_, true) if state.at_end() => "Open ViceLauncher",
                 _ => "Continue",
             }
             .to_owned(),
@@ -2874,6 +2935,8 @@ fn footer(
         disabled_action("Installing\u{2026}", p).into_any_element()
     } else if step == OnboardingStep::Saves && state.saves.busy {
         disabled_action("Working\u{2026}", p).into_any_element()
+    } else if step == OnboardingStep::Check && state.checks.is_none() {
+        disabled_action("Checking your PC\u{2026}", p).into_any_element()
     } else if waiting {
         disabled_action("Choose one to continue", p).into_any_element()
     } else {
@@ -2950,6 +3013,7 @@ impl LauncherApp {
                 | OnboardingStep::Welcome
                 | OnboardingStep::Tour
                 | OnboardingStep::Folders
+                | OnboardingStep::Check
                 | OnboardingStep::Controller
                 | OnboardingStep::Theme
                 | OnboardingStep::Accessibility => self.onboarding_advance(cx),
@@ -3282,8 +3346,8 @@ impl LauncherApp {
                 self.onboarding_notice("Wait until the saves are done.", false, cx);
                 return;
             }
-            OnboardingStep::Saves if state.news => {
-                self.onboarding_enter(cx);
+            OnboardingStep::Check if state.checks.is_none() => {
+                self.onboarding_notice("Still looking at your PC. This takes a moment.", false, cx);
                 return;
             }
             OnboardingStep::Runtime if self.tasks.contains_key("onboarding-packs") => {
@@ -3296,12 +3360,25 @@ impl LauncherApp {
             }
             _ => {}
         }
+        let (at_end, skipped) = (state.at_end(), state.skipped_from.is_some());
+        if step == OnboardingStep::Check {
+            self.pc_check_seen();
+        }
+        if skipped {
+            self.onboarding_skip_setup(cx);
+            return;
+        }
+        if at_end {
+            self.onboarding_enter(cx);
+            return;
+        }
         let moved = self
             .onboarding
             .as_mut()
             .is_some_and(OnboardingState::advance);
         if moved {
             super::pad::reset_focus();
+            self.start_pc_check(cx);
         }
         cx.notify();
     }
@@ -3313,6 +3390,7 @@ impl LauncherApp {
             .is_some_and(|state| state.return_to(step))
         {
             super::pad::reset_focus();
+            self.start_pc_check(cx);
             cx.notify();
         }
     }
@@ -3328,6 +3406,7 @@ impl LauncherApp {
         }
         if self.onboarding.as_mut().is_some_and(OnboardingState::back) {
             super::pad::reset_focus();
+            self.start_pc_check(cx);
             cx.notify();
         }
     }
@@ -3459,9 +3538,20 @@ impl LauncherApp {
             );
             return;
         }
-        let Some(state) = self.onboarding.as_ref() else {
+        let seen = self
+            .snapshot
+            .settings
+            .boolean(vl_services::pc_check::SEEN, false);
+        let Some(state) = self.onboarding.as_mut() else {
             return;
         };
+        if !seen {
+            state.skip_to_check();
+            super::pad::reset_focus();
+            self.start_pc_check(cx);
+            cx.notify();
+            return;
+        }
         // Skipping never writes folder choices: the next launch asks again until setup is finished.
         let message = if state.updated {
             "Your ports and settings work as before. This comes back the next time you open ViceLauncher."

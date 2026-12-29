@@ -59,6 +59,10 @@ pub struct ConsoleSnapshot {
     pub cpu: String,
     pub lines: Vec<String>,
     pub fps_samples: Vec<f64>,
+    /// Generated frames a second beside each of `fps_samples`.
+    pub generated_samples: Vec<f64>,
+    pub generated_current: f64,
+    pub generated_avg: f64,
     pub fps_current: f64,
     pub fps_max: f64,
     pub fps_avg: f64,
@@ -101,6 +105,8 @@ struct FrameSample {
     fps: f64,
     low5: Option<f64>,
     low1: Option<f64>,
+    /// Frames a second that frame generation adds to `fps`.
+    generated: f64,
     frames: i64,
 }
 
@@ -125,6 +131,7 @@ struct StatsResult {
     median_fps: f64,
     low5_fps: f64,
     low1_fps: f64,
+    generated_fps: f64,
     measured_seconds: f64,
     frames: i64,
     whole_session: bool,
@@ -138,6 +145,7 @@ struct SampleOut {
     fps: f64,
     low5: Option<f64>,
     low1: Option<f64>,
+    generated: f64,
     frames: i64,
 }
 
@@ -175,6 +183,7 @@ struct ReportOut<'a> {
     median_fps: f64,
     low5_fps: f64,
     low1_fps: f64,
+    generated_fps: f64,
     frames: i64,
     peak_working_set: i64,
     peak_paged: i64,
@@ -227,6 +236,12 @@ struct Recorder {
     fps_current: f64,
     fps_max: f64,
     fps_history: VecDeque<f64>,
+    generated_history: VecDeque<f64>,
+    measure_frames: bool,
+    /// When the launcher last read frames itself.
+    measured_at: Option<f64>,
+    /// The last frame rate the port gave, and when.
+    said: Option<(f64, f64)>,
     build_notes: Vec<String>,
     cpu_percent: f64,
     cpu_sum: f64,
@@ -309,6 +324,9 @@ pub fn snapshot() -> Option<ConsoleSnapshot> {
         cpu: state.cpu.clone(),
         lines: state.lines.iter().cloned().collect(),
         fps_samples: state.fps_history.iter().copied().collect(),
+        generated_samples: state.generated_history.iter().copied().collect(),
+        generated_current: state.samples.last().map_or(0.0, |sample| sample.generated),
+        generated_avg: live.generated_fps,
         fps_current: state.fps_current,
         fps_max: state.fps_max,
         fps_avg: live.avg_fps,
@@ -433,6 +451,10 @@ pub(crate) fn begin(
         fps_current: 0.0,
         fps_max: 60.0,
         fps_history: VecDeque::new(),
+        generated_history: VecDeque::new(),
+        measure_frames: settings.boolean(crate::frames::SETTING, true),
+        measured_at: None,
+        said: None,
         build_notes: Vec::new(),
         cpu_percent: 0.0,
         cpu_sum: 0.0,
@@ -526,7 +548,7 @@ pub(crate) fn feed_line(raw: &str) {
     }
     let at = state.started.elapsed().as_secs_f64();
     if let Some(sample) = parse_line(&clean, at) {
-        state.push_sample(sample);
+        state.push_said(sample);
     } else if let Some(note) = build_note(&clean)
         && state.build_notes.len() < 12
         && !state
@@ -604,6 +626,9 @@ pub(crate) fn finish(exit_code: i32) {
         format!("Process exited with code {code}.")
     };
     state.write_report(elapsed, code);
+    drop(guard);
+    #[cfg(target_os = "windows")]
+    crate::frames::stop();
 }
 
 // -------------------------------------------------------------------------------------- recorder
@@ -614,19 +639,40 @@ impl Recorder {
             .unwrap_or_else(|| self.started.elapsed().as_secs_f64())
     }
 
+    /// What the port says about itself. It counts only while the launcher reads no frames.
+    fn push_said(&mut self, sample: FrameSample) {
+        self.said = Some((sample.at, sample.fps));
+        if self.measured_at.is_none_or(|at| sample.at - at > 5.0) {
+            self.push_sample(sample);
+        }
+    }
+
+    fn push_measured(&mut self, reading: crate::frames::Reading, at: f64) {
+        if reading.fps + reading.generated > MAX_TRACKED_FPS {
+            return;
+        }
+        self.measured_at = Some(at);
+        self.push_sample(FrameSample {
+            at,
+            fps: reading.fps,
+            low5: reading.low5,
+            low1: reading.low1,
+            generated: reading.generated,
+            frames: reading.frames,
+        });
+    }
+
     fn push_sample(&mut self, sample: FrameSample) {
         let fps = sample.fps;
         self.fps_current = fps;
-        self.samples.push(sample);
-        if self.fps_history.len() >= HISTORY {
-            self.fps_history.pop_front();
-        }
-        self.fps_history.push_back(fps);
+        push_history(&mut self.fps_history, fps);
+        push_history(&mut self.generated_history, sample.generated);
         // Let the scale grow with the build: 30, 60, 120 and above all use their own ceiling.
-        let ceiling = ((fps * 1.2 / 30.0).ceil() * 30.0).max(60.0);
+        let ceiling = (((fps + sample.generated) * 1.2 / 30.0).ceil() * 30.0).max(60.0);
         if ceiling > self.fps_max {
             self.fps_max = ceiling;
         }
+        self.samples.push(sample);
     }
 
     fn apply_metrics(&mut self, metrics: &Metrics) {
@@ -722,6 +768,7 @@ impl Recorder {
                 fps: sample.fps,
                 low5: sample.low5,
                 low1: sample.low1,
+                generated: round_to(sample.generated, 1),
                 frames: sample.frames,
             })
             .collect();
@@ -769,6 +816,7 @@ impl Recorder {
             median_fps: round_to(stats.median_fps, 1),
             low5_fps: round_to(stats.low5_fps, 1),
             low1_fps: round_to(stats.low1_fps, 1),
+            generated_fps: round_to(stats.generated_fps, 1),
             frames: stats.frames,
             // shortcut: peak paged memory is not sampled (sysinfo exposes working set); 0 until needed.
             peak_working_set: self.peak_working_set.min(i64::MAX as u64) as i64,
@@ -788,7 +836,11 @@ impl Recorder {
                 .collect(),
             samples: samples_out,
             system_samples: system_out,
-            frame_source: if self.samples.is_empty() { "" } else { "build" },
+            frame_source: match self.measured_at {
+                Some(_) => "measured",
+                None if self.samples.is_empty() => "",
+                None => "build",
+            },
             whole_session: stats.whole_session,
             build_notes: &self.build_notes,
             shots: self.shots.clone(),
@@ -930,12 +982,16 @@ fn spawn_sampler(alive: Arc<AtomicBool>) {
     thread::spawn(move || {
         let mut monitor = Monitor::new();
         let mut next_system_at = 5.0_f64;
+        let mut meter = global().lock().ok().and_then(|guard| {
+            let state = guard.as_ref().filter(|state| state.measure_frames)?;
+            crate::frames::Meter::start(state.live_file.parent()?)
+        });
         loop {
             thread::sleep(Duration::from_secs(1));
             if !alive.load(Ordering::SeqCst) {
                 break;
             }
-            let pid = {
+            let (pid, said) = {
                 let Ok(guard) = global().lock() else {
                     break;
                 };
@@ -945,9 +1001,15 @@ fn spawn_sampler(alive: Arc<AtomicBool>) {
                 if !state.running || state.finished {
                     break;
                 }
-                state.pid
+                // A figure from long ago is about another scene.
+                let now = state.started.elapsed().as_secs_f64();
+                let said = state.said.filter(|(at, _)| now - at < 10.0);
+                (state.pid, said.map(|(_, fps)| fps))
             };
             let metrics = monitor.sample(pid);
+            let reading = meter.as_mut().zip(pid).and_then(|(meter, root)| {
+                meter.read(|pid| process_in_tree(&monitor.sys, pid, root), said)
+            });
             let Ok(mut guard) = global().lock() else {
                 break;
             };
@@ -962,14 +1024,17 @@ fn spawn_sampler(alive: Arc<AtomicBool>) {
             if let Some(title) = metrics.title.as_deref()
                 && let Some(sample) = parse_title(title, at)
             {
-                state.push_sample(sample);
+                state.push_said(sample);
             }
             if let Ok(text) = std::fs::read_to_string(&state.live_file)
                 && let Some((written, sample)) = parse_live(&text, at)
                 && written != state.live_at
             {
                 state.live_at = written;
-                state.push_sample(sample);
+                state.push_said(sample);
+            }
+            if let Some(reading) = reading {
+                state.push_measured(reading, at);
             }
             if state.session_reports && state.session_system && at >= next_system_at {
                 next_system_at += 5.0;
@@ -1295,6 +1360,7 @@ fn parse_line(raw: &str, at: f64) -> Option<FrameSample> {
             fps,
             low5,
             low1,
+            generated: 0.0,
             frames,
         });
     }
@@ -1306,6 +1372,7 @@ fn parse_line(raw: &str, at: f64) -> Option<FrameSample> {
             fps,
             low5: None,
             low1: None,
+            generated: 0.0,
             frames: 0,
         })
     } else {
@@ -1331,6 +1398,7 @@ fn parse_live(text: &str, at: f64) -> Option<(u64, FrameSample)> {
             fps,
             low5: None,
             low1,
+            generated: 0.0,
             frames: 0,
         },
     ))
@@ -1350,6 +1418,7 @@ fn parse_title(title: &str, at: f64) -> Option<FrameSample> {
         fps,
         low5: None,
         low1: None,
+        generated: 0.0,
         frames: 0,
     })
 }
@@ -1468,6 +1537,12 @@ fn compute_stats(samples: &[FrameSample], seconds: f64, skip_seconds: f64) -> St
         .map(|(sample, weight)| sample.fps * weight)
         .sum::<f64>()
         / total;
+    result.generated_fps = kept
+        .iter()
+        .zip(&weights)
+        .map(|(sample, weight)| sample.generated * weight)
+        .sum::<f64>()
+        / total;
     result.median_fps = weighted_percentile(&kept, &weights, 0.5);
 
     let with_lows: Vec<usize> = kept
@@ -1544,6 +1619,7 @@ mod tests {
             fps,
             low5: None,
             low1: None,
+            generated: 0.0,
             frames: 0,
         }
     }
@@ -1658,6 +1734,7 @@ mod tests {
                     fps: 60.0,
                     low5: Some(50.0),
                     low1: Some(30.0),
+                    generated: 0.0,
                     frames: 100,
                 },
                 sample(2.0, 100.0),
