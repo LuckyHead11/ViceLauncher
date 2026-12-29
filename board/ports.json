@@ -331,5 +331,35 @@
     "score": null,
     "verified": false,
     "source": "runner"
+  },
+  {
+    "id": "winmac",
+    "name": "WinMac",
+    "gpu": "Apple",
+    "system": "macos",
+    "repo": "sahib453/WinMac",
+    "score": null,
+    "verified": false,
+    "source": "runner"
+  },
+  {
+    "id": "larp-macos",
+    "name": "larp-macos",
+    "gpu": "Apple",
+    "system": "macos",
+    "repo": "zzoko/larp-macos",
+    "score": null,
+    "verified": false,
+    "source": "runner"
+  },
+  {
+    "id": "baremetalvi",
+    "name": "BareMetalVI",
+    "gpu": "Apple",
+    "system": "macos",
+    "repo": "BareMetalVI/BareMetalVI",
+    "score": null,
+    "verified": false,
+    "source": "runner"
   }
 ]

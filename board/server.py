@@ -433,6 +433,7 @@ CREATE TABLE IF NOT EXISTS snapshot (
   playing  INTEGER NOT NULL,
   windows  INTEGER NOT NULL DEFAULT 0,
   linux    INTEGER NOT NULL DEFAULT 0,
+  macos    INTEGER NOT NULL DEFAULT 0,
   custom   INTEGER NOT NULL DEFAULT 0
 );
 
@@ -576,6 +577,9 @@ def init_db(path: str) -> None:
         install_port_columns = {row[1] for row in conn.execute("PRAGMA table_info(install_port)")}
         if "playtime" not in install_port_columns:
             conn.execute("ALTER TABLE install_port ADD COLUMN playtime INTEGER NOT NULL DEFAULT 0")
+        # Macs are counted since launcher 3.1.
+        if "macos" not in {row[1] for row in conn.execute("PRAGMA table_info(snapshot)")}:
+            conn.execute("ALTER TABLE snapshot ADD COLUMN macos INTEGER NOT NULL DEFAULT 0")
         # Which system reported a session, and whether the whole session was measured (it was
         # shorter than the two-minute warm-up). Older rows are Windows reports, by definition.
         session_columns = {row[1] for row in conn.execute("PRAGMA table_info(session)")}
@@ -846,14 +850,14 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
     # page shows, and what the number of people in a port adds to each minute.
     played = conn.execute("SELECT coalesce(sum(playtime), 0) FROM install_port").fetchone()[0]
 
-    # Windows and Linux, counted apart: the board says which one it is looking at.
+    # Windows, Linux and Mac, counted apart: the board says which one it is looking at.
     os_online = {row["os"]: row["n"] for row in conn.execute(
         "SELECT os, count(*) AS n FROM install WHERE last_seen >= ? GROUP BY os", (online_since,))}
     os_installs = {row["os"]: row["n"] for row in conn.execute(
         "SELECT os, count(*) AS n FROM install GROUP BY os")}
     systems = {
         name: {"online": os_online.get(name, 0), "installs": os_installs.get(name, 0)}
-        for name in ("windows", "linux")
+        for name in ("windows", "linux", "macos")
     }
     # Steam Deck is a flag each heartbeat carries; count both open now and ever seen.
     deck = {
@@ -991,6 +995,7 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
             "id": port_id,
             "name": port.get("name") or port_id,
             "gpu": port.get("gpu", ""),
+            "system": port.get("system", ""),
             "online": 0,
             "playing": 0,
             "hours": round(hours_by_port.get(port_id, 0) / 3600, 1),
@@ -1014,7 +1019,8 @@ def board(conn: sqlite3.Connection, now: int) -> dict:
             "runs": runs_by_port.get(port_id, {}).get("count", 0),
             "hardware": hardware_of(port_id),
             "players": {"windows": players.get(port_id, {}).get("windows", 0),
-                        "linux": players.get(port_id, {}).get("linux", 0)},
+                        "linux": players.get(port_id, {}).get("linux", 0),
+                        "macos": players.get(port_id, {}).get("macos", 0)},
             "days": port_days.get(port_id, []),
         }
         if row is None:
@@ -1180,6 +1186,8 @@ def gpu_family(name: str) -> str:
         return "NVIDIA"
     if "AMD" in upper or "RADEON" in upper or upper.startswith("RX "):
         return "AMD"
+    if upper.startswith("APPLE"):
+        return "Apple"
     if "INTEL" in upper or " ARC" in upper or upper.startswith("ARC"):
         return "Intel"
     return "Other"
@@ -1537,8 +1545,10 @@ def snapshot(conn: sqlite3.Connection, now: int) -> bool:
         (playing_since, *SHIPPED_NAME_ARGS)).fetchone()[0]
 
     conn.execute(
-        "INSERT INTO snapshot (at, online, playing, windows, linux, custom) VALUES (?, ?, ?, ?, ?, ?)",
-        (at, online, playing, by_os.get("windows", 0), by_os.get("linux", 0), custom))
+        "INSERT INTO snapshot (at, online, playing, windows, linux, macos, custom)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (at, online, playing, by_os.get("windows", 0), by_os.get("linux", 0),
+         by_os.get("macos", 0), custom))
 
     for row in conn.execute(
             "SELECT playing_port, count(*) AS n FROM install"
@@ -1587,10 +1597,11 @@ def history(conn: sqlite3.Connection, now: int, hours: int, full: bool = False) 
     online = [None] * len(slots)
     windows = [None] * len(slots)
     linux = [None] * len(slots)
+    macos = [None] * len(slots)
     playing = [None] * len(slots)
     custom = [None] * len(slots)
     for row in conn.execute(
-            "SELECT at, online, playing, windows, linux, custom FROM snapshot WHERE at >= ? AND at <= ?",
+            "SELECT at, online, playing, windows, linux, macos, custom FROM snapshot WHERE at >= ? AND at <= ?",
             (start, end)):
         i = index.get(row["at"])
         if i is None:
@@ -1599,6 +1610,7 @@ def history(conn: sqlite3.Connection, now: int, hours: int, full: bool = False) 
         playing[i] = row["playing"]
         windows[i] = row["windows"]
         linux[i] = row["linux"]
+        macos[i] = row["macos"]
         custom[i] = row["custom"]
 
     versions: dict[str, list[int | None]] = {}
@@ -1664,6 +1676,7 @@ def history(conn: sqlite3.Connection, now: int, hours: int, full: bool = False) 
         "playing": playing,
         "windows": windows,
         "linux": linux,
+        "macos": macos,
         "custom": custom,
         "versions": [{"name": name, "online": values} for name, values in
                      sorted(versions.items(), key=lambda v: -sum(n or 0 for n in v[1]))],
@@ -2186,6 +2199,7 @@ def list_sessions(conn: sqlite3.Connection, port: str | None = None, limit: int 
     for row in conn.execute(
         f"SELECT CASE WHEN port IN ({','.join('?' for _ in known)}) THEN port ELSE '' END AS pid, gpu, count(*) AS runs, sum(seconds) AS played,"
         " sum(CASE WHEN os = 'linux' THEN 1 ELSE 0 END) AS linux_runs,"
+        " sum(CASE WHEN os = 'macos' THEN 1 ELSE 0 END) AS mac_runs,"
         " avg(avg) AS avg_fps, avg(low1) AS low1,"
         " max(peak_working_set) AS peak_mem, avg(peak_working_set) AS mean_mem,"
         " max(peak_ram) AS peak_ram, max(peak_vram) AS peak_vram, max(started) AS last_started"
@@ -2196,7 +2210,8 @@ def list_sessions(conn: sqlite3.Connection, port: str | None = None, limit: int 
             "gpu": row["gpu"],
             "runs": row["runs"],
             "played": round(row["played"] or 0, 1),
-            "systems": {"windows": row["runs"] - row["linux_runs"], "linux": row["linux_runs"]},
+            "systems": {"windows": row["runs"] - row["linux_runs"] - row["mac_runs"],
+                        "linux": row["linux_runs"], "macos": row["mac_runs"]},
             "avg": round(row["avg_fps"] or 0, 1),
             "low1": round(row["low1"] or 0, 1),
             "peak_mem": int(row["peak_mem"] or 0),
@@ -2205,13 +2220,15 @@ def list_sessions(conn: sqlite3.Connection, port: str | None = None, limit: int 
             "peak_vram": round(row["peak_vram"] or 0, 1),
             "last_started": row["last_started"],
         })
-    total, played, linux_runs = conn.execute(
+    total, played, linux_runs, mac_runs = conn.execute(
         "SELECT count(*), coalesce(sum(seconds), 0),"
-        " coalesce(sum(CASE WHEN os = 'linux' THEN 1 ELSE 0 END), 0) FROM session " + where,
+        " coalesce(sum(CASE WHEN os = 'linux' THEN 1 ELSE 0 END), 0),"
+        " coalesce(sum(CASE WHEN os = 'macos' THEN 1 ELSE 0 END), 0) FROM session " + where,
         (port,) if port else ()).fetchone()
     return {"sessions": sessions, "ports": ports, "total": total,
             "played": round(played or 0, 1),
-            "systems": {"windows": total - linux_runs, "linux": linux_runs}}
+            "systems": {"windows": total - linux_runs - mac_runs, "linux": linux_runs,
+                        "macos": mac_runs}}
 
 
 def session_detail(conn: sqlite3.Connection, sid: str) -> dict:

@@ -23,7 +23,7 @@
       [span(rows.reduce((t, r) => t + r.seconds, 0)), "played", "longest run " + span(longest)],
       [one(weighted(rows, "avg")), "average fps", "long runs count for more"],
       [one(weighted(rows, "low1")), "1% low", "the slowest moments"],
-      [n(rows.filter((r) => r.os === "linux").length), "on Linux", n(rows.filter((r) => r.os === "windows").length) + " on Windows"],
+      [n(rows.filter((r) => r.os === "linux").length), "on Linux", `${n(rows.filter((r) => r.os === "windows").length)} on Windows, ${n(rows.filter((r) => r.os === "macos").length)} on Mac`],
     ];
     $("figures").replaceChildren(...cells.map(([v, a, b]) => el("div", "", el("b", "", v), el("span", "", a), el("small", "", b))));
     list.set(rows);

@@ -124,7 +124,7 @@
     gone = VB.offline(data);
     /* The first days had one or two launchers and mostly blanks: begin where the board really does. */
     const begin = Math.max(0, data.online.findIndex((v, i) => v > 0 && data.online.slice(i, i + 8).every((x) => x > 0)));
-    for (const key of ["at", "online", "playing", "windows", "linux"]) data[key] = data[key].slice(begin);
+    for (const key of ["at", "online", "playing", "windows", "linux", "macos"]) data[key] = (data[key] || []).slice(begin);
     for (const p of data.ports) p.playing = p.playing.slice(begin);
     for (const v of data.versions || []) v.online = v.online.slice(begin);
     gone = gone.slice(begin);
@@ -135,8 +135,8 @@
     setup();
     VB.lines($("main-line"), { times: data.at, group, marks, zoom: true, height: 300, label: "Launchers open and people playing",
       series: [{ name: "Launchers open", colour: "#7B5CFF", values: clean(data.online) }, { name: "In a port", colour: "#F2508C", values: clean(data.playing) }] });
-    VB.lines($("os-line"), { times: data.at, group, marks, zoom: true, height: 200, label: "Launchers open on Windows and Linux",
-      series: [{ name: "Windows", colour: "#5B8DEF", values: clean(data.windows) }, { name: "Linux", colour: "#C08A2E", values: clean(data.linux) }] });
+    VB.lines($("os-line"), { times: data.at, group, marks, zoom: true, height: 200, label: "Launchers open on Windows, Linux and Mac",
+      series: [{ name: "Windows", colour: "#5B8DEF", values: clean(data.windows) }, { name: "Linux", colour: "#C08A2E", values: clean(data.linux) }, { name: "Mac", colour: "#2FA89A", values: clean(data.macos) }] });
     versionLines();
     picker();
     portLines();

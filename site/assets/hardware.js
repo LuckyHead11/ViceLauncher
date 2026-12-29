@@ -4,7 +4,7 @@
   const { $, el, n, one, get, link, plural } = VB;
   const state = { q: "", family: "" };
   let data = null, list = null;
-  const maker = (name) => /nvidia|geforce|rtx|gtx|quadro/i.test(name) ? "NVIDIA" : /amd|radeon|ryzen/i.test(name) ? "AMD" : /intel|arc|iris|uhd/i.test(name) ? "Intel" : "Other";
+  const maker = (name) => /nvidia|geforce|rtx|gtx|quadro/i.test(name) ? "NVIDIA" : /amd|radeon|ryzen/i.test(name) ? "AMD" : /intel|arc|iris|uhd/i.test(name) ? "Intel" : /^apple/i.test(name) ? "Apple" : "Other";
   const full = (short, long) => { const s = el("span", "", short); s.title = long; return s; };
 
   function cards() {
@@ -15,7 +15,7 @@
     if (data.cards) data.gpu = data.cards;
     const top = data.gpu[0], hot = data.cpu[0];
     const cells = [
-      [n(data.machines), "launchers counted", `${n(data.os.windows)} Windows, ${n(data.os.linux)} Linux`],
+      [n(data.machines), "launchers counted", `${n(data.os.windows)} Windows, ${n(data.os.linux)} Linux, ${n(data.os.macos || 0)} Mac`],
       [VB.gpu(top?.name), "most common card", top ? plural(top.machines, "launcher") : ""],
       [VB.cpu(hot?.name), "most common processor", hot ? plural(hot.machines, "launcher") : ""],
       [n(VB.ram(data.median_ram)) + " GB", "usual memory", "half have less, half more"],

@@ -46,7 +46,10 @@ fn real_repo_loads_settings_catalogue_and_assets_without_writes() {
         .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "json"))
         .count();
     assert_eq!(snapshot.catalog.recipes.len(), recipe_files);
-    assert_eq!(snapshot.catalog.runners.len(), 16);
+    assert_eq!(
+        snapshot.catalog.runners.len(),
+        16 + if cfg!(target_os = "macos") { 3 } else { 0 }
+    );
     assert_eq!(fs::read_dir(&local).unwrap().count(), 1);
 
     let _ = fs::remove_dir_all(local);

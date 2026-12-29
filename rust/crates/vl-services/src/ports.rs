@@ -2157,6 +2157,9 @@ pub fn parse_gpu(raw: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A Mac lists its own ports on top of all the others.
+    const MAC_PORTS: usize = if crate::mac::ON_MAC { 3 } else { 0 };
     use crate::assets::AssetLayout;
     use crate::catalog::load_catalog;
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -2248,6 +2251,7 @@ mod tests {
     }
 
     /// PortWatch starts over with each new version. LarpCity then had no score at all.
+    #[cfg(not(target_os = "macos"))] // There, only Mac ports get a score.
     #[test]
     fn a_port_that_is_tested_again_keeps_a_fit() {
         let repo = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -2373,7 +2377,7 @@ mod tests {
         .unwrap();
 
         let snapshot = PortsSnapshot::load(&temp, &settings, &catalog, Some(&layout));
-        assert_eq!(snapshot.rows.len(), 13);
+        assert_eq!(snapshot.rows.len(), 13 + MAC_PORTS);
         assert!(!snapshot.rows.iter().any(|row| row.id == "minixs"));
         assert!(!snapshot.rows.iter().any(|row| row.id == "whiskey"));
         let installed = snapshot.find("b0").unwrap();
@@ -2674,7 +2678,7 @@ mod tests {
         assert!(snapshot.find("b10").is_none());
         assert!(snapshot.find("b11").is_none());
         assert!(snapshot.find("victory-xmem").is_none());
-        assert_eq!(snapshot.rows.len(), 13);
+        assert_eq!(snapshot.rows.len(), 13 + MAC_PORTS);
         assert!(snapshot.find("whiskey").is_none());
         let _ = fs::remove_dir_all(temp);
     }
@@ -2736,7 +2740,7 @@ mod tests {
         assert!(!unmaintained(ours));
         let vodka = snapshot.find("vodka").expect("we list it");
         assert!(unmaintained(vodka) && vodka.notice.is_some());
-        assert_eq!(snapshot.rows.len(), 16);
+        assert_eq!(snapshot.rows.len(), 16 + MAC_PORTS);
         let _ = fs::remove_dir_all(temp);
     }
 

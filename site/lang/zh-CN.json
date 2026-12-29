@@ -92,7 +92,17 @@
     "Nothing personal, and only if you agree when it asks.": "不会发送任何个人信息，而且只有在你同意后才会发送。",
     "Every field is listed here": "这里列出了每个字段",
     "How do I update?": "如何更新？",
-    "The launcher tells you when a new version is out and installs it for you. With a deb or rpm package, install the new package over the old one.": "有新版本时，启动器会通知你并为你安装。如果使用 deb 或 rpm 软件包，直接安装新软件包覆盖旧版即可。"
+    "The launcher tells you when a new version is out and installs it for you. With a deb or rpm package, install the new package over the old one.": "有新版本时，启动器会通知你并为你安装。如果使用 deb 或 rpm 软件包，直接安装新软件包覆盖旧版即可。",
+    "Download ViceLauncher for Windows, Linux and Mac": "下载适用于 Windows、Linux 和 Mac 的 ViceLauncher",
+    "Free, for Windows 10 and 11, Linux and Mac. No account needed.": "免费，适用于 Windows 10 和 11、Linux 和 Mac。无需账号。",
+    "Mac app": "Mac 应用",
+    "For Macs with an Apple chip and macOS 15 or newer.": "适用于搭载 Apple 芯片、macOS 15 或更新版本的 Mac。",
+    "Windows 10 or 11, a recent Linux, or a Mac with an Apple chip and macOS 15.": "Windows 10 或 11、较新的 Linux，或搭载 Apple 芯片和 macOS 15 的 Mac。",
+    "An NVIDIA or AMD card. A few ports also run on Intel, and three are made for Macs.": "NVIDIA 或 AMD 显卡。少数移植版也能在 Intel 上运行，另有三个专为 Mac 制作。",
+    "First start on a Mac": "在 Mac 上首次启动",
+    "Unzip the download, move ViceLauncher to your Applications folder and open it once.": "解压下载内容，将 ViceLauncher 移到“应用程序”文件夹并打开一次。",
+    "macOS says it cannot check the app. Close that message, open System Settings, then Privacy & Security, and press Open Anyway.": "macOS 会提示无法检查此应用。关闭提示，打开“系统设置”中的“隐私与安全性”，然后点按“仍要打开”。",
+    "Pick your game folder, choose a Mac port and press Install.": "选择游戏文件夹和一个 Mac 移植版，然后按“安装”。"
   },
   "hardware": {
     "Hardware: Vice Board": "硬件：Vice Board",
@@ -153,7 +163,8 @@
     "People in a port, over the last four weeks.": "最近四周的游玩人数。",
     "Every port": "所有移植版",
     "Busiest first, for the time shown above.": "按上方所选时间段的热门程度排序。",
-    "A point is written every fifteen minutes and kept for a month. When the board itself was offline the line is joined across the gap, and pointing at it says “Not recorded”.": "每十五分钟记录一个数据点，保留一个月。Vice Board 离线期间，曲线会跨过空缺相连，指向该处时会显示“未记录”。"
+    "A point is written every fifteen minutes and kept for a month. When the board itself was offline the line is joined across the gap, and pointing at it says “Not recorded”.": "每十五分钟记录一个数据点，保留一个月。Vice Board 离线期间，曲线会跨过空缺相连，指向该处时会显示“未记录”。",
+    "Windows, Linux and Mac": "Windows、Linux 和 Mac"
   },
   "index": {
     "ViceLauncher: play the community ports": "ViceLauncher：畅玩社区移植版",
@@ -184,7 +195,8 @@
     "Launchers seen in the last seven days.": "最近七天内出现过的启动器。",
     "Latest reviews": "最新评测",
     "Left by players in the launcher.": "由玩家在启动器中发表。",
-    "All reviews": "全部评测"
+    "All reviews": "全部评测",
+    "Free, for Windows, Linux and Mac.": "免费，适用于 Windows、Linux 和 Mac。"
   },
   "mods": {
     "Mods: Vice Board": "模组：Vice Board",
@@ -370,7 +382,10 @@
     "Where it goes": "Where it goes",
     "The board's own address, which the launcher is configured with — nothing else is ever contacted. The launcher and the server that answers it are both in the": "The board's own address, which the launcher is configured with — nothing else is ever contacted. The launcher and the server that answers it are both in the",
     "same repository": "same repository",
-    ", so the code that does this is the code you can read.": ", so the code that does this is the code you can read."
+    ", so the code that does this is the code you can read.": ", so the code that does this is the code you can read.",
+    "Windows, Linux or Mac, so the counts can be read separately.": "Windows、Linux 或 Mac，以便分别统计。",
+    "Linux only: the distribution the port ran on, so the port page can say how many people got it working per distribution. Windows and Mac send nothing here.": "仅限 Linux：移植版运行所在的发行版，以便页面显示各发行版上有多少人成功运行。Windows 和 Mac 在此不发送任何内容。",
+    "Windows, Linux or Mac.": "Windows、Linux 或 Mac。"
   },
   "reviews": {
     "Reviews: Vice Board": "评测：Vice Board",
@@ -463,7 +478,8 @@
     "Not available right now.": "暂时无法使用。",
     "Read {0}": "读取于 {0}",
     "reviews": "评测",
-    "downloads": "下载量"
+    "downloads": "下载量",
+    "Macs": "Mac 电脑"
   },
   "compare.js": {
     "Port {0}": "移植版 {0}",
@@ -503,7 +519,9 @@
     "Released": "发布日期",
     "What changed": "更新内容",
     "The counts cannot be read right now. The buttons above still open the newest release.": "暂时无法读取统计数据。上方按钮仍可打开最新发布。",
-    "Installer": "安装程序"
+    "Installer": "安装程序",
+    "Version {0}, for Windows, Linux and Mac computers.": "版本 {0}，适用于 Windows、Linux 和 Mac 电脑。",
+    "For Mac": "适用于 Mac"
   },
   "hardware.js": {
     "Other": "其他",
@@ -561,7 +579,8 @@
     "No launcher was seen this week.": "本周没有出现过启动器。",
     "Open now": "当前打开",
     "Seen this week": "本周出现",
-    "Launchers open on Windows and Linux": "Windows 和 Linux 上打开的启动器"
+    "Launchers open on Windows and Linux": "Windows 和 Linux 上打开的启动器",
+    "Launchers open on Windows, Linux and Mac": "Windows、Linux 和 Mac 上打开的启动器"
   },
   "lib.js": {
     "Broken": "无法运行",
@@ -819,6 +838,7 @@
     "The runs cannot be read right now.": "暂时无法读取记录。",
     "{0} port": "{0} 个移植版",
     "{0} ports": "{0} 个移植版",
-    "played": "游玩时长"
+    "played": "游玩时长",
+    "{0} on Windows, {1} on Mac": "Windows 上 {0}，Mac 上 {1}"
   }
 }

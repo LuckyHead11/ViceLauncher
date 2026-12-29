@@ -363,7 +363,11 @@
     "{} installed port": "{} 个已安装的移植版",
     "{} installed ports": "{} 个已安装的移植版",
     "{} location": "{} 个位置",
-    "{} locations": "{} 个位置"
+    "{} locations": "{} 个位置",
+    "No mods on a Mac yet": "Mac 上暂时没有模组",
+    "This port has no Mac version.": "此移植版没有 Mac 版本。",
+    "Not for this Mac": "不适用于这台 Mac",
+    "The port's page says what it needs.": "移植版页面写明了它的要求。"
   },
   "app": {
     "VICE": "VICE",
@@ -417,7 +421,8 @@
     "Carry over saves": "迁移存档",
     "ViceLauncher was updated": "ViceLauncher 已更新",
     "Set up ViceLauncher": "设置 ViceLauncher",
-    "graphics cards: {cards:?}, using {}": "显卡：{cards:?}，正在使用 {}"
+    "graphics cards: {cards:?}, using {}": "显卡：{cards:?}，正在使用 {}",
+    "Quit ViceLauncher": "退出 ViceLauncher"
   },
   "carry_saves": {
     "{ports} has these saves now.": "{ports}现已拥有这些存档。",
@@ -1303,7 +1308,8 @@
     "This folder is inside your game folder. Choose a folder beside it instead.": "该文件夹位于你的游戏文件夹内部，请改选同级的其他文件夹。",
     "This folder is on another drive. Pick one on the game's drive. Hardlinks cannot cross drives.": "该文件夹位于其他磁盘上。请选择游戏所在磁盘的文件夹，硬链接无法跨磁盘。",
     "This folder is on another filesystem. Pick one on the game's filesystem. Hardlinks cannot cross filesystems.": "该文件夹位于其他文件系统上。请选择游戏所在文件系统的文件夹，硬链接无法跨文件系统。",
-    "Could not create the ports folder: {error}": "无法创建移植版文件夹：{error}"
+    "Could not create the ports folder: {error}": "无法创建移植版文件夹：{error}",
+    "That you play on a Mac": "你在使用 Mac 游玩"
   },
   "onboarding_tour": {
     "Any controller, by itself": "任何手柄，即插即用",
@@ -1625,7 +1631,9 @@
     "Save as new": "另存为新配置",
     "Buttons": "按键",
     "Choose a button on the left, then what it should do in games on the right. A, B, X and Y already do what is printed on them.": "在左侧选择一个按键，然后在右侧选择它在游戏中的功能。A、B、X 和 Y 默认与其印刷标识一致。",
-    "Choose a button on the left, then what it should do in games on the right.": "在左侧选择一个按键，然后在右侧选择它在游戏中的功能。"
+    "Choose a button on the left, then what it should do in games on the right.": "在左侧选择一个按键，然后在右侧选择它在游戏中的功能。",
+    "How the launcher uses your controller.": "启动器如何使用你的手柄。",
+    "Mac ports read your controller themselves, so what you change here does not reach them. Change buttons in the port's own settings.": "Mac 移植版会自行读取手柄，因此这里的更改对它们无效。请在移植版自己的设置中更改按键。"
   },
   "pages/mods": {
     "Most stars": "最多星标",
@@ -1721,7 +1729,8 @@
     "Repository": "仓库",
     "Release": "版本",
     "{} community mod": "{} 个社区模组",
-    "{} community mods": "{} 个社区模组"
+    "{} community mods": "{} 个社区模组",
+    "Mods are made for Windows and Linux ports, and no Mac port takes them yet. You can look through them here.": "模组是为 Windows 和 Linux 移植版制作的，目前没有 Mac 移植版支持。你可以在这里浏览。"
   },
   "pages/play": {
     "{ago}: {online:.0} online, {playing:.0} playing": "{ago}：{online:.0} 人在线，{playing:.0} 人游玩中",
@@ -1973,7 +1982,10 @@
     "NO PORT SELECTED": "未选择移植版",
     "Nothing to list. The port catalogue could not be read.": "列表为空，无法读取移植版目录。",
     "Choose a port from the list.": "请从列表中选择一个移植版。",
-    "{} setting": "{} 项设置"
+    "{} setting": "{} 项设置",
+    "This port has no Mac version. It is listed so you can follow it, but it cannot be installed or started here.": "此移植版没有 Mac 版本。列出它是为了方便你关注，但无法在这里安装或启动。",
+    "no Mac version": "无 Mac 版本",
+    "macOS must accept the port's signature before it is installed.": "安装前，macOS 必须接受移植版的签名。"
   },
   "pages/sessions": {
     "{value:.0} fps": "{value:.0} fps",
@@ -2330,7 +2342,10 @@
     "PICK A LOOK": "选择外观",
     "No setting matches": "没有匹配的设置",
     "Try another word, such as folder, theme or backup.": "请尝试其他关键词，例如文件夹、主题或备份。",
-    "Settings that match what you typed.": "与你输入内容匹配的设置。"
+    "Settings that match what you typed.": "与你输入内容匹配的设置。",
+    "HOME on a Switch controller, the Xbox button or the PS button. The game is hidden and keeps running, and ViceLauncher comes to the front. Hold it again to go back.": "Switch 手柄的 HOME 键、Xbox 键或 PS 键。游戏会隐藏并继续运行，ViceLauncher 会来到前台。再次按住即可返回。",
+    "ClamAV looks at each port before it is installed, if it is on this Mac. The port's signature is always checked.": "如果这台 Mac 上有 ClamAV，它会在安装前检查每个移植版。移植版的签名始终会检查。",
+    "Most Mac ports run through Rosetta, which Apple gives away. Each port sets up everything else by itself the first time you open it.": "大多数 Mac 移植版通过 Apple 免费提供的 Rosetta 运行。其余内容会在你首次打开移植版时自动设置。"
   },
   "palette": {
     "Dark": "深色",
@@ -3050,7 +3065,9 @@
     "uinput virtual gamepad": "uinput 虚拟手柄",
     "Unknown driver: {id}": "未知驱动：{id}",
     "Virtual gamepad": "虚拟手柄",
-    "Virtual controllers are only supported on Windows and Linux.": "仅在 Windows 和 Linux 上支持虚拟手柄。"
+    "Virtual controllers are only supported on Windows and Linux.": "仅在 Windows 和 Linux 上支持虚拟手柄。",
+    "Mac ports read your controller themselves, so nothing has to be set up.": "Mac 移植版会自行读取手柄，无需任何设置。",
+    "Connect it in System Settings, Bluetooth.": "请在“系统设置”的“蓝牙”中连接。"
   },
   "controllers/engine": {
     "The port closed. Button presses passed on: {}": "移植版已关闭。已传递的按键次数：{}",
@@ -3272,7 +3289,11 @@
     "The DirectX Shader Compiler could not be unpacked: {}": "无法解压 DirectX Shader Compiler：{}",
     "The DirectX Shader Compiler download did not carry bin/dxc.": "DirectX Shader Compiler 下载包中不包含 bin/dxc。",
     "{}: not a zip: {error}": "{}：不是有效的 zip 文件：{error}",
-    "The DirectX Shader Compiler zip did not carry bin/x64/{}.": "DirectX Shader Compiler zip 包中不包含 bin/x64/{}。"
+    "The DirectX Shader Compiler zip did not carry bin/x64/{}.": "DirectX Shader Compiler zip 包中不包含 bin/x64/{}。",
+    "Not installed. WinMac and larp-macos need it. Installing it accepts Apple's license for it.": "未安装。WinMac 和 larp-macos 需要它。安装即表示接受 Apple 的许可协议。",
+    "Installing Rosetta 2 from Apple": "正在从 Apple 安装 Rosetta 2",
+    "Rosetta 2 installed.": "Rosetta 2 已安装。",
+    "Rosetta 2 was not installed. {}": "Rosetta 2 未安装。{}"
   },
   "device": {
     "Jupiter": "Jupiter",
@@ -3613,7 +3634,12 @@
     "{} missing file": "{} 个缺失的文件",
     "{} missing files": "{} 个缺失的文件",
     "{} unsafe path": "{} 个不安全的路径",
-    "{} unsafe paths": "{} 个不安全的路径"
+    "{} unsafe paths": "{} 个不安全的路径",
+    "This port has no Mac version, so it cannot be installed here.": "此移植版没有 Mac 版本，无法在这里安装。",
+    "Unpacking {}": "正在解压 {}",
+    "Press Play to open it. The first time, it asks for your game folder and finishes its own setup.": "按“开始游戏”打开它。首次打开时，它会询问游戏文件夹并完成自身设置。",
+    "This port runs on Macs only.": "此移植版只能在 Mac 上运行。",
+    "The app of {id} is not in its folder any more. Install it again; its saves and settings stay.": "{id} 的应用已不在其文件夹中。请重新安装；存档和设置会保留。"
   },
   "layout": {
     "Play button": "游玩按钮",
@@ -3832,7 +3858,8 @@
     "The ViceHook download did not contain ViceHook.dll.": "ViceHook 下载包中不包含 ViceHook.dll。",
     "ViceHook was not updated: {error}": "ViceHook 未更新：{error}",
     "Finding the ViceHook loader release…": "正在查找 ViceHook 加载器版本…",
-    "The archive carries an unsafe file path: {}": "压缩包包含不安全的文件路径：{}"
+    "The archive carries an unsafe file path: {}": "压缩包包含不安全的文件路径：{}",
+    "No Mac port takes mods yet.": "目前没有 Mac 移植版支持模组。"
   },
   "net": {
     "GitHub rate limit reached (60 requests an hour per connection).": "已达到 GitHub 速率限制（每个连接每小时 60 次请求）。",
@@ -4373,7 +4400,9 @@
     "{} min ago": "{} 分钟前",
     "{} h ago": "{} 小时前",
     "{} d ago": "{} 天前",
-    "NATIVE LINUX": "原生 Linux"
+    "NATIVE LINUX": "原生 Linux",
+    "Windows and Linux only": "仅限 Windows 和 Linux",
+    "Windows only": "仅限 Windows"
   },
   "previous": {
     "{} is not in the port's folder.": "{} 不在移植版的文件夹中。",
@@ -4529,7 +4558,9 @@
     "Driver": "Driver",
     "Device:": "Device:",
     "Vendor:": "Vendor:",
-    "{vendor} GPU": "{vendor} GPU"
+    "{vendor} GPU": "{vendor} GPU",
+    "It has no Mac version, so its fit score is 0.": "它没有 Mac 版本，因此适配分数为 0。",
+    "It has no Mac version.": "它没有 Mac 版本。"
   },
   "sessions": {
     "Every play is kept here: frame times, the time in each band, memory and what the build reported.": "每次游玩记录都会保存在这里：帧时间、各帧率区间时长、内存占用以及版本报告的信息。",
@@ -4638,7 +4669,8 @@
     "This project or its latest release is gone. Repositories like these get taken down. Nothing was installed.": "此项目或其最新版本已不存在。此类仓库有时会被下架。未安装任何内容。",
     "{repo} has no releases yet, or its host returned none. Try again later.": "{repo} 尚无发布版本，或其托管平台未返回任何版本。请稍后重试。",
     "No release of {repo} has a file this launcher knows how to install. The newest are: {}.": "{repo} 的所有发布版本均不包含此启动器支持安装的文件。最新版本有：{}。",
-    "No release of {repo} matches \"{channel}\". The newest are: {}.": "{repo} 的所有发布版本均不匹配“{channel}”。最新版本有：{}。"
+    "No release of {repo} matches \"{channel}\". The newest are: {}.": "{repo} 的所有发布版本均不匹配“{channel}”。最新版本有：{}。",
+    "Move ViceLauncher to your Applications folder and open it there, then update again.": "请将 ViceLauncher 移到“应用程序”文件夹并在那里打开，然后再次更新。"
   },
   "virus": {
     "The virus check stopped": "病毒扫描已拦截",
@@ -4727,5 +4759,12 @@
   },
   "settings": {
     "expected a JSON object": "应为 JSON 对象"
+  },
+  "mac": {
+    "It needs an M{} chip or newer, and this Mac has an M{}.": "它需要 M{} 或更新的芯片，而这台 Mac 是 M{}。",
+    "It needs macOS {} or newer, and this Mac has macOS {}. Update macOS in System Settings first.": "它需要 macOS {} 或更新版本，而这台 Mac 是 macOS {}。请先在“系统设置”中更新 macOS。",
+    "Its makers ask for {} GB of memory and this Mac has {} GB, so expect stutters.": "作者要求 {} GB 内存，而这台 Mac 有 {} GB，可能会卡顿。",
+    "The download has no {} in it. Its makers may have changed how they pack it.": "下载内容中没有 {}。作者可能更改了打包方式。",
+    "macOS would not start this download, because its signature is damaged ({error}). Nothing was changed.": "macOS 不会启动此下载内容，因为其签名已损坏（{error}）。未做任何更改。"
   }
 }

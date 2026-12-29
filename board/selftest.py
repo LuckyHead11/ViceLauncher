@@ -119,6 +119,26 @@ def main() -> int:
     check("and the two sides add up",
           systems["windows"]["online"] + systems["linux"]["online"] == 2, str(systems))
 
+    # a Mac counts on its own side, in the totals, in its port and in the record of the hour
+    beat(conn, now + 6 * 60, install="install-macmac", os_name="macos", port="winmac",
+         name="WinMac", gpu="Apple", cpu="Apple M5 Pro", ram_gb=24, pc_gpu="Apple M5 Pro")
+    got = server.board(conn, now + 6 * 60)
+    check("a Mac is counted as a Mac",
+          got["systems"]["macos"] == {"online": 1, "installs": 1}
+          and got["systems"]["windows"]["online"] == 1, str(got["systems"]))
+    row = port_row(got, "winmac")
+    check("a Mac port shows its system and its players",
+          row["system"] == "macos" and row["players"] == {"windows": 0, "linux": 0, "macos": 1}, str(row))
+    hw = server.hardware(conn)
+    check("a Mac is filed under Apple",
+          hw["os"]["macos"] == 1 and hw["families"][0]["name"] == "Apple", str(hw["families"]))
+    check("the record of the hour has Macs",
+          "macos" in server.history(conn, now + 6 * 60, 1))
+    conn.execute("DELETE FROM install WHERE id = 'install-macmac'")
+    for table in ("install_port", "install_day"):
+        conn.execute(f"DELETE FROM {table} WHERE install_id = 'install-macmac'")
+    conn.commit()
+
     # a Linux report carries its distribution, and one machine counts once
     beat(conn, now + 6 * 60, install="install-bbbbbb", os_name="linux",
          port="darner", name="Darner", gpu="NVIDIA", distro="Arch Linux")
@@ -369,9 +389,9 @@ def main() -> int:
               and listing["ports"][0]["peak_mem"] == 12_000_000_000, str(listing["ports"][:1]))
         check("the report remembers its system and playtime",
               listing["played"] == 1800
-              and listing["systems"] == {"windows": 1, "linux": 0}
+              and listing["systems"] == {"windows": 1, "linux": 0, "macos": 0}
               and listing["ports"][0]["played"] == 1800
-              and listing["ports"][0]["systems"] == {"windows": 1, "linux": 0},
+              and listing["ports"][0]["systems"] == {"windows": 1, "linux": 0, "macos": 0},
               str(listing))
         detail = server.session_detail(conn, answer["sid"])
         check("the detail carries bands and samples",
@@ -389,9 +409,9 @@ def main() -> int:
         server.share_session(conn, linux, now)
         mixed = server.list_sessions(conn)
         check("a Linux report and a Windows one share the board",
-              mixed["total"] == 2 and mixed["systems"] == {"windows": 1, "linux": 1}
+              mixed["total"] == 2 and mixed["systems"] == {"windows": 1, "linux": 1, "macos": 0}
               and mixed["ports"][0]["runs"] == 2
-              and mixed["ports"][0]["systems"] == {"windows": 1, "linux": 1},
+              and mixed["ports"][0]["systems"] == {"windows": 1, "linux": 1, "macos": 0},
               str(mixed["ports"][:1]))
 
         check("an unknown install is refused",

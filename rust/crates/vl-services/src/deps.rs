@@ -1069,6 +1069,7 @@ mod tests {
         }
     }
 
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn check_lists_the_four_dependencies() {
         let items = check();

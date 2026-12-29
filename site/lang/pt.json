@@ -92,7 +92,17 @@
     "Nothing personal, and only if you agree when it asks.": "Nada pessoal, e só se você aceitar quando ele perguntar.",
     "Every field is listed here": "Todos os campos estão listados aqui",
     "How do I update?": "Como atualizo?",
-    "The launcher tells you when a new version is out and installs it for you. With a deb or rpm package, install the new package over the old one.": "O launcher avisa quando sai uma versão nova e instala para você. Com pacote deb ou rpm, instale o novo por cima do antigo."
+    "The launcher tells you when a new version is out and installs it for you. With a deb or rpm package, install the new package over the old one.": "O launcher avisa quando sai uma versão nova e instala para você. Com pacote deb ou rpm, instale o novo por cima do antigo.",
+    "Download ViceLauncher for Windows, Linux and Mac": "Baixar o ViceLauncher para Windows, Linux e Mac",
+    "Free, for Windows 10 and 11, Linux and Mac. No account needed.": "Grátis, para Windows 10 e 11, Linux e Mac. Sem conta.",
+    "Mac app": "App para Mac",
+    "For Macs with an Apple chip and macOS 15 or newer.": "Para Macs com chip Apple e macOS 15 ou mais novo.",
+    "Windows 10 or 11, a recent Linux, or a Mac with an Apple chip and macOS 15.": "Windows 10 ou 11, um Linux recente ou um Mac com chip Apple e macOS 15.",
+    "An NVIDIA or AMD card. A few ports also run on Intel, and three are made for Macs.": "Uma placa NVIDIA ou AMD. Alguns ports também rodam em Intel, e três são feitos para Macs.",
+    "First start on a Mac": "Primeira vez em um Mac",
+    "Unzip the download, move ViceLauncher to your Applications folder and open it once.": "Descompacte o download, mova o ViceLauncher para a pasta Aplicativos e abra-o uma vez.",
+    "macOS says it cannot check the app. Close that message, open System Settings, then Privacy & Security, and press Open Anyway.": "O macOS diz que não pode verificar o app. Feche a mensagem, abra Ajustes do Sistema, depois Privacidade e Segurança, e clique em Abrir Mesmo Assim.",
+    "Pick your game folder, choose a Mac port and press Install.": "Escolha a pasta do jogo, um port de Mac e pressione Instalar."
   },
   "hardware": {
     "Hardware: Vice Board": "Hardware: Vice Board",
@@ -153,7 +163,8 @@
     "People in a port, over the last four weeks.": "Pessoas em um port, nas últimas quatro semanas.",
     "Every port": "Todos os ports",
     "Busiest first, for the time shown above.": "Os mais movimentados primeiro, no período mostrado acima.",
-    "A point is written every fifteen minutes and kept for a month. When the board itself was offline the line is joined across the gap, and pointing at it says “Not recorded”.": "Um ponto é gravado a cada quinze minutos e guardado por um mês. Quando o próprio Vice Board ficou fora do ar, a linha une o intervalo e mostra “Não registrado” ao apontar."
+    "A point is written every fifteen minutes and kept for a month. When the board itself was offline the line is joined across the gap, and pointing at it says “Not recorded”.": "Um ponto é gravado a cada quinze minutos e guardado por um mês. Quando o próprio Vice Board ficou fora do ar, a linha une o intervalo e mostra “Não registrado” ao apontar.",
+    "Windows, Linux and Mac": "Windows, Linux e Mac"
   },
   "index": {
     "ViceLauncher: play the community ports": "ViceLauncher: jogue os ports da comunidade",
@@ -184,7 +195,8 @@
     "Launchers seen in the last seven days.": "Launchers vistos nos últimos sete dias.",
     "Latest reviews": "Últimas avaliações",
     "Left by players in the launcher.": "Deixadas pelos jogadores no launcher.",
-    "All reviews": "Todas as avaliações"
+    "All reviews": "Todas as avaliações",
+    "Free, for Windows, Linux and Mac.": "Grátis, para Windows, Linux e Mac."
   },
   "mods": {
     "Mods: Vice Board": "Mods: Vice Board",
@@ -370,7 +382,10 @@
     "Where it goes": "Para onde vai",
     "The board's own address, which the launcher is configured with — nothing else is ever contacted. The launcher and the server that answers it are both in the": "Para o endereço do próprio Vice Board, configurado no launcher; nada mais é contatado. O launcher e o servidor que responde estão os dois no",
     "same repository": "mesmo repositório",
-    ", so the code that does this is the code you can read.": ", então o código que faz isso é o código que você pode ler."
+    ", so the code that does this is the code you can read.": ", então o código que faz isso é o código que você pode ler.",
+    "Windows, Linux or Mac, so the counts can be read separately.": "Windows, Linux ou Mac, para ler os números separadamente.",
+    "Linux only: the distribution the port ran on, so the port page can say how many people got it working per distribution. Windows and Mac send nothing here.": "Só Linux: a distribuição em que o port rodou, para a página dele dizer com quantas pessoas funcionou em cada uma. Windows e Mac não enviam nada aqui.",
+    "Windows, Linux or Mac.": "Windows, Linux ou Mac."
   },
   "reviews": {
     "Reviews: Vice Board": "Avaliações: Vice Board",
@@ -463,7 +478,8 @@
     "Not available right now.": "Indisponível no momento.",
     "Read {0}": "Lido {0}",
     "reviews": "avaliações",
-    "downloads": "downloads"
+    "downloads": "downloads",
+    "Macs": "Macs"
   },
   "compare.js": {
     "Port {0}": "Port {0}",
@@ -503,7 +519,9 @@
     "Released": "Lançada",
     "What changed": "O que mudou",
     "The counts cannot be read right now. The buttons above still open the newest release.": "Não dá para ler os números agora. Os botões acima ainda abrem a versão mais nova.",
-    "Installer": "Instalador"
+    "Installer": "Instalador",
+    "Version {0}, for Windows, Linux and Mac computers.": "Versão {0}, para computadores com Windows, Linux e Mac.",
+    "For Mac": "Para Mac"
   },
   "hardware.js": {
     "Other": "Outro",
@@ -561,7 +579,8 @@
     "No launcher was seen this week.": "Nenhum launcher visto esta semana.",
     "Open now": "Abertos agora",
     "Seen this week": "Vistos esta semana",
-    "Launchers open on Windows and Linux": "Launchers abertos no Windows e no Linux"
+    "Launchers open on Windows and Linux": "Launchers abertos no Windows e no Linux",
+    "Launchers open on Windows, Linux and Mac": "Launchers abertos no Windows, Linux e Mac"
   },
   "lib.js": {
     "Broken": "Quebrado",
@@ -819,6 +838,7 @@
     "The runs cannot be read right now.": "Não dá para ler as partidas agora.",
     "{0} port": "{0} port",
     "{0} ports": "{0} ports",
-    "played": "jogado"
+    "played": "jogado",
+    "{0} on Windows, {1} on Mac": "{0} no Windows, {1} no Mac"
   }
 }

@@ -89,7 +89,7 @@
       series: [{ name: "Runs", colour: "#7B5CFF", values: detail.lengths.map((l) => l.runs) }] });
     cards("");
     VB.spread($("spread"), detail.verdict);
-    const systems = detail.systems.filter((s) => s.name === "windows" || s.name === "linux");
+    const systems = detail.systems.filter((s) => ["windows", "linux", "macos"].includes(s.name));
     if (systems.length) VB.table($("systems"), { rows: systems, cols: [
       { key: "name", label: "System", sort: false, cell: (r) => VB.osName(r.name) },
       { key: "reviews", label: "Reviews", num: true, sort: false },

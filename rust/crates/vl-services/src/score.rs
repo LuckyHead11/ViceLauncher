@@ -978,6 +978,24 @@ fn platform_rig(preferred_adapter: Option<&str>) -> Rig {
 mod tests {
     use super::*;
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn only_mac_ports_get_a_score_on_a_mac() {
+        let rig = platform_rig(None);
+        let windows = row("larp-more-better");
+        assert_eq!(fit(&windows, &rig), 0);
+        assert_eq!(other_system(&windows), Some("Windows only"));
+        let mut mac = row("some-mac-port");
+        mac.gpu_labels = vec!["Apple".to_owned()];
+        mac.platform = "macos".to_owned();
+        mac.recipe = Some(
+            serde_json::from_str(r#"{"id":"some-mac-port","run":{"exe":"app/X.app"},"macNeeds":{"chip":1,"macos":15}}"#)
+                .unwrap(),
+        );
+        assert!(fit(&mac, &rig) > 0);
+        assert_eq!(other_system(&mac), None);
+    }
+
     #[test]
     fn linux_card_names_come_out_as_products() {
         let amd = "Slot:\t03:00.0\nVendor:\tAdvanced Micro Devices, Inc. [AMD/ATI]\nDevice:\tNavi 33 [Radeon RX 7600]\n";
@@ -1007,6 +1025,7 @@ mod tests {
         }
     }
 
+    #[cfg(not(target_os = "macos"))] // There, only Mac ports get a score.
     #[test]
     fn larp_more_better_matches_the_wpf_fit() {
         let rig = Rig {
@@ -1073,6 +1092,7 @@ mod tests {
         assert_eq!(native_linux_fit(&proton, &rig), None);
     }
 
+    #[cfg(not(target_os = "macos"))] // There, only Mac ports get a score.
     #[test]
     fn wrong_vendor_drops_the_fit() {
         let rig = Rig {
@@ -1120,6 +1140,7 @@ mod tests {
         assert!(!wrong_vendor(&item, &rig));
     }
 
+    #[cfg(not(target_os = "macos"))] // There, only Mac ports get a score.
     #[test]
     fn fit_reason_adds_hardware_note_and_linux_suffix() {
         let rig = Rig {

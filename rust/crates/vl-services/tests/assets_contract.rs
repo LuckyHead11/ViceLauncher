@@ -15,6 +15,12 @@ fn temp_dir(tag: &str) -> PathBuf {
     dir
 }
 
+const RUNNERS: &str = if cfg!(target_os = "macos") {
+    "runners-macos.json"
+} else {
+    "runners.json"
+};
+
 #[test]
 fn discovery_from_dev_tree_loads_canonical_catalogue() {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -32,7 +38,10 @@ fn discovery_from_dev_tree_loads_canonical_catalogue() {
         .count();
     let catalog = load_catalog(&layout).unwrap();
     assert_eq!(catalog.recipes.len(), recipe_files);
-    assert_eq!(catalog.runners.len(), 16);
+    assert_eq!(
+        catalog.runners.len(),
+        16 + if cfg!(target_os = "macos") { 3 } else { 0 }
+    );
     assert!(
         catalog
             .runners
@@ -54,17 +63,14 @@ fn packaged_data_layout_and_bom_are_supported() {
     )
     .unwrap();
     fs::write(
-        root.join("Data").join("runners.json"),
+        root.join("Data").join(RUNNERS),
         "\u{feff}[{\"id\":\"one\",\"name\":\"One\"}]",
     )
     .unwrap();
 
     let layout = AssetLayout::from_root(&root);
     assert_eq!(layout.recipes_dir(), root.join("Data").join("Recipes"));
-    assert_eq!(
-        layout.runners_file(),
-        root.join("Data").join("runners.json")
-    );
+    assert_eq!(layout.runners_file(), root.join("Data").join(RUNNERS));
     assert_eq!(layout.data_dir(), root.join("Data"));
 
     let catalog = load_catalog(&layout).unwrap();
@@ -99,7 +105,7 @@ fn missing_runners_error_names_the_path() {
     .unwrap();
     let layout = AssetLayout::from_root(&root);
     let error = load_catalog(&layout).unwrap_err().to_string();
-    assert!(error.contains("runners.json"), "{error}");
+    assert!(error.contains(RUNNERS), "{error}");
     assert!(error.contains(&root.display().to_string()), "{error}");
     let _ = fs::remove_dir_all(root);
 }

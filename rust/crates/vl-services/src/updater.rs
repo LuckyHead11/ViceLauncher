@@ -1901,7 +1901,8 @@ mod tests {
         let release = |tag: &str, host: &str| {
             serde_json::json!({"tag_name": tag, "assets": [
                 {"name": "ViceLauncher-Setup-99.0.0.exe", "browser_download_url": format!("https://{host}/setup.exe"), "size": 5},
-                {"name": "ViceLauncher-99.0.0-linux-x86_64.tar.gz", "browser_download_url": format!("https://{host}/linux.tar.gz"), "size": 5}
+                {"name": "ViceLauncher-99.0.0-linux-x86_64.tar.gz", "browser_download_url": format!("https://{host}/linux.tar.gz"), "size": 5},
+                {"name": "ViceLauncher-99.0.0-macos-arm64.zip", "browser_download_url": format!("https://{host}/mac.zip"), "size": 5}
             ]})
         };
         let down = || Err::<Value, _>("HTTP 503".to_owned());

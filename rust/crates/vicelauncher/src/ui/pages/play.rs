@@ -1215,6 +1215,7 @@ mod tests {
         assert_eq!(ids, ["new", "old", "never"]);
     }
 
+    #[cfg(not(target_os = "macos"))] // There, only Mac ports get a score.
     #[test]
     fn suggestions_name_each_port_once_and_never_one_that_is_installed() {
         let rows = [

@@ -125,6 +125,8 @@ const VB = (() => {
   }
   function series(name) {
     const model = models(name)[0] || "";
+    const chip = model.match(/^apple (m\d+)/);
+    if (chip) return "Apple " + chip[1].toUpperCase();
     const hit = model.match(/^(rtx|gtx|rx)\s*(\d+)/);
     if (!hit) return model.startsWith("arc") ? "Arc" : "";
     return hit[1].toUpperCase() + " " + hit[2].slice(0, -2) + (hit[1] === "rx" ? "00" : "");
@@ -677,6 +679,8 @@ const VB = (() => {
     const of = (kind) => (files || []).find((f) => f.kind === kind) || null;
     if (/Android|iPhone|iPad|Mobile/i.test(agent)) return { name: "", file: null };
     if (/Windows/i.test(agent)) return { name: "Windows", file: of("installer") };
+    /* An iPad calls itself a Mac, but a Mac has no touch screen. */
+    if (/Macintosh/i.test(agent)) return navigator.maxTouchPoints > 1 ? { name: "", file: null } : { name: "Mac", file: of("mac") };
     if (/Linux|X11/i.test(agent)) return { name: "Linux", file: of("appimage") };
     return { name: "", file: null };
   }

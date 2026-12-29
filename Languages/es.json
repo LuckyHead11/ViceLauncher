@@ -363,7 +363,11 @@
     "{} installed port": "{} port instalado",
     "{} installed ports": "{} ports instalados",
     "{} location": "{} ubicación",
-    "{} locations": "{} ubicaciones"
+    "{} locations": "{} ubicaciones",
+    "No mods on a Mac yet": "Aún no hay mods en Mac",
+    "This port has no Mac version.": "Este port no tiene versión para Mac.",
+    "Not for this Mac": "No es para este Mac",
+    "The port's page says what it needs.": "La página del port dice qué necesita."
   },
   "app": {
     "VICE": "VICE",
@@ -417,7 +421,8 @@
     "Carry over saves": "Traer partidas",
     "ViceLauncher was updated": "ViceLauncher se actualizó",
     "Set up ViceLauncher": "Configurar ViceLauncher",
-    "graphics cards: {cards:?}, using {}": "graphics cards: {cards:?}, using {}"
+    "graphics cards: {cards:?}, using {}": "graphics cards: {cards:?}, using {}",
+    "Quit ViceLauncher": "Salir de ViceLauncher"
   },
   "carry_saves": {
     "{ports} has these saves now.": "{ports} ya tiene estas partidas.",
@@ -1303,7 +1308,8 @@
     "This folder is inside your game folder. Choose a folder beside it instead.": "Esta carpeta está dentro de la del juego. Elige una que esté al lado.",
     "This folder is on another drive. Pick one on the game's drive. Hardlinks cannot cross drives.": "Esta carpeta está en otra unidad. Elige una en la del juego. Los enlaces físicos no pueden cruzar unidades.",
     "This folder is on another filesystem. Pick one on the game's filesystem. Hardlinks cannot cross filesystems.": "Esta carpeta está en otro sistema de archivos. Elige una en el del juego. Los enlaces físicos no pueden cruzarlos.",
-    "Could not create the ports folder: {error}": "No se pudo crear la carpeta de ports: {error}"
+    "Could not create the ports folder: {error}": "No se pudo crear la carpeta de ports: {error}",
+    "That you play on a Mac": "Que juegas en un Mac"
   },
   "onboarding_tour": {
     "Any controller, by itself": "Cualquier mando, por sí solo",
@@ -1625,7 +1631,9 @@
     "Save as new": "Guardar como nuevo",
     "Buttons": "Botones",
     "Choose a button on the left, then what it should do in games on the right. A, B, X and Y already do what is printed on them.": "Elige un botón a la izquierda y qué debe hacer en los juegos a la derecha. A, B, X e Y ya hacen lo que llevan impreso.",
-    "Choose a button on the left, then what it should do in games on the right.": "Elige un botón a la izquierda y qué debe hacer en los juegos a la derecha."
+    "Choose a button on the left, then what it should do in games on the right.": "Elige un botón a la izquierda y qué debe hacer en los juegos a la derecha.",
+    "How the launcher uses your controller.": "Cómo usa el launcher tu mando.",
+    "Mac ports read your controller themselves, so what you change here does not reach them. Change buttons in the port's own settings.": "Los ports de Mac leen tu mando por sí mismos, así que lo que cambies aquí no les llega. Cambia los botones en los ajustes del propio port."
   },
   "pages/mods": {
     "Most stars": "Más estrellas",
@@ -1721,7 +1729,8 @@
     "Repository": "Repositorio",
     "Release": "Versión",
     "{} community mod": "{} mod de la comunidad",
-    "{} community mods": "{} mods de la comunidad"
+    "{} community mods": "{} mods de la comunidad",
+    "Mods are made for Windows and Linux ports, and no Mac port takes them yet. You can look through them here.": "Los mods están hechos para ports de Windows y Linux, y ningún port de Mac los acepta todavía. Aquí puedes verlos."
   },
   "pages/play": {
     "{ago}: {online:.0} online, {playing:.0} playing": "{ago}: {online:.0} en línea, {playing:.0} jugando",
@@ -1973,7 +1982,10 @@
     "NO PORT SELECTED": "NINGÚN PORT ELEGIDO",
     "Nothing to list. The port catalogue could not be read.": "Nada que mostrar. No se pudo leer el catálogo de ports.",
     "Choose a port from the list.": "Elige un port de la lista.",
-    "{} setting": "{} ajuste"
+    "{} setting": "{} ajuste",
+    "This port has no Mac version. It is listed so you can follow it, but it cannot be installed or started here.": "Este port no tiene versión para Mac. Aparece para que puedas seguirlo, pero aquí no se puede instalar ni iniciar.",
+    "no Mac version": "sin versión para Mac",
+    "macOS must accept the port's signature before it is installed.": "macOS debe aceptar la firma del port antes de instalarlo."
   },
   "pages/sessions": {
     "{value:.0} fps": "{value:.0} fps",
@@ -2330,7 +2342,10 @@
     "PICK A LOOK": "ELIGE UN ASPECTO",
     "No setting matches": "Ningún ajuste coincide",
     "Try another word, such as folder, theme or backup.": "Prueba otra palabra, como carpeta, tema o copia.",
-    "Settings that match what you typed.": "Ajustes que coinciden con lo que escribiste."
+    "Settings that match what you typed.": "Ajustes que coinciden con lo que escribiste.",
+    "HOME on a Switch controller, the Xbox button or the PS button. The game is hidden and keeps running, and ViceLauncher comes to the front. Hold it again to go back.": "HOME en un mando de Switch, el botón Xbox o el botón PS. El juego se oculta y sigue en marcha, y ViceLauncher pasa al frente. Mantenlo otra vez para volver.",
+    "ClamAV looks at each port before it is installed, if it is on this Mac. The port's signature is always checked.": "ClamAV revisa cada port antes de instalarlo, si está en este Mac. La firma del port siempre se comprueba.",
+    "Most Mac ports run through Rosetta, which Apple gives away. Each port sets up everything else by itself the first time you open it.": "La mayoría de los ports de Mac funcionan con Rosetta, que Apple ofrece gratis. Cada port prepara lo demás la primera vez que lo abres."
   },
   "palette": {
     "Dark": "Oscuro",
@@ -3050,7 +3065,9 @@
     "uinput virtual gamepad": "Mando virtual uinput",
     "Unknown driver: {id}": "Controlador desconocido: {id}",
     "Virtual gamepad": "Mando virtual",
-    "Virtual controllers are only supported on Windows and Linux.": "Los mandos virtuales solo funcionan en Windows y Linux."
+    "Virtual controllers are only supported on Windows and Linux.": "Los mandos virtuales solo funcionan en Windows y Linux.",
+    "Mac ports read your controller themselves, so nothing has to be set up.": "Los ports de Mac leen tu mando por sí mismos, así que no hay que configurar nada.",
+    "Connect it in System Settings, Bluetooth.": "Conéctalo en Ajustes del Sistema, Bluetooth."
   },
   "controllers/engine": {
     "The port closed. Button presses passed on: {}": "El port se cerró. Pulsaciones transmitidas: {}",
@@ -3272,7 +3289,11 @@
     "The DirectX Shader Compiler could not be unpacked: {}": "No se pudo descomprimir DirectX Shader Compiler: {}",
     "The DirectX Shader Compiler download did not carry bin/dxc.": "La descarga de DirectX Shader Compiler no traía bin/dxc.",
     "{}: not a zip: {error}": "{}: no es un zip: {error}",
-    "The DirectX Shader Compiler zip did not carry bin/x64/{}.": "El zip de DirectX Shader Compiler no traía bin/x64/{}."
+    "The DirectX Shader Compiler zip did not carry bin/x64/{}.": "El zip de DirectX Shader Compiler no traía bin/x64/{}.",
+    "Not installed. WinMac and larp-macos need it. Installing it accepts Apple's license for it.": "No está instalado. WinMac y larp-macos lo necesitan. Al instalarlo aceptas la licencia de Apple.",
+    "Installing Rosetta 2 from Apple": "Instalando Rosetta 2 de Apple",
+    "Rosetta 2 installed.": "Rosetta 2 instalado.",
+    "Rosetta 2 was not installed. {}": "Rosetta 2 no se instaló. {}"
   },
   "device": {
     "Jupiter": "Jupiter",
@@ -3613,7 +3634,12 @@
     "{} missing file": "{} archivo que falta",
     "{} missing files": "{} archivos que faltan",
     "{} unsafe path": "{} ruta no segura",
-    "{} unsafe paths": "{} rutas no seguras"
+    "{} unsafe paths": "{} rutas no seguras",
+    "This port has no Mac version, so it cannot be installed here.": "Este port no tiene versión para Mac, así que no se puede instalar aquí.",
+    "Unpacking {}": "Descomprimiendo {}",
+    "Press Play to open it. The first time, it asks for your game folder and finishes its own setup.": "Pulsa Jugar para abrirlo. La primera vez te pide la carpeta del juego y termina su propia configuración.",
+    "This port runs on Macs only.": "Este port solo funciona en Mac.",
+    "The app of {id} is not in its folder any more. Install it again; its saves and settings stay.": "La app de {id} ya no está en su carpeta. Instálala de nuevo; sus partidas y ajustes se conservan."
   },
   "layout": {
     "Play button": "Botón Jugar",
@@ -3832,7 +3858,8 @@
     "The ViceHook download did not contain ViceHook.dll.": "La descarga de ViceHook no traía ViceHook.dll.",
     "ViceHook was not updated: {error}": "ViceHook no se actualizó: {error}",
     "Finding the ViceHook loader release…": "Buscando la versión del cargador de ViceHook…",
-    "The archive carries an unsafe file path: {}": "El archivo trae una ruta no segura: {}"
+    "The archive carries an unsafe file path: {}": "El archivo trae una ruta no segura: {}",
+    "No Mac port takes mods yet.": "Ningún port de Mac acepta mods todavía."
   },
   "net": {
     "GitHub rate limit reached (60 requests an hour per connection).": "Se alcanzó el límite de GitHub (60 peticiones por hora y conexión).",
@@ -4373,7 +4400,9 @@
     "{} min ago": "hace {} min",
     "{} h ago": "hace {} h",
     "{} d ago": "hace {} d",
-    "NATIVE LINUX": "LINUX NATIVO"
+    "NATIVE LINUX": "LINUX NATIVO",
+    "Windows and Linux only": "Solo Windows y Linux",
+    "Windows only": "Solo Windows"
   },
   "previous": {
     "{} is not in the port's folder.": "{} no está en la carpeta del port.",
@@ -4529,7 +4558,9 @@
     "Driver": "Controlador",
     "Device:": "Device:",
     "Vendor:": "Vendor:",
-    "{vendor} GPU": "{vendor} GPU"
+    "{vendor} GPU": "{vendor} GPU",
+    "It has no Mac version, so its fit score is 0.": "No tiene versión para Mac, así que su puntuación es 0.",
+    "It has no Mac version.": "No tiene versión para Mac."
   },
   "sessions": {
     "Every play is kept here: frame times, the time in each band, memory and what the build reported.": "Aquí se guarda cada partida: fotogramas, tiempo en cada franja, memoria y lo que informó la versión.",
@@ -4638,7 +4669,8 @@
     "This project or its latest release is gone. Repositories like these get taken down. Nothing was installed.": "Este proyecto o su última versión ya no existe. Estos repositorios se retiran a veces. No se instaló nada.",
     "{repo} has no releases yet, or its host returned none. Try again later.": "{repo} aún no tiene versiones, o su servidor no devolvió ninguna. Inténtalo más tarde.",
     "No release of {repo} has a file this launcher knows how to install. The newest are: {}.": "Ninguna versión de {repo} tiene un archivo que este launcher sepa instalar. Las más nuevas: {}.",
-    "No release of {repo} matches \"{channel}\". The newest are: {}.": "Ninguna versión de {repo} coincide con \"{channel}\". Las más nuevas: {}."
+    "No release of {repo} matches \"{channel}\". The newest are: {}.": "Ninguna versión de {repo} coincide con \"{channel}\". Las más nuevas: {}.",
+    "Move ViceLauncher to your Applications folder and open it there, then update again.": "Mueve ViceLauncher a tu carpeta Aplicaciones, ábrelo allí y actualiza de nuevo."
   },
   "virus": {
     "The virus check stopped": "El análisis de virus detuvo",
@@ -4727,5 +4759,12 @@
   },
   "settings": {
     "expected a JSON object": "se esperaba un objeto JSON"
+  },
+  "mac": {
+    "It needs an M{} chip or newer, and this Mac has an M{}.": "Necesita un chip M{} o más nuevo, y este Mac tiene un M{}.",
+    "It needs macOS {} or newer, and this Mac has macOS {}. Update macOS in System Settings first.": "Necesita macOS {} o más nuevo, y este Mac tiene macOS {}. Actualiza macOS primero en Ajustes del Sistema.",
+    "Its makers ask for {} GB of memory and this Mac has {} GB, so expect stutters.": "Sus creadores piden {} GB de memoria y este Mac tiene {} GB, así que habrá tirones.",
+    "The download has no {} in it. Its makers may have changed how they pack it.": "La descarga no contiene {}. Puede que sus creadores hayan cambiado cómo la empaquetan.",
+    "macOS would not start this download, because its signature is damaged ({error}). Nothing was changed.": "macOS no abriría esta descarga porque su firma está dañada ({error}). No se cambió nada."
   }
 }

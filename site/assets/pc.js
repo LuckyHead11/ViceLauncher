@@ -67,7 +67,7 @@
     const gl = document.createElement("canvas").getContext("webgl");
     const info = gl?.getExtension("WEBGL_debug_renderer_info");
     const raw = gl ? String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : "";
-    const hit = raw.match(/(?:GeForce\s+)?((?:RTX|GTX)\s*\d{3,4}(?:\s*(?:Ti|SUPER))*(?:\s*Laptop GPU)?)|((?:Radeon\s+)?RX\s*\d{4}\s*(?:XTX|XT|GRE|M|S)?)|(Arc(?:\(TM\))?\s*[AB]\d{3})/i);
+    const hit = raw.match(/(?:GeForce\s+)?((?:RTX|GTX)\s*\d{3,4}(?:\s*(?:Ti|SUPER))*(?:\s*Laptop GPU)?)|((?:Radeon\s+)?RX\s*\d{4}\s*(?:XTX|XT|GRE|M|S)?)|(Arc(?:\(TM\))?\s*[AB]\d{3})|(Apple M\d+(?: (?:Pro|Max|Ultra))?)/i);
     const name = hit ? VB.gpu(hit[0]).replace(/^Radeon\s+/i, "").trim() : "";
     $("detect-note").textContent = name ? "Your browser says: " + name + ". It stayed on this page." : "Your browser would not say which card it is. Type its name above.";
     if (name) { $("card").value = name; show(name); }

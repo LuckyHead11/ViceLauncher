@@ -19,6 +19,7 @@
       [n(board.reviews.total), "reviews", "from people who played"],
       stats?.releases ? [n(stats.releases.total), "downloads", "all versions, on GitHub"] : null,
       [n(board.deck?.total), "Steam Decks", n(board.deck?.online) + " open right now"],
+      board.systems?.macos?.installs ? [n(board.systems.macos.installs), "Macs", n(board.systems.macos.online) + " open right now"] : null,
     ].filter(Boolean);
     host.replaceChildren(...cells.map(([v, label, small, id]) => {
       const value = el("b", "", v);
@@ -56,7 +57,7 @@
     const cols = [
       { key: "name", label: "Port", cell: (r) => {
         const name = link("port.html?id=" + encodeURIComponent(r.id), r.name, "strong");
-        return el("span", "", name, el("span", "sub", [String(r.gpu || "").split("/").map((g) => g === "INTEL" ? "Intel" : g).join(", "), r.gone ? "taken down" : ""].filter(Boolean).join(" · ")));
+        return el("span", "", name, el("span", "sub", [String(r.gpu || "").split("/").map((g) => g === "INTEL" ? "Intel" : g).join(", "), r.system === "macos" ? "Mac" : "", r.gone ? "taken down" : ""].filter(Boolean).join(" · ")));
       } },
       { key: "playing", label: "Playing now", num: true, cell: (r) => r.playing ? el("b", "", n(r.playing)) : "0" },
       { key: "day", label: "Last 24 h", num: true, low: true, sort: false, cell: (r) => spark(r.day, 88, 24, "Players in the last 24 hours, at most " + n(Math.max(0, ...(r.day || [0])))) },
