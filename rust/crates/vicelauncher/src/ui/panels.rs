@@ -87,21 +87,21 @@ pub(super) fn grid(
     grid
 }
 
-/// The button to the editor, for the page it changes.
-pub(super) fn customize_button(
-    page: Page,
-    p: &Palette,
-    cx: &mut Context<LauncherApp>,
-) -> AnyElement {
-    widgets::ghost_icon_button(
-        "panels-customize",
-        "icons/sliders.svg",
-        "Arrange this page",
-        p,
-    )
-    .on_click(cx.listener(move |this, _, _, cx| this.edit_layout(page, cx)))
-    .pad_focus()
-    .into_any_element()
+/// The gear in the top right corner of a page, to the editor for that page.
+pub(super) fn customize_gear(page: Page, p: &Palette, cx: &mut Context<LauncherApp>) -> AnyElement {
+    div()
+        .absolute()
+        .top(px(8.0))
+        .right(px(8.0))
+        .child(ports::icon_action(
+            "panels-customize",
+            "icons/gear.svg",
+            "Arrange this page",
+            p,
+            cx,
+            move |this, _, cx| this.edit_layout(page, cx),
+        ))
+        .into_any_element()
 }
 
 fn frame(panel: &Panel, action: Option<AnyElement>, body: Div, p: &Palette) -> Div {

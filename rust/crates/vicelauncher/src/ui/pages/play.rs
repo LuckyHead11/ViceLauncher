@@ -1172,15 +1172,10 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                         .justify_center()
                         .px(px(44.0))
                         .py(px(24.0))
-                        .child(
-                            div().w_full().max_w(px(1180.0)).child(grid).child(
-                                div().mt(px(16.0)).flex().justify_center().child(
-                                    super::super::panels::customize_button(Page::Play, p, cx),
-                                ),
-                            ),
-                        ),
+                        .child(div().w_full().max_w(px(1180.0)).child(grid)),
                 ),
         )
+        .child(super::super::panels::customize_gear(Page::Play, p, cx))
         .into_any_element()
 }
 

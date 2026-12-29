@@ -90,7 +90,7 @@ fn mini_action(
 }
 
 /// A small button that is only a picture; what it does is in its tooltip.
-fn icon_action(
+pub(in crate::ui) fn icon_action(
     id: &'static str,
     icon: &'static str,
     label: &'static str,
@@ -2407,7 +2407,7 @@ fn render_detail(
     let mut head = div().relative().flex().flex_col().child(
         div()
             .mb(px(12.0))
-            .pr(px(110.0))
+            .pr(px(126.0))
             .flex()
             .flex_col()
             .child(
@@ -2463,7 +2463,8 @@ fn render_detail(
         super::super::art::fit_gauge(row.score.filter(|_| row.has_build()), 92.0, p)
             .absolute()
             .top(px(20.0))
-            .right(px(28.0)),
+            // Leaves the corner to the gear.
+            .right(px(44.0)),
     );
 
     // ---- notices (BuildNotice) ----
@@ -2968,11 +2969,6 @@ fn render_detail(
             .pad_focus(),
         );
     }
-    primary_row = primary_row.child(
-        div()
-            .ml(px(8.0))
-            .child(super::super::panels::customize_button(Page::Port, p, cx)),
-    );
     head = head.child(primary_row);
     if more_open {
         head = head.child(widgets::drop_open(
@@ -3661,7 +3657,8 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                     .border_b_1()
                     .border_color(rgb(p.line))
                     .child(super::super::art::backdrop(&row.id, p))
-                    .child(head.pl(px(24.0)).pr(px(24.0)).pt(px(24.0)).pb(px(12.0))),
+                    .child(head.pl(px(24.0)).pr(px(24.0)).pt(px(24.0)).pb(px(12.0)))
+                    .child(super::super::panels::customize_gear(Page::Port, p, cx)),
             )
             .child(
                 div()
