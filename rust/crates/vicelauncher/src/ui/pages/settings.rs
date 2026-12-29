@@ -460,7 +460,8 @@ fn page_general(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -
                                 cx.notify();
                                 return;
                             }
-                            let folder_text = folder
+                            // One folder too high is easy to pick, and some ports then miss files.
+                            let folder_text = vl_services::install::game_content_dir(&folder)
                                 .to_string_lossy()
                                 .trim_end_matches(['\\', '/'])
                                 .to_owned();
@@ -2033,7 +2034,7 @@ fn page_statistics(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>
         .child(toggle_row(
             "sessionScreenshots",
                     "Take screenshots while a port runs",
-            "At 960 pixels wide, kept on this PC with the report. When you share a report you pick which of them go with it, up to five.",
+            "Kept on this PC with the report. When you share a report you pick which of them go with it, up to five.",
             settings.boolean("sessionScreenshots", true),
             p, cx,
         ))
@@ -2074,6 +2075,42 @@ fn page_statistics(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>
                 p,
             )),
         );
+
+    let widths = vl_services::session_shots::WIDTHS;
+    let width = vl_services::session_shots::kept_width(settings);
+    let recording = recording
+        .child(
+            div()
+                .mt(px(12.0))
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(8.0))
+                .child(help("Screenshot size", p))
+                .child(super::segments(
+                    "stats-shot-width",
+                    &[
+                        ("960 px", width == widths[0]),
+                        ("1080p", width == widths[1]),
+                        ("1440p", width == widths[2]),
+                        ("As in the game", width == widths[3]),
+                    ],
+                    p,
+                    cx,
+                    move |this, index, cx| {
+                        let width = widths[index.min(3)];
+                        this.set_setting(
+                            vl_services::session_shots::WIDTH_SETTING,
+                            width.into(),
+                            cx,
+                        );
+                    },
+                )),
+        )
+        .child(div().mt(px(4.0)).child(help(
+            "Counts from the next session. Larger pictures take more space, and big ones are made smaller when you share them.",
+            p,
+        )));
 
     let sharing = card(p)
         .child(card_title("Sharing", p))

@@ -609,7 +609,7 @@ pub fn check_port_update(
 
 /// GitHub answers 60 questions an hour, and every port is one. So an answer is kept a few minutes,
 /// for a port that is not installed some hours, and longer while GitHub refuses to answer.
-fn port_json(
+pub(crate) fn port_json(
     local_root: &Path,
     settings: &Settings,
     api: &str,
@@ -1566,6 +1566,20 @@ fn is_gitea(repo: &str) -> bool {
     try_parts(repo).is_some_and(|(host, _, _)| {
         // Asking GitHub about a project of another host would find someone else's.
         host != "github.com" && host != "www.github.com"
+    })
+}
+
+/// Where a project's open problem reports are asked for.
+pub(crate) fn issues_api(repo: &str) -> Option<String> {
+    let (host, owner, name) = try_parts(repo)?;
+    if !is_gitea(repo) {
+        return Some(format!(
+            "https://api.github.com/repos/{owner}/{name}/issues?state=open&sort=updated&per_page=50"
+        ));
+    }
+    // Radicle sites have no such list.
+    (!host.contains("radicle")).then(|| {
+        format!("https://{host}/api/v1/repos/{owner}/{name}/issues?state=open&type=issues&limit=50")
     })
 }
 

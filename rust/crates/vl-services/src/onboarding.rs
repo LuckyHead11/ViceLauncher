@@ -487,6 +487,10 @@ pub fn save_folders(
             .unwrap_or("Pick the folder that holds GTA VI to continue.")
             .to_owned());
     }
+    // A folder above the game's own is easy to pick, and some ports then miss half of the files.
+    let game_clean = crate::install::game_content_dir(Path::new(&game_clean))
+        .to_string_lossy()
+        .into_owned();
     check_ports_folder(&game_clean, &ports_clean)?;
 
     let game_abs = absolute_lexical(Path::new(&game_clean));

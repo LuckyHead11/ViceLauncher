@@ -707,6 +707,40 @@ pub struct PortGroup {
     pub played_seconds: f64,
     pub last_started: f64,
     pub last_short: String,
+    /// Share of the measured time with a stutter in it, 0..1.
+    pub stutter: Option<f64>,
+    /// How well it runs on this PC, 0..100, from the three figures above.
+    pub score: Option<u32>,
+}
+
+/// Share of a session's moments whose slowest frames took more than twice as long as usual.
+pub fn stutter_share(report: &SessionReport) -> Option<f64> {
+    let counted: Vec<&FrameSample> = report
+        .samples
+        .iter()
+        .filter(|sample| report.whole_session || sample.at >= report.skip_seconds)
+        .collect();
+    if counted.len() < 10 || report.median_fps <= 0.0 {
+        return None;
+    }
+    let stutters = counted
+        .iter()
+        .filter(|sample| {
+            sample.low1.filter(|low| *low > 0.0).unwrap_or(sample.fps) < report.median_fps / 2.0
+        })
+        .count();
+    Some(stutters as f64 / counted.len() as f64)
+}
+
+/// Half of the score is the average (60 fps is full marks), 30 points are the slowest 1% (45 fps),
+/// and 20 are for stutters (none is full marks, a tenth of the time is zero).
+fn port_score(avg: f64, low1: f64, stutter: Option<f64>) -> Option<u32> {
+    if avg <= 0.0 || low1 <= 0.0 {
+        return None;
+    }
+    let part = |value: f64, full: f64| (value / full).clamp(0.0, 1.0);
+    let smooth = 1.0 - part(stutter.unwrap_or(0.0), 0.1);
+    Some((50.0 * part(avg, 60.0) + 30.0 * part(low1, 45.0) + 20.0 * smooth).round() as u32)
 }
 
 /// Runs per port, ordered by weighted average from best to worst.
@@ -729,13 +763,26 @@ pub fn port_groups(rows: &[SessionReport]) -> Vec<PortGroup> {
                 .copied()
                 .max_by(|a, b| a.started.total_cmp(&b.started))
                 .expect("group is non-empty");
+            let avg_fps = weighted_fps(framed.iter().copied(), |row| row.avg_fps);
+            let low1_fps = weighted_fps(framed.iter().copied(), |row| row.low1_fps);
+            let (mut stuttered, mut measured) = (0.0, 0.0);
+            for run in &framed {
+                if let Some(share) = stutter_share(run) {
+                    let weight = run.seconds.max(1.0);
+                    stuttered += share * weight;
+                    measured += weight;
+                }
+            }
+            let stutter = (measured > 0.0).then(|| stuttered / measured);
             PortGroup {
                 port_id,
                 // A port that was renamed is still one port.
                 name: last.port_name.clone(),
                 runs: runs.len(),
-                avg_fps: weighted_fps(framed.iter().copied(), |row| row.avg_fps),
-                low1_fps: weighted_fps(framed.iter().copied(), |row| row.low1_fps),
+                avg_fps,
+                low1_fps,
+                stutter,
+                score: port_score(avg_fps, low1_fps, stutter),
                 played_seconds: runs.iter().map(|row| row.seconds.max(0.0)).sum(),
                 last_started: last.started,
                 last_short: last.started_short.clone(),

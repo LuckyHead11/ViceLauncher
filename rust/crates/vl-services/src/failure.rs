@@ -622,6 +622,32 @@ pub fn classify(exit_code: i32, output: &str) -> FailureInfo {
     }
 }
 
+/// Whether an install failed because a server was busy, blocked or not there at all. The system
+/// words such errors in its own language, so its error number counts.
+pub(crate) fn out_of_reach(text: &str) -> bool {
+    text.contains(crate::install::NO_ANSWER)
+        || [
+            "connection failed",
+            "dns failed",
+            "timed out",
+            "download connection failed",
+        ]
+        .iter()
+        .any(|sign| contains_ci(text, sign))
+        || regex::Regex::new(
+            r"HTTP 5\d\d|\(os error (?:10050|10051|10053|10054|10060|10061|10065|1100[1-4]|101|104|110|111|113)\)",
+        )
+        .is_ok_and(|sign| sign.is_match(text))
+}
+
+/// The first web address in a text, without what comes after its name.
+fn host_in(text: &str) -> Option<&str> {
+    let rest = text.split_once("://")?.1;
+    rest.split(['/', ':', ' ', '\'', '"', '?'])
+        .next()
+        .filter(|host| host.contains('.'))
+}
+
 /// Classifies an install error the way the WPF installer dialog does.
 pub fn classify_install(message: &str) -> FailureInfo {
     let text = strip(message);
@@ -723,6 +749,14 @@ pub fn classify_install(message: &str) -> FailureInfo {
             "the project or its release is gone",
             "The repository or its latest release no longer exists. Projects in this scene are removed regularly.",
             "Look for another build of the same project, or another port on the board.",
+        );
+    }
+    if out_of_reach(&text) {
+        let host = host_in(&text).unwrap_or("the download server");
+        return env(
+            format!("{host} could not be reached"),
+            "The server did not answer or the connection was cut off before the files arrived. It can be busy for a while, and some internet providers and countries block sites like this one.",
+            "Try again in a few minutes. If it keeps failing, use a VPN, or enter a proxy in Settings, then press Retry install.",
         );
     }
     if contains_ci(&text, "network")
@@ -1235,6 +1269,22 @@ mod tests {
             assert!(!info.offer_issue());
         }
         assert!(classify_install("unexpected reply for build-451.zip").offer_issue());
+        // Issues 397 and 398.
+        for (said, host) in [
+            (
+                "https://git.gtahub.st/api/v1/repos/a/b/releases?limit=50: Connection Failed: Connect error: \u{41f}\u{43e}\u{43f}\u{44b}\u{442}\u{43a}\u{430} (os error 10060)",
+                "git.gtahub.st",
+            ),
+            (
+                "No answer from https://iris.radicle.network/z3.git. git said: error: RPC failed; HTTP 503. git exited with 128.",
+                "iris.radicle.network",
+            ),
+        ] {
+            let info = classify_install(said);
+            assert!(info.reason.contains(host), "{}", info.reason);
+            assert!(!info.offer_issue());
+        }
+        assert!(!out_of_reach("checksum mismatch in part-10060.zip"));
         let lost = classify(
             5,
             "larp: host GPU failure: host GPU device removed after 2 submissions; device removed: 0x887A0005\nnote: the graphics driver lost the card (RADV, Mesa 26.3.2).",

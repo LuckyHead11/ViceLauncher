@@ -3575,6 +3575,91 @@ impl LauncherApp {
         self.set_status(msg, true, cx);
     }
 
+    /// Keeps a port in the list of this PC, even when PortWatch no longer has it.
+    pub fn toggle_kept(&mut self, port_id: &str, cx: &mut Context<Self>) {
+        let name = port_name(self, port_id);
+        let mut ids = vl_services::ports::kept_ports(&self.snapshot.settings);
+        let before = ids.len();
+        ids.retain(|id| !id.eq_ignore_ascii_case(port_id));
+        let keep = ids.len() == before;
+        if keep {
+            ids.push(port_id.to_owned());
+        }
+        self.set_setting(vl_services::ports::KEPT_PORTS, json!(ids), cx);
+        if vl_services::ports::is_kept(&self.snapshot.settings, port_id) != keep {
+            return;
+        }
+        self.reload_ports();
+        let text = if keep {
+            format!("{name} stays in your list for good")
+        } else {
+            format!("{name} follows PortWatch's list again")
+        };
+        self.set_status(text, true, cx);
+    }
+
+    /// Reads the open reports on a port's own project page.
+    pub fn load_port_issues(&mut self, port_id: &str, cx: &mut Context<Self>) {
+        let Some(row) = self.ports.find(port_id) else {
+            return;
+        };
+        let (id, repo, installed) = (
+            row.id.to_lowercase(),
+            row.repo.clone(),
+            row.installed_ref.clone(),
+        );
+        let root = self.snapshot.local_root.clone();
+        let settings = self.snapshot.settings.clone();
+        let slot = self.port_issues.clone();
+        self.start_task(
+            "port-issues",
+            "Reading the reports of this port",
+            None,
+            RefreshKind::None,
+            cx,
+            move |_| {
+                let found = vl_services::port_issues::fetch(&root, &settings, &repo, &installed)?;
+                let text = match found.len() {
+                    0 => "No open reports.".to_owned(),
+                    1 => "1 open report.".to_owned(),
+                    count => format!("{count} open reports."),
+                };
+                if let Ok(mut slot) = slot.lock() {
+                    slot.insert(id, found);
+                }
+                Ok(text)
+            },
+        );
+    }
+
+    /// Copies the shared settings of one port to another.
+    pub fn copy_port_settings(&mut self, from: &str, to: &str, cx: &mut Context<Self>) {
+        let (root, settings) = (&self.snapshot.local_root, &self.snapshot.settings);
+        let catalog = &self.snapshot.catalog;
+        let Some(recipe) = vl_services::store::recipe_for_id(catalog, from) else {
+            return;
+        };
+        let flags = vl_services::store::effective_flags(root, settings, from, &recipe);
+        let options = vl_services::store::load_options(root, settings, from);
+        let shared = vl_services::option_sync::shared(&flags, &options);
+        let name = port_name(self, to);
+        match vl_services::option_sync::copy(root, settings, catalog, &shared, to) {
+            Ok(count) => {
+                self.reload_tools();
+                let text = if count == 1 {
+                    format!("1 setting copied to {name}")
+                } else {
+                    format!("{count} settings copied to {name}")
+                };
+                self.set_status(text, true, cx);
+            }
+            Err(error) => {
+                self.show_info("Could not copy the settings", error);
+                cx.notify();
+            }
+        }
+    }
+
     pub fn open_repo(&mut self, port_id: &str, cx: &mut Context<Self>) {
         let Some(row) = self.ports.find(port_id) else {
             return;

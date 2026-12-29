@@ -67,7 +67,7 @@ fn notice_dismissed(settings: &Settings, port_id: &str, notice: &Notice) -> bool
     })
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Groundwork {
     pub loader: f64,
     pub shaders: f64,
@@ -75,7 +75,9 @@ pub struct Groundwork {
     pub proven: f64,
 }
 
-#[derive(Debug, Clone)]
+/// Saved as it stands while PortWatch lists it, so it can be shown after it left.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct PortRow {
     pub id: String,
     pub name: String,
@@ -133,8 +135,13 @@ pub struct PortRow {
     pub scan_note: String,
     /// When the virus check last found this build clean.
     pub scanned_at: Option<String>,
+    #[serde(skip)]
     pub recipe: Option<Recipe>,
+    #[serde(skip)]
     pub notice: Option<Notice>,
+    /// Days until it leaves this list, for a port PortWatch dropped in the last week.
+    #[serde(skip)]
+    pub leaves_in: Option<i64>,
 }
 
 impl PortRow {
@@ -209,6 +216,7 @@ impl Default for PortRow {
             scanned_at: None,
             recipe: None,
             notice: None,
+            leaves_in: None,
         }
     }
 }
@@ -244,16 +252,42 @@ impl PortsSnapshot {
             }
             _ => Vec::new(),
         };
-        if rows.is_empty() {
+        let live = !rows.is_empty();
+        if !live {
             rows = fallback_portwatch(assets, &claims, catalog);
         }
+        let installed = installed_port_ids(&workspace);
+        let gone = gone_ports(local_root, &rows, live, |id| {
+            is_kept(settings, id) || installed.iter().any(|known| known.eq_ignore_ascii_case(id))
+        });
 
         // Installed ports, the player's own runners and the ones we ship as `listed` are shown even
         // when PortWatch does not list them.
         let mut installed_only: HashSet<String> = HashSet::new();
+        for mut row in gone {
+            // PortWatch can still measure a port it no longer lists.
+            if let (Some(tracker), Some(community)) = (&cache.tracker, &cache.community)
+                && let Some(mut found) =
+                    parse_portwatch_inner(tracker, community, &claims, catalog, false)
+                        .into_iter()
+                        .find(|found| found.id.eq_ignore_ascii_case(&row.id) && found.has_build())
+            {
+                found.leaves_in = row.leaves_in;
+                row = found;
+            }
+            installed_only.insert(row.id.trim().to_lowercase());
+            rows.push(row);
+        }
         let own = crate::catalog::user_runners(local_root);
-        for id in installed_port_ids(&workspace)
+        // Kept before it was ever seen on PortWatch: only a port we know has something to show.
+        let kept = kept_ports(settings).into_iter().filter(|id| {
+            let same = |known: &str| known.eq_ignore_ascii_case(id);
+            catalog.runners.iter().any(|runner| same(&runner.id))
+                || catalog.recipes.iter().any(|recipe| same(&recipe.id))
+        });
+        for id in installed
             .into_iter()
+            .chain(kept)
             .chain(own.into_iter().map(|runner| runner.id))
             .chain(
                 catalog
@@ -412,6 +446,94 @@ impl PortsSnapshot {
     pub fn installed_count(&self) -> usize {
         self.rows.iter().filter(|row| row.installed).count()
     }
+}
+
+/// The setting with the ids of the ports that stay in the list for good.
+pub const KEPT_PORTS: &str = "keptPorts";
+/// How long a port that left PortWatch's list is still shown.
+const GONE_DAYS: i64 = 7;
+
+pub fn kept_ports(settings: &Settings) -> Vec<String> {
+    settings
+        .raw(KEPT_PORTS)
+        .and_then(Value::as_array)
+        .map(|ids| {
+            ids.iter()
+                .filter_map(|id| Some(id.as_str()?.to_owned()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+pub fn is_kept(settings: &Settings, id: &str) -> bool {
+    kept_ports(settings)
+        .iter()
+        .any(|kept| kept.eq_ignore_ascii_case(id.trim()))
+}
+
+/// The ports that left PortWatch's list and still have a place in ours. `live` says that `rows`
+/// come from PortWatch itself, not from the list we ship.
+fn gone_ports(
+    local_root: &Path,
+    rows: &[PortRow],
+    live: bool,
+    stays: impl Fn(&str) -> bool,
+) -> Vec<PortRow> {
+    let file = local_root.join("portwatch-seen.json");
+    let before = crate::store::read_json(&file)
+        .and_then(|value| value.as_object().cloned())
+        .unwrap_or_default();
+    let mut seen = before.clone();
+    let gone = remember_listed(&mut seen, rows, live, crate::store::now_unix(), stays);
+    if live
+        && seen != before
+        && let Ok(raw) = serde_json::to_vec(&seen)
+    {
+        let _ = crate::store::atomic_write(&file, &raw);
+    }
+    gone
+}
+
+fn remember_listed(
+    seen: &mut serde_json::Map<String, Value>,
+    rows: &[PortRow],
+    live: bool,
+    now: i64,
+    stays: impl Fn(&str) -> bool,
+) -> Vec<PortRow> {
+    if live {
+        for row in rows {
+            seen.insert(
+                row.id.trim().to_lowercase(),
+                serde_json::json!({ "row": row }),
+            );
+        }
+    }
+    let mut gone = Vec::new();
+    seen.retain(|id, entry| {
+        if rows
+            .iter()
+            .any(|row| row.id.trim().eq_ignore_ascii_case(id))
+        {
+            return true;
+        }
+        if live && entry.get("gone").is_none() {
+            entry["gone"] = now.into();
+        }
+        let Some(since) = entry.get("gone").and_then(Value::as_i64) else {
+            return true;
+        };
+        let days = (now - since).max(0) / 86_400;
+        if days >= GONE_DAYS && !stays(id) {
+            return false;
+        }
+        if let Ok(mut row) = serde_json::from_value::<PortRow>(entry["row"].clone()) {
+            row.leaves_in = (days < GONE_DAYS).then_some(GONE_DAYS - days);
+            gone.push(row);
+        }
+        true
+    });
+    gone
 }
 
 /// The file that starts this launcher.
@@ -2044,6 +2166,48 @@ mod tests {
             serde_json::json!({"builds": builds}).to_string(),
         )
         .unwrap();
+    }
+
+    #[test]
+    fn a_port_that_leaves_portwatch_stays_a_week_or_for_good() {
+        let row = |id: &str| PortRow {
+            id: id.to_owned(),
+            name: id.to_uppercase(),
+            percent: 40.0,
+            ..Default::default()
+        };
+        const DAY: i64 = 86_400;
+        let mut seen = serde_json::Map::new();
+        let all = [row("one"), row("two"), row("three")];
+        assert!(remember_listed(&mut seen, &all, true, 0, |_| false).is_empty());
+        // The list we ship says nothing about what PortWatch dropped.
+        assert!(remember_listed(&mut seen, &all[..1], false, DAY, |_| false).is_empty());
+
+        let kept = |id: &str| id == "three";
+        let mut at = |rows: &[PortRow], day: i64| -> Vec<(String, Option<i64>)> {
+            let mut left: Vec<_> = remember_listed(&mut seen, rows, true, day * DAY, kept)
+                .into_iter()
+                .map(|row| {
+                    assert_eq!(row.percent, 40.0);
+                    (row.name, row.leaves_in)
+                })
+                .collect();
+            left.sort();
+            left
+        };
+        let left = |name: &str, days| (name.to_owned(), days);
+        assert_eq!(
+            at(&all[..1], 2),
+            [left("THREE", Some(7)), left("TWO", Some(7))]
+        );
+        assert_eq!(
+            at(&all[..1], 8),
+            [left("THREE", Some(1)), left("TWO", Some(1))]
+        );
+        assert_eq!(at(&all[..1], 9), [left("THREE", None)]);
+        // Back on PortWatch, and gone again later: the week starts over.
+        assert!(at(&all, 10).is_empty());
+        assert_eq!(at(&all[..1], 20)[1], left("TWO", Some(7)));
     }
 
     /// PortWatch starts over with each new version. LarpCity then had no score at all.

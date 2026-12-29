@@ -369,6 +369,62 @@ pub fn remove(
     Ok("TrueKeys is removed, and the game's own files are back. Your keys are kept for the next time.".to_owned())
 }
 
+/// Keys to choose from for [`set_overlay_key`]; the first one switches it off.
+pub const OVERLAY_KEYS: [&str; 6] = ["", "F10", "F9", "F7", "Insert", "Home"];
+
+/// The key that frees the mouse for a window over the game, such as a port's own F10 menu.
+pub fn overlay_key(settings: &Settings) -> Option<String> {
+    let game = settings.game_folder()?;
+    let text = std::fs::read_to_string(Path::new(game).join(BINDINGS)).ok()?;
+    let at = overlay_line(&text)?;
+    let value = text.lines().nth(at)?.split_once('=')?.1;
+    Some(value.trim().to_owned())
+}
+
+/// The line of `[options]` that sets the key.
+fn overlay_line(text: &str) -> Option<usize> {
+    let mut inside = false;
+    text.lines().position(|line| {
+        let line = line.trim();
+        if line.starts_with('[') {
+            inside = line.eq_ignore_ascii_case("[options]");
+        }
+        inside
+            && line
+                .split_once('=')
+                .is_some_and(|(name, _)| name.trim().eq_ignore_ascii_case("overlay_key"))
+    })
+}
+
+fn with_overlay_key(text: &str, key: &str) -> String {
+    let end = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let set = format!("overlay_key = {key}").trim_end().to_owned();
+    let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
+    if let Some(at) = overlay_line(text) {
+        lines[at] = set;
+    } else if let Some(at) = lines
+        .iter()
+        .position(|line| line.trim().eq_ignore_ascii_case("[options]"))
+    {
+        lines.insert(at + 1, set);
+    } else {
+        lines.extend(["[options]".to_owned(), set]);
+    }
+    lines.join(end) + end
+}
+
+/// Changes that one line of the player's TrueKeys file.
+pub fn set_overlay_key(settings: &Settings, key: &str) -> Result<(), String> {
+    if !OVERLAY_KEYS.contains(&key) {
+        return Err(format!("{key} cannot be used for this."));
+    }
+    let file = game(settings)?.join(BINDINGS);
+    let text = std::fs::read_to_string(&file)
+        .map_err(|error| format!("The TrueKeys keys could not be read: {error}"))?;
+    crate::store::atomic_write(&file, with_overlay_key(&text, key).as_bytes())
+        .map_err(|error| error.to_string())
+}
+
 fn restore_bindings(local_root: &Path, game: &Path) {
     let kept = folder(local_root).join(BINDINGS);
     if kept.is_file() && !game.join(BINDINGS).exists() {
@@ -409,6 +465,23 @@ mod tests {
         assert_eq!(asset(&release, false).unwrap().0, "truekeys");
         let none = json!({"assets": [item("truekeys", Value::Null)]});
         assert!(asset(&none, false).is_none());
+    }
+
+    #[test]
+    fn the_overlay_key_changes_one_line_only() {
+        let text = "[foot]\r\noverlay_key = no\r\n[Options]\r\nvodka = off\r\noverlay_key =\r\n[car]\r\nW = go\r\n";
+        let set = with_overlay_key(text, "F10");
+        assert_eq!(
+            set,
+            text.replace("overlay_key =\r\n", "overlay_key = F10\r\n")
+        );
+        assert_eq!(with_overlay_key(&set, ""), text);
+        let missing = with_overlay_key("[options]\nvodka = off\n[car]\n", "F10");
+        assert_eq!(
+            missing,
+            "[options]\noverlay_key = F10\nvodka = off\n[car]\n"
+        );
+        assert_eq!(with_overlay_key("", "F9"), "[options]\noverlay_key = F9\n");
     }
 
     #[test]

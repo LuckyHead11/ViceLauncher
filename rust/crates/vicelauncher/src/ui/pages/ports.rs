@@ -468,6 +468,8 @@ pub(super) fn local_badge(row: &PortRow, p: &Palette) -> Div {
         .text_color(rgb(p.warn))
         .child(if vl_services::ports::unmaintained(row) {
             "NOT MAINTAINED"
+        } else if row.leaves_in.is_some() {
+            "RECENTLY REMOVED"
         } else {
             "NOT ON PORTWATCH"
         })
@@ -880,12 +882,13 @@ fn port_row(
         second = second.child(div().flex_none().text_color(rgb(color)).child(label));
     }
     if state.local {
-        second = second.child(
-            div()
-                .flex_none()
-                .text_color(rgb(p.warn))
-                .child("Not on PortWatch"),
-        );
+        second = second.child(div().flex_none().text_color(rgb(p.warn)).child(
+            if row.leaves_in.is_some() {
+                "Recently removed"
+            } else {
+                "Not on PortWatch"
+            },
+        ));
     }
 
     let mut names = div()
@@ -1200,6 +1203,46 @@ fn warning_box(p: &Palette) -> Div {
 }
 
 /// For a port PortWatch lists that has no recipe here yet.
+/// Says that PortWatch dropped the port, and until when it is still in the list.
+fn removed_warning(days: i64, kept: bool, installed: bool, p: &Palette) -> Div {
+    let next = if kept {
+        "You keep it, so it stays in your list for good.".to_owned()
+    } else if installed {
+        "It stays in your list as long as it is installed. Press Keep in list to keep it after that too."
+            .to_owned()
+    } else if days == 1 {
+        "It leaves your list in 1 day. Press Keep in list if you want it to stay.".to_owned()
+    } else {
+        format!("It leaves your list in {days} days. Press Keep in list if you want it to stay.")
+    };
+    warning_box(p).child(
+        div()
+            .flex_1()
+            .min_w(px(0.0))
+            .child(
+                div()
+                    .text_size(px(13.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(p.text))
+                    .child("Recently removed from PortWatch"),
+            )
+            .child(
+                div()
+                    .mt(px(4.0))
+                    .text_size(px(13.0))
+                    .text_color(rgb(p.muted))
+                    .child("PortWatch took this port off its list, so its figures here are the last known ones."),
+            )
+            .child(
+                div()
+                    .mt(px(4.0))
+                    .text_size(px(13.0))
+                    .text_color(rgb(p.muted))
+                    .child(next),
+            ),
+    )
+}
+
 fn support_warning(local: bool, p: &Palette) -> Div {
     warning_box(p).child(
         div()
@@ -1608,6 +1651,10 @@ fn render_detail(
     );
 
     // ---- notices (BuildNotice) ----
+    let kept = vl_services::ports::is_kept(&app.snapshot.settings, &row.id);
+    if let Some(days) = row.leaves_in {
+        content = content.child(removed_warning(days, kept, row.installed, p));
+    }
     if let Some(notice) = &row.notice {
         let warning = warning_box(p)
             .child(
@@ -2017,6 +2064,31 @@ fn render_detail(
                 .pad_focus(),
             )
         });
+    secondary_row = secondary_row.child(
+        widgets::ghost_icon_button(
+            "port-keep",
+            if kept {
+                "icons/check.svg"
+            } else {
+                "icons/save.svg"
+            },
+            if kept { "Kept in list" } else { "Keep in list" },
+            p,
+        )
+        .tooltip(tip(
+            if kept {
+                "This port stays in your list on this PC, even when PortWatch removes it. Press to undo."
+            } else {
+                "Keeps this port in your list on this PC for good, even when PortWatch removes it."
+            },
+            p,
+        ))
+        .on_click({
+            let id = row.id.clone();
+            cx.listener(move |this, _, _, cx| this.toggle_kept(&id, cx))
+        })
+        .pad_focus(),
+    );
     if !row.repo.trim().is_empty()
         || row
             .recipe
@@ -2071,6 +2143,8 @@ fn render_detail(
                     let name = row.name.clone();
                     // A runner the player added, or one we list ourselves, stays in the list.
                     let installed_only = local
+                        && !kept
+                        && row.leaves_in.is_none()
                         && row.approach != "Custom runner"
                         && !row
                             .recipe
@@ -2170,6 +2244,7 @@ fn render_detail(
             .child(line)
     }));
 
+    content = content.children(super::super::reviews::own_numbers(app, row, p));
     content = content.children(super::super::reviews::hardware_box(
         app,
         &app.board_id(&row.id),
@@ -2379,6 +2454,13 @@ fn render_detail(
             .mb(px(16.0))
             .flex()
             .flex_col()
+            .when(!local, |band| {
+                band.child(
+                    widgets::eyebrow("WHAT PORTWATCH MEASURED", p)
+                        .ml(px(12.0))
+                        .mb(px(8.0)),
+                )
+            })
             .child(metrics)
             .child(
                 div()
@@ -2390,6 +2472,7 @@ fn render_detail(
             ),
     );
 
+    content = content.children(super::super::reviews::problems_card(app, row, p, cx));
     content = content.child(compare_card(app, row, p, cx));
 
     // ---- about this build (BuildBody / BuildAbout / BuildSideCard) ----

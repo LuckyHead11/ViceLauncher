@@ -1170,16 +1170,16 @@ fn server_says(text: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// A screenshot as base64, PNG or JPEG under 3 MB (`BoardClient.EncodeShot`, which
-/// re-encodes as JPEG; the board accepts either format).
+/// A screenshot as base64, PNG or JPEG under 3 MB; a larger one is made smaller first.
 fn encode_shot(path: &str) -> Option<String> {
     let path = path.trim();
     if path.is_empty() {
         return None;
     }
     let bytes = fs::read(path).ok()?;
-    if bytes.is_empty() || bytes.len() > SHOT_MAX_BYTES {
-        return None;
+    if bytes.len() > SHOT_MAX_BYTES {
+        return crate::session_shots::for_sharing(&bytes, SHOT_MAX_BYTES)
+            .map(|small| base64(&small));
     }
     let png = bytes.starts_with(b"\x89PNG\r\n\x1a\n");
     let jpeg = bytes.starts_with(b"\xff\xd8\xff");

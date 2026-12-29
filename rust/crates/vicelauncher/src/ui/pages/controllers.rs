@@ -1690,7 +1690,61 @@ fn truekeys_card(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) 
             "It works for all ports that load the game's own libraries, such as VODKA, Darner, Coroq and PengVIn. larp-more-better 0.9 does not work with it yet and keeps its own keyboard controls. A controller still works too.",
             p,
         ))
+        .children(truekeys::overlay_key(settings).map(|key| overlay_key_row(app, key, p, cx)))
         .child(buttons)
+}
+
+/// TrueKeys holds the mouse, so a window over the game needs a key that lets it go.
+fn overlay_key_row(
+    app: &LauncherApp,
+    key: String,
+    p: &Palette,
+    cx: &mut Context<LauncherApp>,
+) -> Div {
+    use vl_services::truekeys::OVERLAY_KEYS;
+    let name = |key: &str| if key.is_empty() { "Off" } else { key }.to_owned();
+    div()
+        .flex()
+        .items_center()
+        .gap(px(12.0))
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.0))
+                .child(
+                    div()
+                        .text_size(px(13.0))
+                        .text_color(rgb(p.text))
+                        .child("Key that frees the mouse"),
+                )
+                .child(widgets::meta_text(
+                    "Mouse stuck when you open the port's own menu? Press this key in the game to get the cursor, and once more to play on. For ports with an F10 menu, F10 should do both at once.",
+                    p,
+                )),
+        )
+        .child(super::super::dropdown::choice(
+            app,
+            "truekeys-overlay-key",
+            120.0,
+            name(&key),
+            "Key that frees the mouse",
+            OVERLAY_KEYS
+                .iter()
+                .map(|known| (name(known), known.eq_ignore_ascii_case(&key)))
+                .collect(),
+            p,
+            cx,
+            |this, index, cx| {
+                let key = OVERLAY_KEYS.get(index).copied().unwrap_or("");
+                match vl_services::truekeys::set_overlay_key(&this.snapshot.settings, key) {
+                    Ok(()) => this.set_status("Saved. It counts from the next start.", true, cx),
+                    Err(error) => {
+                        this.show_info("Could not change the key", error);
+                        cx.notify();
+                    }
+                }
+            },
+        ))
 }
 
 fn setup_page(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> Div {

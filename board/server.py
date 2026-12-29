@@ -26,7 +26,7 @@ from urllib.parse import parse_qs, urlparse
 DB_PATH = os.environ.get("VICEBOARD_DB", "/var/lib/viceboard/board.db")
 ADDR = os.environ.get("VICEBOARD_ADDR", "127.0.0.1")
 PORT = int(os.environ.get("VICEBOARD_PORT", "8790"))
-VERSION = "3.0.8"
+VERSION = "3.0.9"
 
 ONLINE_WINDOW = 10 * 60      # seen in the last ten minutes
 PLAYING_WINDOW = 5 * 60      # and named a port in the last five

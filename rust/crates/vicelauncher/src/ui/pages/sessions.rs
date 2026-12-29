@@ -434,6 +434,134 @@ fn port_bars(
     card
 }
 
+/// The ports in the order they run best on this PC, with both frame rates as bars.
+fn ranking(groups: &[sessions::PortGroup], p: &Palette) -> Option<Div> {
+    let mut ranked: Vec<(&sessions::PortGroup, u32)> = groups
+        .iter()
+        .filter_map(|group| Some((group, group.score?)))
+        .collect();
+    if ranked.len() < 2 {
+        return None;
+    }
+    ranked.sort_by(|a, b| {
+        b.1.cmp(&a.1)
+            .then_with(|| b.0.avg_fps.total_cmp(&a.0.avg_fps))
+    });
+    let most = ranked
+        .iter()
+        .map(|(group, _)| group.avg_fps.max(group.low1_fps))
+        .fold(1.0, f64::max);
+    let ink = widgets::chart_ink(p);
+    let low_ink = super::super::palette_extra::extra(p.id).chart3;
+    let key = |color: u32, name: &'static str| {
+        div()
+            .flex()
+            .items_center()
+            .gap(px(4.0))
+            .child(div().size(px(8.0)).rounded(px(2.0)).bg(rgb(color)))
+            .child(widgets::meta_text(name, p))
+    };
+    let mut card = widgets::panel_card(p, 16.0)
+        .w_full()
+        .p(px(16.0))
+        .flex()
+        .flex_col()
+        .gap(px(12.0))
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(12.0))
+                .child(widgets::eyebrow("WHAT RUNS BEST ON YOUR PC", p).flex_1())
+                .child(key(ink, "Average"))
+                .child(key(low_ink, "Slowest 1%")),
+        );
+    for (place, (group, score)) in ranked.into_iter().enumerate() {
+        let bar = |name: &str, value: f64, color: u32| {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .child(div().flex_1().min_w(px(0.0)).child(widgets::glide_width(
+                    format!("sessions-rank-{name}-{}", group.port_id),
+                    (value / most).clamp(0.01, 1.0) as f32,
+                    true,
+                    div().h(px(8.0)).rounded(px(4.0)).bg(rgb(color)),
+                )))
+                .child(
+                    div()
+                        .flex_none()
+                        .w(px(64.0))
+                        .text_size(px(11.0))
+                        .text_align(gpui::TextAlign::Right)
+                        .text_color(rgb(p.muted))
+                        .child(fps_text(value)),
+                )
+        };
+        let stutter = group
+            .stutter
+            .map(|share| format!("{:.1}% of the time with stutters", share * 100.0));
+        card = card.child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(16.0))
+                .child(
+                    div()
+                        .flex_none()
+                        .w(px(20.0))
+                        .text_size(px(16.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(p.muted))
+                        .child((place + 1).to_string()),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .w(px(210.0))
+                        .child(
+                            div()
+                                .truncate()
+                                .text_size(px(13.0))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(p.text))
+                                .child(group.name.clone()),
+                        )
+                        .children(stutter.map(|text| widgets::meta_text(text, p).truncate())),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.0))
+                        .child(bar("avg", group.avg_fps, ink))
+                        .child(bar("low", group.low1_fps, low_ink)),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .w(px(56.0))
+                        .text_align(gpui::TextAlign::Right)
+                        .child(
+                            div()
+                                .text_size(px(16.0))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(p.text))
+                                .child(score.to_string()),
+                        )
+                        .child(widgets::meta_text("score", p)),
+                ),
+        );
+    }
+    Some(card.child(widgets::meta_text(
+        "Only your own sessions count. Half of the score is the average frame rate, the rest is the slowest 1% and how rarely it stutters. 100 is a steady 60 fps.",
+        p,
+    )))
+}
+
 /// Average FPS run by run for the port played most, so a change for better or worse shows.
 fn fps_trend(
     reports: &[SessionReport],
@@ -810,6 +938,10 @@ fn render_home(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) ->
         .children(
             records(&reports, p, cx)
                 .map(|tiles| widgets::rise(tiles, format!("statistics-in-records-{range}"), 2)),
+        )
+        .children(
+            ranking(&groups, p)
+                .map(|card| widgets::rise(card, format!("statistics-in-ranking-{range}"), 3)),
         )
         .child(widgets::rise(
             div()

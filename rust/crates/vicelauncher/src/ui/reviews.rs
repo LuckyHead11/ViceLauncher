@@ -2,7 +2,7 @@
 //! card on the port's page, and the window with every review.
 use super::pad::PadFocusExt;
 
-use crate::ui::language::ParentElement;
+use crate::ui::language::{ParentElement, as_is};
 use gpui::prelude::*;
 use gpui::{AnyElement, Context, Div, FontWeight, SharedString, div, px, rgb, rgba};
 use vl_core::count_text;
@@ -45,7 +45,7 @@ impl LauncherApp {
     }
 }
 
-fn label_of(list: &[(&'static str, &'static str)], id: &str) -> String {
+pub(super) fn label_of(list: &[(&'static str, &'static str)], id: &str) -> String {
     list.iter()
         .find(|(known, _)| *known == id)
         .map_or_else(|| id.to_owned(), |(_, label)| (*label).to_owned())
@@ -75,6 +75,257 @@ fn figure(value: String, label: impl Into<SharedString>, p: &Palette) -> Div {
                 .text_color(rgb(p.muted))
                 .child(label.into()),
         )
+}
+
+/// What players and the port's own project page say goes wrong, to tell a problem of the port
+/// from one of this PC. `None` when there is nothing to say and nothing to look up.
+pub fn problems_card(
+    app: &LauncherApp,
+    row: &vl_services::ports::PortRow,
+    p: &Palette,
+    cx: &mut Context<LauncherApp>,
+) -> Option<Div> {
+    let reviews = app.play.community.reviews_of(&app.board_id(&row.id));
+    let found = app
+        .port_issues
+        .lock()
+        .ok()
+        .and_then(|all| all.get(&row.id.to_lowercase()).cloned());
+    let has_page = vl_services::port_issues::available(&row.repo);
+    if reviews.is_empty() && !has_page {
+        return None;
+    }
+    let small = |text: String| {
+        div()
+            .mt(px(4.0))
+            .text_size(px(11.0))
+            .line_height(px(16.0))
+            .text_color(rgb(p.muted))
+            .child(text)
+    };
+    let busy = app.task_running("port-issues");
+    let id = row.id.clone();
+    let mut card = widgets::panel_card(p, 12.0)
+        .w_full()
+        .mb(px(12.0))
+        .p(px(16.0))
+        .bg(rgb(p.play_card))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(12.0))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .text_size(px(13.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(p.text))
+                        .child("Is it me or the port?"),
+                )
+                .when(has_page && busy, |line| {
+                    line.child(widgets::meta_text("Looking\u{2026}", p))
+                })
+                .when(has_page && !busy, |line| {
+                    line.child(
+                        widgets::secondary_icon_button(
+                            "port-issues",
+                            "icons/search.svg",
+                            if found.is_some() {
+                                "Look again"
+                            } else {
+                                "Look up known problems"
+                            },
+                            p,
+                        )
+                        .flex_none()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.load_port_issues(&id, cx);
+                        }))
+                        .pad_focus(),
+                    )
+                }),
+        );
+    let total = reviews.len();
+    if total > 0 {
+        let mut counts: Vec<(&str, usize)> = ISSUES
+            .iter()
+            .map(|(issue, _)| {
+                let held = |review: &&&Review| review.issues.iter().any(|known| known == issue);
+                (*issue, reviews.iter().filter(held).count())
+            })
+            .filter(|(_, count)| *count > 0)
+            .collect();
+        counts.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+        if counts.is_empty() {
+            card = card.child(small(
+                "Nobody who reviewed this port reported a problem, so one you have may be on your PC."
+                    .to_owned(),
+            ));
+        }
+        for (issue, count) in counts.into_iter().take(4) {
+            // A handful of reviews proves nothing either way.
+            let verdict = if total < 4 {
+                "too few reviews to tell"
+            } else if count * 4 >= total {
+                "common, so it is probably the port"
+            } else {
+                "rare, so it may be your PC"
+            };
+            card = card.child(
+                div()
+                    .mt(px(8.0))
+                    .flex()
+                    .gap(px(12.0))
+                    .text_size(px(13.0))
+                    .child(
+                        div()
+                            .flex_none()
+                            .w(px(200.0))
+                            .text_color(rgb(p.text))
+                            .child(label_of(&ISSUES, issue)),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .text_color(rgb(p.muted))
+                            .child(format!("{count} of {total} reviews, {verdict}")),
+                    ),
+            );
+        }
+    }
+    let Some(found) = found else {
+        return Some(card);
+    };
+    card = card.child(small(if found.is_empty() {
+        "There are no open reports on the port's own page.".to_owned()
+    } else {
+        "Open reports on the port's own page, the ones about your version first:".to_owned()
+    }));
+    let count = found.len();
+    for (at, issue) in found.into_iter().take(6).enumerate() {
+        let url = issue.url.clone();
+        let mut facts = vec![count_text(
+            usize::try_from(issue.comments).unwrap_or(0),
+            "comment",
+        )];
+        facts.push(vl_services::ports::ago_text(&issue.updated));
+        card = card.child(
+            div()
+                .id(SharedString::from(format!("port-issue-{at}")))
+                .role(gpui::Role::Link)
+                .aria_label(SharedString::from(issue.title.clone()))
+                .cursor_pointer()
+                .mt(px(4.0))
+                .mx(px(-8.0))
+                .px(px(8.0))
+                .py(px(4.0))
+                .rounded(px(6.0))
+                .hover(|style| style.bg(rgb(p.panel2)))
+                .flex()
+                .items_center()
+                .gap(px(12.0))
+                .text_size(px(13.0))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .truncate()
+                        .text_color(rgb(p.text))
+                        .child(as_is(issue.title)),
+                )
+                .when(issue.this_version, |line| {
+                    line.child(
+                        widgets::status_chip("Your version", widgets::Tone::Warning, p).flex_none(),
+                    )
+                })
+                .child(
+                    div()
+                        .flex_none()
+                        .text_size(px(11.0))
+                        .text_color(rgb(p.muted))
+                        .child(facts.join("  \u{b7}  ")),
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if let Err(error) = vl_platform::open_url(&url) {
+                        this.set_status(error.to_string(), false, cx);
+                    }
+                }))
+                .pad_focus_ring(6.0),
+        );
+    }
+    if count > 6 {
+        card = card.child(small(format!("And {} more.", count - 6)));
+    }
+    Some(card)
+}
+
+/// What this PC measured in the player's own sessions of a port.
+pub fn own_numbers(
+    app: &LauncherApp,
+    row: &vl_services::ports::PortRow,
+    p: &Palette,
+) -> Option<Div> {
+    let runs: Vec<_> = app
+        .sessions
+        .reports
+        .iter()
+        .filter(|report| report.port_id.eq_ignore_ascii_case(&row.id))
+        .cloned()
+        .collect();
+    let group = vl_services::sessions::port_groups(&runs)
+        .into_iter()
+        .next()?;
+    if group.avg_fps <= 0.0 {
+        return None;
+    }
+    let mut figures = div()
+        .mt(px(12.0))
+        .flex()
+        .flex_wrap()
+        .gap(px(20.0))
+        .child(figure(format!("{:.0} fps", group.avg_fps), "Average", p));
+    if group.low1_fps > 0.0 {
+        figures = figures.child(figure(format!("{:.0} fps", group.low1_fps), "1% low", p));
+    }
+    if let Some(share) = group.stutter {
+        figures = figures.child(figure(
+            format!("{:.1}%", share * 100.0),
+            "Time with stutters",
+            p,
+        ));
+    }
+    if let Some(score) = group.score {
+        figures = figures.child(figure(score.to_string(), "Your score", p));
+    }
+    Some(
+        widgets::panel_card(p, 12.0)
+            .w_full()
+            .mb(px(12.0))
+            .p(px(16.0))
+            .bg(rgb(p.play_card))
+            .child(
+                div()
+                    .text_size(px(13.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(p.text))
+                    .child("What you get on this PC"),
+            )
+            .child(figures)
+            .child(
+                div()
+                    .mt(px(8.0))
+                    .text_size(px(11.0))
+                    .text_color(rgb(p.muted))
+                    .child(format!(
+                        "From {} of yours, the last one {}.",
+                        count_text(runs.len(), "session"),
+                        group.last_short
+                    )),
+            ),
+    )
 }
 
 /// "Users with your hardware typically get", with the button to all reviews of the port. Without

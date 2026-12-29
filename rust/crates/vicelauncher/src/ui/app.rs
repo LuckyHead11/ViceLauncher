@@ -137,6 +137,9 @@ pub struct LauncherApp {
     /// What the last search for ports on this PC found.
     pub(super) found_ports:
         std::sync::Arc<std::sync::Mutex<Option<Vec<vl_services::own_ports::Found>>>>,
+    /// The reports on the project pages of the ports that were looked up, by port id.
+    pub(super) port_issues:
+        std::sync::Arc<std::sync::Mutex<HashMap<String, Vec<vl_services::port_issues::PortIssue>>>>,
     pub(super) update_screen: super::update_screen::UpdateScreen,
     pub(super) update_result:
         std::sync::Arc<std::sync::Mutex<Option<vl_services::updater::AppUpdateInfo>>>,
@@ -384,6 +387,7 @@ impl LauncherApp {
             sessions_sort: 0,
             app_update: None,
             found_ports: Default::default(),
+            port_issues: Default::default(),
             update_screen: Default::default(),
             update_result: std::sync::Arc::new(std::sync::Mutex::new(None)),
             last_auto_check: vl_services::store::now_unix().max(0) as u128,

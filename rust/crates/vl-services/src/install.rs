@@ -990,7 +990,7 @@ count_text(result.symlinked, "file")));
         {
             link_game_exe_into(&game_dir, &real, log);
         }
-        ensure_pengvin_game_names(&game_dir, log);
+        ensure_pengvin_game_names(&game_content_dir(&game_dir), log);
     }
 
     // 2. the port itself
@@ -1404,6 +1404,50 @@ fn fetch_release_archive(
     recipe: &Recipe,
     log: &mut InstallLog<'_>,
 ) -> Result<FetchedRelease, String> {
+    let fetched = fetch_release_from(local_root, settings, port_id, recipe, log);
+    let Err(error) = &fetched else {
+        return fetched;
+    };
+    let installed = get_text(
+        &crate::store::load_state(local_root, settings, port_id),
+        "installedRef",
+    );
+    // The second home can be some versions behind, so it never replaces a port that works.
+    let Some(other) = second_home(recipe, error)
+        .filter(|_| installed.is_none_or(|tag| tag.trim().is_empty()))
+        .filter(|_| crate::mirrors::enabled(settings) && !log.cancel.is_cancelled())
+    else {
+        return fetched;
+    };
+    log.line(format!(
+        "{} could not be reached ({error}). Trying the makers' second page: {}",
+        recipe.repo.trim(),
+        other.repo
+    ));
+    // Both problems count when neither page answers.
+    fetch_release_from(local_root, settings, port_id, &other, log)
+        .map_err(|second| format!("{error} Their second page did not work either: {second}"))
+}
+
+/// The recipe pointed at the other page its makers publish on, when the first one was out of reach.
+fn second_home(recipe: &Recipe, error: &str) -> Option<Recipe> {
+    let home = recipe.extra.get("secondHome")?.as_str()?.trim();
+    if home.is_empty() || !crate::failure::out_of_reach(error) {
+        return None;
+    }
+    let mut other = recipe.clone();
+    other.repo = home.to_owned();
+    other.extra.remove("clone");
+    Some(other)
+}
+
+fn fetch_release_from(
+    local_root: &Path,
+    settings: &Settings,
+    port_id: &str,
+    recipe: &Recipe,
+    log: &mut InstallLog<'_>,
+) -> Result<FetchedRelease, String> {
     log.cancel.check()?;
     let pinned = map_setting(settings, "portVersions", port_id);
     let preferred = map_setting(settings, "portAssets", port_id);
@@ -1682,16 +1726,29 @@ fn checkout(
     let has_git = app.join(".git").is_dir() && run_git_head(&app).is_some();
     let branch = recipe.branch.trim().to_owned();
     let cancel = log.cancel.clone();
+    // What git said about a server that is busy or out of reach, from the last command.
+    let busy = std::cell::RefCell::new(None::<String>);
     let git = |argv: &[&str], log: &mut InstallLog<'_>| {
         let argv: Vec<String> = argv.iter().map(|arg| (*arg).to_owned()).collect();
+        busy.take();
         run_argv_streaming_cancellable(
             "git",
             &argv,
             &app,
             &env,
             Some(cancel.as_ref()),
-            &mut |line| log.line(line),
+            &mut |line: String| {
+                if server_trouble(&line) {
+                    busy.replace(Some(line.trim().to_owned()));
+                }
+                log.line(line);
+            },
         )
+    };
+    let no_answer = || {
+        busy.borrow()
+            .as_ref()
+            .map(|said| format!("{NO_ANSWER} {url}. git said: {said}."))
     };
 
     if has_git {
@@ -1699,14 +1756,24 @@ fn checkout(
         // Follow the branch as it is upstream now, also after a force-push, a moved repository or
         // a changed repository link. `pull` would refuse all three for good.
         git(&["remote", "set-url", "origin", &url], log)?;
-        let code = git(
-            &["fetch", "--progress", "--depth", "1", "origin", &branch],
-            log,
-        )?;
-        if code != 0 {
-            return Err(format!(
-                "git exited with {code}. The existing checkout was kept; Retry tries again."
-            ));
+        let mut attempt = 1;
+        loop {
+            let code = git(
+                &["fetch", "--progress", "--depth", "1", "origin", &branch],
+                log,
+            )?;
+            if code == 0 {
+                break;
+            }
+            let trouble = no_answer();
+            if trouble.is_none() || attempt == GIT_TRIES {
+                return Err(format!(
+                    "{}git exited with {code}. The existing checkout was kept; Retry tries again.",
+                    trouble.map(|text| format!("{text} ")).unwrap_or_default()
+                ));
+            }
+            attempt += 1;
+            wait_for_server(attempt, log)?;
         }
         let code = git(&["reset", "--hard", "-q", "FETCH_HEAD"], log)?;
         return if code == 0 {
@@ -1721,29 +1788,75 @@ fn checkout(
     log.progress(None, format!("Cloning {}", recipe.repo.trim()));
     clear_dir(&app)?;
     let target = app.to_string_lossy().into_owned();
-    let result = git(
-        &[
-            "clone",
-            "--progress",
-            "--depth",
-            "1",
-            "--branch",
-            &branch,
-            &url,
-            &target,
-        ],
-        log,
-    );
-    if matches!(result, Ok(0)) {
-        return Ok(());
+    let mut attempt = 1;
+    loop {
+        let result = git(
+            &[
+                "clone",
+                "--progress",
+                "--depth",
+                "1",
+                "--branch",
+                &branch,
+                &url,
+                &target,
+            ],
+            log,
+        );
+        if matches!(result, Ok(0)) {
+            return Ok(());
+        }
+        if let Err(error) = clear_dir(&app) {
+            log.line(format!("Could not clear the partial checkout: {error}"));
+        }
+        let code = result?;
+        let trouble = no_answer();
+        if trouble.is_none() || attempt == GIT_TRIES {
+            return Err(format!(
+                "{}git exited with {code}. The partial checkout was cleared; Retry starts clean.",
+                trouble.map(|text| format!("{text} ")).unwrap_or_default()
+            ));
+        }
+        attempt += 1;
+        wait_for_server(attempt, log)?;
     }
-    if let Err(error) = clear_dir(&app) {
-        log.line(format!("Could not clear the partial checkout: {error}"));
+}
+
+const GIT_TRIES: u32 = 3;
+/// Starts the error for a server that is busy or out of reach; `failure` looks for it.
+pub(crate) const NO_ANSWER: &str = "No answer from";
+
+/// Whether a line from git is about the server or the way to it, so a second try can help.
+fn server_trouble(line: &str) -> bool {
+    let line = line.to_ascii_lowercase();
+    [
+        "returned error: 5",
+        "returned error: 429",
+        "http 5",
+        "could not resolve host",
+        "failed to connect",
+        "couldn't connect",
+        "timed out",
+        "connection was reset",
+        "connection reset",
+        "early eof",
+        "unexpected disconnect",
+        "remote end hung up",
+    ]
+    .iter()
+    .any(|sign| line.contains(sign))
+}
+
+fn wait_for_server(attempt: u32, log: &mut InstallLog<'_>) -> Result<(), String> {
+    let seconds = (attempt - 1) * 8;
+    log.line(format!(
+        "The server is busy or out of reach. Try {attempt} of {GIT_TRIES} starts in {seconds} seconds."
+    ));
+    for _ in 0..seconds * 10 {
+        log.cancel.check()?;
+        thread::sleep(Duration::from_millis(100));
     }
-    let code = result?;
-    Err(format!(
-        "git exited with {code}. The partial checkout was cleared; Retry starts clean."
-    ))
+    Ok(())
 }
 
 pub(crate) fn clone_url(recipe: &Recipe) -> String {
@@ -5060,6 +5173,42 @@ fn refresh_game_links(game: &Path, linked: &Path, truekeys: bool) -> (u64, Vec<S
     (done, failed)
 }
 
+/// The folder that holds the game's own files, at most two folders down. Someone who picks the
+/// folder above it has every file in the port's folder, but not where a port looks for them.
+pub fn game_content_dir(folder: &Path) -> PathBuf {
+    let holds_game = |dir: &Path| {
+        let names: Vec<String> = fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|entry| entry.path().is_file())
+            .map(|entry| entry.file_name().to_string_lossy().to_ascii_lowercase())
+            .collect();
+        ["appdata0.rpf", "game_scarlett_master.exe"]
+            .iter()
+            .all(|wanted| names.iter().any(|name| name == wanted))
+    };
+    let inside = |dir: &PathBuf| -> Vec<PathBuf> {
+        let mut found: Vec<PathBuf> = fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.is_dir())
+            .collect();
+        found.sort();
+        found
+    };
+    let mut level = vec![folder.to_path_buf()];
+    for _ in 0..3 {
+        if let Some(found) = level.iter().find(|dir| holds_game(dir)) {
+            return found.clone();
+        }
+        level = level.iter().flat_map(inside).collect();
+    }
+    folder.to_path_buf()
+}
+
 /// Puts a new link in the place of `target`, which stays when that fails.
 fn relink(source: &Path, target: &Path) -> std::io::Result<()> {
     /// shortcut: larger files are not copied before a start, copy them with progress when players
@@ -6626,6 +6775,17 @@ pub fn launch(
                 failed.join(", ")
             ));
         }
+    }
+    let port_dir = game_dir;
+    let game_dir = game_content_dir(&port_dir);
+    // An install from before this folder was looked for has PengVIn's names one level too high.
+    #[cfg(not(target_os = "windows"))]
+    if id.eq_ignore_ascii_case("pengvin")
+        && game_dir != port_dir
+        && crate::store::own_copy(settings, id).is_none()
+    {
+        let log_path = crate::store::logs_dir(local_root, settings, id).join("launch.log");
+        ensure_pengvin_game_names(&game_dir, &mut InstallLog::new(progress, &log_path));
     }
     let mut game_exe = find_game_exe(&game_dir);
     if game_exe.is_none() && recipe.run.args.contains("{gameExe}") {
@@ -9452,6 +9612,46 @@ mod tests {
         );
         assert_eq!(cargo_jobs(8), 1);
         assert!((1..=2).contains(&cargo_jobs(16)));
+    }
+
+    #[test]
+    fn the_game_is_found_below_the_picked_folder() {
+        let root = std::env::temp_dir().join(format!("vl-content-dir-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let game = root.join("Grand Theft Auto VI").join("Content");
+        fs::create_dir_all(&game).unwrap();
+        fs::write(game.join("Game_Scarlett_Master.exe"), b"x").unwrap();
+        // Half of a game is not the game.
+        assert_eq!(game_content_dir(&root), root);
+        fs::write(game.join("appdata0.rpf"), b"x").unwrap();
+        // The launcher puts a link to the program at the top; that alone does not count either.
+        fs::write(root.join("game_scarlett_master.exe"), b"x").unwrap();
+        assert_eq!(game_content_dir(&root), game);
+        assert_eq!(game_content_dir(&game), game);
+        assert_eq!(game_content_dir(&root.join("gone")), root.join("gone"));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_blocked_server_leads_to_the_second_page() {
+        let mut recipe = Recipe {
+            repo: "https://one.test/a/b".to_owned(),
+            ..Recipe::default()
+        };
+        let blocked = "https://one.test/x: Connection Failed (os error 10060)";
+        assert!(second_home(&recipe, blocked).is_none());
+        recipe
+            .extra
+            .insert("secondHome".to_owned(), json!("https://two.test/a/b"));
+        assert_eq!(
+            second_home(&recipe, blocked).unwrap().repo,
+            "https://two.test/a/b"
+        );
+        assert!(second_home(&recipe, "https://one.test/x: HTTP 404").is_none());
+        assert!(server_trouble("error: RPC failed; HTTP 503 curl 22"));
+        assert!(!server_trouble(
+            "fatal: Remote branch main not found in upstream origin"
+        ));
     }
 
     #[test]

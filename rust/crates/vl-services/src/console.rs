@@ -263,6 +263,7 @@ struct Recorder {
     report_cpu_n: u32,
     /// Seconds between screenshots; `None` when they are off.
     shot_interval: Option<f64>,
+    shot_width: u32,
     last_shot_at: f64,
     shots: Vec<String>,
     shot_seconds: Vec<f64>,
@@ -469,6 +470,7 @@ pub(crate) fn begin(
         shot_interval: (settings.boolean("sessionReports", true)
             && settings.boolean("sessionScreenshots", true))
         .then(|| crate::session_shots::interval_minutes(settings) * 60.0),
+        shot_width: crate::session_shots::kept_width(settings),
         last_shot_at: 0.0,
         shots: Vec::new(),
         shot_seconds: Vec::new(),
@@ -699,9 +701,10 @@ impl Recorder {
         self.last_shot_at = at;
         Some(
             crate::session_shots::folder(&self.local_root, &self.port_id).join(format!(
-                "{}-{}.png",
+                "{}-{}.{}",
                 self.report_id,
-                self.shots.len() + 1
+                self.shots.len() + 1,
+                crate::session_shots::extension(self.shot_width)
             )),
         )
     }
@@ -843,10 +846,12 @@ fn prune_reports(dir: &Path) {
     }
 }
 
-/// Deletes the screenshots that belong to one report (`<report id>-<n>.png`).
+/// Deletes the screenshots that belong to one report (`<report id>-<n>.png` or `.jpg`).
 fn remove_shots(dir: &Path, report_id: &str) {
     for number in 1..=crate::session_shots::SESSION_MAX {
-        let _ = fs::remove_file(dir.join(format!("{report_id}-{number}.png")));
+        for kind in ["png", "jpg"] {
+            let _ = fs::remove_file(dir.join(format!("{report_id}-{number}.{kind}")));
+        }
     }
 }
 
@@ -971,9 +976,10 @@ fn spawn_sampler(alive: Arc<AtomicBool>) {
                 state.record_system_sample(at);
             }
             let shot = state.due_shot(at);
+            let width = state.shot_width;
             drop(guard);
             if let (Some(pid), Some(target)) = (pid, shot)
-                && crate::session_shots::capture(pid, &target)
+                && crate::session_shots::capture(pid, &target, width)
                 && !keep_shot(&target, at)
             {
                 // The session ended while the frame was being saved: nothing refers to it.

@@ -3717,6 +3717,7 @@
       "repo": "https://git.gtahub.st/ClemEsBot1/vodka-continued",
       "branch": "main",
       "homepage": "https://git.gtahub.st/ClemEsBot1/vodka-continued",
+      "secondHome": "https://codefloe.com/ClemEsBot1/vodka-continued",
       "linuxCompiler": true,
       "linuxEnv": {
         "WINEDLLOVERRIDES": "d3dcompiler_47=n",

@@ -31,6 +31,7 @@ pub enum Page {
     Changed,
     All,
     Presets,
+    Copy,
 }
 
 impl Page {
@@ -41,6 +42,7 @@ impl Page {
             Self::Changed => "Changed by you",
             Self::All => "All options",
             Self::Presets => "Presets and reset",
+            Self::Copy => "Copy to other ports",
         }
     }
 
@@ -51,6 +53,9 @@ impl Page {
             Self::Changed => "Everything you set yourself. The arrow puts one back to normal.",
             Self::All => "Every option this port has.",
             Self::Presets => "Keep a set of options under a name, or start over.",
+            Self::Copy => {
+                "Set up one port, then give your other ports the same picture and controls."
+            }
         }
     }
 
@@ -68,6 +73,7 @@ impl Page {
             Self::Changed => "icons/check.svg",
             Self::All => "icons/sliders.svg",
             Self::Presets => "icons/save.svg",
+            Self::Copy => "icons/arrow-up-right.svg",
         }
     }
 }
@@ -127,7 +133,7 @@ fn shows(page: Page, flag: &FlagSpec, options: &Map<String, Value>) -> bool {
         Page::Of(group) => option_groups::group_of(flag) == group,
         Page::Changed => is_changed(options, flag.key.trim()),
         Page::All => true,
-        Page::Presets => false,
+        Page::Presets | Page::Copy => false,
     }
 }
 
@@ -919,6 +925,118 @@ fn preset_rows(presets: &[Value], recipe: &Recipe) -> Vec<PresetRow> {
     rows
 }
 
+/// One row for each other installed port, with what would change there before anything does.
+fn copy_page(
+    app: &LauncherApp,
+    port_id: &str,
+    flags: &[FlagSpec],
+    options: &Map<String, Value>,
+    p: &Palette,
+    cx: &mut Context<LauncherApp>,
+) -> Div {
+    use vl_services::option_sync;
+    let (root, settings) = (&app.snapshot.local_root, &app.snapshot.settings);
+    let shared = option_sync::shared(flags, options);
+    let note = |text: &'static str| {
+        card(p)
+            .p(px(24.0))
+            .child(widgets::empty_note("icons/arrow-up-right.svg", text, p))
+    };
+    if shared.is_empty() {
+        return note(
+            "Nothing to copy yet. Set something other ports have too, such as the resolution, the upscaler or the frame rate cap.",
+        );
+    }
+    let mut list = card(p);
+    let mut first = true;
+    for row in app
+        .ports
+        .rows
+        .iter()
+        .filter(|row| row.installed && !row.id.eq_ignore_ascii_case(port_id))
+    {
+        let Some(plan) =
+            option_sync::plan_for(root, settings, &app.snapshot.catalog, &shared, &row.id)
+        else {
+            continue;
+        };
+        let undo = vl_services::store::load_prefs(root, settings, &row.id)
+            .presets
+            .iter()
+            .any(|preset| preset.get("name").and_then(Value::as_str) == Some(option_sync::BACKUP));
+        let about = if plan.changes.is_empty() {
+            "Has the same settings already.".to_owned()
+        } else {
+            plan.changes
+                .iter()
+                .map(|(topic, value)| format!("{topic}: {value}"))
+                .collect::<Vec<_>>()
+                .join("  \u{b7}  ")
+        };
+        let missing = (!plan.missing.is_empty())
+            .then(|| format!("Not possible there: {}", plan.missing.join(", ")));
+        let id = row.id.clone();
+        let mut entry = line(row.name.clone(), about, first, p);
+        if undo {
+            let id = id.clone();
+            entry = entry.child(
+                widgets::ghost_button_sized(
+                    SharedString::from(format!("opt-copy-undo-{id}")),
+                    "Undo",
+                    p,
+                    13.0,
+                    12.0,
+                    4.0,
+                )
+                .flex_none()
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.activate_launch_preset(&id, option_sync::BACKUP, cx);
+                }))
+                .pad_focus(),
+            );
+        }
+        let button = widgets::secondary_button_sized(
+            SharedString::from(format!("opt-copy-{id}")),
+            "Copy",
+            p,
+            13.0,
+            12.0,
+            4.0,
+        )
+        .flex_none();
+        entry = entry.child(if plan.changes.is_empty() {
+            widgets::disabled(button)
+        } else {
+            let from = port_id.to_owned();
+            button
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.copy_port_settings(&from, &id, cx);
+                }))
+                .pad_focus()
+        });
+        list = list.child(entry);
+        list = list.children(missing.map(|text| {
+            widgets::meta_text(text, p)
+                .px(px(16.0))
+                .pb(px(12.0))
+                .mt(px(-4.0))
+        }));
+        first = false;
+    }
+    if first {
+        return note("Install a second port first, then you can give it the settings of this one.");
+    }
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(12.0))
+        .child(list)
+        .child(widgets::meta_text(
+            "Only settings you changed yourself are copied, and only where the other port has the same choice. Its options from before stay in its presets.",
+            p,
+        ))
+}
+
 fn presets_page(
     port_id: &str,
     prefs: &vl_services::store::PortPrefs,
@@ -1090,7 +1208,10 @@ pub fn render(app: &mut LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>)
     };
     let page = view
         .page
-        .filter(|page| *page == Page::Presets || pages.iter().any(|(known, _)| known == page))
+        .filter(|page| {
+            matches!(page, Page::Presets | Page::Copy)
+                || pages.iter().any(|(known, _)| known == page)
+        })
         .unwrap_or(landing);
     let query = view.query.trim();
     let searching = !query.is_empty();
@@ -1127,17 +1248,13 @@ pub fn render(app: &mut LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>)
             at,
         ));
     }
-    nav = nav.child(widgets::slide(
-        nav_item(
-            Page::Presets,
-            None,
-            !searching && page == Page::Presets,
-            p,
-            cx,
-        ),
-        "options-nav-in-presets",
-        pages.len(),
-    ));
+    for (at, item) in [Page::Presets, Page::Copy].into_iter().enumerate() {
+        nav = nav.child(widgets::slide(
+            nav_item(item, None, !searching && page == item, p, cx),
+            format!("options-nav-in-{}", item.label()),
+            pages.len() + at,
+        ));
+    }
     // Every page brings its own content in; a search keeps still while the person types.
     let arrival = if searching { "search" } else { page.label() };
 
@@ -1223,6 +1340,12 @@ pub fn render(app: &mut LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>)
         main = main.child(widgets::rise(
             presets_page(port_id, &prefs, &recipe, untouched, p, cx),
             "options-in-presets",
+            1,
+        ));
+    } else if !searching && page == Page::Copy {
+        main = main.child(widgets::rise(
+            copy_page(app, port_id, &flags, &options, p, cx),
+            "options-in-copy",
             1,
         ));
     } else if shown.is_empty() {
