@@ -111,6 +111,7 @@ fn toggle_row(
             vl_services::ports::REMOVED_PORTS => "List every port PortWatch took down",
             "keepInTray" => "Keep running in the tray when I close the window",
             "shareData" => "Share anonymous counts and reviews with the Vice Board",
+            vl_services::mod_votes::SETTING => "Ask whether my mods worked",
             "reduceMotion" => "Reduce motion",
             "highContrast" => "High contrast",
             "colorBlindStatus" => "Colour-blind friendly status colours",
@@ -1041,7 +1042,17 @@ fn page_general(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -
             "CPU, RAM and GPU, the port, how it ran and which listed mods were on. No name, no account, no address. Details on the board's privacy page.",
             share,
             p, cx,
-        ));
+        ))
+        .when(share, |card| {
+            card.child(toggle_row(
+                vl_services::mod_votes::SETTING,
+                "Ask whether my mods worked",
+                "After you played with a mod, a short question. The answers show everyone which mods work on which port.",
+                settings.boolean(vl_services::mod_votes::SETTING, true),
+                p,
+                cx,
+            ))
+        });
 
     div()
         .flex()

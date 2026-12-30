@@ -23,6 +23,7 @@ pub mod layout_editor;
 pub mod lifecycle;
 mod mcp_tools;
 pub mod mod_settings;
+pub mod mod_votes;
 pub mod onboarding;
 mod onboarding_tour;
 pub mod options;

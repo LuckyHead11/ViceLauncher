@@ -582,6 +582,29 @@ def main() -> int:
           server.mods(conn, now + 31 * 86400)["players"] == 0)
     check("mods must be a list", raises(lambda: beat(conn, now, port="darner", mods="vise"), 400) == "")
 
+    # What players say about a mod: one answer each, the newest, and only about listed mods.
+    def say(works, install="mod-player-000", port="darner", mod="vise", at=now):
+        server.mod_answers(conn, {"install": install, "port": port, "build": "v1",
+                                  "answers": [{"mod": mod, "works": works, "version": "2"}]}, at)
+
+    def told(at=now):
+        found = next(m for m in server.mods(conn, at)["mods"] if m["id"] == "vise")
+        return found["said_yes"], found["said_n"], {
+            b["id"]: (b["said_yes"], b["said_n"]) for b in found["builds"] if b["said_n"]}
+    say(False)
+    say(True, at=now + 5)
+    say(True, install="mod-player-001")
+    say(False, install="mod-player-002")
+    say(False, port="cnf")
+    check("each player's newest answer counts", told(now + 5) == (2, 4, {"darner": (2, 3), "cnf": (0, 1)}),
+          str(told(now + 5)))
+    check("old answers no longer count", told(now + 91 * 86400) == (0, 0, {}))
+    check("an answer about an unlisted mod is refused", raises(lambda: say(True, mod="my-own-file"), 422) == "")
+    check("an answer from an unknown launcher is refused",
+          raises(lambda: say(True, install="nobody-000001"), 422) == "")
+    check("an answer for a private runner is refused", raises(lambda: say(True, port="my-runner"), 422) == "")
+    check("an answer must be yes or no", raises(lambda: say("yes"), 400) == "")
+
     # Suspect and Tequila are listed once for each engine, with numbers of their own.
     saved = server.buildwatch
     row = {"id": "suspect", "name": "Suspect", "gpu": "NVIDIA", "repo": "", "score": 96, "verified": True}

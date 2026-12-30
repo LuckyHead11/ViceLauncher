@@ -8314,6 +8314,8 @@ impl Waiter {
             .send(crate::progress::AppEvent::PortExited {
                 port: self.port_id.clone(),
                 elapsed_secs: elapsed.as_secs(),
+                tried_mods: !self.without_mods
+                    && (elapsed.as_secs() >= 60 || (exit_code != 0 && !user_stopped)),
             });
         if exit_code != 0 && !user_stopped {
             let _ = self

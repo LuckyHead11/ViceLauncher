@@ -275,7 +275,7 @@ impl ModsSnapshot {
 
         mods.retain(|entry| !is_launcher(entry, rules.get(&entry.id.to_lowercase())));
 
-        let mut installed = read_installed(&local_root.join("mods").join("installed.json"));
+        let mut installed = installed(local_root);
         for entry in &mut installed {
             let aside =
                 crate::mods_actions::off_dir(local_root, &entry.port_id, &entry.mod_id).is_dir();
@@ -417,7 +417,7 @@ const REPORT_MAX: usize = 100;
 /// The mods switched on in a port, for the board: only ids on PortWatch's public list, so a
 /// file of the player's own is never named.
 pub(crate) fn listed_on_port(local_root: &Path, port_id: &str) -> Vec<String> {
-    let mut on: Vec<String> = read_installed(&local_root.join("mods").join("installed.json"))
+    let mut on: Vec<String> = installed(local_root)
         .into_iter()
         .filter(|entry| {
             entry.port_id.eq_ignore_ascii_case(port_id.trim())
@@ -544,6 +544,11 @@ fn read_rules(path: &Path) -> HashMap<String, ModRuleInfo> {
         );
     }
     map
+}
+
+/// The mods on every port, as the launcher put them there.
+pub(crate) fn installed(local_root: &Path) -> Vec<InstalledMod> {
+    read_installed(&local_root.join("mods").join("installed.json"))
 }
 
 fn read_installed(path: &Path) -> Vec<InstalledMod> {

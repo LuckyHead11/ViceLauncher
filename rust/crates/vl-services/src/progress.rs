@@ -43,6 +43,9 @@ pub enum AppEvent {
     PortExited {
         port: String,
         elapsed_secs: u64,
+        /// It ran with its mods, for long enough or until it crashed, so the player can tell
+        /// whether they work.
+        tried_mods: bool,
     },
     /// A launched port exited on its own with a non-zero code.
     LaunchFailed {

@@ -462,6 +462,8 @@
     "Short test flights through the city pick the graphics preset that holds your frame rate. It is in a port's options.": "在城市中进行几次短暂的测试飞行，选出能保持目标帧率的画面预设。位于移植版的选项中。",
     "Setup codes": "配置代码",
     "Send your options and mods for a port to a friend as a short code.": "把某个移植版的选项和模组用一段短代码发给朋友。",
+    "Do these mods work?": "这些模组好用吗？",
+    "After you played with a mod, say whether it worked. Every mod shows what other players said for each port.": "用模组玩过后，告诉大家它是否有效。每个模组都会显示其他玩家对各移植版的反馈。",
     "Go back after a bad update": "更新出问题时可退回",
     "The version before an update is kept. One press on the port's page brings it back, and your saves stay.": "更新前的版本会保留。在移植版页面点一下即可恢复，存档不受影响。",
     "Frame rates for every port": "每个移植版都有帧率",
@@ -1192,6 +1194,21 @@
     "Empty": "空",
     "Value": "值"
   },
+  "mod_votes": {
+    "Pick an answer for at least one mod first.": "请先为至少一个模组选择答案。",
+    "Sending your answer about {}": "正在发送你对 {} 的反馈",
+    "Sending the answer": "正在发送反馈",
+    "It works": "有效",
+    "It does not work": "无效",
+    "Did the mod work?": "这个模组有效吗？",
+    "Did the mods work?": "这些模组有效吗？",
+    "You just played {} with them on. Your answer is anonymous and shows other players which mods work there.": "你刚刚启用模组玩了 {}。你的反馈是匿名的，可让其他玩家了解哪些模组在那里有效。",
+    "Do not ask again": "不再询问",
+    "Sending…": "正在发送…",
+    "Send": "发送",
+    "Thanks. Other players see your answer on the mod's page.": "谢谢。其他玩家会在模组页面看到你的反馈。",
+    "The board did not take the answer ({status}).": "看板未接受该反馈（{status}）。"
+  },
   "onboarding": {
     "Welcome": "欢迎",
     "What is inside": "功能一览",
@@ -1757,6 +1774,7 @@
     "Added": "已添加",
     "Add": "添加",
     "Add to {port_name}": "添加到 {port_name}",
+    "{yes} of {n} players say it works": "{n} 位玩家中有 {yes} 位表示有效",
     "Works on {}": "适用于 {}",
     "Broken on {}": "在 {} 上失效",
     "Not tested yet": "尚未测试",
@@ -2188,6 +2206,7 @@
     "List every port PortWatch took down": "列出 PortWatch 下架的所有移植版",
     "Keep running in the tray when I close the window": "关闭窗口时在系统托盘继续运行",
     "Share anonymous counts and reviews with the Vice Board": "与 Vice 看板分享匿名统计与评价",
+    "Ask whether my mods worked": "询问我的模组是否有效",
     "Christmas decorations": "圣诞装饰",
     "Check when the launcher starts": "打开启动器时检查",
     "Check every download for viruses": "对每次下载进行病毒扫描",
@@ -2276,6 +2295,7 @@
     "A port runs without the store, so it cannot look up what you bought. Turn on only what you own. It works from the next start in GIMZZY, VODKA, Vodka Continued, Vodka RDNA, Tequila, Suspect, SHADDER, AMER, Darner, Clancy, victory-bogdy, VIctory-xmem, VIctory-MA and Drop It Like It’s Hot. The other ports have no way to be told. A choice in a port’s own options wins.": "移植版不连接商店运行，无法查询你的购买记录。请仅开启你实际拥有的内容。下次启动起在 GIMZZY、VODKA、Vodka Continued、Vodka RDNA、Tequila、Suspect、SHADDER、AMER、Darner、Clancy、victory-bogdy、VIctory-xmem、VIctory-MA 和 Drop It Like It’s Hot 中生效。其他移植版暂不支持此项设置。移植版自身选项中的设置优先级更高。",
     "Privacy": "隐私",
     "CPU, RAM and GPU, the port, how it ran and which listed mods were on. No name, no account, no address. Details on the board's privacy page.": "CPU、内存、显卡、移植版名称、运行情况以及启用了哪些目录收录的模组。不包含姓名、账号或地址。详情见看板隐私页面。",
+    "After you played with a mod, a short question. The answers show everyone which mods work on which port.": "用模组玩过后会简短询问。反馈会让所有人知道哪些模组适用于哪个移植版。",
     "Theme": "主题",
     "System changes between dark and light together with your desktop.": "“跟随系统”会随桌面设置自动切换深色与浅色主题。",
     "Winter": "冬季",
@@ -2668,7 +2688,6 @@
     "Frames per second (optional)": "帧率（可选）",
     "Resolution (optional)": "分辨率（可选）",
     "What went wrong (optional)": "遇到的问题（可选）",
-    "Sending…": "正在发送…",
     "Send review": "发送评价"
   },
   "reviews": {

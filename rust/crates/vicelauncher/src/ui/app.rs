@@ -165,6 +165,7 @@ pub struct LauncherApp {
     pub(super) open_dropdown: Option<SharedString>,
     pub(super) failure_view: Option<super::failure::FailureView>,
     pub(super) review_view: Option<super::review::ReviewView>,
+    pub(super) mod_votes: Option<super::mod_votes::ModVotesView>,
     pub(super) reviews_view: Option<super::reviews::ReviewsView>,
     pub(super) whats_new: std::collections::VecDeque<super::whats_new::WhatsNewView>,
     pub(super) console_window: Option<gpui::WindowHandle<super::console_window::ConsoleView>>,
@@ -413,6 +414,7 @@ impl LauncherApp {
             open_dropdown: None,
             failure_view: None,
             review_view: None,
+            mod_votes: None,
             reviews_view: None,
             whats_new: std::collections::VecDeque::new(),
             console_window: None,
@@ -472,6 +474,12 @@ impl LauncherApp {
         }
         if self.review_view.is_some() {
             self.review_key(event, cx);
+            return;
+        }
+        if self.mod_votes.is_some() {
+            if event.keystroke.key == "escape" {
+                self.close_mod_votes(cx);
+            }
             return;
         }
         if self.reviews_view.is_some() {
@@ -605,6 +613,10 @@ impl LauncherApp {
         if self.failure_view.is_some() {
             self.close_failure_view(cx);
             super::pad::reset_focus();
+            return true;
+        }
+        if self.mod_votes.is_some() {
+            self.close_mod_votes(cx);
             return true;
         }
         if self.share_view.is_some() {
@@ -2390,6 +2402,9 @@ impl Render for LauncherApp {
         } else if self.review_view.is_some() {
             super::pad::collect_modal_targets();
             root = root.child(super::review::render(self, p, cx));
+        } else if self.mod_votes.is_some() {
+            super::pad::collect_modal_targets();
+            root = root.child(super::mod_votes::render(self, p, cx));
         } else if self.reviews_view.is_some() {
             super::pad::collect_modal_targets();
             root = root.child(super::reviews::render(self, p, cx));

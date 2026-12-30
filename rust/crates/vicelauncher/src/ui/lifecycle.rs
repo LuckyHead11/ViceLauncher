@@ -105,6 +105,7 @@ impl LauncherApp {
             || self.update_screen.open
             || self.failure_view.is_some()
             || self.review_view.is_some()
+            || self.mod_votes.is_some()
             || self.reviews_view.is_some()
             || self.share_view.is_some()
             || self.quick_find.is_some()
@@ -244,7 +245,13 @@ impl LauncherApp {
 
     // ---- after a run -----------------------------------------------------------------------
 
-    pub(super) fn port_exited(&mut self, port: &str, ran_secs: u64, cx: &mut Context<Self>) {
+    pub(super) fn port_exited(
+        &mut self,
+        port: &str,
+        ran_secs: u64,
+        tried_mods: bool,
+        cx: &mut Context<Self>,
+    ) {
         self.running_cache.remove(&port.to_lowercase());
         self.reload_ports();
         self.reload_play();
@@ -255,6 +262,10 @@ impl LauncherApp {
             self.with_main_window(cx, |window, _| window.activate_window());
         }
 
+        // One question is enough; the review is asked for after a later run.
+        if tried_mods && self.ask_about_mods(port, cx) {
+            return;
+        }
         let root = self.snapshot.local_root.clone();
         let settings = self.snapshot.settings.clone();
         let state = vl_services::store::load_state(&root, &settings, port);

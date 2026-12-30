@@ -462,6 +462,8 @@
     "Short test flights through the city pick the graphics preset that holds your frame rate. It is in a port's options.": "Короткие пробные полёты над городом находят набор графики, который держит вашу частоту кадров. Это в параметрах порта.",
     "Setup codes": "Коды настроек",
     "Send your options and mods for a port to a friend as a short code.": "Отправьте другу свои параметры и моды для порта одним коротким кодом.",
+    "Do these mods work?": "Работают ли эти моды?",
+    "After you played with a mod, say whether it worked. Every mod shows what other players said for each port.": "После игры с модом скажите, работал ли он. У каждого мода видно, что сказали другие игроки о каждом порте.",
     "Go back after a bad update": "Откат неудачного обновления",
     "The version before an update is kept. One press on the port's page brings it back, and your saves stay.": "Версия до обновления сохраняется. Одно нажатие на странице порта вернёт её, а сохранения останутся.",
     "Frame rates for every port": "Частота кадров для каждого порта",
@@ -1192,6 +1194,21 @@
     "Empty": "Пусто",
     "Value": "Значение"
   },
+  "mod_votes": {
+    "Pick an answer for at least one mod first.": "Сначала выберите ответ хотя бы для одного мода.",
+    "Sending your answer about {}": "Отправка вашего ответа о {}",
+    "Sending the answer": "Отправка ответа",
+    "It works": "Работает",
+    "It does not work": "Не работает",
+    "Did the mod work?": "Мод работал?",
+    "Did the mods work?": "Моды работали?",
+    "You just played {} with them on. Your answer is anonymous and shows other players which mods work there.": "Вы только что играли в {} с включёнными модами. Ваш ответ анонимен и показывает другим игрокам, какие моды там работают.",
+    "Do not ask again": "Больше не спрашивать",
+    "Sending…": "Отправка…",
+    "Send": "Отправить",
+    "Thanks. Other players see your answer on the mod's page.": "Спасибо. Другие игроки увидят ваш ответ на странице мода.",
+    "The board did not take the answer ({status}).": "Доска не приняла ответ ({status})."
+  },
   "onboarding": {
     "Welcome": "Начало",
     "What is inside": "Что внутри",
@@ -1757,6 +1774,7 @@
     "Added": "Добавлен",
     "Add": "Добавить",
     "Add to {port_name}": "Добавить в {port_name}",
+    "{yes} of {n} players say it works": "Работает, по словам {yes} из {n} игроков",
     "Works on {}": "Работает в {}",
     "Broken on {}": "Не работает в {}",
     "Not tested yet": "Ещё не проверен",
@@ -2188,6 +2206,7 @@
     "List every port PortWatch took down": "Показывать все порты, убранные из PortWatch",
     "Keep running in the tray when I close the window": "Оставаться в трее при закрытии окна",
     "Share anonymous counts and reviews with the Vice Board": "Отправлять анонимные данные и отзывы на Vice Board",
+    "Ask whether my mods worked": "Спрашивать, работали ли мои моды",
     "Christmas decorations": "Новогодние украшения",
     "Check when the launcher starts": "Проверять при запуске лаунчера",
     "Check every download for viruses": "Проверять каждую загрузку на вирусы",
@@ -2276,6 +2295,7 @@
     "A port runs without the store, so it cannot look up what you bought. Turn on only what you own. It works from the next start in GIMZZY, VODKA, Vodka Continued, Vodka RDNA, Tequila, Suspect, SHADDER, AMER, Darner, Clancy, victory-bogdy, VIctory-xmem, VIctory-MA and Drop It Like It’s Hot. The other ports have no way to be told. A choice in a port’s own options wins.": "Порт работает без магазина и не знает, что вы купили. Включайте только то, что у вас есть. Действует со следующего запуска в GIMZZY, VODKA, Vodka Continued, Vodka RDNA, Tequila, Suspect, SHADDER, AMER, Darner, Clancy, victory-bogdy, VIctory-xmem, VIctory-MA и Drop It Like It’s Hot. Другим портам это сообщить нельзя. Выбор в параметрах самого порта важнее.",
     "Privacy": "Конфиденциальность",
     "CPU, RAM and GPU, the port, how it ran and which listed mods were on. No name, no account, no address. Details on the board's privacy page.": "Процессор, память и видеокарта, порт, как он работал и какие моды из списка были включены. Без имени, аккаунта и адреса. Подробности на странице конфиденциальности.",
+    "After you played with a mod, a short question. The answers show everyone which mods work on which port.": "Короткий вопрос после игры с модом. Ответы показывают всем, какие моды на каких портах работают.",
     "Theme": "Тема",
     "System changes between dark and light together with your desktop.": "«Система» меняет тёмную и светлую тему вместе с рабочим столом.",
     "Winter": "Зима",
@@ -2668,7 +2688,6 @@
     "Frames per second (optional)": "Кадры в секунду (необязательно)",
     "Resolution (optional)": "Разрешение (необязательно)",
     "What went wrong (optional)": "Что пошло не так (необязательно)",
-    "Sending…": "Отправка…",
     "Send review": "Отправить отзыв"
   },
   "reviews": {

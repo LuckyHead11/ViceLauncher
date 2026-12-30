@@ -333,6 +333,7 @@ REACHED = {"menu", "prologue", "ingame", "mission"}
 OSES = {"windows", "linux", "macos"}
 MAX_MODS = 100
 MOD_DAYS = 30        # a mod counts as used when it ran in the last month
+MOD_ANSWER_DAYS = 90 # what players said about a mod longer ago was another version of it
 MOD_PLAYERS = 20     # below this many players with mods, testers' reports give the better order
 
 # The page lives on GitHub Pages; localhost is for working on it.
@@ -397,6 +398,19 @@ CREATE TABLE IF NOT EXISTS install_mod (
   PRIMARY KEY (install_id, port, mod)
 );
 CREATE INDEX IF NOT EXISTS install_mod_seen ON install_mod(last_seen);
+
+-- What a player answered to "did this mod work on this port?". The newest answer counts.
+CREATE TABLE IF NOT EXISTS mod_answer (
+  install_id TEXT NOT NULL,
+  port       TEXT NOT NULL,
+  mod        TEXT NOT NULL,
+  works      INTEGER NOT NULL,
+  version    TEXT NOT NULL DEFAULT '',
+  build      TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (install_id, port, mod)
+);
+CREATE INDEX IF NOT EXISTS mod_answer_at ON mod_answer(created_at);
 
 CREATE TABLE IF NOT EXISTS port (
   id         TEXT PRIMARY KEY,
@@ -650,6 +664,7 @@ def prune(conn: sqlite3.Connection, now: int) -> None:
     conn.execute("DELETE FROM install_port WHERE install_id NOT IN (SELECT id FROM install)")
     conn.execute("DELETE FROM install_mod WHERE last_seen < ?"
                  " OR install_id NOT IN (SELECT id FROM install)", (now - PRUNE_AFTER,))
+    conn.execute("DELETE FROM mod_answer WHERE created_at < ?", (now - MOD_ANSWER_DAYS * 86400,))
     conn.execute("DELETE FROM install_day WHERE day < ?", (day_of(now - 180 * 86400),))
     conn.execute("DELETE FROM install_day WHERE install_id NOT IN (SELECT id FROM install)")
     conn.execute("DELETE FROM port_run WHERE created_at < ?", (now - 400 * 86400,))
@@ -2277,8 +2292,40 @@ def session_shot_at(conn: sqlite3.Connection, sid: str, index: int) -> tuple[byt
 
 
 
+def mod_answers(conn: sqlite3.Connection, body: dict, now: int) -> None:
+    """What a player says about the mods that ran with a port."""
+    install = ident(body.get("install"), "install")
+    port = ident(body.get("port"), "port", minimum=1)
+    if conn.execute("SELECT 1 FROM install WHERE id = ?", (install,)).fetchone() is None:
+        raise Bad(422, "the board has not seen this launcher yet")
+    if port not in {item["id"] for item in catalogue()}:
+        raise Bad(422, "the board only carries ViceLauncher's own ports")
+    answers = body.get("answers")
+    if not isinstance(answers, list) or not 0 < len(answers) <= MAX_MODS:
+        raise Bad(400, f"answers must be a list of 1 to {MAX_MODS}")
+    build = text(body.get("build"), 60, "build")
+    listed = {mod["id"] for mod in mod_list()}
+    rows = []
+    for answer in answers:
+        if not isinstance(answer, dict) or not isinstance(answer.get("works"), bool):
+            raise Bad(400, "each answer needs a mod and works")
+        mod = ident(answer.get("mod"), "mod", 80, 1).lower()
+        # A name that is not on the public list could be somebody's own file.
+        if mod in listed:
+            rows.append((install, port, mod, int(answer["works"]),
+                         text(answer.get("version"), 60, "version"), build, now))
+    if not rows:
+        raise Bad(422, "the board does not list this mod")
+    conn.executemany(
+        "INSERT INTO mod_answer (install_id, port, mod, works, version, build, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?)"
+        " ON CONFLICT(install_id, port, mod) DO UPDATE SET works = excluded.works,"
+        " version = excluded.version, build = excluded.build, created_at = excluded.created_at", rows)
+    conn.commit()
+
+
 def mods(conn: sqlite3.Connection, now: int) -> dict:
-    """The listed mods, by how many players run them and by what PortWatch's testers reported."""
+    """The listed mods, by how many players run them and by what testers and players reported."""
     names = shown_ports(conn)
     since = now - MOD_DAYS * 86400
     players: dict[str, int] = {row["mod"]: row["n"] for row in conn.execute(
@@ -2290,16 +2337,25 @@ def mods(conn: sqlite3.Connection, now: int) -> dict:
         by_port.setdefault(row["mod"], {})[row["port"]] = row["n"]
     counted = conn.execute("SELECT count(DISTINCT install_id) FROM install_mod WHERE last_seen >= ?",
                            (since,)).fetchone()[0]
+    said: dict[str, dict[str, tuple[int, int]]] = {}
+    for row in conn.execute("SELECT mod, port, sum(works) AS yes, count(*) AS n FROM mod_answer"
+                            " WHERE created_at >= ? GROUP BY mod, port",
+                            (now - MOD_ANSWER_DAYS * 86400,)):
+        said.setdefault(row["mod"], {})[row["port"]] = (row["yes"], row["n"])
     out = []
     for mod in mod_list():
         used = by_port.get(mod["id"], {})
+        told = {port: got for port, got in said.get(mod["id"], {}).items() if port in names}
         builds = {b["id"]: {**b, "name": names.get(b["id"], b["name"]), "page": b["id"] in names,
-                            "players": 0} for b in mod["builds"]}
-        for port, count in used.items():
-            if port in names:
-                builds.setdefault(port, {"id": port, "name": names[port], "page": True,
-                                         "yes": 0, "n": 0, "maker": False})["players"] = count
+                            "players": 0, "said_yes": 0, "said_n": 0} for b in mod["builds"]}
+        for port in {*used, *told} & set(names):
+            row = builds.setdefault(port, {"id": port, "name": names[port], "page": True,
+                                           "yes": 0, "n": 0, "maker": False})
+            row["players"] = used.get(port, 0)
+            row["said_yes"], row["said_n"] = told.get(port, (0, 0))
         out.append({**mod, "players": players.get(mod["id"], 0),
+                    "said_yes": sum(got[0] for got in told.values()),
+                    "said_n": sum(got[1] for got in told.values()),
                     "builds": sorted(builds.values(), key=lambda b: (-b["players"], -b["n"], b["name"].lower()))})
     by = "players" if counted >= MOD_PLAYERS else "n"
     out.sort(key=lambda m: (-m[by], -m["n"], -m["stars"], m["name"].lower()))
@@ -2522,6 +2578,9 @@ class Handler(BaseHTTPRequestHandler):
                 if url.path == "/api/review":
                     answer = review(conn, body, now)
                     return self.send(201, answer)
+                if url.path == "/api/mods":
+                    mod_answers(conn, body, now)
+                    return self.send(204)
                 if url.path == "/api/session":
                     answer = share_session(conn, body, now)
                     return self.send(201, answer)

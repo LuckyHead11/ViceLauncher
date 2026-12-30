@@ -27,6 +27,7 @@ pub mod mcp;
 pub mod mirrors;
 pub mod mod_info;
 pub mod mod_sets;
+pub mod mod_votes;
 pub mod mods;
 pub mod mods_actions;
 pub mod net;

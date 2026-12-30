@@ -462,6 +462,8 @@
     "Short test flights through the city pick the graphics preset that holds your frame rate. It is in a port's options.": "Voos curtos de teste pela cidade escolhem a predefinição gráfica que mantém seus fps. Fica nas opções de um port.",
     "Setup codes": "Códigos de configuração",
     "Send your options and mods for a port to a friend as a short code.": "Envie a um amigo suas opções e mods de um port em um código curto.",
+    "Do these mods work?": "Estes mods funcionam?",
+    "After you played with a mod, say whether it worked. Every mod shows what other players said for each port.": "Depois de jogar com um mod, diga se ele funcionou. Cada mod mostra o que outros jogadores disseram sobre cada port.",
     "Go back after a bad update": "Volte atrás depois de uma atualização ruim",
     "The version before an update is kept. One press on the port's page brings it back, and your saves stay.": "A versão anterior à atualização fica guardada. Um clique na página do port a traz de volta, e seus saves ficam.",
     "Frame rates for every port": "Taxa de quadros em todos os ports",
@@ -1192,6 +1194,21 @@
     "Empty": "Vazio",
     "Value": "Valor"
   },
+  "mod_votes": {
+    "Pick an answer for at least one mod first.": "Escolha primeiro uma resposta para pelo menos um mod.",
+    "Sending your answer about {}": "Enviando sua resposta sobre {}",
+    "Sending the answer": "Enviando a resposta",
+    "It works": "Funciona",
+    "It does not work": "Não funciona",
+    "Did the mod work?": "O mod funcionou?",
+    "Did the mods work?": "Os mods funcionaram?",
+    "You just played {} with them on. Your answer is anonymous and shows other players which mods work there.": "Você acabou de jogar {} com eles ligados. Sua resposta é anônima e mostra a outros jogadores quais mods funcionam ali.",
+    "Do not ask again": "Não perguntar de novo",
+    "Sending…": "Enviando…",
+    "Send": "Enviar",
+    "Thanks. Other players see your answer on the mod's page.": "Obrigado. Outros jogadores verão sua resposta na página do mod.",
+    "The board did not take the answer ({status}).": "O quadro não aceitou a resposta ({status})."
+  },
   "onboarding": {
     "Welcome": "Boas-vindas",
     "What is inside": "O que tem",
@@ -1757,6 +1774,7 @@
     "Added": "Adicionado",
     "Add": "Adicionar",
     "Add to {port_name}": "Adicionar a {port_name}",
+    "{yes} of {n} players say it works": "{yes} de {n} jogadores dizem que funciona",
     "Works on {}": "Funciona em {}",
     "Broken on {}": "Com falha em {}",
     "Not tested yet": "Ainda não testado",
@@ -2188,6 +2206,7 @@
     "List every port PortWatch took down": "Mostrar todos os ports que o PortWatch retirou",
     "Keep running in the tray when I close the window": "Continuar na bandeja ao fechar a janela",
     "Share anonymous counts and reviews with the Vice Board": "Compartilhar contagens e avaliações anônimas com o Vice Board",
+    "Ask whether my mods worked": "Perguntar se meus mods funcionaram",
     "Christmas decorations": "Decoração de Natal",
     "Check when the launcher starts": "Verificar quando o launcher iniciar",
     "Check every download for viruses": "Verificar vírus em cada download",
@@ -2276,6 +2295,7 @@
     "A port runs without the store, so it cannot look up what you bought. Turn on only what you own. It works from the next start in GIMZZY, VODKA, Vodka Continued, Vodka RDNA, Tequila, Suspect, SHADDER, AMER, Darner, Clancy, victory-bogdy, VIctory-xmem, VIctory-MA and Drop It Like It’s Hot. The other ports have no way to be told. A choice in a port’s own options wins.": "Um port roda sem a loja, então não sabe o que você comprou. Ligue só o que você tem. Vale a partir do próximo início em GIMZZY, VODKA, Vodka Continued, Vodka RDNA, Tequila, Suspect, SHADDER, AMER, Darner, Clancy, victory-bogdy, VIctory-xmem, VIctory-MA e Drop It Like It’s Hot. Os outros ports não têm como receber isso. Uma escolha nas opções do próprio port tem prioridade.",
     "Privacy": "Privacidade",
     "CPU, RAM and GPU, the port, how it ran and which listed mods were on. No name, no account, no address. Details on the board's privacy page.": "CPU, RAM e GPU, o port, como rodou e quais mods da lista estavam ligados. Sem nome, conta ou endereço. Detalhes na página de privacidade do board.",
+    "After you played with a mod, a short question. The answers show everyone which mods work on which port.": "Uma pergunta curta depois de jogar com um mod. As respostas mostram a todos quais mods funcionam em qual port.",
     "Theme": "Tema",
     "System changes between dark and light together with your desktop.": "Sistema muda entre escuro e claro junto com a área de trabalho.",
     "Winter": "Inverno",
@@ -2668,7 +2688,6 @@
     "Frames per second (optional)": "Quadros por segundo (opcional)",
     "Resolution (optional)": "Resolução (opcional)",
     "What went wrong (optional)": "O que deu errado (opcional)",
-    "Sending…": "Enviando…",
     "Send review": "Enviar avaliação"
   },
   "reviews": {

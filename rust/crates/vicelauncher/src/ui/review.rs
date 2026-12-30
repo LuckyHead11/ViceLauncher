@@ -287,7 +287,7 @@ impl LauncherApp {
     }
 }
 
-fn choice_button(
+pub(super) fn choice_button(
     id: SharedString,
     label: &'static str,
     selected: bool,

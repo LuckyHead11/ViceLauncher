@@ -589,7 +589,7 @@ pub(super) fn step(
 
 // ------------------------------------------------------------------ new in this version
 
-const NEWS: [(&str, &str, &str); 8] = [
+const NEWS: [(&str, &str, &str); 9] = [
     (
         "icons/monitor.svg",
         "ViceLauncher on the Mac",
@@ -614,6 +614,11 @@ const NEWS: [(&str, &str, &str); 8] = [
         "icons/arrow-up-right.svg",
         "Setup codes",
         "Send your options and mods for a port to a friend as a short code.",
+    ),
+    (
+        "icons/mods.svg",
+        "Do these mods work?",
+        "After you played with a mod, say whether it worked. Every mod shows what other players said for each port.",
     ),
     (
         "icons/refresh.svg",

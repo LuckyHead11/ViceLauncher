@@ -99,6 +99,25 @@ pub fn installed_ports(app: &LauncherApp) -> Vec<(String, String)> {
     ports
 }
 
+/// What players say about a mod on a port, from the Vice Board.
+fn players(app: &LauncherApp, entry: &ModEntry, port_id: &str) -> Option<(i64, i64)> {
+    app.play
+        .community
+        .mod_on_port(&entry.id, &app.board_id(port_id))
+}
+
+/// The answers of PortWatch's testers and of the players together.
+fn answer(app: &LauncherApp, entry: &ModEntry, id: &str, name: &str) -> Option<ModAnswer> {
+    let testers = entry.answer_for(id, name).cloned();
+    let Some((yes, n)) = players(app, entry, id) else {
+        return testers;
+    };
+    let mut both = testers.unwrap_or_default();
+    both.yes += yes;
+    both.n += n;
+    Some(both)
+}
+
 fn answer_rank(answer: Option<&ModAnswer>) -> u8 {
     match answer {
         None => 2,
@@ -131,11 +150,15 @@ fn answer_status(answer: Option<&ModAnswer>, _p: &Palette) -> (String, widgets::
     }
 }
 
-fn rank_ports<'a>(entry: &ModEntry, ports: &'a [(String, String)]) -> Vec<&'a (String, String)> {
+fn rank_ports<'a>(
+    app: &LauncherApp,
+    entry: &ModEntry,
+    ports: &'a [(String, String)],
+) -> Vec<&'a (String, String)> {
     let mut ranked: Vec<&(String, String)> = ports.iter().collect();
     ranked.sort_by(|a, b| {
-        answer_rank(entry.answer_for(&a.0, &a.1))
-            .cmp(&answer_rank(entry.answer_for(&b.0, &b.1)))
+        answer_rank(answer(app, entry, &a.0, &a.1).as_ref())
+            .cmp(&answer_rank(answer(app, entry, &b.0, &b.1).as_ref()))
             .then_with(|| a.1.to_lowercase().cmp(&b.1.to_lowercase()))
     });
     ranked
@@ -566,7 +589,7 @@ fn target_port<'a>(
     app.mods_chosen_port
         .as_deref()
         .and_then(|id| ports.iter().find(|(port, _)| port.eq_ignore_ascii_case(id)))
-        .or_else(|| rank_ports(entry, ports).into_iter().next())
+        .or_else(|| rank_ports(app, entry, ports).into_iter().next())
 }
 
 /// Adds the mod to its target port, or says why there is nothing to press.
@@ -613,12 +636,24 @@ fn add_button(
         .into_any_element()
 }
 
+fn players_line(app: &LauncherApp, entry: &ModEntry, id: &str, p: &Palette) -> Option<Div> {
+    let (yes, n) = players(app, entry, id)?;
+    Some(widgets::meta_text(
+        format!("{yes} of {n} players say it works"),
+        p,
+    ))
+}
+
 /// How a mod does on this PC's ports, in a few words.
-fn verdict(entry: &ModEntry, ports: &[(String, String)]) -> (String, widgets::Tone) {
+fn verdict(
+    app: &LauncherApp,
+    entry: &ModEntry,
+    ports: &[(String, String)],
+) -> (String, widgets::Tone) {
     let names = |wanted: fn(&ModAnswer) -> bool| {
         ports
             .iter()
-            .filter(|(id, name)| entry.answer_for(id, name).is_some_and(wanted))
+            .filter(|(id, name)| answer(app, entry, id, name).as_ref().is_some_and(wanted))
             .map(|(_, name)| name.as_str())
             .collect::<Vec<_>>()
     };
@@ -639,8 +674,13 @@ fn verdict(entry: &ModEntry, ports: &[(String, String)]) -> (String, widgets::To
     ("Not tested yet".to_owned(), widgets::Tone::Neutral)
 }
 
-fn verdict_line(entry: &ModEntry, ports: &[(String, String)], p: &Palette) -> Div {
-    let (text, tone) = verdict(entry, ports);
+fn verdict_line(
+    app: &LauncherApp,
+    entry: &ModEntry,
+    ports: &[(String, String)],
+    p: &Palette,
+) -> Div {
+    let (text, tone) = verdict(app, entry, ports);
     div()
         .min_w(px(0.0))
         .flex()
@@ -736,7 +776,7 @@ fn spotlight(
                             }))
                             .pad_focus(),
                         )
-                        .child(verdict_line(entry, ports, p)),
+                        .child(verdict_line(app, entry, ports, p)),
                 ),
         )
         .into_any_element()
@@ -827,7 +867,7 @@ fn mod_card(
                         .items_center()
                         .justify_between()
                         .gap(px(8.0))
-                        .child(verdict_line(entry, ports, p).flex_1())
+                        .child(verdict_line(app, entry, ports, p).flex_1())
                         .child(
                             div()
                                 .flex_none()
@@ -1480,6 +1520,9 @@ fn render_catalogue(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp
         })
         .filter(|entry| {
             if app.mods_show_works {
+                let works = |id: &str, name: &str| {
+                    answer(app, entry, id, name).is_some_and(|answer| answer.works())
+                };
                 match works_port.as_deref() {
                     Some(id) => {
                         let name = ports
@@ -1487,9 +1530,9 @@ fn render_catalogue(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp
                             .find(|(port, _)| port.eq_ignore_ascii_case(id))
                             .map(|(_, name)| name.as_str())
                             .unwrap_or("");
-                        entry.works_on(id, name)
+                        works(id, name)
                     }
-                    None => ports.iter().any(|(id, name)| entry.works_on(id, name)),
+                    None => ports.iter().any(|(id, name)| works(id, name)),
                 }
             } else {
                 true
@@ -1714,7 +1757,7 @@ fn render_detail(
     cx: &mut Context<LauncherApp>,
 ) -> AnyElement {
     let ports = installed_ports(app);
-    let ranked = rank_ports(entry, &ports);
+    let ranked = rank_ports(app, entry, &ports);
 
     let top = div()
         .flex()
@@ -1899,8 +1942,7 @@ fn render_detail(
             let mut row = div().flex().items_center().gap(px(16.0));
             for port in pair {
                 let (id, name) = (&port.0, &port.1);
-                let answer = entry.answer_for(id, name);
-                let (text, tone) = answer_status(answer, p);
+                let (text, tone) = answer_status(answer(app, entry, id, name).as_ref(), p);
                 let color = widgets::tone_color(tone, p);
                 row = row.child(
                     div()
@@ -1920,13 +1962,15 @@ fn render_detail(
                             div()
                                 .flex_1()
                                 .min_w(px(0.0))
-                                .font_family(super::super::fonts::mono())
-                                .text_size(px(13.0))
-                                .text_color(rgb(p.text))
-                                .overflow_hidden()
-                                .whitespace_nowrap()
-                                .text_ellipsis()
-                                .child(name.clone()),
+                                .child(
+                                    div()
+                                        .font_family(super::super::fonts::mono())
+                                        .text_size(px(13.0))
+                                        .text_color(rgb(p.text))
+                                        .truncate()
+                                        .child(name.clone()),
+                                )
+                                .children(players_line(app, entry, id, p)),
                         )
                         .child(
                             div()
@@ -2032,8 +2076,8 @@ fn render_detail(
             .mt(px(12.0)),
         );
     if let Some((id, name)) = chosen {
-        let (text, tone) = answer_status(entry.answer_for(id, name), p);
-        install = install.child(
+        let (text, tone) = answer_status(answer(app, entry, id, name).as_ref(), p);
+        install = install.children(players_line(app, entry, id, p)).child(
             div()
                 .mt(px(8.0))
                 .flex()

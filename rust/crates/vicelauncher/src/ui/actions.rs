@@ -788,8 +788,12 @@ impl LauncherApp {
                     port,
                     notice,
                 } => self.announce_new_ports(title, text, port, notice, cx),
-                AppEvent::PortExited { port, elapsed_secs } => {
-                    self.port_exited(&port, elapsed_secs, cx);
+                AppEvent::PortExited {
+                    port,
+                    elapsed_secs,
+                    tried_mods,
+                } => {
+                    self.port_exited(&port, elapsed_secs, tried_mods, cx);
                 }
                 AppEvent::LaunchFailed {
                     port,
@@ -891,6 +895,16 @@ impl LauncherApp {
                                 self.queue_dialog(DialogState::info("Review", message.clone()));
                             }
                         } else if let Some(view) = self.review_view.as_mut() {
+                            view.sending = false;
+                            view.error = Some(message.clone());
+                        }
+                        handled = true;
+                    }
+                    if task.starts_with(super::mod_votes::TASK) {
+                        if ok {
+                            self.mod_votes = None;
+                            super::pad::reset_focus();
+                        } else if let Some(view) = self.mod_votes.as_mut() {
                             view.sending = false;
                             view.error = Some(message.clone());
                         }
@@ -1243,6 +1257,7 @@ impl LauncherApp {
                         || !self.whats_new.is_empty()
                         || self.failure_view.is_some()
                         || self.review_view.is_some()
+                        || self.mod_votes.is_some()
                         || self.reviews_view.is_some()
                         || self.share_view.is_some();
                     if self.dialog.is_some() && !covered {
@@ -1635,6 +1650,7 @@ impl LauncherApp {
                 | "autoSaveBackups"
                 | "autoSaveBefore"
                 | "notifyNewPorts"
+                | vl_services::mod_votes::SETTING
                 | "controllerUiNavigation"
                 | "controllerAutoPair"
                 | "useMirrors"
@@ -6027,6 +6043,10 @@ impl LauncherApp {
         }
         if self.review_view.is_some() {
             self.review_send(cx);
+            return true;
+        }
+        if self.mod_votes.is_some() {
+            self.send_mod_votes(cx);
             return true;
         }
         if self.reviews_view.is_some() {

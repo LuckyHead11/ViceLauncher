@@ -3,12 +3,13 @@
 
 use crate::net;
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use vl_core::settings::Settings;
 
 const REVIEWS_CACHE: &str = "board-reviews.json";
 const SESSIONS_CACHE: &str = "board-sessions.json";
+const MODS_CACHE: &str = "board-mods.json";
 const TTL_SECS: i64 = 60 * 60;
 /// A port changes fast, so a rating only counts reviews of the last seven days.
 pub const VERDICT_SECS: i64 = 7 * 24 * 60 * 60;
@@ -47,6 +48,8 @@ struct Run {
 pub struct Community {
     reviews: Vec<Review>,
     runs: Vec<Run>,
+    /// By mod and port, how many players say it works there and how many answered.
+    mods: HashMap<String, HashMap<String, (i64, i64)>>,
 }
 
 /// What people with a certain card get in a port.
@@ -112,6 +115,7 @@ pub fn refresh(cache: &Path, base: &str, settings: &Settings) -> Result<(), Stri
     for (path, list, file) in [
         ("reviews/all", "reviews", REVIEWS_CACHE),
         ("sessions?limit=200", "sessions", SESSIONS_CACHE),
+        ("mods", "mods", MODS_CACHE),
     ] {
         net::get_text_cached_with(
             &format!("{base}/api/{path}"),
@@ -132,7 +136,29 @@ pub fn cached(cache: &Path) -> Community {
             .and_then(|raw| serde_json::from_str(&raw).ok())
             .unwrap_or_default()
     };
-    parse(&read(REVIEWS_CACHE), &read(SESSIONS_CACHE))
+    Community {
+        mods: mod_answers(&read(MODS_CACHE)),
+        ..parse(&read(REVIEWS_CACHE), &read(SESSIONS_CACHE))
+    }
+}
+
+fn mod_answers(board: &Value) -> HashMap<String, HashMap<String, (i64, i64)>> {
+    let mut found: HashMap<String, HashMap<String, (i64, i64)>> = HashMap::new();
+    for entry in board["mods"].as_array().into_iter().flatten() {
+        for build in entry["builds"].as_array().into_iter().flatten() {
+            let count = |key: &str| build[key].as_i64().unwrap_or(0).max(0);
+            let said = count("said_n");
+            if said > 0
+                && let (Some(id), Some(port)) = (entry["id"].as_str(), build["id"].as_str())
+            {
+                found
+                    .entry(id.to_lowercase())
+                    .or_default()
+                    .insert(port.to_lowercase(), (count("said_yes").min(said), said));
+            }
+        }
+    }
+    found
 }
 
 fn parse(reviews: &Value, sessions: &Value) -> Community {
@@ -176,10 +202,19 @@ fn parse(reviews: &Value, sessions: &Value) -> Community {
             // Some ports never tell their frame rate.
             .filter(|run| run.median > 0.0)
             .collect(),
+        mods: HashMap::new(),
     }
 }
 
 impl Community {
+    /// How many players say a mod works on a port, and how many answered.
+    pub fn mod_on_port(&self, mod_id: &str, port: &str) -> Option<(i64, i64)> {
+        self.mods
+            .get(&mod_id.to_lowercase())?
+            .get(&port.to_lowercase())
+            .copied()
+    }
+
     /// The reviews of a port, newest first.
     pub fn reviews_of(&self, port: &str) -> Vec<&Review> {
         let mut found: Vec<&Review> = self
@@ -501,5 +536,19 @@ mod tests {
         assert_eq!(all.week("darner", now), None);
         assert_eq!(all.newest(1)[0].verdict, 5);
         assert_eq!(all.cards("cnf"), [("Card".to_owned(), 45.0, 4)]);
+    }
+
+    #[test]
+    fn answers_about_mods_are_read_by_port() {
+        let board = json!({"mods": [{"id": "trainer", "builds": [
+            {"id": "cnf", "yes": 4, "n": 5, "said_yes": 7, "said_n": 8},
+            {"id": "darner", "yes": 1, "n": 1}]}]});
+        let all = Community {
+            mods: mod_answers(&board),
+            ..Community::default()
+        };
+        assert_eq!(all.mod_on_port("Trainer", "CNF"), Some((7, 8)));
+        assert_eq!(all.mod_on_port("trainer", "darner"), None);
+        assert!(mod_answers(&Value::Null).is_empty());
     }
 }

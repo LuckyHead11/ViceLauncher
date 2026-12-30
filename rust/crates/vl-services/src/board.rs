@@ -980,7 +980,7 @@ fn presence_body(
     body
 }
 
-fn is_user_runner(local_root: &Path, id: &str) -> bool {
+pub(crate) fn is_user_runner(local_root: &Path, id: &str) -> bool {
     let dir = local_root.join("runners");
     dir.join(format!("{id}.json")).is_file()
         || read_json(&dir.join("index.json"))
@@ -1138,7 +1138,11 @@ fn heartbeat_body(install: &str, cpu: &str, rig: &Rig, port: Option<(&str, &str,
 
 // ----------------------------------------------------------------------------------- transport
 
-fn post_json(settings: &Settings, url: &str, body: &Value) -> Result<(u16, String), String> {
+pub(crate) fn post_json(
+    settings: &Settings,
+    url: &str,
+    body: &Value,
+) -> Result<(u16, String), String> {
     let payload = body.to_string();
     let result = net::agent(Some(settings))
         .post(url)
@@ -1160,7 +1164,7 @@ fn post_json(settings: &Settings, url: &str, body: &Value) -> Result<(u16, Strin
 }
 
 /// The server's own sentence for a refusal, when it sent one.
-fn server_says(text: &str) -> Option<String> {
+pub(crate) fn server_says(text: &str) -> Option<String> {
     let value = parse_json(text)?;
     value
         .get("error")
