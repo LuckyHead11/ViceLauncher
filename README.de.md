@@ -4,7 +4,7 @@
 
 <p align="center">
   <strong>Ein schneller, stabiler Launcher für PC-Ports von GTA, in Rust geschrieben.</strong><br>
-  Finde den Port, der zu deinem PC passt, installiere ihn mit einem Klick und spiele. Für Windows, Linux und das Steam Deck.
+  Finde den Port, der zu deinem PC passt, installiere ihn mit einem Klick und spiele. Für Windows, macOS, Linux und das Steam Deck.
 </p>
 
 <p align="center">
@@ -40,15 +40,17 @@ ViceLauncher 3 wurde von Grund auf neu in [Rust](https://www.rust-lang.org) gesc
 
 - **Schnell.** Es ist ein natives Programm, gezeichnet von deiner Grafikkarte. Es steckt kein Browser darin, und vorher muss nichts anderes installiert werden.
 - **Stabil.** Rust schließt viele Arten von Speicherfehlern aus, bevor das Programm überhaupt gebaut ist. Downloads, Installationen und Prüfungen laufen im Hintergrund, das Fenster reagiert also weiter.
-- **Überall gleich.** Windows, Linux und das Steam Deck bekommen ein Programm aus einem Code, mit denselben Seiten und Funktionen. Die Tests laufen unter Windows und Linux.
+- **Überall gleich.** Windows, macOS, Linux und das Steam Deck bekommen ein Programm aus einem Code, mit denselben Seiten. Die Tests laufen auf allen drei Systemen.
 
 ## Auf einen Blick
 
 | | |
 | --- | --- |
-| **In Rust geschrieben** | Ein schnelles, natives Programm für Windows, Linux und das Steam Deck. |
+| **In Rust geschrieben** | Ein schnelles, natives Programm für Windows, macOS, Linux und das Steam Deck. |
 | **Ports für deinen PC bewertet** | Sieh, wie gut jeder zu Grafikkarte, Prozessor und Arbeitsspeicher passt. |
 | **Grafik-Voreinstellungen** | Ein Regler von Ultra-FPS bis Ultra-Qualität, für jeden Port mit Bildoptionen. |
+| **Seiten, wie du sie willst** | Ordne Spielen und die Seite jedes Ports mit echten Feldern an, die du ziehst und in der Größe änderst. |
+| **Beste Einstellungen, für dich gefunden** | Kurze Testflüge durch die Stadt wählen die Grafik-Voreinstellung für deinen PC. |
 | **Controller** | PlayStation 4 und 5, Xbox, Switch, Steam, 8BitDo und die meisten anderen, mit Umbelegung, Neigung und Maussteuerung. |
 | **Mods** | Jeder Mod auf PortWatch, ohne die anderen Launcher, mit den Ergebnissen der Tester für deinen Port. |
 | **Spielstände** | Sicherungen vor jedem Start, ein Spielstand für alle Ports und Story-Fortschritt. |
@@ -70,6 +72,10 @@ ViceLauncher 3 wurde von Grund auf neu in [Rust](https://www.rust-lang.org) gesc
 - **Kopien entfernter Ports.** Ist ein Port nicht mehr auf GitHub, sucht der Launcher eine Kopie auf GTA HUB. Diese Kopien haben keine Prüfsumme. Abschalten kannst du das unter **Einstellungen, Updates**.
 - **Fehler in klaren Worten.** Eine gescheiterte Installation oder ein Absturz bekommt eine eigene Seite mit Lösungsvorschlägen.
 - **Eigene Ports.** Füge einen Port hinzu, der nicht auf der Liste steht.
+- **Eine Prüfung deines PCs.** Sie zeigt, was einen Port stoppt oder bremst, und wie du es behebst.
+- **Seiten, die du selbst einrichtest.** Über das Zahnrad auf Spielen und auf der Seite eines installierten Ports ziehst du die echten Felder, änderst ihre Größe und siehst eine Vorschau. Anordnungen lassen sich speichern, und jeder Port kann seine eigene haben.
+- **Zurück nach einem schlechten Update.** Die Version davor bleibt erhalten. Ein Klick bringt sie zurück, und deine Spielstände bleiben.
+- **Entfernte Ports.** Sie bleiben eine Woche in deiner Liste, oder für immer, wenn du willst. Eine Einstellung zeigt alle.
 
 ### Optionen
 
@@ -78,6 +84,8 @@ ViceLauncher 3 wurde von Grund auf neu in [Rust](https://www.rust-lang.org) gesc
 - **Fünf Voreinstellungen:** Ultra-FPS, FPS, Ausgewogen, Qualität und Ultra-Qualität.
 - **Vorschläge für deine Grafikkarte,** die du mit einem Klick übernimmst.
 - **Jede Option in klaren Worten,** aus der Dokumentation des Ports, in durchsuchbaren Gruppen.
+- **Meine besten Einstellungen finden.** Wähle deine Bildrate, und bis zu drei kurze Testflüge finden die beste Voreinstellung, die sie hält. Unter Windows, gemacht von [VIrage](https://github.com/VIrage-bench/VIrage).
+- **Setup-Codes.** Schicke einem Freund deine Optionen und Mods für einen Port als kurzen Code. Er sieht jede Änderung vorher.
 
 ### Eingabe
 
@@ -122,6 +130,8 @@ Du musst nichts hinzufügen: Ports haben einen eigenen Modus für Tastatur und M
 - **Sets.** Lege benannte Mod-Sets für einen Port an und wechsle zwischen ihnen.
 - **Ohne Mods.** Starte einen Port einmal ohne seine Mods. Steckt ein Mod hinter einem Absturz, nennt ihn der Bericht.
 - **Eigene Dateien.** Füge einen Mod aus einer Datei hinzu und entferne ihn später sauber.
+- **Gehen diese Mods?** Sag nach dem Spielen, ob ein Mod funktioniert hat. Jeder Mod zeigt, was andere Spieler für jeden Port gesagt haben.
+- **Nativ oder Klassisch.** Lege fest, für welche Version von Tequila, Suspect oder Vodka Continued ein Mod ist. Er wartet, während du die andere spielst.
 
 ### Spielstände
 
@@ -147,6 +157,7 @@ Du musst nichts hinzufügen: Ports haben einen eigenen Modus für Tastatur und M
 - **Der Anfang zählt nicht,** 10 Minuten, wenn du es nicht änderst, damit Laden und Shader-Aufbau dem Port nicht schaden.
 - **Eine Live-Konsole** zeigt Ausgabe, Bildrate und Speicher des Ports, während er läuft.
 - **Teilen entscheidest du.** Ein Bericht verlässt deinen PC erst, wenn du auf **Teilen** drückst, mit bis zu fünf angekreuzten Bildschirmfotos.
+- **Bildrate für jeden Port,** auch für die, die keine zeigen, mit echten und erzeugten Bildern als zwei Linien in einem Diagramm. Unter Windows und Linux.
 
 ### Dein Aussehen
 
@@ -199,6 +210,23 @@ Braucht Windows 10 22H2 mit 64 Bit oder Windows 11.
 2. Erscheint SmartScreen, wähle **Weitere Informationen**, dann **Trotzdem ausführen**. Das Installationsprogramm ist nicht signiert.
 
 Ohne Installation? Entpacke **ViceLauncher-\<version\>-portable-win-x64.zip** irgendwohin und starte `ViceLauncher.exe`. Lass die Dateien und Ordner daneben liegen. Einstellungen landen weiter in deinem Benutzerordner; lege eine leere Datei namens `portable.txt` neben das Programm, damit sie auch dort bleiben.
+
+### macOS
+
+Du brauchst einen Mac mit Apple-Chip (M1 oder neuer) und macOS 15 oder neuer.
+
+1. Entpacke **ViceLauncher-\<version\>-macos-arm64.zip**, verschiebe **ViceLauncher** in den Ordner **Programme** und öffne es.
+2. macOS meldet, dass es die App nicht prüfen kann, weil sie nicht mit einem Apple-Entwicklerkonto signiert ist. Schließe die Meldung, öffne **Systemeinstellungen, Datenschutz & Sicherheit** und drücke **Dennoch öffnen**.
+
+Diese Ports laufen auf einem Mac:
+
+| Port | Braucht |
+| --- | --- |
+| WinMac | Jeden Apple-Chip, Rosetta und Apples Game Porting Toolkit |
+| BareMetalVI | Jeden Apple-Chip, sonst muss nichts installiert werden |
+| larp-macos | M3 oder neuer, macOS 27, 24 GB Arbeitsspeicher und CrossOver Preview |
+
+Gemessene Bildraten und **Meine besten Einstellungen finden** gibt es auf dem Mac noch nicht.
 
 ### Linux
 
@@ -254,7 +282,7 @@ Wähle dann einen Port, drücke **Installieren** und danach **Spielen**. Der ers
 ## Aktualisieren
 
 - **Ports** zeigen eine Taste zum Aktualisieren mit den Versionshinweisen. **Einstellungen, Updates** kann regelmäßig prüfen und sie für dich aktualisieren.
-- **Der unter Windows installierte Launcher, das portable Zip, das AppImage und das Tarball** aktualisieren sich selbst und starten danach die neue Version. Ein großes Update zeigt die Änderungen auf einer ganzen Seite, eine Fehlerbehebung in einem kleinen Fenster.
+- **Der unter Windows installierte Launcher, das portable Zip, die Mac-App, das AppImage und das Tarball** aktualisieren sich selbst und starten danach die neue Version. Ein großes Update zeigt die Änderungen auf einer ganzen Seite, eine Fehlerbehebung in einem kleinen Fenster.
 - **Die Pakete `.deb` und `.rpm`** tun das nicht. Lade das neue Paket und installiere es genauso.
 
 Du kommst von 2.6 oder älter? Einstellungen, Ports und Spielstände werden aus denselben Ordnern gelesen wie zuvor.
@@ -267,7 +295,7 @@ Zahlen und Bewertungen zu teilen ist freiwillig. [Was genau gesendet wird](https
 
 ## Sicherheit und Datenschutz
 
-- **Eine Meldung zählt den Launcher.** Beim ersten Start sendet er eine Zufallszahl, seine Version und ob er unter Windows oder Linux läuft an das Vice Board, noch bevor du etwas zum Teilen wählst.
+- **Eine Meldung zählt den Launcher.** Beim ersten Start sendet er eine Zufallszahl, seine Version und ob er unter Windows, macOS oder Linux läuft an das Vice Board, noch bevor du etwas zum Teilen wählst.
 - **Alles andere entscheidest du.** Mit eingeschaltetem Teilen sendet er auch deine Hardware, den gespielten Port, wie er lief und welche gelisteten Mods an waren. Name, Konto, Spielordner, Spielstände und Protokolle werden nie gesendet.
 - **Dein Spielordner wird vom Launcher nur gelesen.** Ports bekommen Verknüpfungen dorthin. Ändert ein Port darüber eine Spieldatei, kann der Launcher das nicht verhindern, prüft es aber beim Schließen und sagt es dir.
 - **Weitere Verbindungen** gehen zu PortWatch, GitHub und den anderen Seiten, die Ports anbieten, sowie zu Werkzeugen, die ein Port zum Bauen braucht.
@@ -279,7 +307,7 @@ Zahlen und Bewertungen zu teilen ist freiwillig. [Was genau gesendet wird](https
 - **Die Tastatur tut in einem Port nichts.** Hast du beide Erweiterungen hinzugefügt, entferne eine, siehe [Tastatur und Maus](#tastatur-und-maus).
 - **Beim Drücken von Spielen passiert nichts.** Prüfe den Spielordner unter **Einstellungen, Allgemein** und öffne dann das neueste Protokoll über die **Werkzeuge** des Ports.
 - **Die Spielstandverwaltung zeigt den falschen Ordner.** Nutze dort **Ordner ändern**.
-- **Eine Sitzung hat keine Bildrate.** Dieser Port gibt keine aus. Der Bericht behält alles andere.
+- **Eine Sitzung hat keine Bildrate.** Der Port gibt keine aus, und der Launcher konnte sie nicht messen. Der Bericht behält alles andere.
 - **Eine Sitzung hat unter Linux keine Bildschirmfotos.** Installiere `grim`, `spectacle`, `scrot` oder ImageMagick.
 - **Der Launcher findet Proton nicht.** Installiere Steam und eine Proton-Version, dann starte den Launcher neu.
 - **Etwas anderes?** [Eröffne ein Issue](https://github.com/LuckyHead11/ViceLauncher/issues) und hänge das Protokoll an.
@@ -295,6 +323,8 @@ Zahlen und Bewertungen zu teilen ist freiwillig. [Was genau gesendet wird](https
 | Benannte Spielstände und Sicherungen | `saves` in diesem Ordner | ebenso |
 | Sitzungsberichte | `sessions` in diesem Ordner | ebenso |
 | Ports | der Ordner, den du gewählt hast | ebenso |
+
+Auf einem Mac liegen Einstellungen und Protokolle in `~/Library/Application Support/ViceLauncher`, der Rest ist gleich.
 
 Beim Deinstallieren des Launchers bleiben diese Ordner bestehen. Lösche sie selbst, um alles zu entfernen.
 

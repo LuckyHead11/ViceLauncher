@@ -4,7 +4,7 @@
 
 <p align="center">
   <strong>Um launcher rápido e estável para ports de GTA no PC, feito em Rust.</strong><br>
-  Ache o port que combina com o seu PC, instale com um clique e jogue. Para Windows, Linux e Steam Deck.
+  Ache o port que combina com o seu PC, instale com um clique e jogue. Para Windows, macOS, Linux e Steam Deck.
 </p>
 
 <p align="center">
@@ -40,15 +40,17 @@ O ViceLauncher 3 foi reescrito do zero em [Rust](https://www.rust-lang.org), par
 
 - **Rápido.** É um programa nativo, desenhado pela sua placa de vídeo. Não há navegador dentro dele nem nada mais para instalar antes.
 - **Estável.** O Rust elimina muitos tipos de erro de memória antes mesmo de o programa ser gerado. Downloads, instalações e verificações rodam em segundo plano, então a janela continua respondendo.
-- **Igual em todo lugar.** Windows, Linux e Steam Deck usam um só programa e um só código, com as mesmas telas e recursos. Os testes rodam no Windows e no Linux.
+- **Igual em todo lugar.** Windows, macOS, Linux e Steam Deck usam um só programa e um só código, com as mesmas telas. Os testes rodam nos três sistemas.
 
 ## Em resumo
 
 | | |
 | --- | --- |
-| **Feito em Rust** | Um programa nativo e rápido para Windows, Linux e Steam Deck. |
+| **Feito em Rust** | Um programa nativo e rápido para Windows, macOS, Linux e Steam Deck. |
 | **Ports avaliados para o seu PC** | Veja como cada um combina com sua placa de vídeo, processador e memória. |
 | **Predefinições gráficas** | Um controle de Ultra FPS a Ultra qualidade, em todo port com opções de imagem. |
+| **Páginas do seu jeito** | Organize Jogar e a página de cada port com painéis de verdade que você arrasta e redimensiona. |
+| **As melhores configurações, achadas para você** | Voos de teste curtos pela cidade escolhem a predefinição gráfica para o seu PC. |
 | **Controles** | PlayStation 4 e 5, Xbox, Switch, Steam, 8BitDo e quase todos os outros, com remapeamento, inclinação e controle do mouse. |
 | **Mods** | Todos os mods do PortWatch, sem os outros launchers, com o que os testadores viram no seu port. |
 | **Saves** | Backups antes de cada início, um save para todos os ports e progresso da história. |
@@ -70,6 +72,10 @@ O ViceLauncher 3 foi reescrito do zero em [Rust](https://www.rust-lang.org), par
 - **Cópias de ports retirados.** Quando um port não está mais no GitHub, o launcher procura uma cópia no GTA HUB. Essas cópias não têm checksum. Dá para desligar em **Configurações, Atualizações**.
 - **Erros em palavras simples.** Uma instalação que falhou ou um travamento ganha a própria página, com coisas para tentar.
 - **Seus próprios ports.** Adicione um port que não está na lista.
+- **Uma verificação do seu PC.** Mostra o que impediria ou deixaria um port lento, e como resolver.
+- **Páginas do seu jeito.** Na engrenagem de Jogar e da página de um port instalado você arrasta os painéis de verdade, muda o tamanho e vê uma prévia. Dá para salvar os layouts, e cada port pode ter o seu.
+- **Volte atrás depois de uma atualização ruim.** A versão anterior fica guardada. Um clique a traz de volta, e seus saves ficam.
+- **Ports que foram retirados.** Eles ficam uma semana na sua lista, ou para sempre se você quiser. Uma configuração mostra todos.
 
 ### Opções
 
@@ -78,6 +84,8 @@ O ViceLauncher 3 foi reescrito do zero em [Rust](https://www.rust-lang.org), par
 - **Cinco predefinições:** Ultra FPS, FPS, Equilibrado, Qualidade e Ultra qualidade.
 - **Sugestões para a sua placa de vídeo,** aplicadas com um clique.
 - **Cada opção em palavras simples,** da documentação do próprio port, em grupos com busca.
+- **Encontrar minhas melhores configurações.** Escolha a taxa de quadros que você quer, e até três voos de teste curtos acham a melhor predefinição que a mantém. No Windows, com o [VIrage](https://github.com/VIrage-bench/VIrage).
+- **Códigos de configuração.** Envie a um amigo suas opções e mods de um port como um código curto. Ele vê cada mudança antes de usar.
 
 ### Controles
 
@@ -122,6 +130,8 @@ Você não precisa adicionar nada: os ports têm o próprio modo de teclado e mo
 - **Conjuntos.** Guarde conjuntos de mods com nome para um port e troque entre eles.
 - **Sem mods.** Inicie um port uma vez sem os mods. Se um mod causou o travamento, o relatório diz qual.
 - **Seus próprios arquivos.** Adicione um mod de um arquivo e remova sem deixar rastros depois.
+- **Estes mods funcionam?** Depois de jogar com um mod, diga se funcionou. Cada mod mostra o que outros jogadores disseram em cada port.
+- **Nativa ou Clássica.** Diga para qual versão de Tequila, Suspect ou Vodka Continued é um mod. Ele espera enquanto você joga a outra.
 
 ### Saves
 
@@ -147,6 +157,7 @@ Você não precisa adicionar nada: os ports têm o próprio modo de teclado e mo
 - **O começo fica de fora,** 10 minutos se você não mudar, para que carregamento e shaders não pesem contra o port.
 - **Um console ao vivo** mostra a saída do port, a taxa de quadros e a memória enquanto ele roda.
 - **Compartilhar é com você.** Um relatório só sai do PC quando você clica em **Compartilhar**, com até cinco capturas marcadas.
+- **Taxa de quadros em todos os ports,** até nos que não mostram, com quadros reais e gerados em duas linhas no mesmo gráfico. No Windows e no Linux.
 
 ### Do seu jeito
 
@@ -199,6 +210,23 @@ Precisa do Windows 10 22H2 de 64 bits ou do Windows 11.
 2. Se o SmartScreen aparecer, escolha **Mais informações** e depois **Executar assim mesmo**. O instalador não é assinado.
 
 Sem instalador? Descompacte **ViceLauncher-\<version\>-portable-win-x64.zip** em qualquer lugar e execute `ViceLauncher.exe`. Mantenha os arquivos e pastas ao lado. As configurações ainda vão para a sua pasta de usuário; coloque um arquivo vazio chamado `portable.txt` ao lado do programa para guardá-las ali também.
+
+### macOS
+
+Precisa de um Mac com chip Apple (M1 ou mais novo) e macOS 15 ou mais novo.
+
+1. Descompacte **ViceLauncher-\<version\>-macos-arm64.zip**, mova o **ViceLauncher** para a pasta **Aplicativos** e abra.
+2. O macOS diz que não consegue verificar o app, porque ele não é assinado com uma conta de desenvolvedor da Apple. Feche a mensagem, abra **Ajustes do Sistema, Privacidade e Segurança** e clique em **Abrir Mesmo Assim**.
+
+Estes ports rodam em um Mac:
+
+| Port | Precisa de |
+| --- | --- |
+| WinMac | Qualquer chip Apple, Rosetta e o Game Porting Toolkit da Apple |
+| BareMetalVI | Qualquer chip Apple, sem instalar mais nada |
+| larp-macos | M3 ou mais novo, macOS 27, 24 GB de memória e CrossOver Preview |
+
+A medição de quadros e **Encontrar minhas melhores configurações** ainda não funcionam no Mac.
 
 ### Linux
 
@@ -254,7 +282,7 @@ Depois escolha um port, clique em **Instalar** e em **Jogar**. O primeiro iníci
 ## Atualização
 
 - **Os ports** mostram um botão de atualizar com as notas da versão. **Configurações, Atualizações** pode verificar de tempos em tempos e atualizar para você.
-- **O launcher instalado no Windows, o zip portátil, o AppImage e o tarball** se atualizam sozinhos e abrem a versão nova ao terminar. Uma atualização grande mostra as mudanças em página inteira; uma de correções, em uma janela pequena.
+- **O launcher instalado no Windows, o zip portátil, o app de Mac, o AppImage e o tarball** se atualizam sozinhos e abrem a versão nova ao terminar. Uma atualização grande mostra as mudanças em página inteira; uma de correções, em uma janela pequena.
 - **Os pacotes `.deb` e `.rpm`** não fazem isso. Baixe o pacote novo e instale do mesmo jeito.
 
 Vindo da 2.6 ou anterior? Configurações, ports e saves são lidos das mesmas pastas de antes.
@@ -267,7 +295,7 @@ Compartilhar números e avaliações é opcional. [O que é enviado, exatamente]
 
 ## Segurança e privacidade
 
-- **Um sinal conta o launcher.** No primeiro início ele envia ao Vice Board um número aleatório, a versão e se roda no Windows ou no Linux, antes de você escolher algo sobre compartilhar.
+- **Um sinal conta o launcher.** No primeiro início ele envia ao Vice Board um número aleatório, a versão e se roda no Windows, no macOS ou no Linux, antes de você escolher algo sobre compartilhar.
 - **Todo o resto é escolha sua.** Com o envio ligado, ele também manda seu hardware, o port que você joga, como rodou e quais mods da lista estavam ligados. Seu nome, conta, pasta do jogo, saves e logs nunca são enviados.
 - **O launcher só lê a pasta do jogo.** Os ports recebem links para ela. Se um port alterar um arquivo do jogo por um link, o launcher não consegue impedir, mas verifica quando o port fecha e avisa você.
 - **Outras conexões** são o PortWatch, o GitHub e os outros sites que hospedam ports, e as ferramentas de que um port precisa para ser compilado.
@@ -279,7 +307,7 @@ Compartilhar números e avaliações é opcional. [O que é enviado, exatamente]
 - **O teclado não faz nada em um port.** Se você adicionou os dois complementos de teclado, remova um deles; veja [Teclado e mouse](#teclado-e-mouse).
 - **Nada acontece ao clicar em Jogar.** Confira a pasta do jogo em **Configurações, Geral** e depois abra o último log nas **Ferramentas** do port.
 - **O gerenciador de saves mostra a pasta errada.** Use **Mudar pasta** ali.
-- **Uma sessão não tem taxa de quadros.** Esse port não informa. O relatório guarda todo o resto.
+- **Uma sessão não tem taxa de quadros.** O port não informa e o launcher não conseguiu medir. O relatório guarda todo o resto.
 - **Uma sessão não tem capturas no Linux.** Instale `grim`, `spectacle`, `scrot` ou ImageMagick.
 - **O launcher não encontra o Proton.** Instale a Steam e uma versão do Proton, e reinicie o launcher.
 - **Outra coisa?** [Abra uma issue](https://github.com/LuckyHead11/ViceLauncher/issues) e anexe o log.
@@ -295,6 +323,8 @@ Compartilhar números e avaliações é opcional. [O que é enviado, exatamente]
 | Saves com nome e backups | `saves` nessa pasta | igual |
 | Relatórios de sessão | `sessions` nessa pasta | igual |
 | Ports | a pasta que você escolheu | igual |
+
+Em um Mac, as configurações e os logs ficam em `~/Library/Application Support/ViceLauncher`, e o resto é igual.
 
 Desinstalar o launcher deixa essas pastas no lugar. Exclua você mesmo para remover tudo.
 

@@ -4,7 +4,7 @@
 
 <p align="center">
   <strong>Un lanceur rapide et stable pour les portages PC de GTA, écrit en Rust.</strong><br>
-  Trouvez le portage adapté à votre PC, installez-le en un clic et jouez. Pour Windows, Linux et le Steam Deck.
+  Trouvez le portage adapté à votre PC, installez-le en un clic et jouez. Pour Windows, macOS, Linux et le Steam Deck.
 </p>
 
 <p align="center">
@@ -40,15 +40,17 @@ ViceLauncher 3 a été réécrit de zéro en [Rust](https://www.rust-lang.org), 
 
 - **Rapide.** C’est un programme natif, dessiné par votre carte graphique. Il ne contient pas de navigateur, et rien d’autre n’est à installer avant.
 - **Stable.** Rust écarte de nombreuses erreurs de mémoire avant même la compilation. Téléchargements, installations et vérifications se font en arrière-plan : la fenêtre répond toujours.
-- **Le même partout.** Windows, Linux et le Steam Deck partagent un seul programme et un seul code, avec les mêmes écrans et fonctions. Les tests tournent sous Windows et sous Linux.
+- **Le même partout.** Windows, macOS, Linux et le Steam Deck partagent un seul programme et un seul code, avec les mêmes écrans. Les tests tournent sur les trois systèmes.
 
 ## En bref
 
 | | |
 | --- | --- |
-| **Écrit en Rust** | Un seul programme natif et rapide pour Windows, Linux et le Steam Deck. |
+| **Écrit en Rust** | Un seul programme natif et rapide pour Windows, macOS, Linux et le Steam Deck. |
 | **Portages notés pour votre PC** | Voyez si chacun convient à votre carte graphique, processeur et mémoire. |
 | **Préréglages graphiques** | Un curseur d’Ultra FPS à Ultra qualité, pour tout portage avec des options d’image. |
+| **Des pages à votre façon** | Organisez Jouer et la page de chaque portage avec de vrais panneaux à déplacer et redimensionner. |
+| **Les meilleurs réglages, trouvés pour vous** | De courts vols d’essai dans la ville choisissent le préréglage graphique de votre PC. |
 | **Manettes** | PlayStation 4 et 5, Xbox, Switch, Steam, 8BitDo et la plupart des autres, avec réassignation, inclinaison et contrôle de la souris. |
 | **Mods** | Tous les mods de PortWatch, sans les autres lanceurs, avec l’avis des testeurs pour votre portage. |
 | **Sauvegardes** | Copies avant chaque lancement, une sauvegarde pour tous les portages et progression de l’histoire. |
@@ -70,6 +72,10 @@ ViceLauncher 3 a été réécrit de zéro en [Rust](https://www.rust-lang.org), 
 - **Copies des portages retirés.** Quand un portage n’est plus sur GitHub, le lanceur en cherche une copie sur GTA HUB. Ces copies n’ont pas de somme de contrôle. Cela se désactive dans **Paramètres, Mises à jour**.
 - **Des erreurs en mots simples.** Une installation ratée ou un plantage a sa propre page, avec des pistes à essayer.
 - **Vos propres portages.** Ajoutez un portage absent de la liste.
+- **Une vérification de votre PC.** Elle montre ce qui bloquerait ou ralentirait un portage, et comment y remédier.
+- **Des pages que vous organisez.** La roue dentée sur Jouer et sur la page d’un portage installé permet de déplacer les vrais panneaux, de les redimensionner et de voir un aperçu. Les dispositions s’enregistrent, et chaque portage peut avoir la sienne.
+- **Revenir en arrière après une mauvaise mise à jour.** La version d’avant est gardée. Un clic la ramène, et vos sauvegardes restent.
+- **Portages retirés.** Ils restent une semaine dans votre liste, ou pour de bon si vous voulez. Un réglage les affiche tous.
 
 ### Options
 
@@ -78,6 +84,8 @@ ViceLauncher 3 a été réécrit de zéro en [Rust](https://www.rust-lang.org), 
 - **Cinq préréglages :** Ultra FPS, FPS, Équilibré, Qualité et Ultra qualité.
 - **Des suggestions pour votre carte graphique,** à appliquer en un clic.
 - **Chaque option en mots simples,** d’après la documentation du portage, en groupes où l’on peut chercher.
+- **Trouver mes meilleurs réglages.** Choisissez les images par seconde voulues, et jusqu’à trois courts vols d’essai trouvent le meilleur préréglage qui les tient. Sous Windows, avec [VIrage](https://github.com/VIrage-bench/VIrage).
+- **Codes de configuration.** Envoyez à un ami vos options et vos mods pour un portage sous forme de code court. Il voit chaque changement avant de l’utiliser.
 
 ### Commandes
 
@@ -122,6 +130,8 @@ Rien n’est obligatoire : les portages ont leur propre mode clavier et souris, 
 - **Ensembles.** Gardez des ensembles de mods nommés pour un portage et passez de l’un à l’autre.
 - **Sans mods.** Lancez un portage une fois sans ses mods. Si un mod est en cause dans un plantage, le rapport le nomme.
 - **Vos propres fichiers.** Ajoutez un mod depuis un fichier, et retirez-le proprement plus tard.
+- **Ces mods fonctionnent-ils ?** Après avoir joué avec un mod, dites s’il a fonctionné. Chaque mod montre ce qu’en ont dit les autres joueurs pour chaque portage.
+- **Native ou Classique.** Indiquez pour quelle version de Tequila, Suspect ou Vodka Continued un mod est fait. Il attend pendant que vous jouez à l’autre.
 
 ### Sauvegardes
 
@@ -147,6 +157,7 @@ Rien n’est obligatoire : les portages ont leur propre mode clavier et souris, 
 - **Le début est écarté,** 10 minutes sauf réglage contraire, pour que le chargement et les shaders ne pénalisent pas un portage.
 - **Une console en direct** montre la sortie du portage, les images par seconde et la mémoire pendant qu’il tourne.
 - **Le partage dépend de vous.** Un rapport ne quitte votre PC que si vous appuyez sur **Partager**, avec cinq captures cochées au plus.
+- **Images par seconde pour chaque portage,** même ceux qui n’en montrent pas, avec les images réelles et générées en deux lignes sur un graphique. Sous Windows et Linux.
 
 ### À votre goût
 
@@ -199,6 +210,23 @@ Demande Windows 10 22H2 64 bits ou Windows 11.
 2. Si SmartScreen apparaît, choisissez **Informations complémentaires**, puis **Exécuter quand même**. L’installateur n’est pas signé.
 
 Sans installateur ? Décompressez **ViceLauncher-\<version\>-portable-win-x64.zip** où vous voulez et lancez `ViceLauncher.exe`. Gardez les fichiers et dossiers à côté. Les réglages vont toujours dans votre dossier utilisateur ; placez un fichier vide nommé `portable.txt` à côté du programme pour les garder là aussi.
+
+### macOS
+
+Il faut un Mac avec une puce Apple (M1 ou plus récente) et macOS 15 ou plus récent.
+
+1. Décompressez **ViceLauncher-\<version\>-macos-arm64.zip**, déplacez **ViceLauncher** dans le dossier **Applications** et ouvrez-le.
+2. macOS dit ne pas pouvoir vérifier l’app, car elle n’est pas signée avec un compte développeur Apple. Fermez le message, ouvrez **Réglages Système, Confidentialité et sécurité**, et appuyez sur **Ouvrir quand même**.
+
+Ces portages tournent sur un Mac :
+
+| Portage | Il faut |
+| --- | --- |
+| WinMac | Toute puce Apple, Rosetta et le Game Porting Toolkit d’Apple |
+| BareMetalVI | Toute puce Apple, rien d’autre à installer |
+| larp-macos | M3 ou plus récente, macOS 27, 24 Go de mémoire et CrossOver Preview |
+
+La mesure des images par seconde et **Trouver mes meilleurs réglages** ne fonctionnent pas encore sur Mac.
 
 ### Linux
 
@@ -254,7 +282,7 @@ Choisissez ensuite un portage, appuyez sur **Installer**, puis sur **Jouer**. Le
 ## Mise à jour
 
 - **Les portages** affichent un bouton de mise à jour avec les notes de version. **Paramètres, Mises à jour** peut vérifier régulièrement et les mettre à jour pour vous.
-- **Le lanceur installé sous Windows, le zip portable, l’AppImage et le tarball** se mettent à jour seuls et ouvrent ensuite la nouvelle version. Une mise à jour majeure montre les changements en pleine page, un correctif dans une petite fenêtre.
+- **Le lanceur installé sous Windows, le zip portable, l’app Mac, l’AppImage et le tarball** se mettent à jour seuls et ouvrent ensuite la nouvelle version. Une mise à jour majeure montre les changements en pleine page, un correctif dans une petite fenêtre.
 - **Les paquets `.deb` et `.rpm`** ne le font pas. Téléchargez le nouveau paquet et installez-le de la même façon.
 
 Vous venez de la 2.6 ou plus ancienne ? Réglages, portages et sauvegardes sont lus dans les mêmes dossiers qu’avant.
@@ -267,7 +295,7 @@ Partager des chiffres et des avis est facultatif. [Ce qui est envoyé, exactemen
 
 ## Sécurité et confidentialité
 
-- **Un signal compte le lanceur.** Au premier lancement, il envoie au Vice Board un nombre aléatoire, sa version et le système (Windows ou Linux), avant tout choix de partage.
+- **Un signal compte le lanceur.** Au premier lancement, il envoie au Vice Board un nombre aléatoire, sa version et le système (Windows, macOS ou Linux), avant tout choix de partage.
 - **Tout le reste est votre choix.** Partage activé, il envoie aussi votre matériel, le portage joué, comment il a tourné et quels mods de la liste étaient activés. Votre nom, compte, dossier de jeu, sauvegardes et journaux ne sont jamais envoyés.
 - **Le lanceur ne fait que lire votre dossier de jeu.** Les portages y accèdent par des liens. Si un portage modifie un fichier du jeu par un lien, le lanceur ne peut pas l’empêcher, mais il vérifie à la fermeture et vous prévient.
 - **Les autres connexions** sont PortWatch, GitHub et les autres sites qui hébergent des portages, et les outils nécessaires pour en compiler un.
@@ -279,7 +307,7 @@ Partager des chiffres et des avis est facultatif. [Ce qui est envoyé, exactemen
 - **Le clavier ne fait rien dans un portage.** Si vous avez ajouté les deux modules, retirez-en un, voir [Clavier et souris](#clavier-et-souris).
 - **Rien ne se passe après Jouer.** Vérifiez le dossier du jeu dans **Paramètres, Général**, puis ouvrez le dernier journal depuis les **Outils** du portage.
 - **Le gestionnaire de sauvegardes montre le mauvais dossier.** Utilisez-y **Changer de dossier**.
-- **Une session n’a pas d’images par seconde.** Ce portage ne les indique pas. Le rapport garde tout le reste.
+- **Une session n’a pas d’images par seconde.** Le portage ne les indique pas et le lanceur n’a pas pu les mesurer. Le rapport garde tout le reste.
 - **Une session n’a pas de captures sous Linux.** Installez `grim`, `spectacle`, `scrot` ou ImageMagick.
 - **Le lanceur ne trouve pas Proton.** Installez Steam et une version de Proton, puis redémarrez le lanceur.
 - **Autre chose ?** [Ouvrez un ticket](https://github.com/LuckyHead11/ViceLauncher/issues) et joignez le journal.
@@ -295,6 +323,8 @@ Partager des chiffres et des avis est facultatif. [Ce qui est envoyé, exactemen
 | Sauvegardes nommées et copies | `saves` dans ce dossier | pareil |
 | Rapports de session | `sessions` dans ce dossier | pareil |
 | Portages | le dossier choisi | pareil |
+
+Sur un Mac, réglages et journaux sont dans `~/Library/Application Support/ViceLauncher`, et le reste est pareil.
 
 Désinstaller le lanceur laisse ces dossiers en place. Supprimez-les vous-même pour tout retirer.
 

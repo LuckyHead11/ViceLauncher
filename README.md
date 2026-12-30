@@ -4,7 +4,7 @@
 
 <p align="center">
   <strong>A fast, stable launcher for GTA PC ports, made in Rust.</strong><br>
-  Find the port that fits your PC, install it with one press, and play. For Windows, Linux and the Steam Deck.
+  Find the port that fits your PC, install it with one press, and play. For Windows, macOS, Linux and the Steam Deck.
 </p>
 
 <p align="center">
@@ -41,16 +41,18 @@ stability.
   nothing else to install before it runs.
 - **Stable.** Rust rules out many kinds of memory errors before the program is even built. Downloads,
   installs and checks run in the background, so the window keeps responding.
-- **The same everywhere.** Windows, Linux and the Steam Deck get one program from one code base, with the
-  same screens and features. Its tests run on both Windows and Linux.
+- **The same everywhere.** Windows, macOS, Linux and the Steam Deck get one program from one code
+  base, with the same screens. Its tests run on all three systems.
 
 ## At a glance
 
 | | |
 | --- | --- |
-| **Made in Rust** | One fast, native program for Windows, Linux and the Steam Deck. |
+| **Made in Rust** | One fast, native program for Windows, macOS, Linux and the Steam Deck. |
 | **Ports rated for your PC** | See how well each one fits your graphics card, processor and memory. |
 | **Graphics presets** | One slider from Ultra FPS to Ultra Quality, for every port with picture options. |
+| **Pages your way** | Arrange Play and every port's page with real panels you drag and resize. |
+| **Best settings, found for you** | Short test flights through the city pick the graphics preset for your PC. |
 | **Controllers** | PlayStation 4 and 5, Xbox, Switch, Steam, 8BitDo and most others, with remapping, tilt and mouse control. |
 | **Mods** | Every mod on PortWatch, without the other launchers, with what its testers found for your port. |
 | **Saves** | Backups before each start, one save for all ports, and story progress. |
@@ -77,6 +79,13 @@ stability.
   HUB. Those copies carry no checksum. You can turn this off in **Settings, Updates**.
 - **Errors in plain words.** A failed install or a crash gets its own page with things to try.
 - **Your own ports.** Add a runner for a port the list does not have.
+- **A check of your PC.** It shows what would stop a port or slow it down, and how to fix it.
+- **Pages you arrange yourself.** The cog on Play and on an installed port's page lets you drag, resize and
+  preview the real panels. Layouts can be saved, and each port can have its own.
+- **Go back after a bad update.** The version before an update is kept. One press brings it back, and your
+  saves stay.
+- **Ports that were taken down.** They stay in your list for a week, or for good if you want. A setting
+  lists all of them.
 
 ### Options
 
@@ -85,6 +94,10 @@ stability.
 - **Five presets:** Ultra FPS, FPS, Balanced, Quality and Ultra Quality.
 - **Suggestions for your graphics card,** which you can take over with one press.
 - **Every option in plain words,** from the port's own documentation, in groups you can search.
+- **Find my best settings.** Pick the frame rate you want, and up to three short test flights find the best
+  preset that holds it. On Windows, made by [VIrage](https://github.com/VIrage-bench/VIrage).
+- **Setup codes.** Send your options and mods for a port to a friend as a short code. They see every change
+  before they use it.
 
 ### Input
 
@@ -139,6 +152,10 @@ controller. Two add-ons give you real PC controls instead. **Use one of them, no
 - **Without mods.** Start a port once without its mods. If a mod is behind a crash, the crash report
   names it.
 - **Your own files.** Add a mod from a file, and remove it cleanly later.
+- **Do these mods work?** After you played with a mod, say whether it worked. Every mod shows what other
+  players said for each port.
+- **Native or Classic.** Say which version of Tequila, Suspect or Vodka Continued a mod is for. It waits
+  while you play the other one.
 
 ### Saves
 
@@ -167,6 +184,8 @@ controller. Two add-ons give you real PC controls instead. **Use one of them, no
 - **A live console** shows the port's output, frame rate and memory while it runs.
 - **Sharing is up to you.** A report leaves your PC only when you press **Share**, with up to five
   screenshots you tick.
+- **Frame rates for every port,** also for those that show none, with real and generated frames as two
+  lines in one chart. On Windows and Linux.
 
 ### Your look
 
@@ -229,6 +248,25 @@ No installer? Unzip **ViceLauncher-\<version\>-portable-win-x64.zip** anywhere a
 `ViceLauncher.exe`. Keep the files and folders beside it. Settings still go to your user folder; put an
 empty file named `portable.txt` beside the program to keep them there too.
 
+### macOS
+
+Needs a Mac with an Apple chip (M1 or newer) and macOS 15 or newer.
+
+1. Unzip **ViceLauncher-\<version\>-macos-arm64.zip**, move **ViceLauncher** to your **Applications** folder
+   and open it.
+2. macOS says that it cannot check the app, because it is not signed with an Apple developer account. Close
+   the message, open **System Settings, Privacy & Security**, and press **Open Anyway**.
+
+These ports run on a Mac:
+
+| Port | Needs |
+| --- | --- |
+| WinMac | Any Apple chip, Rosetta and Apple's Game Porting Toolkit |
+| BareMetalVI | Any Apple chip and nothing else to install |
+| larp-macos | M3 or newer, macOS 27, 24 GB of memory and CrossOver Preview |
+
+Measured frame rates and **Find my best settings** do not work on a Mac yet.
+
 ### Linux
 
 Needs a 64-bit system such as Ubuntu 24.04, Debian 13, Fedora 40 or newer, and a graphics driver with
@@ -290,7 +328,7 @@ because it builds its shaders.
 
 - **Ports** show an update button with the release notes. **Settings, Updates** can check on a schedule
   and update them for you.
-- **The launcher installed on Windows, the portable zip, the AppImage and the tarball** update themselves and start
+- **The launcher installed on Windows, the portable zip, the Mac app, the AppImage and the tarball** update themselves and start
   the new version when they are done. A major update shows what changed on a full page, a bug fix update in a small window.
 - **The `.deb` and `.rpm` packages** do not. Download the new package and install it the same way.
 
@@ -309,9 +347,9 @@ answer in **Settings, General**.
 ## Security and privacy
 
 - **One ping counts the launcher.** On its first start it sends a random number, its version and
-  whether it runs on Windows or Linux to the Vice Board, before you choose anything about sharing.
+  whether it runs on Windows, macOS or Linux to the Vice Board, before you choose anything about sharing.
 - **Everything else is your choice.** With sharing on, it also sends your hardware, the port you play,
-  how it ran and which listed mods were on. Your name, account, game folder, saves and logs are never
+  how it ran, which listed mods were on and your answers about them. Your name, account, game folder, saves and logs are never
   sent.
 - **Your game folder is only read** by the launcher. Ports get links to it. If a port changes a game
   file through a link, the launcher cannot stop it, but it checks when the port closes and tells you.
@@ -329,7 +367,8 @@ answer in **Settings, General**.
 - **Nothing happens when you press Play.** Check the game folder in **Settings, General**, then open the
   latest log from the port's **Tools**.
 - **The save manager shows the wrong folder.** Use **Change folder** there.
-- **A session has no frame rate.** That port does not print one. The report keeps everything else.
+- **A session has no frame rate.** The port does not tell it and the launcher could not measure it. The
+  report keeps everything else.
 - **A session has no screenshots on Linux.** Install `grim`, `spectacle`, `scrot` or ImageMagick.
 - **The launcher does not find Proton.** Install Steam and one Proton version, then restart the
   launcher.
@@ -347,6 +386,8 @@ answer in **Settings, General**.
 | Named saves and backups | `saves` in that folder | the same |
 | Session reports | `sessions` in that folder | the same |
 | Ports | the folder you chose | the same |
+
+On a Mac, settings and logs are in `~/Library/Application Support/ViceLauncher`, and the rest is the same.
 
 Uninstalling the launcher leaves these folders in place. Delete them yourself to remove everything.
 
