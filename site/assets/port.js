@@ -23,7 +23,7 @@
     tools.replaceChildren(link("compare.html#" + encodeURIComponent(port.id), "Compare", "btn"));
     const cells = [
       [n(port.playing), "playing now", detail?.peak ? "most at once: " + n(detail.peak.count) + ", " + VB.date(detail.peak.at) : ""],
-      [port.reviews ? one(port.verdict) + " / 5" : "–", "verdict", port.reviews ? plural(port.reviews, "review") : "no reviews yet"],
+      [port.verdict ? one(port.verdict) + " / 5" : "–", "verdict", port.week_reviews ? plural(port.week_reviews, "review") + " this week" : "no reviews this week"],
       [port.avg_fps ? n(port.avg_fps) : "–", "average fps", "from reviews"],
       [n(port.hours), "hours played", detail ? plural(detail.players_ever, "player") + " in all" : ""],
       [detail?.median_minutes ? span(detail.median_minutes * 60) : "–", "usual run", "half last longer"],
@@ -71,7 +71,7 @@
       { key: "name", label: "Card", cell: (r) => link("pc.html#" + encodeURIComponent(VB.gpu(r.name)), VB.gpu(r.name), "strong") },
       { key: "reviews", label: "Reviews", num: true },
       { key: "fps", label: "Fps", num: true, cell: (r) => r.fps ? n(r.fps) : null },
-      { key: "verdict", label: "Verdict", num: true, cell: (r) => VB.rating(r.verdict, r.reviews) },
+      { key: "verdict", label: "Verdict", num: true, cell: (r) => VB.rating(r.verdict, r.rated) },
     ] });
   }
 
@@ -89,12 +89,12 @@
       series: [{ name: "Runs", colour: "#7B5CFF", values: detail.lengths.map((l) => l.runs) }] });
     cards("");
     VB.spread($("spread"), detail.verdict);
-    const systems = detail.systems.filter((s) => s.name === "windows" || s.name === "linux");
+    const systems = detail.systems.filter((s) => ["windows", "linux", "macos"].includes(s.name));
     if (systems.length) VB.table($("systems"), { rows: systems, cols: [
       { key: "name", label: "System", sort: false, cell: (r) => VB.osName(r.name) },
       { key: "reviews", label: "Reviews", num: true, sort: false },
       { key: "fps", label: "Fps", num: true, sort: false, cell: (r) => r.fps ? n(r.fps) : null },
-      { key: "verdict", label: "Verdict", num: true, sort: false, cell: (r) => one(r.verdict) },
+      { key: "verdict", label: "Verdict", num: true, sort: false, cell: (r) => r.verdict ? one(r.verdict) : null },
     ] });
     else $("systems-box").hidden = true;
     if (detail.builds.length) {
@@ -103,7 +103,7 @@
         { key: "name", label: "Build", sort: false, cell: (r) => { const s = el("span", "", r.name.length > 16 ? r.name.slice(0, 15) + "…" : r.name); s.title = r.name; return s; } },
         { key: "reviews", label: "Reviews", num: true, sort: false },
         { key: "fps", label: "Fps", num: true, sort: false, cell: (r) => r.fps ? n(r.fps) : null },
-        { key: "verdict", label: "Verdict", num: true, sort: false, cell: (r) => one(r.verdict) },
+        { key: "verdict", label: "Verdict", num: true, sort: false, cell: (r) => r.verdict ? one(r.verdict) : null },
       ] });
     }
   }

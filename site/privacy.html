@@ -50,8 +50,8 @@
       <thead><tr><th>Field</th><th>Example</th><th>Why</th></tr></thead>
       <tbody>
         <tr><td>install</td><td>7f3c1a9e-…</td><td>A random id the launcher makes for itself. It is not derived from your hardware, your name or your network. It exists so one person is counted once.</td></tr>
-        <tr><td>version</td><td>3.0.9</td><td>Which launcher build sent it.</td></tr>
-        <tr><td>os</td><td>windows</td><td>Windows or Linux, so the counts can be read separately.</td></tr>
+        <tr><td>version</td><td>3.1.0</td><td>Which launcher build sent it.</td></tr>
+        <tr><td>os</td><td>windows</td><td>Windows, Linux or Mac, so the counts can be read separately.</td></tr>
         <tr><td>port</td><td>victory-nvidia</td><td>Which port is running, if one is.</td></tr>
         <tr><td>name</td><td>VIctory-NVIDIA</td><td>The port's display name, so the board can list it before anyone has reviewed it.</td></tr>
         <tr><td>gpu</td><td>NVIDIA</td><td>The port's GPU family, so a row can say which one it is for.</td></tr>
@@ -59,7 +59,7 @@
         <tr><td>ram_gb</td><td>32</td><td>How much memory this PC has, for the same reason.</td></tr>
         <tr><td>pc_gpu</td><td>NVIDIA GeForce RTX 3070</td><td>The graphics card this PC has, for the same reason.</td></tr>
         <tr><td>playtime</td><td>5400</td><td>The seconds this launcher has played the running port, cumulatively, so the board's total hours and each port's hours include it. It is a duration, not a session history.</td></tr>
-        <tr><td>distro</td><td>Arch Linux</td><td>Linux only: the distribution the port ran on, so the port page can say how many people got it working per distribution. Windows sends nothing here.</td></tr>
+        <tr><td>distro</td><td>Arch Linux</td><td>Linux only: the distribution the port ran on, so the port page can say how many people got it working per distribution. Windows and Mac send nothing here.</td></tr>
         <tr><td>deck</td><td>true</td><td>Whether this machine is a Steam Deck, so the board can count Deck users. It is a device flag from the firmware name or SteamOS, not a serial, model or hardware id.</td></tr>
         <tr><td>mods</td><td>vise, menyoo-dx12</td><td>Launchers newer than 2.6.5 only: which mods from PortWatch's public list are switched on in the running port, so the board can show the most used ones. A mod you added from your own file is never named.</td></tr>
         <tr><td>run_seconds</td><td>1800</td><td>How long the run that just ended lasted, sent once when the port closes. This is sent even if you do not share a session report: the length only, with no frame rates, screenshots, logs, settings or paths.</td></tr>
@@ -85,11 +85,20 @@
         <tr><td>cpu</td><td>AMD Ryzen 7 5800X</td><td>The processor the port ran on.</td></tr>
         <tr><td>ram_gb</td><td>32</td><td>How much memory the machine has.</td></tr>
         <tr><td>gpu</td><td>NVIDIA GeForce RTX 3070</td><td>The graphics card the port ran on.</td></tr>
-        <tr><td>os</td><td>windows</td><td>Windows or Linux.</td></tr>
-        <tr><td>version</td><td>3.0.9</td><td>Which launcher build sent it.</td></tr>
+        <tr><td>os</td><td>windows</td><td>Windows, Linux or Mac.</td></tr>
+        <tr><td>version</td><td>3.1.0</td><td>Which launcher build sent it.</td></tr>
         <tr><td>build</td><td>1a2b3c4</td><td>Which build of the port the review is about.</td></tr>
       </tbody>
     </table></div>
+
+    <h2>When you answer whether a mod worked</h2>
+    <p>
+      After a run with mods, the launcher may ask whether they worked. Only if you answer and
+      sharing is on, it sends the random install id, the port and its build, and for each mod you
+      answered about its id on PortWatch's public list, its version, and yes or no. The board shows
+      only how many said yes and how many answered. One answer per mod and port is kept, the newest,
+      for 90 days. You can switch the question off in Settings.
+    </p>
 
     <h2>When you share a session</h2>
     <p>
@@ -109,7 +118,7 @@
         <tr><td>avg, median, low5, low1, frames</td><td>27.4, 28.1, 22.0, 18.3, 46000</td><td>The session's frame-rate figures, from the build's own readings.</td></tr>
         <tr><td>peak_working_set, peak_ram, peak_vram, avg_cpu</td><td>12000000000, 78.2, 10.3, 42.0</td><td>The port's peak memory and the machine's peaks and average CPU.</td></tr>
         <tr><td>bands, samples, notes</td><td>…</td><td>The time in each frame-rate band, the frame-rate line and the build's own notes.</td></tr>
-        <tr><td>version</td><td>3.0.9</td><td>Which launcher build sent it.</td></tr>
+        <tr><td>version</td><td>3.1.0</td><td>Which launcher build sent it.</td></tr>
         <tr><td>screenshots</td><td>up to five images</td><td>Only the frames you ticked in the share window, as JPEG, with how far into the session each was taken. No file path, folder or save is included.</td></tr>
       </tbody>
     </table></div>
@@ -119,12 +128,12 @@
 <pre>POST /api/heartbeat
 Content-Type: application/json
 
-{"install":"7f3c1a9e-2b44-4f0a-9d55-1c0b2f7a8e31","version":"3.0.9","os":"linux"}</pre>
+{"install":"7f3c1a9e-2b44-4f0a-9d55-1c0b2f7a8e31","version":"3.1.0","os":"linux"}</pre>
     <p>Nothing else is in that startup ping. While sharing is on, the regular heartbeat looks like this:</p>
 <pre>POST /api/heartbeat
 Content-Type: application/json
 
-{"install":"7f3c1a9e-2b44-4f0a-9d55-1c0b2f7a8e31","version":"3.0.9",
+{"install":"7f3c1a9e-2b44-4f0a-9d55-1c0b2f7a8e31","version":"3.1.0",
  "os":"linux","deck":true,"distro":"SteamOS","cpu":"AMD Custom APU 0405","ram_gb":16,
  "pc_gpu":"AMD Radeon Graphics","port":"darner","name":"Darner","gpu":"NVIDIA",
  "playtime":5400,"run_seconds":1800}</pre>

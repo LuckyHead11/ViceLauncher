@@ -4,7 +4,7 @@
   const { $, el, n, one, get, link, plural } = VB;
   const state = { q: "", family: "" };
   let data = null, list = null;
-  const maker = (name) => /nvidia|geforce|rtx|gtx|quadro/i.test(name) ? "NVIDIA" : /amd|radeon|ryzen/i.test(name) ? "AMD" : /intel|arc|iris|uhd/i.test(name) ? "Intel" : "Other";
+  const maker = (name) => /nvidia|geforce|rtx|gtx|quadro/i.test(name) ? "NVIDIA" : /amd|radeon|ryzen/i.test(name) ? "AMD" : /intel|arc|iris|uhd/i.test(name) ? "Intel" : /^apple/i.test(name) ? "Apple" : "Other";
   const full = (short, long) => { const s = el("span", "", short); s.title = long; return s; };
 
   function cards() {
@@ -15,7 +15,7 @@
     if (data.cards) data.gpu = data.cards;
     const top = data.gpu[0], hot = data.cpu[0];
     const cells = [
-      [n(data.machines), "launchers counted", `${n(data.os.windows)} Windows, ${n(data.os.linux)} Linux`],
+      [n(data.machines), "launchers counted", `${n(data.os.windows)} Windows, ${n(data.os.linux)} Linux, ${n(data.os.macos || 0)} Mac`],
       [VB.gpu(top?.name), "most common card", top ? plural(top.machines, "launcher") : ""],
       [VB.cpu(hot?.name), "most common processor", hot ? plural(hot.machines, "launcher") : ""],
       [n(VB.ram(data.median_ram)) + " GB", "usual memory", "half have less, half more"],
@@ -34,7 +34,7 @@
     cards();
 
     const sum = data.families.reduce((t, f) => t + f.machines, 0);
-    VB.bars($("makers"), data.families.filter((f) => f.machines).map((f) => ({ label: f.name, value: f.machines, text: Math.round(f.machines * 100 / sum) + "%", title: `${f.name}: ${n(f.machines)} launchers` + (f.fps ? `, ${n(f.fps)} fps and ${one(f.verdict)} of 5 in reviews` : "") })));
+    VB.bars($("makers"), data.families.filter((f) => f.machines).map((f) => ({ label: f.name, value: f.machines, text: Math.round(f.machines * 100 / sum) + "%", title: `${f.name}: ${n(f.machines)} launchers` + (f.fps ? `, ${n(f.fps)} fps in reviews` : "") })));
     const groups = {};
     for (const g of data.gpu) { const s = VB.series(g.name); if (s) groups[s] = (groups[s] || 0) + g.machines; }
     VB.bars($("series"), Object.entries(groups).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, v]) => ({ label: k, value: v })));

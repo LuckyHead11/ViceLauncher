@@ -3,6 +3,8 @@
 (() => {
   const { $, el, n, get, link, plural } = VB;
   let all = [], list = null;
+  /* PortWatch's testers, the maker, or three quarters of the players. */
+  const runs = (b) => b.yes || b.maker || (b.said_n && b.said_yes * 4 >= b.said_n * 3);
   const onPort = (m, port) => m.builds.find((b) => b.id === port);
 
   function draw() {
@@ -15,7 +17,7 @@
     list.set(rows);
   }
   function works(m) {
-    const good = m.builds.filter((b) => b.yes || b.maker);
+    const good = m.builds.filter(runs);
     if (!good.length) return null;
     const box = el("span", "", good[0].page ? link("port.html?id=" + encodeURIComponent(good[0].id), good[0].name) : good[0].name,
       good.length > 1 ? el("span", "sub", "and " + plural(good.length - 1, "more", "more")) : "");
@@ -29,7 +31,7 @@
       kinds.set(m.kind, (kinds.get(m.kind) || 0) + 1);
       for (const b of m.builds) {
         const p = ports.get(b.id) || { ...b, mods: 0 };
-        if (b.yes || b.maker) p.mods++;
+        if (runs(b)) p.mods++;
         ports.set(b.id, p);
       }
     }
@@ -53,6 +55,7 @@
       { key: "players", label: "Players", num: true, about: "People who ran a port with it switched on in the last 30 days", get: (m) => got.players ? m.players : null, cell: (m) => got.players ? n(m.players) : null },
       { key: "n", label: "Tested", num: true, about: "Reports from PortWatch's testers, without the maker's own", cell: (m) => m.n ? n(m.n) : null },
       { key: "yes", label: "Works", num: true, about: "How many of those reports say it works", get: (m) => m.n ? m.yes / m.n : null, cell: (m) => m.n ? Math.round(m.yes * 100 / m.n) + "%" : null },
+      { key: "said_yes", label: "Players say", num: true, about: "How many players said in the launcher that it works, in the last 90 days", get: (m) => m.said_n ? m.said_yes / m.said_n : null, cell: (m) => m.said_n ? `${n(m.said_yes)} / ${n(m.said_n)}` : null },
       { key: "builds", label: "Runs on", low: true, sort: false, cell: works },
       { key: "stars", label: "Stars", num: true, low: true, about: "Stars on GitHub" },
     ];

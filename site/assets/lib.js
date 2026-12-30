@@ -125,6 +125,8 @@ const VB = (() => {
   }
   function series(name) {
     const model = models(name)[0] || "";
+    const chip = model.match(/^apple (m\d+)/);
+    if (chip) return "Apple " + chip[1].toUpperCase();
     const hit = model.match(/^(rtx|gtx|rx)\s*(\d+)/);
     if (!hit) return model.startsWith("arc") ? "Arc" : "";
     return hit[1].toUpperCase() + " " + hit[2].slice(0, -2) + (hit[1] === "rx" ? "00" : "");
@@ -133,12 +135,12 @@ const VB = (() => {
   /* ------------------------------------------------------- small pieces */
 
   function osName(os) {
-    return os === "windows" ? "Windows" : os === "linux" ? "Linux" : "Unknown";
+    return os === "windows" ? "Windows" : os === "linux" ? "Linux" : os === "macos" ? "Mac" : "Unknown";
   }
   function rating(value, count) {
     const box = el("span", "rating");
     if (!value) {
-      box.append(el("span", "none", "No reviews"));
+      box.append(el("span", "none", "None this week"));
       return box;
     }
     const bar = el("i");
@@ -677,13 +679,15 @@ const VB = (() => {
     const of = (kind) => (files || []).find((f) => f.kind === kind) || null;
     if (/Android|iPhone|iPad|Mobile/i.test(agent)) return { name: "", file: null };
     if (/Windows/i.test(agent)) return { name: "Windows", file: of("installer") };
+    /* An iPad calls itself a Mac, but a Mac has no touch screen. */
+    if (/Macintosh/i.test(agent)) return navigator.maxTouchPoints > 1 ? { name: "", file: null } : { name: "Mac", file: of("mac") };
     if (/Linux|X11/i.test(agent)) return { name: "Linux", file: of("appimage") };
     return { name: "", file: null };
   }
   /* How the verdicts are spread, from 5 down to 1. */
   function spread(host, verdict, click, on) {
     const total = [1, 2, 3, 4, 5].reduce((t, k) => t + (verdict[k] || 0), 0);
-    if (!total) return empty(host, "No reviews yet.");
+    if (!total) return empty(host, "No reviews this week.");
     const box = el("div", "spread");
     for (const k of [5, 4, 3, 2, 1]) {
       const count = verdict[k] || 0;
