@@ -4,13 +4,15 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 
-use crate::ui::language::ParentElement;
+use crate::ui::language::{ParentElement, as_is};
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, Context, Div, FontWeight, Role, SharedString, div, img, px, relative, rgb, svg,
+    AnyElement, Context, Div, FontWeight, PathBuilder, Role, SharedString, canvas, div, img,
+    linear_color_stop, linear_gradient, point, px, relative, rgb, svg,
 };
 use vl_core::count_text;
 use vl_services::carry_saves::{self, Found, Source, Target};
+use vl_services::layout;
 use vl_services::save_progress::format_progress;
 
 use super::actions::PrimaryAction;
@@ -648,7 +650,7 @@ type NewsGroup = (
 const SINCE_3_0: [NewsGroup; 6] = [
     (
         "icons/ports.svg",
-        "PORTS",
+        "Ports",
         &[
             (
                 "Native or Classic",
@@ -678,7 +680,7 @@ const SINCE_3_0: [NewsGroup; 6] = [
     ),
     (
         "icons/controller.svg",
-        "CONTROLLERS AND KEYS",
+        "Controllers and keys",
         &[
             (
                 "Almost every controller",
@@ -700,7 +702,7 @@ const SINCE_3_0: [NewsGroup; 6] = [
     ),
     (
         "icons/save.svg",
-        "SAVES AND SETTINGS",
+        "Saves and settings",
         &[
             (
                 "Carry over your saves",
@@ -722,7 +724,7 @@ const SINCE_3_0: [NewsGroup; 6] = [
     ),
     (
         "icons/chart.svg",
-        "HOW IT RUNS",
+        "How it runs",
         &[
             (
                 "Your own numbers first",
@@ -744,7 +746,7 @@ const SINCE_3_0: [NewsGroup; 6] = [
     ),
     (
         "icons/mods.svg",
-        "MODS",
+        "Mods",
         &[
             (
                 "Mod settings",
@@ -766,7 +768,7 @@ const SINCE_3_0: [NewsGroup; 6] = [
     ),
     (
         "icons/star.svg",
-        "THE LAUNCHER",
+        "The launcher",
         &[
             (
                 "Seven languages",
@@ -788,118 +790,145 @@ const SINCE_3_0: [NewsGroup; 6] = [
     ),
 ];
 
-/// The parts of the first page after an update. Each one fits the window without scrolling.
-const NEWS_TABS: [&str; 4] = [
-    "New in 3.1",
-    "Ports and controllers",
-    "Saves and speed",
-    "Mods and launcher",
-];
+/// What is new and can be shown here: nothing reads the frames of a port on a Mac.
+fn news() -> Vec<&'static (&'static str, &'static str, &'static str)> {
+    NEWS.iter()
+        .filter(|(_, head, _)| {
+            !(vl_services::mac::ON_MAC
+                && ["Frame rates for every port", "Find my best settings"].contains(head))
+        })
+        .collect()
+}
 
-/// The first page after an update, which leads to the look at this PC. Its head and its button
-/// stay in place, and only the changes between them scroll in a very low window.
+impl LauncherApp {
+    /// Goes up or down in the list of what is new.
+    pub(super) fn step_news(&mut self, step: isize, cx: &mut Context<Self>) {
+        let last = news().len() + SINCE_3_0.len() - 1;
+        if let Some(state) = self.onboarding.as_mut() {
+            state.news_at = state.news_at.saturating_add_signed(step).min(last);
+        }
+        cx.notify();
+    }
+}
+
+/// The first page after an update, which leads to the look at this PC: a list of what is new,
+/// and beside it one thing at a time, large and with a picture.
 pub(super) fn news_page(
     app: &LauncherApp,
     festive: bool,
     p: &Palette,
     cx: &mut Context<LauncherApp>,
 ) -> Div {
-    let tab = app.onboarding.as_ref().map_or(0, |state| state.news_tab);
-    let head = div()
+    let new = news();
+    let last = new.len() + SINCE_3_0.len() - 1;
+    let at = app
+        .onboarding
+        .as_ref()
+        .map_or(0, |state| state.news_at)
+        .min(last);
+
+    let mut list = div().w_full().flex().flex_col().gap(px(2.0));
+    let entries = new
+        .iter()
+        .map(|(icon, head, _)| (*icon, *head))
+        .chain(SINCE_3_0.iter().map(|(icon, head, _)| (*icon, *head)));
+    for (index, (icon, head)) in entries.enumerate() {
+        if index == 0 || index == new.len() {
+            list = list.child(
+                widgets::eyebrow(
+                    if index == 0 {
+                        "NEW IN 3.1"
+                    } else {
+                        "SINCE 3.0"
+                    },
+                    p,
+                )
+                .px(px(12.0))
+                .pt(px(if index == 0 { 0.0 } else { 16.0 }))
+                .pb(px(4.0)),
+            );
+        }
+        list = list.child(news_row(index, icon, head, index == at, p, cx));
+    }
+    let rail = div()
+        .flex_none()
+        .w(px(296.0))
+        .h_full()
         .flex()
-        .items_center()
-        .gap(px(16.0))
-        .child(
-            img(onboarding::logo_path(festive))
-                .flex_none()
-                .size(px(48.0)),
-        )
+        .flex_col()
+        .px(px(12.0))
+        .pt(px(24.0))
+        .bg(widgets::with_alpha(p.panel, 0xE6))
+        .border_r_1()
+        .border_color(rgb(p.line))
         .child(
             div()
-                .flex_1()
-                .min_w(px(0.0))
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(px(12.0))
+                .px(px(12.0))
+                .mb(px(20.0))
                 .child(
-                    div()
-                        .text_size(px(28.0))
-                        .line_height(px(34.0))
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(rgb(p.text))
-                        .child(format!("ViceLauncher {}", env!("CARGO_PKG_VERSION"))),
+                    img(onboarding::logo_path(festive))
+                        .flex_none()
+                        .size(px(40.0)),
                 )
                 .child(
                     div()
-                        .text_size(px(13.0))
-                        .line_height(px(18.0))
-                        .text_color(rgb(p.muted))
-                        .child("Everything new since 3.0"),
+                        .child(
+                            div()
+                                .text_size(px(16.0))
+                                .line_height(px(20.0))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(rgb(p.text))
+                                .child("ViceLauncher"),
+                        )
+                        .child(widgets::meta_text(env!("CARGO_PKG_VERSION"), p)),
                 ),
-        );
-    let tabs = NEWS_TABS.map(|label| (label, NEWS_TABS[tab] == label));
-    let tabs = super::pages::segments("news-tab", &tabs, p, cx, |this, index, _| {
-        if let Some(state) = this.onboarding.as_mut() {
-            state.news_tab = index;
-        }
-    })
-    .self_start();
-
-    let mut changes = div().w_full().flex().flex_col().gap(px(24.0));
-    if tab == 0 {
-        // Nothing reads the frames of a port on a Mac.
-        let news = NEWS.iter().filter(|(_, head, _)| {
-            !(vl_services::mac::ON_MAC
-                && ["Frame rates for every port", "Find my best settings"].contains(head))
-        });
-        changes = changes.child(news_columns(news.map(|(icon, head, line)| {
-            div()
-                .flex()
-                .gap(px(12.0))
-                .child(news_icon(icon, p))
-                .child(news_text(head, line, p).flex_1().min_w(px(0.0)))
-        })));
-    } else {
-        for (icon, title, lines) in SINCE_3_0.iter().skip((tab - 1) * 2).take(2) {
-            changes = changes.child(
-                div()
-                    .w_full()
-                    .flex()
-                    .flex_col()
-                    .gap(px(12.0))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(8.0))
-                            .child(news_icon(icon, p).mt(px(0.0)))
-                            .child(widgets::eyebrow(*title, p)),
-                    )
-                    .child(news_columns(
-                        lines.iter().map(|(head, line)| news_text(head, line, p)),
-                    )),
-            );
-        }
-    }
-    let foot = div()
-        .flex()
-        .items_center()
-        .gap(px(24.0))
+        )
         .child(
             div()
+                .id("news-list")
                 .flex_1()
-                .min_w(px(0.0))
-                .text_size(px(13.0))
-                .line_height(px(18.0))
-                .text_color(rgb(p.muted))
-                .child("First a quick look at your PC, so you know that it is ready to play. It takes a few seconds and changes nothing."),
+                .min_h(px(0.0))
+                .overflow_y_scroll()
+                .pb(px(16.0))
+                .child(list),
+        );
+
+    let stage = match new.get(at) {
+        Some((_, head, line)) => news_stage(app, at, head, line, p).into_any_element(),
+        None => news_group(at, &SINCE_3_0[at - new.len()], p),
+    };
+    let foot = div()
+        .flex_none()
+        .w_full()
+        .flex()
+        .items_center()
+        .gap(px(12.0))
+        .child(
+            widgets::meta_text("Next is a quick look at your PC. It changes nothing.", p)
+                .flex_1()
+                .min_w(px(0.0)),
         )
+        .when(at < last, |foot| {
+            foot.child(
+                widgets::secondary_button_sized("news-next", "Next", p, 13.0, 20.0, 8.0)
+                    .flex_none()
+                    .on_click(cx.listener(|this, _, _, cx| this.step_news(1, cx)))
+                    .pad_focus(),
+            )
+        })
         .child(div().flex_none().child(app.primary_button_ext(
             "news-check",
             "Check my PC",
             None,
             p,
-            16.0,
+            13.0,
             24.0,
-            12.0,
-            Some(220.0),
+            8.0,
+            None,
             PrimaryAction::OnboardingNext,
             cx,
         )));
@@ -908,70 +937,531 @@ pub(super) fn news_page(
         .min_w(px(0.0))
         .h_full()
         .flex()
-        .justify_center()
-        .px(px(40.0))
-        .pt(px(onboarding::DRAG_HEIGHT + 12.0))
-        .pb(px(32.0))
+        .child(rail)
         .child(
             div()
-                .size_full()
-                .max_w(px(1080.0))
+                .flex_1()
+                .min_w(px(0.0))
+                .h_full()
                 .flex()
-                .flex_col()
-                .gap(px(20.0))
-                .child(div().flex_none().child(onboarding::enter(0, "news", head)))
-                .child(div().flex_none().child(onboarding::enter(1, "news", tabs)))
+                .justify_center()
+                .px(px(40.0))
+                .pt(px(onboarding::DRAG_HEIGHT))
+                .pb(px(24.0))
                 .child(
                     div()
-                        .id(SharedString::from(format!("news-scroll-{tab}")))
-                        .flex_1()
-                        .min_h(px(0.0))
-                        .w_full()
-                        .overflow_y_scroll()
-                        .child(onboarding::enter(
-                            2,
-                            &format!("news-{tab}"),
-                            onboarding::card(p).child(changes),
-                        )),
-                )
-                .child(div().flex_none().child(onboarding::enter(4, "news", foot))),
+                        .size_full()
+                        .max_w(px(860.0))
+                        .flex()
+                        .flex_col()
+                        .gap(px(24.0))
+                        .child(stage)
+                        .child(foot),
+                ),
         )
 }
 
-/// Three in a row, each as wide as the others.
-fn news_columns(parts: impl Iterator<Item = Div>) -> Div {
-    let parts: Vec<Div> = parts.collect();
-    let mut rows = div().w_full().flex().flex_col().gap(px(16.0));
-    let mut parts = parts.into_iter().peekable();
-    while parts.peek().is_some() {
-        let mut row = div().w_full().flex().items_start().gap(px(24.0));
-        for _ in 0..3 {
-            let part = parts.next().unwrap_or_else(div);
-            row = row.child(div().flex_1().min_w(px(0.0)).child(part));
-        }
-        rows = rows.child(row);
-    }
-    rows
-}
-
-fn news_icon(icon: &'static str, p: &Palette) -> gpui::Svg {
-    svg()
-        .flex_none()
-        .mt(px(2.0))
-        .path(icon)
-        .size(px(16.0))
-        .text_color(rgb(widgets::chart_ink(p)))
-}
-
-fn news_text(head: &'static str, line: &'static str, p: &Palette) -> Div {
+fn news_row(
+    index: usize,
+    icon: &'static str,
+    head: &'static str,
+    on: bool,
+    p: &Palette,
+    cx: &mut Context<LauncherApp>,
+) -> AnyElement {
     div()
-        .text_size(px(13.0))
-        .line_height(px(18.0))
+        .id(SharedString::from(format!("news-row-{index}")))
+        .role(Role::Button)
+        .aria_label(head)
+        .w_full()
+        .flex()
+        .items_center()
+        .gap(px(12.0))
+        .px(px(12.0))
+        .py(px(7.0))
+        .rounded(px(10.0))
+        .cursor_pointer()
+        .map(|row| {
+            if on {
+                row.bg(widgets::with_alpha(p.accent, 0x26))
+            } else {
+                row.hover(|style| style.bg(rgb(p.panel2)))
+            }
+        })
+        .child(
+            svg()
+                .flex_none()
+                .path(icon)
+                .size(px(16.0))
+                .text_color(rgb(if on { p.accent } else { p.muted })),
+        )
         .child(
             div()
-                .font_weight(FontWeight::SEMIBOLD)
+                .flex_1()
+                .min_w(px(0.0))
+                .truncate()
+                .text_size(px(13.0))
+                .when(on, |label| label.font_weight(FontWeight::SEMIBOLD))
                 .text_color(rgb(p.text))
                 .child(head),
         )
-        .child(div().text_color(rgb(p.muted)).child(line))
+        .on_click(cx.listener(move |this, _, _, cx| {
+            if let Some(state) = this.onboarding.as_mut() {
+                state.news_at = index;
+            }
+            cx.notify();
+        }))
+        .pad_focus_ring(10.0)
+        .into_any_element()
+}
+
+fn news_title(head: &'static str, p: &Palette) -> Div {
+    div()
+        .text_size(px(28.0))
+        .line_height(px(34.0))
+        .font_weight(FontWeight::BOLD)
+        .text_color(rgb(p.text))
+        .child(head)
+}
+
+/// One new thing: its picture, and what it is.
+fn news_stage(
+    app: &LauncherApp,
+    index: usize,
+    head: &'static str,
+    line: &'static str,
+    p: &Palette,
+) -> Div {
+    let picture = div()
+        .size_full()
+        .relative()
+        .overflow_hidden()
+        .rounded(px(20.0))
+        .border_1()
+        .border_color(rgb(p.line))
+        .bg(rgb(p.play_card))
+        .when(!p.reduced_effects, |picture| {
+            picture.bg(linear_gradient(
+                135.0,
+                linear_color_stop(widgets::with_alpha(p.accent, 0x40), 0.0),
+                linear_color_stop(widgets::with_alpha(widgets::chart_ink(p), 0x26), 1.0),
+            ))
+        })
+        .flex()
+        .items_center()
+        .justify_center()
+        .p(px(24.0))
+        .child(news_picture(app, head, p));
+    div()
+        .flex_1()
+        .min_h(px(0.0))
+        .w_full()
+        .flex()
+        .flex_col()
+        .justify_center()
+        .gap(px(24.0))
+        .child(
+            div()
+                .flex_1()
+                .min_h(px(0.0))
+                .max_h(px(400.0))
+                .w_full()
+                .flex()
+                .child(widgets::rise(picture, format!("news-picture-{index}"), 0)),
+        )
+        .child(
+            div().flex_none().child(onboarding::enter(
+                2,
+                &format!("news-{index}"),
+                div().child(news_title(head, p)).child(
+                    div()
+                        .mt(px(8.0))
+                        .max_w(px(640.0))
+                        .text_size(px(16.0))
+                        .line_height(px(24.0))
+                        .text_color(rgb(p.muted))
+                        .child(line),
+                ),
+            )),
+        )
+}
+
+/// The bigger changes from 3.0.1 to 3.0.9 about one subject.
+fn news_group(index: usize, (_, title, lines): &NewsGroup, p: &Palette) -> AnyElement {
+    let mut rows = div().w_full().flex().flex_col();
+    for pair in lines.chunks(2) {
+        let mut row = div()
+            .w_full()
+            .flex()
+            .items_start()
+            .gap(px(40.0))
+            .py(px(20.0))
+            .border_t_1()
+            .border_color(rgb(p.line));
+        for (head, line) in pair {
+            row = row.child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .child(
+                        div()
+                            .text_size(px(16.0))
+                            .line_height(px(22.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(p.text))
+                            .child(*head),
+                    )
+                    .child(
+                        div()
+                            .mt(px(4.0))
+                            .text_size(px(13.0))
+                            .line_height(px(20.0))
+                            .text_color(rgb(p.muted))
+                            .child(*line),
+                    ),
+            );
+        }
+        rows = rows.child(row);
+    }
+    div()
+        .id(SharedString::from(format!("news-group-{index}")))
+        .flex_1()
+        .min_h(px(0.0))
+        .w_full()
+        .overflow_y_scroll()
+        .child(onboarding::enter(
+            0,
+            &format!("news-{index}"),
+            div()
+                .pt(px(24.0))
+                .flex()
+                .flex_col()
+                .gap(px(20.0))
+                .child(news_title(title, p))
+                .child(rows),
+        ))
+        .into_any_element()
+}
+
+/// A small card on the picture.
+fn sheet(width: f32, p: &Palette) -> Div {
+    widgets::floating(div(), p)
+        .w(px(width))
+        .max_w_full()
+        .rounded(px(16.0))
+        .bg(rgb(p.panel))
+        .p(px(20.0))
+        .flex()
+        .flex_col()
+        .gap(px(14.0))
+}
+
+fn sheet_line(icon: &'static str, color: u32, text: AnyElement, value: String, p: &Palette) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(12.0))
+        .text_size(px(16.0))
+        .text_color(rgb(p.text))
+        .child(
+            svg()
+                .flex_none()
+                .path(icon)
+                .size(px(18.0))
+                .text_color(rgb(color)),
+        )
+        .child(div().flex_1().min_w(px(0.0)).truncate().child(text))
+        .child(
+            div()
+                .flex_none()
+                .max_w(px(220.0))
+                .truncate()
+                .text_color(rgb(p.muted))
+                .child(as_is(value)),
+        )
+}
+
+/// A large button on the picture. It is only drawn.
+fn drawn_button(label: &'static str, main: bool, p: &Palette) -> Div {
+    div()
+        .flex_1()
+        .min_w(px(0.0))
+        .py(px(10.0))
+        .rounded(px(10.0))
+        .flex()
+        .justify_center()
+        .text_size(px(13.0))
+        .font_weight(FontWeight::SEMIBOLD)
+        .map(|button| {
+            if main {
+                button.bg(rgb(p.accent)).text_color(rgb(p.accent_text))
+            } else {
+                button.bg(rgb(p.panel2)).text_color(rgb(p.text))
+            }
+        })
+        .child(label)
+}
+
+fn news_picture(app: &LauncherApp, head: &str, p: &Palette) -> Div {
+    match head {
+        "ViceLauncher on the Mac" => {
+            let dots = [0xFF5F57, 0xFEBC2E, 0x28C840]
+                .map(|color| div().size(px(12.0)).rounded_full().bg(rgb(color)));
+            let mut window =
+                sheet(440.0, p).child(div().flex().gap(px(8.0)).mb(px(4.0)).children(dots));
+            for name in ["WinMac", "larp-macos", "BareMetalVI"] {
+                window = window.child(sheet_line(
+                    "icons/check.svg",
+                    p.success,
+                    as_is(name.to_owned()).into_any_element(),
+                    String::new(),
+                    p,
+                ));
+            }
+            window
+        }
+        "A check of your PC" => {
+            let rig = &app.ports.rig;
+            let size = |gb: i32| {
+                if gb > 0 {
+                    format!("{gb} GB")
+                } else {
+                    String::new()
+                }
+            };
+            let ink = widgets::chart_ink(p);
+            sheet(480.0, p)
+                .child(sheet_line(
+                    "icons/monitor.svg",
+                    ink,
+                    "Graphics card".into_any_element(),
+                    rig.gpu_name.trim().to_owned(),
+                    p,
+                ))
+                .child(sheet_line(
+                    "icons/cpu.svg",
+                    ink,
+                    "Video memory".into_any_element(),
+                    size(rig.vram_gb),
+                    p,
+                ))
+                .child(sheet_line(
+                    "icons/package.svg",
+                    ink,
+                    "Memory".into_any_element(),
+                    size(rig.ram_gb),
+                    p,
+                ))
+        }
+        "Pages you arrange yourself" => {
+            let shown = layout::current(&app.snapshot.settings, &layout::Target::Play);
+            sheet(460.0, p).child(super::layout_editor::sketch(&shown, 220.0, p))
+        }
+        "Find my best settings" => {
+            let mut bars = div()
+                .w(px(560.0))
+                .max_w_full()
+                .flex()
+                .items_end()
+                .gap(px(12.0));
+            for (level, name) in vl_services::quality::LEVELS.into_iter().enumerate() {
+                let best = level == 3;
+                bars = bars.child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .gap(px(8.0))
+                        .when(best, |bar| {
+                            bar.child(
+                                svg()
+                                    .path("icons/check.svg")
+                                    .size(px(20.0))
+                                    .text_color(rgb(p.accent)),
+                            )
+                        })
+                        .child(
+                            div()
+                                .w_full()
+                                .h(px(48.0 + 36.0 * level as f32))
+                                .rounded(px(10.0))
+                                .bg(if best {
+                                    rgb(p.accent)
+                                } else {
+                                    widgets::with_alpha(p.text, 0x24)
+                                }),
+                        )
+                        .child(
+                            div()
+                                .w_full()
+                                .flex()
+                                .justify_center()
+                                .whitespace_nowrap()
+                                .text_size(px(13.0))
+                                .when(best, |name| name.font_weight(FontWeight::SEMIBOLD))
+                                .text_color(rgb(p.text))
+                                .child(name),
+                        ),
+                );
+            }
+            bars
+        }
+        "Setup codes" => sheet(460.0, p).child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(16.0))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .truncate()
+                        .text_size(px(24.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(p.text))
+                        .child(as_is("VICE1-q7Zk3Vd9sLmA\u{2026}".to_owned())),
+                )
+                .child(
+                    svg()
+                        .flex_none()
+                        .path("icons/arrow-up-right.svg")
+                        .size(px(22.0))
+                        .text_color(rgb(p.accent)),
+                ),
+        ),
+        "Do these mods work?" => sheet(420.0, p)
+            .child(
+                div()
+                    .text_size(px(16.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(p.text))
+                    .child("Did the mod work?"),
+            )
+            .child(
+                div()
+                    .flex()
+                    .gap(px(8.0))
+                    .child(drawn_button("It works", true, p))
+                    .child(drawn_button("It does not work", false, p)),
+            ),
+        "Go back after a bad update" => {
+            let version = |label: &'static str, back: bool| {
+                sheet(210.0, p)
+                    .items_center()
+                    .when(back, |card| card.border_color(rgb(p.accent)))
+                    .when(!back, |card| card.opacity(0.6))
+                    .child(
+                        svg()
+                            .path(if back {
+                                "icons/check.svg"
+                            } else {
+                                "icons/win-close.svg"
+                            })
+                            .size(px(24.0))
+                            .text_color(rgb(if back { p.success } else { p.muted })),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(16.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(p.text))
+                            .child(label),
+                    )
+            };
+            div()
+                .flex()
+                .items_center()
+                .gap(px(20.0))
+                .child(version("Bad update", false))
+                .child(
+                    div()
+                        .text_size(px(24.0))
+                        .text_color(rgb(p.text))
+                        .child("\u{2192}"),
+                )
+                .child(version("Version before", true))
+        }
+        "Frame rates for every port" => {
+            let ink = widgets::chart_ink(p);
+            let name = |label: &'static str, color: u32| {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .text_size(px(13.0))
+                    .text_color(rgb(p.text))
+                    .child(div().w(px(16.0)).h(px(3.0)).rounded_full().bg(rgb(color)))
+                    .child(label)
+            };
+            sheet(520.0, p)
+                .child(
+                    div()
+                        .flex()
+                        .gap(px(24.0))
+                        .child(name("Generated frames", p.warn))
+                        .child(name("Real frames", ink)),
+                )
+                .child(
+                    div()
+                        .relative()
+                        .w_full()
+                        .h(px(170.0))
+                        .child(wave(0.22, p.warn))
+                        .child(wave(0.68, ink)),
+                )
+        }
+        // Tequila, one of the ports that were taken down.
+        _ => div()
+            .absolute()
+            .top(px(0.0))
+            .left(px(0.0))
+            .size_full()
+            .child(super::art::backdrop("tequila", p))
+            .child(
+                div()
+                    .absolute()
+                    .left(px(28.0))
+                    .bottom(px(24.0))
+                    .flex()
+                    .items_center()
+                    .gap(px(12.0))
+                    .child(
+                        div()
+                            .text_size(px(28.0))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgb(p.text))
+                            .child(as_is("Tequila".to_owned())),
+                    )
+                    .child(widgets::status_chip("Back for a week", Tone::Success, p)),
+            ),
+    }
+}
+
+/// A frame rate over time, around a height from 0 at the top to 1.
+fn wave(middle: f32, color: u32) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |bounds, (), window, _| {
+            let at = |step: usize| {
+                let x = step as f32 / 60.0;
+                let y = middle + 0.05 * (x * 21.0).sin() + 0.04 * (x * 47.0 + middle).cos();
+                point(
+                    bounds.left() + bounds.size.width * x,
+                    bounds.top() + bounds.size.height * y,
+                )
+            };
+            let mut line = PathBuilder::stroke(px(2.5));
+            line.move_to(at(0));
+            for step in 1..=60 {
+                line.line_to(at(step));
+            }
+            if let Ok(path) = line.build() {
+                window.paint_path(path, rgb(color));
+            }
+        },
+    )
+    .absolute()
+    .size_full()
 }

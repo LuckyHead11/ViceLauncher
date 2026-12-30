@@ -681,17 +681,11 @@ fn nearest_row(tops: &[f32], y: f32) -> i32 {
         .map_or(0, |(row, _)| row as i32)
 }
 
-/// A preset as a small drawing of its page.
-fn preset_card(
-    id: String,
-    name: AnyElement,
-    layout: &Layout,
-    on: bool,
-    p: &Palette,
-) -> Stateful<Div> {
+/// A layout as a small drawing of its page.
+pub(super) fn sketch(layout: &Layout, height: f32, p: &Palette) -> Div {
     let rows = layout::rows(layout).max(1) as f32;
     let columns = layout::COLUMNS as f32;
-    let mut picture = div().relative().w_full().h(px(84.0));
+    let mut picture = div().relative().w_full().h(px(height));
     for item in layout {
         // The Play button and the charts stand out, like on the page.
         let color = match item.id {
@@ -712,6 +706,17 @@ fn preset_card(
                 .child(div().size_full().rounded(px(3.0)).bg(color)),
         );
     }
+    picture
+}
+
+/// A preset as a small drawing of its page.
+fn preset_card(
+    id: String,
+    name: AnyElement,
+    layout: &Layout,
+    on: bool,
+    p: &Palette,
+) -> Stateful<Div> {
     widgets::panel_card(p, 12.0)
         .id(SharedString::from(id))
         .role(Role::Button)
@@ -721,7 +726,7 @@ fn preset_card(
         .p(px(10.0))
         .when(on, |card| card.border_color(rgb(p.accent)))
         .hover(|style| style.border_color(rgb(p.accent)))
-        .child(picture)
+        .child(sketch(layout, 84.0, p))
         .child(
             div()
                 .mt(px(8.0))

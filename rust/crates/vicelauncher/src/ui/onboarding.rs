@@ -258,7 +258,7 @@ pub struct OnboardingState {
     /// The last page of `news`.
     news_end: OnboardingStep,
     /// Which part of the changes is shown on its first page.
-    pub(super) news_tab: usize,
+    pub(super) news_at: usize,
     /// The player opened one page by a button.
     pub by_hand: bool,
     /// What the look at this PC found; `None` while it goes on.
@@ -326,7 +326,7 @@ impl OnboardingState {
             folder_dialog_open: false,
             updated,
             news,
-            news_tab: 0,
+            news_at: 0,
             news_end: if onboarding::knows_saves_page(settings) {
                 OnboardingStep::Check
             } else {
@@ -3002,6 +3002,7 @@ impl LauncherApp {
             Some(PrivacyAnswer::Share) | Some(PrivacyAnswer::Refuse)
         );
         let asking = state.privacy_ask;
+        let news = state.news;
         let selected = state.selected_count();
         let key = event.keystroke.key.as_str();
 
@@ -3031,6 +3032,8 @@ impl LauncherApp {
                 OnboardingStep::Features => self.onboarding_enter(cx),
                 _ => {}
             },
+            "up" if step == OnboardingStep::Welcome && news => self.step_news(-1, cx),
+            "down" if step == OnboardingStep::Welcome && news => self.step_news(1, cx),
             "tab" if step == OnboardingStep::Folders => {
                 let next = if active_field == OnboardingField::GameFolder {
                     OnboardingField::PortsFolder
