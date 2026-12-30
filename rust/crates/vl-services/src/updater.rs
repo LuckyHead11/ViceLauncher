@@ -2010,6 +2010,7 @@ fn relative_from_unix(when: i64, now: i64) -> String {
 mod tests {
     use super::*;
 
+    #[cfg(not(target_os = "macos"))]
     fn asset(name: &str, url: &str, size: u64) -> AssetChoice {
         AssetChoice {
             name: name.to_owned(),
