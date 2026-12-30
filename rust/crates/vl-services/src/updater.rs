@@ -2153,6 +2153,8 @@ mod tests {
         assert!(!version_newer("1.2", "1.10"));
     }
 
+    // The Mac runs ARM and picks its package elsewhere.
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn picks_the_windows_setup_installer_then_any_exe() {
         let assets = vec![
@@ -2175,6 +2177,8 @@ mod tests {
         assert!(select_app_asset(&notes, false, &InstallKind::Installer).is_none());
     }
 
+    // The Mac runs ARM and picks its package elsewhere.
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn every_copy_picks_its_own_package_of_a_real_release() {
         let assets: Vec<AssetChoice> = [
@@ -2216,6 +2220,8 @@ mod tests {
         assert!(fits_processor("a-arm64.zip", true) && !fits_processor("a-x64.zip", true));
     }
 
+    // The Mac runs ARM and picks its package elsewhere.
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn picks_the_linux_asset_matching_the_install_kind() {
         let assets = vec![
