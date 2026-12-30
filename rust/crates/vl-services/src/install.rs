@@ -6874,6 +6874,15 @@ pub(crate) fn copy_newer(from: &Path, to: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// A start that measures instead of playing (`best_settings`). The mods are set aside for it, and
+/// nothing of it counts as a play session.
+pub(crate) struct TestRun<'a> {
+    pub options: &'a Map<String, Value>,
+    pub env: &'a [(&'a str, String)],
+    /// Fills the mods folder once the player's mods are out of it.
+    pub place: &'a dyn Fn() -> Result<(), String>,
+}
+
 /// Launches an installed port. `without_mods` parks installed mods for this run.
 pub fn launch(
     local_root: &Path,
@@ -6881,6 +6890,45 @@ pub fn launch(
     catalog: &Catalog,
     port_id: &str,
     without_mods: bool,
+    progress: &Reporter,
+) -> Result<String, String> {
+    start(
+        local_root,
+        settings,
+        catalog,
+        port_id,
+        without_mods,
+        None,
+        progress,
+    )
+}
+
+pub(crate) fn launch_test(
+    local_root: &Path,
+    settings: &Settings,
+    catalog: &Catalog,
+    port_id: &str,
+    test: TestRun<'_>,
+    progress: &Reporter,
+) -> Result<String, String> {
+    start(
+        local_root,
+        settings,
+        catalog,
+        port_id,
+        true,
+        Some(test),
+        progress,
+    )
+}
+
+fn start(
+    local_root: &Path,
+    settings: &Settings,
+    catalog: &Catalog,
+    port_id: &str,
+    without_mods: bool,
+    test: Option<TestRun<'_>>,
     progress: &Reporter,
 ) -> Result<String, String> {
     let id = port_id.trim();
@@ -7107,7 +7155,12 @@ pub fn launch(
         }
     }
 
-    match crate::port_settings::take_menu_changes(local_root, settings, id, &recipe) {
+    // Between the flights of a test the file holds tested options, not the player's.
+    let taken = match &test {
+        Some(_) => Ok(0),
+        None => crate::port_settings::take_menu_changes(local_root, settings, id, &recipe),
+    };
+    match taken {
         Ok(0) => {}
         Ok(count) => progress.log(format!(
             "{} from the port's own menu taken over.",
@@ -7115,8 +7168,15 @@ pub fn launch(
         )),
         Err(error) => progress.log(format!("Could not read the port's own settings: {error}")),
     }
-    let prefs = crate::store::load_prefs(local_root, settings, id);
-    let options = crate::store::load_options(local_root, settings, id);
+    let mut prefs = crate::store::load_prefs(local_root, settings, id);
+    let options = match &test {
+        Some(test) => {
+            // The tested options are played without the preset that is active now.
+            prefs.active_preset.clear();
+            test.options.clone()
+        }
+        None => crate::store::load_options(local_root, settings, id),
+    };
     let cached_flags = crate::store::effective_flags(local_root, settings, id, &recipe);
     let flags = resolve_flags(&cached_flags, &options);
     #[cfg(not(target_os = "linux"))]
@@ -7179,7 +7239,13 @@ pub fn launch(
     for (key, value) in crate::controllers::port_env() {
         env.entry(key.to_owned()).or_insert(value);
     }
-    if without_mods {
+    if let Some(test) = &test {
+        // Options that would keep the test out, or look for it in another folder.
+        env.retain(|key, _| !key.ends_with("_NO_MODS") && !key.ends_with("_MODS_DIR"));
+        for (key, value) in test.env {
+            env_set(&mut env, key, value);
+        }
+    } else if without_mods {
         env_set(&mut env, "LARP_NO_MODS", "1");
         for key in ["COROQ_MODS", "COROQ_LOAD_DLLS"] {
             // Empty: nothing is loaded.
@@ -7446,6 +7512,12 @@ pub fn launch(
             Err(error) => return Err(error),
         }
     }
+    if let Some(test) = &test
+        && let Err(error) = (test.place)()
+    {
+        put_mods_back(local_root, settings, id, progress);
+        return Err(error);
+    }
 
     // Always live while a port runs: the console reads it even when reports are off.
     let rig = crate::score::detect_rig(settings.string("gpuAdapter"));
@@ -7624,8 +7696,14 @@ pub fn launch(
         id,
         &[
             ("phase", Value::String("Running".to_owned())),
-            ("runs", json!(old_runs + 1)),
-            ("lastRunUtc", Value::String(crate::store::now_iso())),
+            ("runs", json!(old_runs + i64::from(test.is_none()))),
+            (
+                "lastRunUtc",
+                match &test {
+                    Some(_) => state.get("lastRunUtc").cloned().unwrap_or_default(),
+                    None => Value::String(crate::store::now_iso()),
+                },
+            ),
             ("pid", json!(pid)),
             (
                 "pidStarted",
@@ -7653,23 +7731,28 @@ pub fn launch(
         return Err(error);
     }
 
-    let _ = progress
-        .sender()
-        .send(crate::progress::AppEvent::LaunchStarted {
-            port: id.to_owned(),
-            pid,
-        });
+    if test.is_some() {
+        // Some ports slow down behind other windows.
+        vl_platform::focus_game_window(pid);
+    } else {
+        let _ = progress
+            .sender()
+            .send(crate::progress::AppEvent::LaunchStarted {
+                port: id.to_owned(),
+                pid,
+            });
 
-    crate::board::set_playing(Some(crate::board::Playing {
-        id: id.to_owned(),
-        name: port_name.clone(),
-        gpu: port_gpu.clone(),
-        playtime: state
-            .get("playtimeSeconds")
-            .and_then(Value::as_i64)
-            .unwrap_or(0),
-        native,
-    }));
+        crate::board::set_playing(Some(crate::board::Playing {
+            id: id.to_owned(),
+            name: port_name.clone(),
+            gpu: port_gpu.clone(),
+            playtime: state
+                .get("playtimeSeconds")
+                .and_then(Value::as_i64)
+                .unwrap_or(0),
+            native,
+        }));
+    }
 
     let waiter = Waiter {
         local_root: local_root.to_path_buf(),
@@ -7694,6 +7777,7 @@ pub fn launch(
         env: report_env,
         game_exe_for_retry: game_exe_text.clone(),
         native,
+        test: test.is_some(),
         #[cfg(target_os = "windows")]
         follows,
     };
@@ -7859,6 +7943,8 @@ struct Waiter {
     env: Vec<(String, String)>,
     game_exe_for_retry: Option<String>,
     native: bool,
+    /// A run of the graphics test, which is no play session.
+    test: bool,
     /// A program that ends while the game it started goes on.
     #[cfg(target_os = "windows")]
     follows: Option<PathBuf>,
@@ -8048,7 +8134,11 @@ impl Waiter {
                 .get("playtimeSeconds")
                 .and_then(Value::as_i64)
                 .unwrap_or(0);
-            let played = elapsed.as_secs() as i64;
+            let played = if self.test {
+                0
+            } else {
+                elapsed.as_secs() as i64
+            };
             if let Err(error) = update_state(
                 &self.local_root,
                 &self.settings,
@@ -8063,18 +8153,20 @@ impl Waiter {
                 self.progress
                     .log(format!("Could not update the port state: {error}"));
             }
-            crate::board::report_playtime(
-                &self.local_root,
-                &self.settings,
-                crate::board::Playing {
-                    id: self.port_id.clone(),
-                    name: self.port_name.clone(),
-                    gpu: self.port_gpu.clone(),
-                    playtime: previous + played,
-                    native: self.native,
-                },
-                played,
-            );
+            if !self.test {
+                crate::board::report_playtime(
+                    &self.local_root,
+                    &self.settings,
+                    crate::board::Playing {
+                        id: self.port_id.clone(),
+                        name: self.port_name.clone(),
+                        gpu: self.port_gpu.clone(),
+                        playtime: previous + played,
+                        native: self.native,
+                    },
+                    played,
+                );
+            }
         }
 
         crate::board::set_playing(None);
@@ -8155,7 +8247,10 @@ impl Waiter {
             self.progress.log(format!("Run report: {report}"));
         }
         let _ = &self.game_exe_for_retry;
-        if let Some(recipe) = crate::store::recipe_for_id(&self.catalog, &self.port_id) {
+        // The options of a test are not the player's.
+        if !self.test
+            && let Some(recipe) = crate::store::recipe_for_id(&self.catalog, &self.port_id)
+        {
             match crate::port_settings::take_menu_changes(
                 &self.local_root,
                 &self.settings,
@@ -8210,6 +8305,9 @@ impl Waiter {
                 &self.progress,
             );
         }
+        if self.test {
+            return;
+        }
         let _ = self
             .progress
             .sender()
@@ -8242,6 +8340,8 @@ pub fn stop(port_id: &str) -> Result<String, String> {
     };
     if let Some(entry) = entry {
         crate::console::mark_stopping(id);
+        // Closing the game of a test ends the whole test.
+        crate::best_settings::cancel();
         // Set before the kill: the waiter wakes the moment the game dies and must already know that
         // this was the user, not a crash. It also writes the port's final state.
         entry.stopping.store(true, Ordering::SeqCst);

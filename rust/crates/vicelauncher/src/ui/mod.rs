@@ -36,6 +36,7 @@ pub mod quick_find;
 pub mod review;
 pub mod reviews;
 pub mod save_manager;
+pub mod setup;
 pub mod share;
 pub mod state;
 pub mod toast;

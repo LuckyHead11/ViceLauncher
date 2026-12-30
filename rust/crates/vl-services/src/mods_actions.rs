@@ -1257,6 +1257,7 @@ pub fn park_mods(local_root: &Path, settings: &Settings, port_id: &str) -> Resul
 /// Puts parked mods back. Safe to call at any time while the port is not running.
 pub fn unpark_mods(local_root: &Path, settings: &Settings, port_id: &str) -> Result<(), String> {
     let layout = ModLayout::for_port(local_root, settings, port_id);
+    crate::best_settings::clear(&layout.mods_dir)?;
     let state = store::load_state(local_root, settings, port_id);
     let recorded = state.get("modsParked").and_then(Value::as_array);
     let mut candidates: Vec<PathBuf> = recorded
@@ -1297,6 +1298,17 @@ pub fn unpark_mods(local_root: &Path, settings: &Settings, port_id: &str) -> Res
         .map_err(|error| error.to_string())?;
     }
     Ok(())
+}
+
+/// The folder a port loads the graphics test from, for the ports that load programs from there.
+pub(crate) fn test_folder(
+    local_root: &Path,
+    settings: &Settings,
+    port_id: &str,
+) -> Option<PathBuf> {
+    let layout = ModLayout::for_port(local_root, settings, port_id);
+    // Darner needs its mods switched on in a file of its own first.
+    (!matches!(layout.family.as_str(), "pengvin" | "darner" | "unknown")).then_some(layout.mods_dir)
 }
 
 /// Puts mods back for every port whose last "launch without mods" was cut short.

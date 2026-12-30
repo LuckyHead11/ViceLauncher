@@ -42,7 +42,7 @@ impl Page {
             Self::Changed => "Changed by you",
             Self::All => "All options",
             Self::Presets => "Presets and reset",
-            Self::Copy => "Copy to other ports",
+            Self::Copy => "Copy and share",
         }
     }
 
@@ -54,7 +54,7 @@ impl Page {
             Self::All => "Every option this port has.",
             Self::Presets => "Keep a set of options under a name, or start over.",
             Self::Copy => {
-                "Set up one port, then give your other ports the same picture and controls."
+                "Give your other ports the same picture and controls, or send your setup to a friend."
             }
         }
     }
@@ -1320,6 +1320,11 @@ pub fn render(app: &mut LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>)
             "options-in-quality",
             1,
         ));
+        main = main.child(widgets::rise(
+            super::setup::best_card(app, port_id, &recipe, &flags, p, cx),
+            "options-in-best",
+            1,
+        ));
     }
     if let Some(index) = editions {
         main = main.child(widgets::rise(
@@ -1343,6 +1348,11 @@ pub fn render(app: &mut LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>)
             1,
         ));
     } else if !searching && page == Page::Copy {
+        main = main.child(widgets::rise(
+            super::setup::code_card(port_id, p, cx),
+            "options-in-code",
+            1,
+        ));
         main = main.child(widgets::rise(
             copy_page(app, port_id, &flags, &options, p, cx),
             "options-in-copy",

@@ -315,6 +315,10 @@ pub enum DialogAction {
         port_id: String,
         key: String,
     },
+    ReadSetupCode,
+    ApplySetup {
+        setup: vl_services::setup_code::Setup,
+    },
     SaveControllerProfile,
     NewControllerProfile,
     DeleteControllerProfile {
@@ -1090,7 +1094,10 @@ impl LauncherApp {
                 self.activity_expanded = false;
             }
         }
-        let game_active = self.tasks.keys().any(|task| task.starts_with("launch:"))
+        let game_active = self
+            .tasks
+            .keys()
+            .any(|task| task.starts_with("launch:") || task.starts_with("best:"))
             || vl_services::install::any_running();
         if self.game_active != game_active {
             self.game_active = game_active;
@@ -2238,11 +2245,18 @@ impl LauncherApp {
         self.begin_install(&pending.port_id, pending.recipe, pending.name, cx);
     }
 
+    /// A game runs, starts, or is about to: a graphics test opens it more than once.
+    pub(super) fn play_task_running(&self) -> bool {
+        vl_services::install::session_open()
+            || self
+                .tasks
+                .keys()
+                .any(|task| task.starts_with("launch:") || task.starts_with("best:"))
+    }
+
     pub fn launch_port(&mut self, port_id: &str, without_mods: bool, cx: &mut Context<Self>) {
         self.launch_menu = None;
-        if vl_services::install::session_open()
-            || self.tasks.keys().any(|task| task.starts_with("launch:"))
-        {
+        if self.play_task_running() {
             self.set_status("A port is already running. Stop it first.", true, cx);
             return;
         }
@@ -5702,6 +5716,8 @@ impl LauncherApp {
                     self.set_status(format!("{key} = {raw}"), true, cx);
                 }
             }
+            DialogAction::ReadSetupCode => self.show_setup_code(&value(0), cx),
+            DialogAction::ApplySetup { setup } => self.apply_setup_code(setup, cx),
             DialogAction::EnvVars { port_id } => {
                 let raw = dialog
                     .fields

@@ -589,7 +589,7 @@ pub(super) fn step(
 
 // ------------------------------------------------------------------ new in this version
 
-const NEWS: [(&str, &str, &str); 6] = [
+const NEWS: [(&str, &str, &str); 8] = [
     (
         "icons/monitor.svg",
         "ViceLauncher on the Mac",
@@ -604,6 +604,16 @@ const NEWS: [(&str, &str, &str); 6] = [
         "icons/sliders.svg",
         "Pages you arrange yourself",
         "Drag and resize the panels of Play and of the ports' pages, and save presets. Every port you installed can have its own layout.",
+    ),
+    (
+        "icons/star.svg",
+        "Find my best settings",
+        "Short test flights through the city pick the graphics preset that holds your frame rate. It is in a port's options.",
+    ),
+    (
+        "icons/arrow-up-right.svg",
+        "Setup codes",
+        "Send your options and mods for a port to a friend as a short code.",
     ),
     (
         "icons/refresh.svg",
@@ -831,7 +841,8 @@ pub(super) fn news_page(
     if tab == 0 {
         // Nothing reads the frames of a port on a Mac.
         let news = NEWS.iter().filter(|(_, head, _)| {
-            !(vl_services::mac::ON_MAC && *head == "Frame rates for every port")
+            !(vl_services::mac::ON_MAC
+                && ["Frame rates for every port", "Find my best settings"].contains(head))
         });
         changes = changes.child(news_columns(news.map(|(icon, head, line)| {
             div()

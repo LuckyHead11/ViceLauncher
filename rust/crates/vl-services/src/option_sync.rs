@@ -267,21 +267,31 @@ pub fn copy(
     if plan.changes.is_empty() {
         return Ok(0);
     }
-    let mut prefs = store::load_prefs(local_root, settings, to);
+    replace_options(local_root, settings, to, BACKUP, &plan.options)?;
+    Ok(plan.changes.len())
+}
+
+/// Gives a port other options and keeps the ones from before as the preset `backup`.
+pub(crate) fn replace_options(
+    local_root: &Path,
+    settings: &Settings,
+    id: &str,
+    backup: &str,
+    options: &Map<String, Value>,
+) -> Result<(), String> {
+    let mut prefs = store::load_prefs(local_root, settings, id);
     prefs
         .presets
-        .retain(|preset| preset.get("name").and_then(Value::as_str) != Some(BACKUP));
+        .retain(|preset| preset.get("name").and_then(Value::as_str) != Some(backup));
     prefs.presets.push(json!({
-        "name": BACKUP,
+        "name": backup,
         "args": prefs.args.clone(),
         "env": prefs.env.clone(),
-        "options": store::load_options(local_root, settings, to),
+        "options": store::load_options(local_root, settings, id),
     }));
     prefs.active_preset.clear();
-    store::save_prefs(local_root, settings, to, &prefs).map_err(|error| error.to_string())?;
-    store::save_options(local_root, settings, to, &plan.options)
-        .map_err(|error| error.to_string())?;
-    Ok(plan.changes.len())
+    store::save_prefs(local_root, settings, id, &prefs).map_err(|error| error.to_string())?;
+    store::save_options(local_root, settings, id, options).map_err(|error| error.to_string())
 }
 
 #[cfg(test)]

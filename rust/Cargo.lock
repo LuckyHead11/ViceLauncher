@@ -5718,10 +5718,12 @@ dependencies = [
 name = "vl-services"
 version = "3.1.0"
 dependencies = [
+ "base64 0.22.1",
  "btleplug",
  "crc32fast",
  "dbus",
  "evdev",
+ "flate2",
  "futures-util",
  "hidapi",
  "image",

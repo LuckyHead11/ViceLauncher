@@ -2,6 +2,7 @@
 
 pub mod americas;
 pub mod assets;
+pub mod best_settings;
 pub mod board;
 pub mod cache;
 pub mod carry_saves;
@@ -52,6 +53,7 @@ mod self_replace;
 pub mod selftest;
 pub mod session_shots;
 pub mod sessions;
+pub mod setup_code;
 pub mod startup;
 pub mod steam;
 pub mod store;

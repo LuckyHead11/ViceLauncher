@@ -660,6 +660,18 @@ fn page_general(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -
             p,
         ))
         .child(folder_row(
+            "SETUP CODE",
+            "From a friend".to_owned(),
+            "Sets the options and adds the mods of a friend. To make a code of your own, open a port's options, Copy and share.",
+            Some(
+                widgets::secondary_button_sized("open-setup-code", "Use a code", p, 11.5, 12.0, 5.0)
+                    .on_click(cx.listener(|this, _, window, cx| this.ask_setup_code(window, cx)))
+                    .pad_focus()
+                    .into_any_element(),
+            ),
+            p,
+        ))
+        .child(folder_row(
             "OUTPUT FOLDER",
             output,
             "Run reports, save exports and shared saves go here.",

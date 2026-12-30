@@ -19,6 +19,9 @@ zip.workspace = true
 regex.workspace = true
 sysinfo.workspace = true
 image.workspace = true
+# Both are built already, for the downloads.
+base64 = "0.22"
+flate2 = "1"
 
 [target.'cfg(windows)'.dependencies]
 crc32fast = "1"
