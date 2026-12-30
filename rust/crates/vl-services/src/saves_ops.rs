@@ -1618,7 +1618,10 @@ fn zip_name(rel: &Path) -> String {
 }
 
 fn zip_options() -> FileOptions {
-    FileOptions::default().compression_method(CompressionMethod::Deflated)
+    // A save folder can hold a file of more than 4 GB.
+    FileOptions::default()
+        .compression_method(CompressionMethod::Deflated)
+        .large_file(true)
 }
 
 fn zip_dir(folder: &Path, target: &Path) -> Result<(), String> {

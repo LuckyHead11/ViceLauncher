@@ -3966,6 +3966,7 @@ impl LauncherApp {
         let assets = self.snapshot.assets.clone();
         let mod_id = mod_id.to_owned();
         let port_id = port_id.to_owned();
+        let engine = self.engine_for_new_mods(&port_id);
         let task = format!("mod-install:{mod_id}:{port_id}");
         self.start_task(
             &task,
@@ -3980,10 +3981,57 @@ impl LauncherApp {
                     assets.as_ref(),
                     &port_id,
                     &mod_id,
+                    &engine,
                     reporter,
                 )
             },
         );
+    }
+
+    /// The version of a port that mods added now are for, from the choice beside the list.
+    fn engine_for_new_mods(&self, port_id: &str) -> String {
+        let native = self
+            .ports
+            .rows
+            .iter()
+            .find(|row| row.id.eq_ignore_ascii_case(port_id))
+            .and_then(|row| row.native);
+        let chosen = self.snapshot.settings.string(NEW_MODS_FOR).unwrap_or("");
+        match (native, chosen) {
+            (Some(_), "native" | "classic") => chosen,
+            (Some(true), "current") => "native",
+            (Some(false), "current") => "classic",
+            _ => "",
+        }
+        .to_owned()
+    }
+
+    /// Says which version of a port a mod is for.
+    pub fn set_mod_engine(
+        &mut self,
+        mod_id: &str,
+        port_id: &str,
+        engine: &str,
+        cx: &mut Context<Self>,
+    ) {
+        match vl_services::mods_actions::set_engine(
+            &self.snapshot.local_root,
+            port_id,
+            mod_id,
+            engine,
+        ) {
+            Ok(()) => {
+                for item in &mut self.mods.installed {
+                    if item.port_id.eq_ignore_ascii_case(port_id)
+                        && item.mod_id.eq_ignore_ascii_case(mod_id)
+                    {
+                        item.engine = engine.to_owned();
+                    }
+                }
+            }
+            Err(error) => self.show_info("Could not change the mod", error),
+        }
+        cx.notify();
     }
 
     pub fn remove_mod_action(&mut self, mod_id: &str, port_id: &str, cx: &mut Context<Self>) {
@@ -4111,9 +4159,9 @@ impl LauncherApp {
     ) {
         let local_root = self.snapshot.local_root.clone();
         let settings = self.snapshot.settings.clone();
-        let assets = self.snapshot.assets.clone();
         let port_id = port_id.to_owned();
         let name = name.to_owned();
+        let engine = self.engine_for_new_mods(&port_id);
         let task = format!("mod-custom:{port_id}");
         self.start_task(
             &task,
@@ -4125,10 +4173,10 @@ impl LauncherApp {
                 vl_services::mods_actions::install_custom(
                     &local_root,
                     &settings,
-                    assets.as_ref(),
                     &port_id,
                     &source,
                     &name,
+                    &engine,
                     reporter,
                 )
             },
@@ -6567,6 +6615,8 @@ impl LauncherApp {
 
 /// The setting that remembers the kind of the last controller used.
 const LAST_CONTROLLER: &str = "lastController";
+/// The version of a port that mods added next are for: "native", "classic", "current" or empty.
+pub(super) const NEW_MODS_FOR: &str = "newModsFor";
 
 /// The controller that was just connected, or had a button pressed that was up before.
 fn just_used<'a>(

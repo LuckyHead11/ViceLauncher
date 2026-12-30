@@ -191,12 +191,25 @@ impl BuildError {
         let line = line.trim();
         let slot = if line.starts_with("error:") || line.starts_with("error[") {
             &mut self.error
-        } else if line.contains("undefined reference to") || line.contains("unresolved external") {
+        } else if line.contains("undefined reference to")
+            || line.contains("unresolved external")
+            // The linker's own words; rustc only says that linking failed.
+            || (["ld.exe:", "/ld:", "ld: "].iter().any(|name| line.contains(name))
+                && !line.contains("warning"))
+        {
             &mut self.symbol
         } else {
             return;
         };
         slot.get_or_insert_with(|| line.chars().take(300).collect());
+    }
+
+    /// Visual Studio's `link.exe` is missing, or another program of that name was found.
+    #[cfg(any(target_os = "windows", test))]
+    fn needs_other_linker(&self) -> bool {
+        self.error
+            .as_deref()
+            .is_some_and(|error| error.contains("`link.exe`"))
     }
 
     fn message(&self, code: i32) -> String {
@@ -2391,8 +2404,11 @@ fn gnu_rustflags(existing: Option<&str>) -> String {
 fn prep_build_env(
     kind: &str,
     app: &Path,
+    msvc: bool,
     log: &mut InstallLog<'_>,
 ) -> Result<(BTreeMap<String, String>, bool), String> {
+    #[cfg(not(target_os = "windows"))]
+    let _ = msvc;
     let mut env = BTreeMap::new();
     let cargo = find_cargo();
     #[cfg(target_os = "windows")]
@@ -2400,7 +2416,7 @@ fn prep_build_env(
         let Some(cargo) = cargo.as_deref() else {
             return Ok((env, false));
         };
-        if has_msvc_linker() {
+        if msvc && has_msvc_linker() {
             return Ok((env, false));
         }
         ensure_gnu_toolchain(cargo, log)?;
@@ -2725,6 +2741,10 @@ fn prepare_windows_target_linux(
         "AR_x86_64_pc_windows_gnu".to_owned(),
         gcc_text.replace("-gcc", "-ar"),
     );
+    env.insert(
+        "CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUSTFLAGS".to_owned(),
+        gnu_rustflags(None),
+    );
     if let Some(tc) = &toolchain_name {
         env.insert("RUSTUP_TOOLCHAIN".to_owned(), tc.clone());
     }
@@ -2845,7 +2865,7 @@ fn prep_cargo(
                 .to_owned(),
         );
     };
-    let (mut env, _gnu) = prep_build_env("cargo", app, log)?;
+    let (mut env, _gnu) = prep_build_env("cargo", app, true, log)?;
     #[cfg(not(target_os = "windows"))]
     {
         let path = crate::proton::tool_path(None);
@@ -2905,18 +2925,38 @@ fn prep_cargo(
     log.next(1.0);
     log.progress(None, "Building with cargo");
     log.line(format!("cargo {}", argv.join(" ")));
-    let mut why = BuildError::default();
-    let code = {
+    let build = |env: &BTreeMap<String, String>, log: &mut InstallLog<'_>| {
+        let mut why = BuildError::default();
         let cancel = log.cancel.clone();
-        run_argv_streaming_cancellable(&cargo, &argv, app, &env, Some(cancel.as_ref()), |line| {
+        run_argv_streaming_cancellable(&cargo, &argv, app, env, Some(cancel.as_ref()), |line| {
             why.read(&line);
             let short: String = line.chars().take(90).collect();
             if !short.trim().is_empty() && step_of(&line).is_none() {
                 log.progress(None, short);
             }
             log.line(line);
-        })?
+        })
+        .map(|code| (code, why))
     };
+    #[allow(unused_mut)]
+    let (mut code, mut why) = build(&env, log)?;
+    // Visual Studio is there, but Rust cannot use its linker.
+    #[cfg(target_os = "windows")]
+    if code != 0 && why.needs_other_linker() {
+        log.line(
+            "Visual Studio's linker does not work here. Building with the GNU toolchain instead.",
+        );
+        let (gnu, _) = prep_build_env("cargo", app, false, log)?;
+        for (key, value) in gnu {
+            // The shader compiler's folder stays on the path.
+            let value = match env.get("PATH") {
+                Some(path) if key == "PATH" => format!("{value};{path}"),
+                _ => value,
+            };
+            env.insert(key, value);
+        }
+        (code, why) = build(&env, log)?;
+    }
     if code != 0 {
         return Err(why.message(code));
     }
@@ -2944,7 +2984,7 @@ fn prep_setup_cmd(
         if !setup.is_file() {
             return Err("Setup.cmd is missing from the source.".to_owned());
         }
-        let (env, _gnu) = prep_build_env("setup-cmd", app, log)?;
+        let (env, _gnu) = prep_build_env("setup-cmd", app, true, log)?;
         let game_exe = find_game_exe(game_dir)
             .map(|path| path.to_string_lossy().into_owned())
             .unwrap_or_default();
@@ -3179,6 +3219,10 @@ fn prep_setup_cmd(
 
 #[cfg(not(target_os = "windows"))]
 fn which_in_tool_path(name: &str) -> Option<PathBuf> {
+    // Some builds ask for a header instead of a program.
+    if name.ends_with(".h") {
+        return Some(Path::new("/usr/include").join(name)).filter(|path| path.is_file());
+    }
     let path = crate::proton::tool_path(None);
     std::env::split_paths(&path)
         .map(|folder| folder.join(name))
@@ -3311,6 +3355,13 @@ fn linux_tool_package(tool: &str, family: &str) -> Option<&'static str> {
         ),
         "ninja" => ("ninja-build", "ninja-build", "ninja", "ninja"),
         "make" => ("make", "make", "make", "make"),
+        "cmake" => ("cmake", "cmake", "cmake", "cmake"),
+        "vulkan/vulkan.h" => (
+            "vulkan-headers",
+            "libvulkan-dev",
+            "vulkan-headers",
+            "vulkan-headers",
+        ),
         "flex" => ("flex", "flex", "flex", "flex"),
         "bison" => ("bison", "bison", "bison", "bison"),
         "python3" => ("python3", "python3", "python", "python3"),
@@ -3349,6 +3400,15 @@ fn linux_recipe_list(recipe: &Recipe, key: &str) -> Vec<String> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// What a port's setup needs on this PC. `setupExtras` came with 3.1.0: launchers before it do not
+/// know those names and would refuse to install.
+#[cfg(not(target_os = "windows"))]
+fn setup_tools(recipe: &Recipe) -> Vec<String> {
+    let mut tools = linux_recipe_list(recipe, "setupTools");
+    tools.extend(linux_recipe_list(recipe, "setupExtras"));
+    tools
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -3665,7 +3725,7 @@ fn ensure_linux_pkgconfig(modules: &[String], log: &mut InstallLog<'_>) -> Resul
 
 #[cfg(not(target_os = "windows"))]
 fn ensure_linux_setup_tools(recipe: &Recipe, log: &mut InstallLog<'_>) -> Result<(), String> {
-    let tools = linux_recipe_list(recipe, "setupTools");
+    let tools = setup_tools(recipe);
     let modules = linux_recipe_list(recipe, "setupPkgConfig");
     if let Some(error) = immutable_setup_error(&tools, &modules) {
         return Err(error);
@@ -3937,7 +3997,7 @@ fn ensure_pengvin_runtime(
         "PengVIn's patched RADV is missing; running pengvin setup (builds Mesa once, can take a while)…"
             .to_owned(),
     );
-    let tools = linux_recipe_list(recipe, "setupTools");
+    let tools = setup_tools(recipe);
     let modules = linux_recipe_list(recipe, "setupPkgConfig");
     if let Some(error) = immutable_setup_error(&tools, &modules) {
         return Err(error);
@@ -5360,6 +5420,21 @@ pub fn game_content_dir(folder: &Path) -> PathBuf {
         level = level.iter().flat_map(inside).collect();
     }
     folder.to_path_buf()
+}
+
+/// Whether the first archive the game opens is in this folder.
+fn has_archives(folder: &Path) -> bool {
+    fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .any(|entry| {
+            entry
+                .file_name()
+                .eq_ignore_ascii_case("appdata0.rpf")
+                // A link whose target is gone does not count.
+                && entry.path().is_file()
+        })
 }
 
 /// Puts a new link in the place of `target`, which stays when that fails.
@@ -6827,6 +6902,11 @@ pub fn launch(
     crate::mods_actions::unpark_mods(local_root, settings, id)?;
     let recipe = crate::store::recipe_for_id(catalog, id)
         .ok_or_else(|| format!("No recipe for port '{id}' in this build."))?;
+    if let Some(native) = plays_native(local_root, settings, id, &recipe) {
+        for line in crate::mods_actions::sort_for_engine(local_root, settings, id, native)? {
+            progress.log(line);
+        }
+    }
     if let Some(own) = crate::store::own_copy(settings, id) {
         // The program's name can carry a version, which is not known here.
         let named = !own.program.to_string_lossy().contains('*');
@@ -6945,7 +7025,24 @@ pub fn launch(
         }
     }
     let port_dir = game_dir;
-    let game_dir = game_content_dir(&port_dir);
+    let mut game_dir = game_content_dir(&port_dir);
+    // The game stops at once without this file. The folder in Settings may have been chosen or
+    // completed after the port was installed.
+    if crate::store::own_copy(settings, id).is_none()
+        && !has_archives(&game_dir)
+        && settings.game_folder().is_some_and(|game| {
+            has_archives(&game_content_dir(Path::new(&crate::store::expand_env(
+                game.trim(),
+            ))))
+        })
+    {
+        progress.log("The port's game files are not complete. Linking them again.");
+        match repair_links(local_root, settings, id, &recipe, progress) {
+            Ok(done) => progress.log(done),
+            Err(error) => progress.log(format!("Could not link the game files: {error}")),
+        }
+        game_dir = game_content_dir(&port_dir);
+    }
     // An install from before this folder was looked for has PengVIn's names one level too high.
     #[cfg(not(target_os = "windows"))]
     if id.eq_ignore_ascii_case("pengvin")
@@ -7010,6 +7107,14 @@ pub fn launch(
         }
     }
 
+    match crate::port_settings::take_menu_changes(local_root, settings, id, &recipe) {
+        Ok(0) => {}
+        Ok(count) => progress.log(format!(
+            "{} from the port's own menu taken over.",
+            count_text(count, "setting")
+        )),
+        Err(error) => progress.log(format!("Could not read the port's own settings: {error}")),
+    }
     let prefs = crate::store::load_prefs(local_root, settings, id);
     let options = crate::store::load_options(local_root, settings, id);
     let cached_flags = crate::store::effective_flags(local_root, settings, id, &recipe);
@@ -7062,6 +7167,12 @@ pub fn launch(
     }
 
     let mut env = launch_env(settings, &recipe, &flags, &prefs);
+    if let Err(error) = crate::port_settings::hand_over(local_root, settings, id, &recipe, &mut env)
+    {
+        progress.log(format!(
+            "Could not write the port's own settings, so your options count for this start only: {error}"
+        ));
+    }
     // A controller the launcher stands in for would otherwise be there twice, and games tend to
     // listen to the first one.
     #[cfg(target_os = "linux")]
@@ -8044,6 +8155,23 @@ impl Waiter {
             self.progress.log(format!("Run report: {report}"));
         }
         let _ = &self.game_exe_for_retry;
+        if let Some(recipe) = crate::store::recipe_for_id(&self.catalog, &self.port_id) {
+            match crate::port_settings::take_menu_changes(
+                &self.local_root,
+                &self.settings,
+                &self.port_id,
+                &recipe,
+            ) {
+                Ok(0) => {}
+                Ok(count) => self.progress.log(format!(
+                    "{} from the port's own menu taken over.",
+                    count_text(count, "setting")
+                )),
+                Err(error) => self
+                    .progress
+                    .log(format!("Could not read the port's own settings: {error}")),
+            }
+        }
 
         sync_shared_saves(
             &self.local_root,
@@ -8917,6 +9045,26 @@ mod tests {
             why.message(101),
             "cargo exited with 101. See the log.\nerror: linking with `gcc` failed: exit code: 1\n= note: x.o: undefined reference to `IID_IUnknown'"
         );
+    }
+
+    #[test]
+    fn a_failed_link_says_what_the_linker_said() {
+        let read = |lines: &[&str]| {
+            let mut why = BuildError::default();
+            lines.iter().for_each(|line| why.read(line));
+            why
+        };
+        let why = read(&[
+            "error: linking with `gcc.exe` failed: exit code: 1",
+            "  = note: C:/mingw64/bin/ld.exe: warning: section below image base",
+            "  = note: C:/mingw64/bin/ld.exe: cannot find -lwindows: No such file or directory",
+        ]);
+        assert!(
+            why.message(101)
+                .ends_with("cannot find -lwindows: No such file or directory")
+        );
+        assert!(!why.needs_other_linker());
+        assert!(read(&["error: linker `link.exe` not found"]).needs_other_linker());
     }
 
     #[test]

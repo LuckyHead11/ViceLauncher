@@ -37,6 +37,7 @@ pub mod own_ports;
 pub mod pc_check;
 pub mod play;
 pub mod port_issues;
+mod port_settings;
 pub mod ports;
 pub mod previous;
 pub mod progress;

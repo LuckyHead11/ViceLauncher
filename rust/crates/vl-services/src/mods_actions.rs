@@ -171,12 +171,14 @@ pub fn cache_missing_banners(
     Ok(downloaded)
 }
 
+/// `engine` is the version of the port a new mod is for: "native", "classic", or empty for both.
 pub fn install(
     local_root: &Path,
     settings: &Settings,
     assets: Option<&AssetLayout>,
     port_id: &str,
     mod_id: &str,
+    engine: &str,
     progress: &Reporter,
 ) -> Result<String, String> {
     no_mac_mods()?;
@@ -576,6 +578,10 @@ pub fn install(
             }
         }
     }
+    let engine = previous_index.map_or_else(
+        || engine.to_owned(),
+        |index| installed[index].engine.clone(),
+    );
     let mut kept: Vec<InstalledEntry> = installed
         .into_iter()
         .enumerate()
@@ -598,6 +604,8 @@ pub fn install(
         file_map: map,
         hashes: BTreeMap::new(),
         kept_out_by,
+        engine,
+        waiting: false,
     });
     save_installed(local_root, &kept)?;
     added.keep();
@@ -638,10 +646,10 @@ fn no_mac_mods() -> Result<(), String> {
 pub fn install_custom(
     local_root: &Path,
     settings: &Settings,
-    _assets: Option<&AssetLayout>,
     port_id: &str,
     source: &Path,
     name: &str,
+    engine: &str,
     progress: &Reporter,
 ) -> Result<String, String> {
     no_mac_mods()?;
@@ -751,6 +759,10 @@ pub fn install_custom(
             delete_files(&layout, &installed[index], &keep);
         }
     }
+    let engine = previous_index.map_or_else(
+        || engine.to_owned(),
+        |index| installed[index].engine.clone(),
+    );
     let mut kept: Vec<InstalledEntry> = installed
         .into_iter()
         .enumerate()
@@ -771,6 +783,8 @@ pub fn install_custom(
         file_map: map,
         hashes: BTreeMap::new(),
         kept_out_by: Vec::new(),
+        engine,
+        waiting: false,
     });
     save_installed(local_root, &kept)?;
     added.keep();
@@ -914,6 +928,103 @@ pub fn set_enabled(
 ) -> Result<String, String> {
     let _guard = manifest_lock();
     must_be_closed(port_id)?;
+    let done = switch(local_root, settings, port_id, mod_id, on)?;
+    // Now it is off or on because the player said so.
+    change_entry(local_root, port_id, mod_id, |entry| entry.waiting = false)?;
+    Ok(done)
+}
+
+/// Changes one mod's entry; the caller holds the lock.
+fn change_entry(
+    local_root: &Path,
+    port_id: &str,
+    mod_id: &str,
+    change: impl Fn(&mut InstalledEntry),
+) -> Result<(), String> {
+    let mut installed = read_installed(local_root)?;
+    let before = installed.clone();
+    for entry in &mut installed {
+        if entry.port_id.eq_ignore_ascii_case(port_id) && entry.mod_id.eq_ignore_ascii_case(mod_id)
+        {
+            change(entry);
+        }
+    }
+    if installed == before {
+        return Ok(());
+    }
+    save_installed(local_root, &installed)
+}
+
+/// Says which version of the port a mod is for. The files move at the next start.
+pub fn set_engine(
+    local_root: &Path,
+    port_id: &str,
+    mod_id: &str,
+    engine: &str,
+) -> Result<(), String> {
+    let _guard = manifest_lock();
+    must_be_closed(port_id)?;
+    change_entry(local_root, port_id, mod_id, |entry| {
+        entry.engine = engine.to_owned();
+    })
+}
+
+/// Sets aside the mods that are for the port's other version and brings back those for this one.
+/// Gives back a line for each mod that moved, or could not.
+pub(crate) fn sort_for_engine(
+    local_root: &Path,
+    settings: &Settings,
+    port_id: &str,
+    native: bool,
+) -> Result<Vec<String>, String> {
+    let _guard = manifest_lock();
+    let mut lines = Vec::new();
+    for entry in read_installed(local_root)? {
+        if !entry.port_id.eq_ignore_ascii_case(port_id) {
+            continue;
+        }
+        let fits = entry.engine.is_empty() || (entry.engine == "native") == native;
+        let aside = off_dir(local_root, port_id, &entry.mod_id).is_dir();
+        // One the player switched off stays off.
+        if fits != aside || (aside && !entry.waiting) {
+            continue;
+        }
+        match switch(local_root, settings, port_id, &entry.mod_id, fits) {
+            Ok(_) => {
+                change_entry(local_root, port_id, &entry.mod_id, |entry| {
+                    entry.waiting = !fits;
+                })?;
+                lines.push(if fits {
+                    format!("{} is back; it is for this version.", entry.name)
+                } else {
+                    format!("{} is left out; it is for the other version.", entry.name)
+                });
+            }
+            Err(error) => lines.push(format!("{}: {error}", entry.name)),
+        }
+    }
+    Ok(lines)
+}
+
+/// The port's mods as (id, is it on). One that waits for the port's other version counts as on.
+pub(crate) fn switched_on(local_root: &Path, port_id: &str) -> Result<Vec<(String, bool)>, String> {
+    Ok(read_installed(local_root)?
+        .into_iter()
+        .filter(|entry| entry.port_id.eq_ignore_ascii_case(port_id))
+        .map(|entry| {
+            let on = entry.waiting || !off_dir(local_root, port_id, &entry.mod_id).is_dir();
+            (entry.mod_id, on)
+        })
+        .collect())
+}
+
+fn switch(
+    local_root: &Path,
+    settings: &Settings,
+    port_id: &str,
+    mod_id: &str,
+    on: bool,
+) -> Result<String, String> {
     let installed = read_installed(local_root)?;
     let Some(entry) = installed.iter().find(|entry| {
         entry.port_id.eq_ignore_ascii_case(port_id) && entry.mod_id.eq_ignore_ascii_case(mod_id)
@@ -1677,6 +1788,12 @@ struct InstalledEntry {
     /// Mods whose files were there first, so this one could not bring its own.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     kept_out_by: Vec<String>,
+    /// The version of the port it is for: "native", "classic", or empty for both.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    engine: String,
+    /// Set aside only because the port plays its other version.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    waiting: bool,
 }
 
 /// A mod that is switched on, with the full paths of its files.
@@ -1760,14 +1877,6 @@ fn read_installed(local_root: &Path) -> Result<Vec<InstalledEntry>, String> {
             path.display()
         )
     })
-}
-
-/// The ids of the mods on a port, on or off.
-pub(crate) fn installed_ids(local_root: &Path, port_id: &str) -> Result<Vec<String>, String> {
-    Ok(installed_files(local_root, port_id)?
-        .into_iter()
-        .map(|(id, _, _)| id)
-        .collect())
 }
 
 /// Id, name and files of every mod on a port.
@@ -3330,7 +3439,8 @@ fn ensure_vise(
         layout_version: 2,
         file_map: map,
         hashes: BTreeMap::new(),
-        kept_out_by: Vec::new(),
+        // A loader serves every mod, whichever version of the port that one is for.
+        ..InstalledEntry::default()
     });
     save_installed(local_root, &kept)?;
     added.keep();
@@ -4362,16 +4472,8 @@ mod tests {
 
         // A plain single-file custom mod.
         let loose = write(&source_dir, "Loose.asi", "loose");
-        let summary = install_custom(
-            &local,
-            &settings,
-            None,
-            "cnf",
-            &loose,
-            "Loose Mod",
-            &progress,
-        )
-        .unwrap();
+        let summary =
+            install_custom(&local, &settings, "cnf", &loose, "Loose Mod", "", &progress).unwrap();
         assert!(summary.contains("1 file added"));
         assert!(summary.contains("(custom)"));
         let layout = ModLayout::for_port(&local, &settings, "cnf");
@@ -4390,10 +4492,8 @@ mod tests {
                 ("MyMod/data/a.bin", "bin"),
             ],
         );
-        let summary = install_custom(
-            &local, &settings, None, "cnf", &zip_path, "My Mod", &progress,
-        )
-        .unwrap();
+        let summary =
+            install_custom(&local, &settings, "cnf", &zip_path, "My Mod", "", &progress).unwrap();
         assert!(summary.contains("2 files added"), "{summary}");
         assert!(layout.mods_dir.join("mod.dll").is_file());
         assert_eq!(
@@ -4426,10 +4526,8 @@ mod tests {
         // A second mod cannot overwrite files claimed by the first one.
         let other_zip = source_dir.join("Other.zip");
         make_zip(&other_zip, &[("mod.dll", "steal"), ("extra.dll", "extra")]);
-        let summary = install_custom(
-            &local, &settings, None, "cnf", &other_zip, "Other", &progress,
-        )
-        .unwrap();
+        let summary =
+            install_custom(&local, &settings, "cnf", &other_zip, "Other", "", &progress).unwrap();
         assert!(summary.contains("1 file added"), "{summary}");
         assert!(summary.contains("1 file owned by another mod"), "{summary}");
         assert_eq!(
@@ -4487,7 +4585,7 @@ mod tests {
         fs::write(mods.join("mine.ini"), "mine").unwrap();
         let zip = source.join("Pack.zip");
         make_zip(&zip, &[("a.dll", "a"), ("b.dll", "b")]);
-        install_custom(&local, &settings, None, "cnf", &zip, "Pack", &progress).unwrap_err();
+        install_custom(&local, &settings, "cnf", &zip, "Pack", "", &progress).unwrap_err();
         assert!(!mods.join("a.dll").exists());
         assert!(mods.join("mine.ini").is_file());
         assert!(read_installed(&local).unwrap().is_empty());
@@ -4503,7 +4601,7 @@ mod tests {
         let (progress, _rx) = reporter();
         let zip = source.join("Pack.zip");
         make_zip(&zip, &[("Pack/a.dll", "a"), ("Pack/data/b.bin", "b")]);
-        install_custom(&local, &settings, None, "cnf", &zip, "Pack", &progress).unwrap();
+        install_custom(&local, &settings, "cnf", &zip, "Pack", "", &progress).unwrap();
         let mods = ModLayout::for_port(&local, &settings, "cnf").mods_dir;
         let off = || ModsSnapshot::load(&local, None).installed[0].off;
         assert!(!off());
@@ -4529,6 +4627,62 @@ mod tests {
         remove(&local, &settings, "cnf", "custom-pack", &progress).unwrap();
         assert_eq!(fs::read_to_string(mods.join("a.dll")).unwrap(), "other");
         assert!(!off_dir(&local, "cnf", "custom-pack").exists());
+    }
+
+    #[test]
+    fn a_mod_for_one_version_waits_while_the_other_one_plays() {
+        let local = temp_root("engine");
+        let source = temp_root("engine-source");
+        let settings = Settings::empty();
+        let (progress, _rx) = reporter();
+        for name in ["Pack", "Other"] {
+            let zip = source.join(format!("{name}.zip"));
+            make_zip(&zip, &[(&format!("{name}.dll"), "a")]);
+            install_custom(&local, &settings, "cnf", &zip, name, "native", &progress).unwrap();
+        }
+        let mods = ModLayout::for_port(&local, &settings, "cnf").mods_dir;
+        set_enabled(&local, &settings, "cnf", "custom-other", false).unwrap();
+        let pack = || {
+            let all = ModsSnapshot::load(&local, None).installed;
+            let one = all.iter().find(|entry| entry.name == "Pack").unwrap();
+            (one.off, one.waiting)
+        };
+
+        assert_eq!(
+            sort_for_engine(&local, &settings, "cnf", false)
+                .unwrap()
+                .len(),
+            1
+        );
+        assert!(!mods.join("Pack.dll").exists());
+        assert_eq!(pack(), (false, true), "still on, it only waits");
+        assert!(
+            sort_for_engine(&local, &settings, "cnf", false)
+                .unwrap()
+                .is_empty()
+        );
+
+        // Only the one that waited comes back, not the one that was switched off by hand.
+        sort_for_engine(&local, &settings, "cnf", true).unwrap();
+        assert!(mods.join("Pack.dll").exists() && !mods.join("Other.dll").exists());
+        assert_eq!(pack(), (false, false));
+
+        // Switched off by hand while it waits, it stays off.
+        sort_for_engine(&local, &settings, "cnf", false).unwrap();
+        set_enabled(&local, &settings, "cnf", "custom-pack", false).unwrap();
+        sort_for_engine(&local, &settings, "cnf", true).unwrap();
+        assert_eq!(pack(), (true, false));
+
+        // For both versions again.
+        set_engine(&local, "cnf", "custom-pack", "").unwrap();
+        set_enabled(&local, &settings, "cnf", "custom-pack", true).unwrap();
+        assert!(
+            sort_for_engine(&local, &settings, "cnf", false)
+                .unwrap()
+                .is_empty()
+        );
+        let _ = fs::remove_dir_all(local);
+        let _ = fs::remove_dir_all(source);
     }
 
     #[test]
@@ -4655,15 +4809,32 @@ mod tests {
             Some(&layout),
             "cnf",
             "blocked-mod",
+            "",
             &progress,
         )
         .unwrap_err();
         assert_eq!(error, "Use the installer.");
-        let error =
-            install(&local, &settings, Some(&layout), "cnf", "tool", &progress).unwrap_err();
+        let error = install(
+            &local,
+            &settings,
+            Some(&layout),
+            "cnf",
+            "tool",
+            "",
+            &progress,
+        )
+        .unwrap_err();
         assert!(error.contains("not a mod that drops into a port's mods folder"));
-        let error =
-            install(&local, &settings, Some(&layout), "cnf", "nope", &progress).unwrap_err();
+        let error = install(
+            &local,
+            &settings,
+            Some(&layout),
+            "cnf",
+            "nope",
+            "",
+            &progress,
+        )
+        .unwrap_err();
         assert!(error.contains("not in the mod catalogue"));
         let error = install(
             &local,
@@ -4671,6 +4842,7 @@ mod tests {
             Some(&layout),
             "pengvin",
             "blocked-mod",
+            "",
             &progress,
         )
         .unwrap_err();
@@ -4688,6 +4860,7 @@ mod tests {
             Some(&layout),
             "cnf",
             "blocked-mod",
+            "",
             &progress,
         )
         .unwrap_err();

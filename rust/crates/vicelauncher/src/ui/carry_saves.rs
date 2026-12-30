@@ -743,6 +743,10 @@ const SINCE_3_0: [NewsGroup; 6] = [
                 "Big mods",
                 "Mods with thousands of files no longer freeze the launcher.",
             ),
+            (
+                "Mods for Native or Classic",
+                "Say which version of a port a mod is for. It waits while you play the other one.",
+            ),
         ],
     ),
     (

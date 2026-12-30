@@ -396,7 +396,7 @@ pub fn classify(exit_code: i32, output: &str) -> FailureInfo {
                     listed
                 }
             ),
-            "Check your game folder for those files (Windows Security > Protection history shows quarantined items), then use Tools > Repair game files so they are linked in. If they are missing from the game folder too, re-extract them from your download.",
+            "Check your game folder for those files (Windows Security > Protection history shows quarantined items), then open the port's page and press Tools, Repair game files, so they are linked in. If they are missing from the game folder too, re-extract them from your download.",
         );
     }
     if code != 0
@@ -435,7 +435,7 @@ pub fn classify(exit_code: i32, output: &str) -> FailureInfo {
         return port(
             "the game could not open appdata0.rpf",
             "The game stops at this place when appdata0.rpf is missing or damaged. It has to be in the same folder as game_scarlett_master.exe.",
-            "Check that appdata0.rpf is in your game folder, then use Tools > Repair game files. If it is there and this happens again, extract that file from your download once more.",
+            "Check that appdata0.rpf is in your game folder, then open the port's page and press Tools, Repair game files. If it is there and this happens again, extract that file from your download once more.",
         );
     }
     if code != 0 {

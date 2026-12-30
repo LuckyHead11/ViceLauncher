@@ -47,13 +47,7 @@ fn same(set: &ModSet, port_id: &str, name: &str) -> bool {
 
 /// The port's mods as (id, is it on).
 fn mods_of(local_root: &Path, port_id: &str) -> Result<Vec<(String, bool)>, String> {
-    Ok(mods_actions::installed_ids(local_root, port_id)?
-        .into_iter()
-        .map(|id| {
-            let on = !off_dir(local_root, port_id, &id).is_dir();
-            (id, on)
-        })
-        .collect())
+    mods_actions::switched_on(local_root, port_id)
 }
 
 /// Saves the mods that are on now under a name. A set with that name is replaced.

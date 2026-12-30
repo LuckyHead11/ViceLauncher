@@ -8,7 +8,7 @@ use gpui::{
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use super::super::actions::{DialogAction, DialogState, REPO_URL, SearchTarget};
+use super::super::actions::{DialogAction, DialogState, NEW_MODS_FOR, REPO_URL, SearchTarget};
 use super::super::app::LauncherApp;
 use super::super::art;
 use super::super::dropdown;
@@ -357,6 +357,39 @@ fn side_menu(
                         cx.notify();
                     }))
                     .pad_focus_ring(10.0),
+            );
+        }
+    }
+
+    // Tequila, Suspect and Vodka Continued come in two versions that read the same mods folder.
+    let two_versions = app.ports.rows.iter().any(|row| {
+        row.native.is_some()
+            && match app.mods_chosen_port.as_deref() {
+                Some(chosen) => row.id.eq_ignore_ascii_case(chosen),
+                None => ports.iter().any(|(id, _)| id.eq_ignore_ascii_case(&row.id)),
+            }
+    });
+    if two_versions && !mine {
+        let chosen = app.snapshot.settings.string(NEW_MODS_FOR).unwrap_or("");
+        menu = menu.child(heading("NEW MODS ARE FOR"));
+        for (value, label) in [
+            ("", "Native and Classic"),
+            ("current", "The version I play"),
+            ("native", "Native only"),
+            ("classic", "Classic only"),
+        ] {
+            menu = menu.child(
+                item(
+                    format!("mods-for-{value}"),
+                    label.to_owned(),
+                    None,
+                    None,
+                    chosen == value,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.set_setting(NEW_MODS_FOR, value.into(), cx);
+                }))
+                .pad_focus_ring(10.0),
             );
         }
     }
@@ -1225,7 +1258,14 @@ fn my_mod_row(
                 )
                 .child(
                     widgets::meta_text(
-                        if item.off {
+                        if item.waiting {
+                            let other = if item.engine == "native" {
+                                "Native"
+                            } else {
+                                "Classic"
+                            };
+                            format!("Waits until you play {other}  \u{00b7}  {detail}")
+                        } else if item.off {
                             format!("Off  \u{00b7}  {detail}")
                         } else {
                             detail
@@ -1247,6 +1287,42 @@ fn my_mod_row(
                         }),
                 ),
         );
+    let two_versions = app
+        .ports
+        .rows
+        .iter()
+        .any(|row| row.native.is_some() && row.id.eq_ignore_ascii_case(&item.port_id));
+    // The loader is there for every mod.
+    if two_versions && !locked && !item.mod_id.eq_ignore_ascii_case("vise") {
+        const VERSIONS: [(&str, &str); 3] = [
+            ("", "Native and Classic"),
+            ("native", "Native only"),
+            ("classic", "Classic only"),
+        ];
+        let now = VERSIONS
+            .iter()
+            .find(|(value, _)| *value == item.engine)
+            .map_or(VERSIONS[0].1, |(_, label)| label);
+        let (module, port) = ids();
+        row = row.child(dropdown::choice(
+            app,
+            format!("mod-version-{key}"),
+            170.0,
+            now,
+            "Which version of the port this mod is for",
+            VERSIONS
+                .iter()
+                .map(|(value, label)| ((*label).to_owned(), *value == item.engine))
+                .collect(),
+            p,
+            cx,
+            move |this, index, cx| {
+                if let Some((value, _)) = VERSIONS.get(index) {
+                    this.set_mod_engine(&module, &port, value, cx);
+                }
+            },
+        ));
+    }
     if let Some(entry) = entry {
         let id = entry.id.clone();
         row = row.child(
@@ -1302,7 +1378,7 @@ fn my_mod_row(
             .pad_focus(),
         );
     }
-    if !item.off {
+    if !item.off && !item.waiting {
         let (module, port) = ids();
         row = row.child(
             widgets::ghost_button_sized(

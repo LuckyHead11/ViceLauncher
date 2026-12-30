@@ -161,6 +161,10 @@ pub struct InstalledMod {
     pub port_id: String,
     /// Switched off: its files wait outside the port until it is switched on again.
     pub off: bool,
+    /// The version of the port it is for: "native", "classic", or empty for both.
+    pub engine: String,
+    /// Set aside because the port plays its other version. It counts as on.
+    pub waiting: bool,
 }
 
 /// One entry from `Data/mod-rules.json` as far as the catalogue pages need it.
@@ -273,8 +277,10 @@ impl ModsSnapshot {
 
         let mut installed = read_installed(&local_root.join("mods").join("installed.json"));
         for entry in &mut installed {
-            entry.off =
+            let aside =
                 crate::mods_actions::off_dir(local_root, &entry.port_id, &entry.mod_id).is_dir();
+            entry.off = aside && !entry.waiting;
+            entry.waiting &= aside;
         }
         let mut installed_ports = Vec::new();
         for entry in &installed {
@@ -578,6 +584,12 @@ fn read_installed(path: &Path) -> Vec<InstalledMod> {
                     .to_owned(),
                 port_id: port_id.to_owned(),
                 off: false,
+                engine: item
+                    .get_ci("Engine")
+                    .and_then(Json::as_str)
+                    .unwrap_or("")
+                    .to_owned(),
+                waiting: item.get_ci("Waiting").and_then(Json::as_bool) == Some(true),
             })
         })
         .collect()

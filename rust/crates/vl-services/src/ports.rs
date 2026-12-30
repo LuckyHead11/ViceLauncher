@@ -2540,6 +2540,34 @@ mod tests {
     }
 
     #[test]
+    fn tequila_is_back_for_seven_days_from_the_first_start() {
+        let temp = temp_dir("back");
+        let start = 1_800_000_000;
+        assert_eq!(back_for(&temp, start), Some(7));
+        assert_eq!(back_for(&temp, start + 6 * 86_400 + 10), Some(1));
+        assert_eq!(back_for(&temp, start + 7 * 86_400), None);
+        assert_eq!(back_for(&temp, start + 90 * 86_400), None);
+        let _ = fs::remove_dir_all(temp);
+    }
+
+    #[test]
+    fn taken_down_ports_are_found_and_malware_stays_out() {
+        let (_, catalog) = repo_layout();
+        let tracker = serde_json::json!({
+            "efforts": [
+                { "id": "gone", "name": "Gone", "repo": "someone/gone", "nuked": { "at": "2026-12-20" } },
+                { "id": "here", "name": "Here", "repo": "someone/here" },
+                { "id": "trap", "name": "Trap", "repo": "bad/trap", "nuked": { "at": "2026-12-20" } },
+            ],
+            "flagged": [{ "members": ["bad/trap"] }],
+        });
+        let community = serde_json::json!({ "builds": {} });
+        let rows = removed_ports(&tracker, &community, &IntelClaims::default(), &catalog);
+        let ids: Vec<&str> = rows.iter().map(|row| row.id.as_str()).collect();
+        assert_eq!(ids, ["gone"]);
+    }
+
+    #[test]
     fn portwatch_rows_read_workspace_state_and_ignore_extra_runners() {
         let (layout, catalog) = repo_layout();
         let temp = temp_dir("canon");
@@ -2558,7 +2586,7 @@ mod tests {
         .unwrap();
 
         let snapshot = PortsSnapshot::load(&temp, &settings, &catalog, Some(&layout));
-        assert_eq!(snapshot.rows.len(), 13 + MAC_PORTS);
+        assert_eq!(snapshot.rows.len(), 14 + MAC_PORTS);
         assert!(!snapshot.rows.iter().any(|row| row.id == "minixs"));
         assert!(!snapshot.rows.iter().any(|row| row.id == "whiskey"));
         let installed = snapshot.find("b0").unwrap();
@@ -2875,7 +2903,7 @@ mod tests {
         assert!(snapshot.find("b10").is_none());
         assert!(snapshot.find("b11").is_none());
         assert!(snapshot.find("victory-xmem").is_none());
-        assert_eq!(snapshot.rows.len(), 13 + MAC_PORTS);
+        assert_eq!(snapshot.rows.len(), 14 + MAC_PORTS);
         assert!(snapshot.find("whiskey").is_none());
         let _ = fs::remove_dir_all(temp);
     }
@@ -2937,7 +2965,7 @@ mod tests {
         assert!(!unmaintained(ours));
         let vodka = snapshot.find("vodka").expect("we list it");
         assert!(unmaintained(vodka) && vodka.notice.is_some());
-        assert_eq!(snapshot.rows.len(), 16 + MAC_PORTS);
+        assert_eq!(snapshot.rows.len(), 17 + MAC_PORTS);
         let _ = fs::remove_dir_all(temp);
     }
 
