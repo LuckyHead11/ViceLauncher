@@ -706,7 +706,7 @@ pub(in crate::ui) fn continue_body(
         .items_center()
         .child(play_group);
     // A Mac port has its options in its own app.
-    if let Some(row) = play_row.filter(|row| !row.mac_only()) {
+    if let Some(row) = play_row.filter(|row| row.installed && !row.mac_only()) {
         let options_id = row.id.clone();
         button_row = button_row.child(
             div().ml(px(8.0)).child(

@@ -106,6 +106,11 @@ pub const PANELS: &[Panel] = &[
     panel("time", "Time played", "How long, how often and when you played it.", PORT, Sketch::Bars, (3, 4, 12), (4, 5, 8)),
     panel("measured", "Measured by PortWatch", "Fit, progress, speed, graphics and memory.", PORT, Sketch::Figures, (4, 8, 12), (3, 3, 6)),
     panel("needs", "Your PC", "What the port needs next to what your PC has.", PORT, Sketch::Bars, (3, 4, 12), (3, 4, 6)),
+    panel("tests", "Tested by players", "How many people tested it for PortWatch, and how often it works or crashes.", PORT, Sketch::Figures, (4, 8, 12), (2, 3, 5)),
+    panel("reach", "How far it gets", "From starting to playing the story, as PortWatch saw it.", PORT, Sketch::List, (3, 4, 12), (4, 5, 8)),
+    panel("looks", "What looks right", "Light, water, faces and more, as testers rated them.", PORT, Sketch::Bars, (4, 8, 12), (5, 6, 8)),
+    panel("groups", "Speed by system", "What testers get with each card maker and system.", PORT, Sketch::Bars, (3, 4, 12), (4, 4, 6)),
+    panel("project", "The project", "How active and how well known it is.", PORT, Sketch::List, (3, 4, 12), (3, 4, 6)),
     panel("players", "What players say", "The rating and stars of the last week.", BOTH, Sketch::Bars, (3, 4, 12), (4, 5, 7)),
     panel("typical", "Players with your hardware", "What others with a card like yours get.", PORT, Sketch::Figures, (4, 6, 12), (3, 4, 6)),
     panel("cards", "Speed by graphics card", "What each graphics card gets, from the reviews.", PORT, Sketch::Bars, (4, 6, 12), (4, 5, 9)),
@@ -345,11 +350,11 @@ pub const PRESETS: &[Preset] = &[
         ("problems", 0, 7, 8, 5), ("copy", 8, 7, 4, 8),
         ("cards", 0, 12, 8, 5), ("about", 0, 17, 8, 5),
     ] },
-    Preset { name: "Before you install", about: "All you need to choose a port.", page: Page::Port, spots: &[
-        ("measured", 0, 0, 8, 4), ("needs", 8, 0, 4, 4),
-        ("about", 0, 4, 8, 5), ("players", 8, 4, 4, 5),
-        ("compare", 0, 9, 8, 4), ("typical", 8, 9, 4, 4),
-        ("news", 0, 13, 8, 5), ("copy", 8, 13, 4, 8),
+    Preset { name: "All of PortWatch", about: "Everything PortWatch and its testers measured.", page: Page::Port, spots: &[
+        ("measured", 0, 0, 8, 4), ("copy", 8, 0, 4, 8),
+        ("tests", 0, 4, 8, 3), ("looks", 0, 7, 8, 6),
+        ("reach", 8, 8, 4, 5), ("groups", 8, 13, 4, 4),
+        ("about", 0, 13, 8, 5), ("project", 8, 17, 4, 4),
     ] },
 ];
 

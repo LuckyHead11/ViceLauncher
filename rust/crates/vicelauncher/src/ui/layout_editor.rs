@@ -74,7 +74,12 @@ impl LauncherApp {
     /// Opens the editor for the Play page or for the page of the port that is selected.
     pub(super) fn edit_layout(&mut self, page: Page, cx: &mut Context<Self>) {
         self.leave_port_screen(cx);
-        let port = self.shell.selected_port.clone();
+        // Only installed ports have a page to arrange.
+        let port = self
+            .shell
+            .selected_port
+            .clone()
+            .filter(|id| self.ports.find(id).is_some_and(|row| row.installed));
         let mut view = LayoutView {
             target: Target::Play,
             port,
@@ -886,8 +891,8 @@ fn toolbar(
     let mut own = false;
     if page == Page::Port {
         let settings = &app.snapshot.settings;
-        let mut rows: Vec<_> = app.ports.rows.iter().collect();
-        rows.sort_by_key(|row| (!row.installed, row.name.to_lowercase()));
+        let mut rows: Vec<_> = app.ports.rows.iter().filter(|row| row.installed).collect();
+        rows.sort_by_key(|row| row.name.to_lowercase());
         let mut ids = vec![Target::Ports];
         let mut options = vec![("All ports".to_owned(), view.target == Target::Ports)];
         for row in rows {

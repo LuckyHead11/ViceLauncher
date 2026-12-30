@@ -75,6 +75,68 @@ pub struct Groundwork {
     pub proven: f64,
 }
 
+/// What PortWatch counted and its testers reported, beyond the figures every port has.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Watch {
+    pub testers: i64,
+    pub reports: i64,
+    /// Reports that came with a picture or a log.
+    pub proven: i64,
+    /// Share of the reports in which it worked, 0..1.
+    pub works: Option<f64>,
+    pub crashes_per_hour: Option<f64>,
+    /// Frame rate on PortWatch's reference PC, lowest and highest.
+    pub fps_range: Option<(f64, f64)>,
+    /// Graphics card maker or system, its frame rate and how many reports that is from.
+    pub speeds: Vec<(String, f64, i64)>,
+    /// Part of the picture, such as `water`, and how right it looks, 0..1.
+    pub features: Vec<(String, f64)>,
+    pub stars: i64,
+    pub forks: i64,
+    pub pushed_at: String,
+    /// `portwatch` when PortWatch saw it run itself.
+    pub verification: String,
+    pub proven_on: String,
+}
+
+impl Watch {
+    fn read_build(&mut self, build: &Value) {
+        let count = |key: &str| val(build, key) as i64;
+        self.testers = count("testers");
+        self.reports = count("reports");
+        self.proven = count("withEvidence");
+        self.works = number_opt(build, "worksShare");
+        self.crashes_per_hour = number_opt(build, "crashesPerHour");
+        self.fps_range = build
+            .get("refFpsRange")
+            .and_then(|range| Some((range.get(0)?.as_f64()?, range.get(1)?.as_f64()?)));
+        let object = |key: &str| build.get(key).and_then(Value::as_object);
+        self.speeds = ["byVendor", "byOs"]
+            .iter()
+            .filter_map(|key| object(key))
+            .flatten()
+            .map(|(name, at)| (name.clone(), val(at, "fps"), val(at, "reports") as i64))
+            .filter(|(_, fps, reports)| *fps > 0.0 && *reports > 0)
+            .collect();
+        self.features = object("features")
+            .into_iter()
+            .flatten()
+            .filter_map(|(name, share)| Some((name.clone(), share.as_f64()?)))
+            .collect();
+    }
+
+    fn read_project(&mut self, item: &Value) {
+        if let Some(stats) = item.get("stats") {
+            self.stars = val(stats, "stars") as i64;
+            self.forks = val(stats, "forks") as i64;
+            self.pushed_at = text(stats, "pushedAt");
+        }
+        self.verification = text(item, "verification");
+        self.proven_on = text(item, "provenOn");
+    }
+}
+
 /// Saved as it stands while PortWatch lists it, so it can be shown after it left.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
@@ -108,6 +170,7 @@ pub struct PortRow {
     pub playable: f64,
     pub groundwork: Option<Groundwork>,
     pub manual_score: Option<f64>,
+    pub watch: Watch,
     pub vram_gb: f64,
     pub ram_gb: f64,
     pub platform: String,
@@ -218,6 +281,7 @@ impl Default for PortRow {
             playable: 0.0,
             groundwork: None,
             manual_score: None,
+            watch: Watch::default(),
             vram_gb: 0.0,
             ram_gb: 0.0,
             platform: String::new(),
@@ -1552,6 +1616,7 @@ fn apply_tracker_meta(row: &mut PortRow, item: &Value, claims: &IntelClaims, met
     if !text(item, "verified").is_empty() {
         row.verified = true;
     }
+    row.watch.read_project(item);
 }
 
 /// WPF PortWatchClient.Combine: the stronger listing wins its metrics; gaps fill from the duplicate.
@@ -1581,6 +1646,9 @@ fn combine_rows(old: &mut PortRow, fresh: &PortRow) {
     }
     if old.approach.is_empty() {
         old.approach = fresh.approach.clone();
+    }
+    if fresh.watch.reports > old.watch.reports {
+        old.watch = fresh.watch.clone();
     }
     merge_gpu(old, &fresh.gpu_labels);
     old.verified = old.verified || fresh.verified;
@@ -1857,6 +1925,7 @@ fn parse_portwatch_inner(
             if let Some(item) = fallback {
                 apply_tracker_meta(&mut row, item, claims, true);
             }
+            row.watch.read_build(build);
             if let Some(gta) = build.get("gta").filter(|value| value.is_object()) {
                 apply_gta_metrics(&mut row, gta);
             }
@@ -2455,6 +2524,8 @@ mod tests {
                         "summary": "Live tracker summary.",
                         "verified": "portwatch",
                         "gpu": ["NVIDIA"],
+                        "stats": {"stars": 423, "forks": 61, "pushedAt": "2026-12-03T01:05:21Z"},
+                        "verification": "portwatch",
                         "gta": {"loads": 1, "boots": 1, "menu": 1, "world": 1, "playable": 1, "fps": 28.5, "render": 0.87, "story": 0.5, "stability": 0.9, "vramGb": 11.0, "ramGb": 14.0}
                     },
                     {"id": "nuked-one", "name": "Nuked", "repo": "x/nuked", "tier": "tracked", "nuked": {"at": "2026-12-01"}}
@@ -2475,7 +2546,11 @@ mod tests {
                         "lab": {"score": 95.0, "playable": true},
                         "gta": {"fps": 31.0, "render": 0.92, "story": 0.6, "stability": 0.95, "loads": 1, "boots": 1, "menu": 1, "world": 1, "playable": 1, "vramGb": 12.5, "ramGb": 15.0},
                         "testers": 40,
-                        "byVendor": {"NVIDIA": {"reports": 20}, "AMD": {"reports": 5}},
+                        "reports": 52,
+                        "worksShare": 0.97,
+                        "refFpsRange": [29.5, 33],
+                        "byVendor": {"NVIDIA": {"reports": 20, "fps": 32.3}, "AMD": {"reports": 5}},
+                        "features": {"water": 0.96, "sky": null},
                         "modes": {"on": {"testers": 40, "gta": {"fps": 31.0, "render": 0.92, "vramGb": 12.5, "ramGb": 15.0}, "lab": {"score": 95.0, "playable": true}}}
                     },
                     "ghost-build": {
@@ -2498,6 +2573,16 @@ mod tests {
         assert_eq!(cnf.fps, 31.0);
         assert_eq!(cnf.render, 0.92);
         assert_eq!(cnf.vram_gb, 12.5);
+        let watch = &cnf.watch;
+        assert_eq!(
+            (watch.testers, watch.reports, watch.stars, watch.works),
+            (40, 52, 423, Some(0.97))
+        );
+        assert_eq!(watch.verification, "portwatch");
+        assert_eq!(watch.fps_range, Some((29.5, 33.0)));
+        // Only what somebody measured: AMD has no frame rate, the sky no rating.
+        assert_eq!(watch.speeds, [("NVIDIA".to_owned(), 32.3, 20)]);
+        assert_eq!(watch.features, [("water".to_owned(), 0.96)]);
         assert_eq!(cnf.ram_gb, 15.0);
         assert_eq!(cnf.approach, "Compatibility layer");
         assert_eq!(cnf.summary, "Live tracker summary.");

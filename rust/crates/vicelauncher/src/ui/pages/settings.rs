@@ -1077,7 +1077,7 @@ fn page_appearance(
     let layouts = card(p)
         .child(card_title("Layout of your pages", p))
         .child(div().mt(px(4.0)).child(help(
-            "Drag the panels where you want them, make them larger or smaller, and save presets. Any port can have a layout of its own.",
+            "Drag the panels where you want them, make them larger or smaller, and save presets. Every port you installed can have a layout of its own.",
             p,
         )))
         .child(

@@ -90,7 +90,7 @@ fn mini_action(
 }
 
 /// A small button that is only a picture; what it does is in its tooltip.
-pub(in crate::ui) fn icon_action(
+fn icon_action(
     id: &'static str,
     icon: &'static str,
     label: &'static str,
@@ -2391,6 +2391,8 @@ fn render_detail(
         .contains(&row.id.trim().to_lowercase());
     let queue_pos = app.queued_install_position(&row.id);
     let mut content = div().flex().flex_col();
+    // The gear in the corner, which only installed ports have, takes this much.
+    let corner = if row.installed { 28.0 } else { 0.0 };
 
     // ---- header (BuildHeader) ----
     let mut meta_bits = vec![if row.gpu_labels.is_empty() {
@@ -2407,7 +2409,7 @@ fn render_detail(
     let mut head = div().relative().flex().flex_col().child(
         div()
             .mb(px(12.0))
-            .pr(px(126.0))
+            .pr(px(110.0 + corner))
             .flex()
             .flex_col()
             .child(
@@ -2463,8 +2465,7 @@ fn render_detail(
         super::super::art::fit_gauge(row.score.filter(|_| row.has_build()), 92.0, p)
             .absolute()
             .top(px(20.0))
-            // Leaves the corner to the gear.
-            .right(px(44.0)),
+            .right(px(28.0 + corner)),
     );
 
     // ---- notices (BuildNotice) ----
@@ -2631,7 +2632,7 @@ fn render_detail(
                 .pad_focus(),
         );
     }
-    if let Some(native) = row.native {
+    if let Some(native) = row.native.filter(|_| row.installed) {
         let id = row.id.clone();
         let about = match (native, running) {
             (_, true) => "A change counts from the next start.",
@@ -2674,7 +2675,7 @@ fn render_detail(
         .items_center()
         .child(launch_group)
         // A Mac port has its options in its own app.
-        .when(!row.mac_only(), |this| {
+        .when(row.installed && !row.mac_only(), |this| {
             this.child(
                 widgets::secondary_icon_button("port-options", "icons/sliders.svg", "Options", p)
                     .ml(px(8.0))
@@ -2691,8 +2692,10 @@ fn render_detail(
                     .pad_focus(),
             )
         });
-    primary_row = primary_row
-        .child(
+    // A failed or stopped install leaves a folder worth looking at.
+    let has_folder = row.installed || matches!(row.phase.as_str(), "Failed" | "Cancelled");
+    if row.installed || pinned {
+        primary_row = primary_row.child(
             widgets::ghost_button(
                 "port-pin",
                 if pinned {
@@ -2710,8 +2713,10 @@ fn render_detail(
                 })
             })
             .pad_focus(),
-        )
-        .child(
+        );
+    }
+    if has_folder {
+        primary_row = primary_row.child(
             widgets::ghost_icon_button("port-tools", "icons/wrench.svg", "Tools", p)
                 .ml(px(16.0))
                 .on_click({
@@ -2722,12 +2727,11 @@ fn render_detail(
                 })
                 .pad_focus(),
         );
+    }
     if launch_menu_open {
         // Deferred so later siblings in the detail panel cannot paint over the menu.
         primary_row = primary_row.child(gpui::deferred(launch_dropdown(&row.id, p, cx)));
     }
-    // A failed or stopped install leaves a folder worth looking at.
-    let has_folder = row.installed || matches!(row.phase.as_str(), "Failed" | "Cancelled");
     let mut secondary_row = div()
         .flex()
         .flex_wrap()
@@ -3113,18 +3117,14 @@ fn render_detail(
     }
 
     let width = app.window_width.get() - rail_width(app) - 48.0;
-    let layout =
-        vl_services::layout::current(&app.snapshot.settings, &Target::Port(row.id.clone()));
-    content = content.child(super::super::panels::grid(
-        app,
-        Page::Port,
-        &layout,
-        width,
-        Some(row),
-        &format!("port-{}-{anim_seq}", row.id),
-        p,
-        cx,
-    ));
+    let anim = format!("port-{}-{anim_seq}", row.id);
+    content = content.child(if row.installed {
+        let layout =
+            vl_services::layout::current(&app.snapshot.settings, &Target::Port(row.id.clone()));
+        super::super::panels::grid(app, Page::Port, &layout, width, Some(row), &anim, p, cx)
+    } else {
+        super::super::panels::before_install(app, row, width, &anim, p, cx)
+    });
 
     (head, content)
 }
@@ -3658,7 +3658,9 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                     .border_color(rgb(p.line))
                     .child(super::super::art::backdrop(&row.id, p))
                     .child(head.pl(px(24.0)).pr(px(24.0)).pt(px(24.0)).pb(px(12.0)))
-                    .child(super::super::panels::customize_gear(Page::Port, p, cx)),
+                    .when(row.installed, |head| {
+                        head.child(super::super::panels::customize_gear(Page::Port, p, cx))
+                    }),
             )
             .child(
                 div()

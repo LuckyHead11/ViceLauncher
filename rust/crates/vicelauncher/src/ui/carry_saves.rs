@@ -603,7 +603,7 @@ const NEWS: [(&str, &str, &str); 5] = [
     (
         "icons/sliders.svg",
         "Pages you arrange yourself",
-        "Drag and resize the panels of Play and of the ports' pages, and save presets. Any port can have its own layout.",
+        "Drag and resize the panels of Play and of the ports' pages, and save presets. Every port you installed can have its own layout.",
     ),
     (
         "icons/refresh.svg",
@@ -645,6 +645,10 @@ const SINCE_3_0: [NewsGroup; 6] = [
             (
                 "Ports that leave PortWatch",
                 "They stay in your list for a week, or for good if you want.",
+            ),
+            (
+                "Ports you have not installed",
+                "Their page shows what PortWatch, its testers and the reviews say, so you can choose.",
             ),
             (
                 "Is it me or the port?",

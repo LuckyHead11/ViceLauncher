@@ -90,18 +90,110 @@ pub(super) fn grid(
 /// The gear in the top right corner of a page, to the editor for that page.
 pub(super) fn customize_gear(page: Page, p: &Palette, cx: &mut Context<LauncherApp>) -> AnyElement {
     div()
+        .id("panels-customize")
+        .role(Role::Button)
+        .aria_label("Arrange this page")
         .absolute()
         .top(px(8.0))
         .right(px(8.0))
-        .child(ports::icon_action(
-            "panels-customize",
-            "icons/gear.svg",
-            "Arrange this page",
-            p,
-            cx,
-            move |this, _, cx| this.edit_layout(page, cx),
-        ))
+        .size(px(36.0))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(10.0))
+        .bg(rgb(p.accent))
+        .cursor_pointer()
+        .hover(|style| style.opacity(0.85))
+        .active(|style| style.opacity(0.7))
+        .child(
+            gpui::svg()
+                .path("icons/gear.svg")
+                .size(px(20.0))
+                .text_color(rgb(p.accent_text)),
+        )
+        .tooltip(ports::tip("Arrange this page", p))
+        .on_click(cx.listener(move |this, _, _, cx| this.edit_layout(page, cx)))
+        .pad_focus_ring(10.0)
         .into_any_element()
+}
+
+/// The page of a port that is not installed: what PortWatch, its testers and the reviews say
+/// about it, without anything that needs a copy of it. Panels with nothing to say are left out.
+pub(super) fn before_install(
+    app: &LauncherApp,
+    row: &PortRow,
+    width: f32,
+    anim: &str,
+    p: &Palette,
+    cx: &mut Context<LauncherApp>,
+) -> Div {
+    let board = app.board_id(&row.id);
+    let community = &app.play.community;
+    let shows = |id: &str| match id {
+        "tests" => row.watch.reports > 0,
+        "looks" => !row.watch.features.is_empty(),
+        "groups" => !row.watch.speeds.is_empty(),
+        "problems" => {
+            !community.reviews_of(&board).is_empty()
+                || vl_services::port_issues::available(&row.repo)
+        }
+        "players" => community
+            .week(&board, vl_services::store::now_unix())
+            .is_some(),
+        "typical" => reviews::typical_body(app, &board, p).is_some(),
+        "cards" => !community.cards(&board).is_empty(),
+        "live" => app.play.board_port(&board).is_some(),
+        _ => true,
+    };
+    // Each with the height its list may fill.
+    let main = [
+        ("measured", 0.0),
+        ("tests", 0.0),
+        ("about", 0.0),
+        ("looks", 0.0),
+        ("reviews", 380.0),
+        ("problems", 0.0),
+        ("compare", 0.0),
+    ];
+    let side = [
+        ("needs", 0.0),
+        ("reach", 0.0),
+        ("typical", 0.0),
+        ("players", 0.0),
+        ("groups", 0.0),
+        ("cards", 220.0),
+        ("live", 0.0),
+        ("project", 0.0),
+    ];
+    let mut index = 0;
+    let mut column = |ids: &[(&str, f32)], cx: &mut Context<LauncherApp>| {
+        let mut column = div().min_w(px(0.0)).flex().flex_col().gap(px(GAP));
+        for (id, height) in ids {
+            let Some(panel) = layout::find(id).filter(|_| shows(id)) else {
+                continue;
+            };
+            let (action, body) = body(app, Page::Port, panel, Some(row), *height, p, cx);
+            column = column.child(widgets::rise(
+                div()
+                    .relative()
+                    .w_full()
+                    .child(frame(panel, action, body, p)),
+                format!("panel-{id}-{anim}"),
+                index,
+            ));
+            index += 1;
+        }
+        column
+    };
+    let (main, side) = (column(&main, cx), column(&side, cx));
+    let page = div().w_full().flex().gap(px(GAP));
+    if width < NARROW {
+        page.flex_col().child(main.w_full()).child(side.w_full())
+    } else {
+        page.items_start()
+            .child(main.flex_1())
+            .child(side.flex_none().w(px((width - 2.0 * GAP) / 3.0)))
+    }
 }
 
 fn frame(panel: &Panel, action: Option<AnyElement>, body: Div, p: &Palette) -> Div {
@@ -327,6 +419,11 @@ fn body(
         "time" => (stats_link(cx), time_played(app, row, height, p)),
         "measured" => (None, ports::measured_body(app, row, p, cx)),
         "needs" => (None, needs(app, row, p)),
+        "tests" => (None, tests(row, p)),
+        "reach" => (None, reach(row, p)),
+        "looks" => (None, looks(row, p)),
+        "groups" => (None, groups(row, p)),
+        "project" => (None, project(row, p)),
         "players" => players(app, row, p, cx),
         "typical" => (
             None,
@@ -624,6 +721,180 @@ fn needs(app: &LauncherApp, row: &PortRow, p: &Palette) -> Div {
     body.when(!gpu.is_empty(), |body| {
         body.child(widgets::meta_text(gpu.to_owned(), p).mt(px(4.0)).truncate())
     })
+}
+
+fn tests(row: &PortRow, p: &Palette) -> Div {
+    let watch = &row.watch;
+    if watch.reports <= 0 {
+        return note(
+            "icons/chart.svg",
+            "Nobody has tested it for PortWatch yet.",
+            p,
+        );
+    }
+    let mut body = div()
+        .w_full()
+        .flex()
+        .flex_wrap()
+        .gap(px(16.0))
+        .child(reviews::figure(watch.testers.to_string(), "Testers", p))
+        .child(reviews::figure(watch.reports.to_string(), "Reports", p));
+    if watch.proven > 0 {
+        body = body.child(reviews::figure(watch.proven.to_string(), "With proof", p));
+    }
+    if let Some(works) = watch.works {
+        body = body.child(reviews::figure(
+            format!("{:.0}%", works * 100.0),
+            "Say it works",
+            p,
+        ));
+    }
+    if let Some(crashes) = watch.crashes_per_hour {
+        body = body.child(reviews::figure(
+            format!("{crashes:.1}"),
+            "Crashes per hour",
+            p,
+        ));
+    }
+    if let Some((low, high)) = watch.fps_range {
+        body = body.child(reviews::figure(
+            format!("{low:.0} to {high:.0}"),
+            "FPS on the test PC",
+            p,
+        ));
+    }
+    body
+}
+
+fn reach(row: &PortRow, p: &Palette) -> Div {
+    let mut body = div().w_full();
+    for (label, done) in [
+        ("Loads the game", row.loads),
+        ("Starts up", row.boots),
+        ("Reaches the menu", row.menu),
+        ("Opens the world", row.world),
+        ("Can be played", row.playable),
+    ] {
+        body = body.child(ports::version_line(
+            label,
+            if done >= 1.0 {
+                "\u{2713} yes"
+            } else if done > 0.0 {
+                "only partly"
+            } else {
+                "not yet"
+            },
+            p,
+        ));
+    }
+    let percent = |share: f64| format!("{:.0}%", share * 100.0);
+    if row.story > 0.0 {
+        body = body.child(ports::version_line("Story", percent(row.story), p));
+    }
+    // Once it can be played, the groundwork says nothing new.
+    if let Some(groundwork) = row.groundwork.filter(|_| row.playable < 1.0) {
+        for (label, share) in [
+            ("Loader", groundwork.loader),
+            ("Shaders", groundwork.shaders),
+            ("Graphics", groundwork.graphics),
+            ("Proven to work", groundwork.proven),
+        ] {
+            body = body.child(ports::version_line(label, percent(share), p));
+        }
+    }
+    body
+}
+
+const FEATURES: [(&str, &str); 11] = [
+    ("lighting", "Lighting"),
+    ("shadows", "Shadows"),
+    ("textures", "Textures"),
+    ("characters", "Characters"),
+    ("vegetation", "Plants"),
+    ("water", "Water"),
+    ("sky", "Sky"),
+    ("reflections", "Reflections"),
+    ("raytracing", "Ray tracing"),
+    ("vehicles", "Vehicles"),
+    ("hud", "Menus and map"),
+];
+
+fn looks(row: &PortRow, p: &Palette) -> Div {
+    if row.watch.features.is_empty() {
+        return note("icons/eye.svg", "Nobody has rated the picture yet.", p);
+    }
+    let mut body = div().w_full().grid().grid_cols(2).gap_x(px(24.0));
+    for (id, share) in &row.watch.features {
+        body = body.child(bar(
+            format!("panel-looks-{id}"),
+            reviews::label_of(&FEATURES, id),
+            format!("{:.0}%", share * 100.0),
+            *share as f32,
+            widgets::chart_ink(p),
+            p,
+        ));
+    }
+    body
+}
+
+fn groups(row: &PortRow, p: &Palette) -> Div {
+    let speeds = &row.watch.speeds;
+    if speeds.is_empty() {
+        return note("icons/cpu.svg", "Nobody has measured its speed yet.", p);
+    }
+    let most = speeds.iter().map(|&(_, fps, _)| fps).fold(1.0, f64::max);
+    let mut body = div().w_full();
+    for (name, fps, reports) in speeds {
+        body = body.child(bar(
+            format!("panel-groups-{name}"),
+            super::language::as_is(name.clone()),
+            format!("{fps:.0} fps, {}", vl_core::count_text(*reports, "report")),
+            (fps / most) as f32,
+            widgets::chart_ink(p),
+            p,
+        ));
+    }
+    body
+}
+
+fn project(row: &PortRow, p: &Palette) -> Div {
+    let watch = &row.watch;
+    let mut lines = Vec::new();
+    let seen = if row.verified || watch.verification == "portwatch" {
+        "PortWatch"
+    } else if watch.reports > 0 {
+        "its testers"
+    } else if watch.verification == "self-reported" {
+        "its makers only"
+    } else {
+        ""
+    };
+    if !seen.is_empty() {
+        lines.push(("Seen running by", seen.to_owned()));
+    }
+    if watch.stars > 0 {
+        lines.push(("GitHub stars", watch.stars.to_string()));
+        lines.push(("Forks", watch.forks.to_string()));
+    }
+    let changed = vl_services::ports::ago_text(&watch.pushed_at);
+    if !changed.is_empty() {
+        lines.push(("Last change", changed));
+    }
+    if !watch.proven_on.is_empty() {
+        lines.push(("Also runs", watch.proven_on.clone()));
+    }
+    if lines.is_empty() {
+        return note(
+            "icons/github.svg",
+            "PortWatch knows nothing about the project yet.",
+            p,
+        );
+    }
+    div().w_full().children(
+        lines
+            .into_iter()
+            .map(|(label, value)| ports::version_line(label, value, p)),
+    )
 }
 
 fn reviews_link(
