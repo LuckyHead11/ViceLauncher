@@ -3,7 +3,7 @@
 use crate::ui::language::ParentElement;
 use gpui::prelude::*;
 use gpui::{AnyElement, Context, Div, FontWeight, Role, SharedString, div, px, rgb};
-use vl_services::layout::{self, Layout, Page, Panel};
+use vl_services::layout::{self, Layout, Page, Panel, Placed};
 use vl_services::ports::PortRow;
 use vl_services::sessions::{self, SessionReport};
 
@@ -18,14 +18,77 @@ use super::widgets;
 
 /// Height of a row and the space between two of them.
 const ROW: f32 = 40.0;
-const GAP: f32 = 16.0;
+pub(super) const GAP: f32 = 16.0;
+/// From the top of a row to the top of the next one.
+pub(super) const PITCH: f32 = ROW + GAP;
 /// Narrower than this, the panels stand one below the other.
-const NARROW: f32 = 760.0;
+pub(super) const NARROW: f32 = 760.0;
 /// What the frame of a panel takes from its height: padding and title.
 const FRAME: f32 = 60.0;
 
 /// What stands on the right of a panel's title, and what is in the panel.
 pub(super) type Body = (Option<AnyElement>, Div);
+
+/// How wide the panels of a page are together.
+pub(super) fn width(app: &LauncherApp, page: Page) -> f32 {
+    let window = app.window_width.get();
+    match page {
+        Page::Play => (window - 88.0).min(1180.0),
+        Page::Port => window - ports::rail_width(app) - 48.0,
+    }
+}
+
+/// The height of a panel that is this many rows high.
+pub(super) fn height(rows: i32) -> f32 {
+    rows as f32 * PITCH - GAP
+}
+
+/// A panel with its frame, as high as its rows. The page and the editor both show this.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn card(
+    app: &LauncherApp,
+    page: Page,
+    panel: &'static Panel,
+    rows: i32,
+    row: Option<&PortRow>,
+    p: &Palette,
+    cx: &mut Context<LauncherApp>,
+) -> Div {
+    let high = height(rows);
+    let (action, body) = body(app, page, panel, row, high - FRAME, p, cx);
+    frame(panel, action, body, p).min_h(px(high))
+}
+
+/// The grid the panels stand on. Something invisible in each row keeps it at its height; without
+/// it, a high panel would stretch the rows of the ones beside it. `strut` makes these.
+pub(super) fn lines(rows: i32, strut: impl Fn(usize) -> Div) -> Div {
+    div()
+        .w_full()
+        .grid()
+        .grid_cols(layout::COLUMNS as u16)
+        .gap(px(GAP))
+        .children((0..rows.max(0)).map(|row| {
+            strut(row as usize)
+                .h(px(ROW))
+                .col_start(1)
+                .col_end(2)
+                .row_start(row as i16 + 1)
+                .row_end(row as i16 + 2)
+        }))
+}
+
+/// Puts something where a layout has a panel.
+pub(super) fn place(el: Div, item: &Placed) -> Div {
+    let cell = |at: i32| at as i16 + 1;
+    el.relative()
+        .min_w(px(0.0))
+        .flex()
+        .flex_col()
+        .col_start(cell(item.x))
+        .col_end(cell(item.x + item.w))
+        .row_start(cell(item.y))
+        .row_end(cell(item.y + item.h))
+}
 
 /// Every panel of a layout in its place. `row` is the port the panels are about.
 #[allow(clippy::too_many_arguments)]
@@ -43,32 +106,20 @@ pub(super) fn grid(
     let mut grid = if narrow {
         div().w_full().flex().flex_col().gap(px(GAP))
     } else {
-        div()
-            .w_full()
-            .grid()
-            .grid_cols(layout::COLUMNS as u16)
-            .gap(px(GAP))
+        lines(layout::rows(layout), |_| div())
     };
     for (index, item) in layout.iter().enumerate() {
         let Some(panel) = layout::find(item.id) else {
             continue;
         };
-        let high = item.h as f32 * (ROW + GAP) - GAP;
-        let (action, body) = body(app, page, panel, row, high - FRAME, p, cx);
-        let card = frame(panel, action, body, p).min_h(px(high));
-        let cell = |at: i32| at as i16 + 1;
-        let place = div().relative().min_w(px(0.0)).flex().flex_col();
-        let place = if narrow {
-            place.w_full()
+        let card = card(app, page, panel, item.h, row, p, cx);
+        let spot = if narrow {
+            div().relative().min_w(px(0.0)).flex().flex_col().w_full()
         } else {
-            place
-                .col_start(cell(item.x))
-                .col_end(cell(item.x + item.w))
-                .row_start(cell(item.y))
-                .row_end(cell(item.y + item.h))
+            place(div(), item)
         };
         grid = grid.child(widgets::rise(
-            place.child(card),
+            spot.child(card),
             format!("panel-{}-{anim}", item.id),
             index,
         ));

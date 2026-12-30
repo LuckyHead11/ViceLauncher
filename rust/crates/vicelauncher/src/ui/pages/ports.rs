@@ -3149,7 +3149,7 @@ fn render_detail(
         content = content.child(update_card);
     }
 
-    let width = app.window_width.get() - rail_width(app) - 48.0;
+    let width = super::super::panels::width(app, Page::Port);
     let anim = format!("port-{}-{anim_seq}", row.id);
     content = content.child(if row.installed {
         let layout =

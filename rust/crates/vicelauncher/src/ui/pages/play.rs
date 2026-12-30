@@ -1149,9 +1149,14 @@ pub(in crate::ui) fn releases_body(
     list
 }
 
+/// The colours behind the page.
+pub(in crate::ui) fn glows(p: &Palette) -> [gpui::Img; 3] {
+    [Glow::PlayViolet, Glow::PlayPink, Glow::PlayAmber].map(|glow| widgets::glow(p, glow))
+}
+
 pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> AnyElement {
     let layout = vl_services::layout::current(&app.snapshot.settings, &Target::Play);
-    let width = (app.window_width.get() - 88.0).min(1180.0);
+    let width = super::super::panels::width(app, Page::Play);
     let grid = super::super::panels::grid(
         app,
         Page::Play,
@@ -1166,9 +1171,7 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
         .relative()
         .size_full()
         .overflow_hidden()
-        .child(widgets::glow(p, Glow::PlayViolet))
-        .child(widgets::glow(p, Glow::PlayPink))
-        .child(widgets::glow(p, Glow::PlayAmber))
+        .children(glows(p))
         .child(
             div()
                 .id("play-scroll")
