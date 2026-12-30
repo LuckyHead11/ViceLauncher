@@ -496,20 +496,28 @@ pub(in crate::ui) fn try_body(
     list
 }
 
-/// The port on top of the page: the last played, else the installed or listed one that fits best.
 pub(in crate::ui) fn shown_port(app: &LauncherApp) -> Option<&PortRow> {
+    let settings = &app.snapshot.settings;
+    top_port(
+        &app.ports.rows,
+        settings.favorite_port(),
+        &settings.recent_ports(),
+    )
+}
+
+/// The port on top of the page: the pinned one, else the last played, else the installed or listed
+/// one that fits best.
+fn top_port<'a>(rows: &'a [PortRow], pinned: Option<&str>, recent: &[&str]) -> Option<&'a PortRow> {
+    let find = |id: &str| rows.iter().find(|row| row.id.eq_ignore_ascii_case(id));
     let best = |installed: bool| {
-        app.ports
-            .rows
-            .iter()
+        rows.iter()
             .filter(|row| row.installed || !(installed || row.taken_down))
             .max_by_key(|row| row.score.unwrap_or(0))
     };
-    app.snapshot
-        .settings
-        .recent_ports()
-        .iter()
-        .find_map(|id| app.ports.find(id))
+    pinned
+        .and_then(find)
+        .filter(|row| row.installed)
+        .or_else(|| recent.iter().find_map(|id| find(id)))
         .or_else(|| best(true))
         .or_else(|| best(false))
 }
@@ -547,7 +555,14 @@ pub(in crate::ui) fn continue_body(
             let is_recent = recent
                 .first()
                 .is_some_and(|first| first.eq_ignore_ascii_case(&row.id));
-            let eyebrow = if is_recent {
+            let is_pinned = app
+                .snapshot
+                .settings
+                .favorite_port()
+                .is_some_and(|id| id.eq_ignore_ascii_case(&row.id));
+            let eyebrow = if is_pinned {
+                "PINNED"
+            } else if is_recent {
                 "LAST PLAYED"
             } else if row.installed {
                 "READY TO PLAY"
@@ -1209,6 +1224,23 @@ mod tests {
             recipe: Some(vl_core::recipe::Recipe::default()),
             ..PortRow::default()
         }
+    }
+
+    #[test]
+    fn a_pinned_port_is_on_top_until_it_is_uninstalled() {
+        let mut rows = [
+            port("best", true, 99, 1.0, None),
+            port("pinned", true, 1, 1.0, None),
+            port("recent", true, 1, 1.0, Some("2026-12-24T10:00:00Z")),
+        ];
+        let top = |rows: &[PortRow], pin, recent: &[&str]| {
+            top_port(rows, pin, recent).map(|row| row.id.clone())
+        };
+        assert_eq!(top(&rows, Some("PINNED"), &["recent"]).unwrap(), "pinned");
+        assert_eq!(top(&rows, None, &["recent"]).unwrap(), "recent");
+        assert_eq!(top(&rows, None, &[]).unwrap(), "best");
+        rows[1].installed = false;
+        assert_eq!(top(&rows, Some("pinned"), &["recent"]).unwrap(), "recent");
     }
 
     #[test]

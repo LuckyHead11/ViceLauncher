@@ -1777,6 +1777,7 @@
     "Suggestions appear once the list of ports arrives.": "Предложения появятся, когда загрузится список портов.",
     "You have every port that can be installed from here.": "У вас есть все порты, доступные для установки.",
     "{reason}   ·   fit {score}": "{reason}   ·   оценка {score}",
+    "PINNED": "ЗАКРЕПЛЁН",
     "LAST PLAYED": "ПОСЛЕДНИЙ",
     "READY TO PLAY": "ГОТОВ К ИГРЕ",
     "RECOMMENDED FOR YOUR PC": "РЕКОМЕНДУЕТСЯ ДЛЯ ВАШЕГО ПК",

@@ -1777,6 +1777,7 @@
     "Suggestions appear once the list of ports arrives.": "As sugestões aparecem quando a lista de ports chegar.",
     "You have every port that can be installed from here.": "Você tem todos os ports que podem ser instalados aqui.",
     "{reason}   ·   fit {score}": "{reason}   ·   compatibilidade {score}",
+    "PINNED": "FIXADO",
     "LAST PLAYED": "JOGADO POR ÚLTIMO",
     "READY TO PLAY": "PRONTO PARA JOGAR",
     "RECOMMENDED FOR YOUR PC": "RECOMENDADO PARA SEU PC",

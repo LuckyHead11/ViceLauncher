@@ -1777,6 +1777,7 @@
     "Suggestions appear once the list of ports arrives.": "移植版列表加载完成后会显示推荐。",
     "You have every port that can be installed from here.": "此处可安装的移植版均已安装。",
     "{reason}   ·   fit {score}": "{reason}   ·   适配度 {score}",
+    "PINNED": "已固定",
     "LAST PLAYED": "最近游玩",
     "READY TO PLAY": "准备就绪",
     "RECOMMENDED FOR YOUR PC": "为你的电脑推荐",
