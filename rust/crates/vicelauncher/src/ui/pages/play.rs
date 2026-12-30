@@ -393,7 +393,7 @@ pub(in crate::ui) fn ports_body(
     p: &Palette,
     cx: &mut Context<LauncherApp>,
 ) -> Div {
-    let mine = my_ports(&app.ports.rows, shown_port(app).map(|row| row.id.as_str()));
+    let mine = other_ports(app);
     let fits = ((height / 56.0) as usize).clamp(1, PORT_BUTTONS.len());
     let mut list = div().w_full().flex().flex_col().gap(px(4.0));
     for (row, button_id) in mine.iter().take(fits).zip(PORT_BUTTONS) {
@@ -444,20 +444,29 @@ pub(in crate::ui) fn ports_body(
     })
 }
 
-pub(in crate::ui) fn try_body(
-    app: &LauncherApp,
-    p: &Palette,
-    cx: &mut Context<LauncherApp>,
-) -> Div {
+/// The installed ports besides the one on top.
+pub(in crate::ui) fn other_ports(app: &LauncherApp) -> Vec<&PortRow> {
+    my_ports(&app.ports.rows, shown_port(app).map(|row| row.id.as_str()))
+}
+
+pub(in crate::ui) fn worth_trying(app: &LauncherApp) -> Vec<(&'static str, &PortRow)> {
     let now = vl_services::store::now_unix();
     let shown = shown_port(app).map(|row| row.id.as_str());
-    let picks = suggestions(&app.ports.rows, shown, |id| {
+    suggestions(&app.ports.rows, shown, |id| {
         app.play
             .community
             .week(&app.board_id(id), now)
             .filter(|week| week.count >= 5)
             .map(|week| week.verdict)
-    });
+    })
+}
+
+pub(in crate::ui) fn try_body(
+    app: &LauncherApp,
+    p: &Palette,
+    cx: &mut Context<LauncherApp>,
+) -> Div {
+    let picks = worth_trying(app);
     if picks.is_empty() {
         return meta(
             if app.ports.rows.is_empty() {
@@ -1173,7 +1182,7 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                         .justify_center()
                         .px(px(44.0))
                         // Below the button to arrange the page.
-                        .pt(px(64.0))
+                        .pt(px(56.0))
                         .pb(px(24.0))
                         .child(div().w_full().max_w(px(1180.0)).child(grid)),
                 ),

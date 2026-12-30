@@ -96,7 +96,7 @@ impl OptionsView {
     }
 }
 
-fn is_changed(options: &Map<String, Value>, key: &str) -> bool {
+pub(super) fn is_changed(options: &Map<String, Value>, key: &str) -> bool {
     let value_key = format!("{key}:value");
     options
         .keys()

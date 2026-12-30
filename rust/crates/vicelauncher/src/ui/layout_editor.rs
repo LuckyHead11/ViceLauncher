@@ -10,22 +10,26 @@ use std::time::Duration;
 use gpui::prelude::*;
 use gpui::{
     Animation, AnimationExt, AnyElement, Bounds, Context, CursorStyle, Div, FontWeight,
-    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, PathBuilder, Pixels, Point, Role,
-    ScrollHandle, SharedString, Stateful, canvas, div, point, px, relative, rgb, svg,
+    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point, Role, ScrollHandle,
+    SharedString, Stateful, canvas, div, point, px, relative, rgb, svg,
 };
 use serde_json::Value;
-use vl_services::layout::{self, Change, Layout, Page, Panel, Placed, Sketch, Target};
+use vl_services::layout::{self, Change, Layout, Page, Panel, Placed, Target};
+use vl_services::ports::PortRow;
 
 use super::actions::{DialogAction, DialogState};
 use super::app::LauncherApp;
+use super::glance::{self, Glance};
 use super::pad::PadFocusExt;
 use super::palette::Palette;
 use super::{dropdown, pages, port_screen, widgets};
 
 /// Height of one row of the small copy.
-const ROW: f32 = 30.0;
-const SIDE: f32 = 272.0;
+const ROW: f32 = 40.0;
+const SIDE: f32 = 320.0;
 const UNDO_LIMIT: usize = 50;
+
+type Glances = HashMap<&'static str, Glance>;
 
 /// A panel under the pointer, being moved or resized.
 #[derive(Clone)]
@@ -60,6 +64,12 @@ pub struct LayoutView {
     /// Where each panel was before the last change, so it glides from there.
     before: HashMap<&'static str, Placed>,
     seq: usize,
+    /// What the cards show, read when a page is picked.
+    glances: Rc<Glances>,
+    /// The list on the left shows the presets.
+    presets: bool,
+    /// The finished page is shown instead of the editor.
+    preview: bool,
 }
 
 /// One way the selected panel can change.
@@ -90,11 +100,49 @@ impl LauncherApp {
             scroll: ScrollHandle::new(),
             before: HashMap::new(),
             seq: 0,
+            glances: Rc::default(),
+            presets: false,
+            preview: false,
         };
         if page == Page::Port {
             view.target = self.port_target(view.port.as_deref());
         }
         self.layout_view = Some(view);
+        self.read_glances();
+        cx.notify();
+    }
+
+    /// The port the panels of the edited page are about.
+    fn layout_row(&self, view: &LayoutView) -> Option<&PortRow> {
+        match &view.target {
+            Target::Play => pages::play::shown_port(self),
+            Target::Port(id) => self.ports.find(id),
+            Target::Ports => view
+                .port
+                .as_deref()
+                .and_then(|id| self.ports.find(id))
+                .or_else(|| self.ports.rows.iter().find(|row| row.installed)),
+        }
+    }
+
+    fn read_glances(&mut self) {
+        let Some(view) = &self.layout_view else {
+            return;
+        };
+        let read = glance::all(self, view.target.page(), self.layout_row(view));
+        if let Some(view) = self.layout_view.as_mut() {
+            view.glances = Rc::new(read);
+        }
+    }
+
+    fn toggle_layout_preview(&mut self, cx: &mut Context<Self>) {
+        if let Some(view) = self.layout_view.as_mut() {
+            view.preview = !view.preview;
+            view.hold = None;
+            view.before.clear();
+        }
+        self.open_dropdown = None;
+        super::pad::reset_focus();
         cx.notify();
     }
 
@@ -147,6 +195,7 @@ impl LauncherApp {
             view.selected = None;
             view.glide_from(&shown);
             self.set_setting(layout::KEY, value, cx);
+            self.read_glances();
         }
     }
 
@@ -160,6 +209,7 @@ impl LauncherApp {
             view.hold = None;
             view.before.clear();
         }
+        self.read_glances();
         cx.notify();
     }
 
@@ -216,6 +266,13 @@ impl LauncherApp {
             return false;
         };
         let keys = &event.keystroke;
+        if view.preview {
+            if keys.key == "escape" {
+                self.toggle_layout_preview(cx);
+                return true;
+            }
+            return false;
+        }
         if keys.key == "escape" && (view.hold.take().is_some() || view.selected.take().is_some()) {
             cx.notify();
             return true;
@@ -400,95 +457,6 @@ impl LayoutView {
     }
 }
 
-fn tiny(
-    id: impl Into<SharedString>,
-    label: &'static str,
-    about: &'static str,
-    p: &Palette,
-) -> Stateful<Div> {
-    widgets::secondary_button_sized(id, label, p, 13.0, 10.0, 4.0)
-        .flex_none()
-        .aria_label(about)
-        .tooltip(pages::ports::tip(about, p))
-}
-
-/// A rough picture of what a panel holds.
-fn sketch(kind: Sketch, p: &Palette) -> Div {
-    let ink = widgets::with_alpha(p.muted, 0x55);
-    let area = div().w_full().flex_1().min_h(px(0.0)).overflow_hidden();
-    let line = |share: f32| div().h(px(4.0)).w(relative(share)).rounded(px(2.0)).bg(ink);
-    match kind {
-        Sketch::Line => area.child(
-            canvas(
-                |_, _, _| {},
-                move |bounds, (), window, _| {
-                    let mut path = PathBuilder::stroke(px(1.5));
-                    for (index, y) in [0.7, 0.4, 0.55, 0.2, 0.45, 0.3, 0.5].iter().enumerate() {
-                        let at = bounds.origin
-                            + point(
-                                bounds.size.width * (index as f32 / 6.0),
-                                bounds.size.height * *y,
-                            );
-                        if index == 0 {
-                            path.move_to(at);
-                        } else {
-                            path.line_to(at);
-                        }
-                    }
-                    if let Ok(path) = path.build() {
-                        window.paint_path(path, ink);
-                    }
-                },
-            )
-            .size_full(),
-        ),
-        Sketch::Bars => {
-            area.flex()
-                .items_end()
-                .gap(px(4.0))
-                .children([0.4, 0.75, 0.5, 1.0, 0.65, 0.85].map(|high: f32| {
-                    div()
-                        .flex_1()
-                        .max_w(px(18.0))
-                        .h(relative(high))
-                        .rounded(px(2.0))
-                        .bg(ink)
-                }))
-        }
-        Sketch::Figures => area.flex().gap(px(16.0)).children([0, 1, 2].map(|_| {
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(4.0))
-                .child(div().w(px(28.0)).h(px(10.0)).rounded(px(2.0)).bg(ink))
-                .child(div().w(px(20.0)).h(px(4.0)).rounded(px(2.0)).bg(ink))
-        })),
-        Sketch::List => area
-            .flex()
-            .flex_col()
-            .gap(px(8.0))
-            .children([0.9, 0.7, 0.85, 0.6, 0.8].map(line)),
-        Sketch::Text => area
-            .flex()
-            .flex_col()
-            .gap(px(5.0))
-            .children([1.0, 0.95, 1.0, 0.6].map(line)),
-        Sketch::Play => area
-            .flex()
-            .flex_col()
-            .gap(px(8.0))
-            .child(line(0.5))
-            .child(
-                div()
-                    .w(px(64.0))
-                    .h(px(18.0))
-                    .rounded(px(5.0))
-                    .bg(rgb(p.accent)),
-            )
-            .child(line(0.8)),
-    }
-}
-
 /// Puts a tile at a place of the grid, which may lie between two cells while it glides.
 fn placed<E: Styled>(el: E, x: f32, y: f32, w: f32, h: f32) -> E {
     let columns = layout::COLUMNS as f32;
@@ -496,6 +464,41 @@ fn placed<E: Styled>(el: E, x: f32, y: f32, w: f32, h: f32) -> E {
         .top(px(y * ROW))
         .w(relative(w / columns))
         .h(px(h * ROW))
+}
+
+/// A panel in small: its name and what it says right now.
+fn face(panel: &Panel, rows: i32, glances: &Glances, p: &Palette) -> Div {
+    // The gap around it, its edge and padding.
+    let inside = rows as f32 * ROW - 8.0 - 2.0 - 20.0;
+    // The Play button speaks for itself.
+    let named = panel.id != "continue";
+    let title = if named { 22.0 } else { 0.0 };
+    widgets::panel_card(p, 12.0)
+        .size_full()
+        .overflow_hidden()
+        .px(px(12.0))
+        .py(px(10.0))
+        .flex()
+        .flex_col()
+        .when(named, |card| {
+            card.child(
+                div()
+                    .flex_none()
+                    .mb(px(6.0))
+                    .pr(px(16.0))
+                    .truncate()
+                    .text_size(px(11.0))
+                    .line_height(px(16.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(p.muted))
+                    .child(panel.name),
+            )
+        })
+        .children(
+            glances
+                .get(panel.id)
+                .map(|glance| glance::draw(glance, inside - title, p)),
+        )
 }
 
 fn tile(
@@ -507,61 +510,42 @@ fn tile(
 ) -> AnyElement {
     let held = view.hold.as_ref().filter(|hold| hold.id == item.id);
     let on = view.selected == Some(item.id);
-    let card = div()
+    let card = face(panel, item.h, &view.glances, p)
         .id(SharedString::from(format!("layout-tile-{}", item.id)))
+        .group("layout-tile")
         .role(Role::Button)
         .aria_label(panel.name)
         .relative()
-        .size_full()
-        .overflow_hidden()
-        .rounded(px(10.0))
-        .bg(rgb(p.panel))
-        .border_1()
-        .border_color(rgb(if on { p.accent } else { p.line }))
+        .when(on, |card| card.border_color(rgb(p.accent)))
         .cursor(if held.is_some() {
             CursorStyle::ClosedHand
         } else {
             CursorStyle::OpenHand
         })
         .hover(|style| style.border_color(rgb(p.accent)))
-        .px(px(10.0))
-        .py(px(7.0))
-        .flex()
-        .flex_col()
-        .gap(px(6.0))
-        .child(
-            div()
-                .flex_none()
-                .pr(px(16.0))
-                .truncate()
-                .text_size(px(11.0))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(rgb(p.text))
-                .child(panel.name),
-        )
-        .child(sketch(panel.sketch, p))
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(move |this, event: &MouseDownEvent, _, cx| {
                 this.hold_panel(panel, false, event, cx);
             }),
         )
-        .pad_focus_ring(10.0)
+        .pad_focus_ring(12.0)
         .when(on, |card| {
             let id = item.id;
             card.child(
                 div()
                     .id("layout-tile-remove")
                     .absolute()
-                    .top(px(3.0))
-                    .right(px(3.0))
-                    .size(px(20.0))
+                    .top(px(6.0))
+                    .right(px(6.0))
+                    .size(px(22.0))
                     .flex()
                     .items_center()
                     .justify_center()
-                    .rounded(px(5.0))
+                    .rounded(px(6.0))
+                    .bg(rgb(p.panel2))
                     .cursor_pointer()
-                    .hover(|style| style.bg(rgb(p.panel2)))
+                    .hover(|style| style.bg(rgb(p.line)))
                     .tooltip(pages::ports::tip("Take it off the page", p))
                     .on_mouse_down(
                         MouseButton::Left,
@@ -577,7 +561,7 @@ fn tile(
                         svg()
                             .path("icons/win-close.svg")
                             .size(px(9.0))
-                            .text_color(rgb(p.muted)),
+                            .text_color(rgb(p.text)),
                     ),
             )
         })
@@ -588,7 +572,7 @@ fn tile(
                     .absolute()
                     .bottom(px(0.0))
                     .right(px(0.0))
-                    .size(px(20.0))
+                    .size(px(24.0))
                     .cursor(CursorStyle::ResizeUpLeftDownRight)
                     .on_mouse_down(
                         MouseButton::Left,
@@ -600,13 +584,18 @@ fn tile(
                     .child(
                         div()
                             .absolute()
-                            .bottom(px(4.0))
-                            .right(px(4.0))
-                            .size(px(8.0))
+                            .bottom(px(5.0))
+                            .right(px(5.0))
+                            .size(px(9.0))
                             .border_b_2()
                             .border_r_2()
-                            .rounded_br(px(3.0))
-                            .border_color(rgb(if on { p.accent } else { p.muted })),
+                            .rounded_br(px(4.0))
+                            .border_color(if on {
+                                rgb(p.accent)
+                            } else {
+                                widgets::with_alpha(p.muted, 0x66)
+                            })
+                            .group_hover("layout-tile", |style| style.border_color(rgb(p.accent))),
                     ),
             )
         });
@@ -652,29 +641,9 @@ fn floating(view: &LayoutView, p: &Palette) -> Option<(AnyElement, Option<AnyEle
                 .h(px(hold.size.1 as f32 * ROW))
                 .p(px(4.0))
                 .child(
-                    div()
-                        .size_full()
-                        .overflow_hidden()
-                        .rounded(px(10.0))
-                        .bg(rgb(p.panel))
-                        .map(|card| widgets::floating(card, p))
-                        .border_1()
+                    widgets::floating(face(panel, hold.size.1, &view.glances, p), p)
                         .border_color(rgb(p.accent))
-                        .px(px(10.0))
-                        .py(px(7.0))
-                        .flex()
-                        .flex_col()
-                        .gap(px(6.0))
-                        .cursor(CursorStyle::ClosedHand)
-                        .child(
-                            div()
-                                .truncate()
-                                .text_size(px(11.0))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(rgb(p.text))
-                                .child(panel.name),
-                        )
-                        .child(sketch(panel.sketch, p)),
+                        .cursor(CursorStyle::ClosedHand),
                 ),
         ),
     )
@@ -694,7 +663,7 @@ fn floating(view: &LayoutView, p: &Palette) -> Option<(AnyElement, Option<AnyEle
             .child(
                 div()
                     .size_full()
-                    .rounded(px(10.0))
+                    .rounded(px(12.0))
                     .border_1()
                     .border_dashed()
                     .border_color(rgb(p.accent))
@@ -715,8 +684,16 @@ fn preset_card(
 ) -> Stateful<Div> {
     let rows = layout::rows(layout).max(1) as f32;
     let columns = layout::COLUMNS as f32;
-    let mut picture = div().relative().w_full().h(px(64.0));
+    let mut picture = div().relative().w_full().h(px(84.0));
     for item in layout {
+        // The Play button and the charts stand out, like on the page.
+        let color = match item.id {
+            "continue" => widgets::with_alpha(p.accent, 0xC0),
+            "week" | "last_session" | "speed" | "board" | "time" | "most" | "cards" => {
+                widgets::with_alpha(widgets::chart_ink(p), 0x80)
+            }
+            _ => widgets::with_alpha(p.muted, 0x44),
+        };
         picture = picture.child(
             div()
                 .absolute()
@@ -724,36 +701,23 @@ fn preset_card(
                 .top(relative(item.y as f32 / rows))
                 .w(relative(item.w as f32 / columns))
                 .h(relative(item.h as f32 / rows))
-                .p(px(1.0))
-                .child(
-                    div()
-                        .size_full()
-                        .rounded(px(2.0))
-                        .bg(if item.id == "continue" {
-                            widgets::with_alpha(p.accent, 0xB0)
-                        } else {
-                            widgets::with_alpha(p.muted, 0x55)
-                        }),
-                ),
+                .p(px(1.5))
+                .child(div().size_full().rounded(px(3.0)).bg(color)),
         );
     }
-    div()
+    widgets::panel_card(p, 12.0)
         .id(SharedString::from(id))
         .role(Role::Button)
         .cursor_pointer()
         .relative()
-        .flex_none()
-        .w(px(128.0))
-        .p(px(8.0))
-        .rounded(px(10.0))
-        .bg(rgb(p.panel))
-        .border_1()
-        .border_color(rgb(if on { p.accent } else { p.line }))
+        .min_w(px(0.0))
+        .p(px(10.0))
+        .when(on, |card| card.border_color(rgb(p.accent)))
         .hover(|style| style.border_color(rgb(p.accent)))
         .child(picture)
         .child(
             div()
-                .mt(px(6.0))
+                .mt(px(8.0))
                 .flex()
                 .items_center()
                 .gap(px(4.0))
@@ -779,14 +743,10 @@ fn presets(
     p: &Palette,
     cx: &mut Context<LauncherApp>,
 ) -> Div {
-    let mut row = div()
-        .id("layout-presets")
-        .flex()
-        .gap(px(8.0))
-        .overflow_x_scroll();
+    let mut cards = div().w_full().grid().grid_cols(2).gap(px(8.0));
     for (index, preset) in layout::presets(page).enumerate() {
         let made = preset.layout();
-        row = row.child(
+        cards = cards.child(
             preset_card(
                 format!("layout-preset-{index}"),
                 preset.name.into_any_element(),
@@ -797,7 +757,7 @@ fn presets(
             .aria_label(preset.name)
             .tooltip(pages::ports::tip(preset.about, p))
             .on_click(cx.listener(move |this, _, _, cx| this.save_layout(Some(&made), cx)))
-            .pad_focus_ring(10.0),
+            .pad_focus_ring(12.0),
         );
     }
     for (index, (name, made)) in layout::own_presets(&app.snapshot.settings, page)
@@ -805,7 +765,7 @@ fn presets(
         .enumerate()
     {
         let gone = name.clone();
-        row = row.child(
+        cards = cards.child(
             preset_card(
                 format!("layout-own-{index}"),
                 super::language::as_is(name.clone()).into_any_element(),
@@ -815,7 +775,7 @@ fn presets(
             )
             .aria_label(name)
             .on_click(cx.listener(move |this, _, _, cx| this.save_layout(Some(&made), cx)))
-            .pad_focus_ring(10.0)
+            .pad_focus_ring(12.0)
             .child(
                 div()
                     .id(SharedString::from(format!("layout-own-delete-{index}")))
@@ -829,14 +789,14 @@ fn presets(
                     .items_center()
                     .justify_center()
                     .rounded(px(6.0))
-                    .bg(rgb(p.panel))
-                    .hover(|style| style.bg(rgb(p.panel2)))
+                    .bg(rgb(p.panel2))
+                    .hover(|style| style.bg(rgb(p.line)))
                     .tooltip(pages::ports::tip("Delete this preset", p))
                     .child(
                         svg()
                             .path("icons/trash.svg")
                             .size(px(12.0))
-                            .text_color(rgb(p.muted)),
+                            .text_color(rgb(p.text)),
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
@@ -848,15 +808,29 @@ fn presets(
         );
     }
     div()
-        .flex_none()
+        .w_full()
         .flex()
         .flex_col()
-        .gap(px(8.0))
-        .child(widgets::eyebrow("PRESETS", p))
-        .child(row)
+        .gap(px(12.0))
+        .child(cards)
+        .child(
+            widgets::secondary_icon_button("layout-save", "icons/save.svg", "Save as preset", p)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.queue_dialog(DialogState::prompt(
+                        "Save as preset",
+                        "It keeps which panels are on the page, where they are and how large.",
+                        &["Name"],
+                        &[""],
+                        "Save",
+                        DialogAction::SaveLayoutPreset,
+                    ));
+                    cx.notify();
+                }))
+                .pad_focus(),
+        )
 }
 
-/// Whose page it is, and what can be done with it as a whole.
+/// Whose page it is.
 fn toolbar(
     app: &LauncherApp,
     view: &LayoutView,
@@ -942,17 +916,10 @@ fn toolbar(
         }
     }
     let single = matches!(view.target, Target::Port(_));
-    let undo = widgets::secondary_button("layout-undo", "Undo", p);
     bar.child(div().flex_1())
-        .child(if view.undo.is_empty() {
-            widgets::disabled(undo)
-        } else {
-            undo.on_click(cx.listener(|this, _, _, cx| this.undo_layout(cx)))
-                .pad_focus()
-        })
-        .when(!single || own, |bar| {
+        .when((!single || own) && !view.preview, |bar| {
             bar.child(
-                widgets::secondary_button(
+                widgets::ghost_button_sized(
                     "layout-reset",
                     if single {
                         "Use the one for all ports"
@@ -960,128 +927,276 @@ fn toolbar(
                         "Back to standard"
                     },
                     p,
+                    13.0,
+                    12.0,
+                    6.0,
                 )
                 .on_click(cx.listener(|this, _, _, cx| this.save_layout(None, cx)))
                 .pad_focus(),
             )
         })
+}
+
+/// Undo and the way to the finished page and back.
+fn head_buttons(view: &LayoutView, p: &Palette, cx: &mut Context<LauncherApp>) -> Div {
+    let undo = widgets::secondary_button("layout-undo", "Undo", p);
+    let (icon, label) = if view.preview {
+        ("icons/sliders.svg", "Back to editing")
+    } else {
+        ("icons/eye.svg", "Preview")
+    };
+    div()
+        .flex_none()
+        .flex()
+        .gap(px(8.0))
+        .when(!view.preview, |row| {
+            row.child(if view.undo.is_empty() {
+                widgets::disabled(undo)
+            } else {
+                undo.on_click(cx.listener(|this, _, _, cx| this.undo_layout(cx)))
+                    .pad_focus()
+            })
+        })
         .child(
-            widgets::secondary_icon_button("layout-save", "icons/save.svg", "Save as preset", p)
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.queue_dialog(DialogState::prompt(
-                        "Save as preset",
-                        "It keeps which panels are on the page, where they are and how large.",
-                        &["Name"],
-                        &[""],
-                        "Save",
-                        DialogAction::SaveLayoutPreset,
-                    ));
-                    cx.notify();
-                }))
+            widgets::secondary_icon_button("layout-preview", icon, label, p)
+                .on_click(cx.listener(|this, _, _, cx| this.toggle_layout_preview(cx)))
                 .pad_focus(),
         )
 }
 
-/// The selected panel's buttons, which do without dragging.
-fn selected_bar(view: &LayoutView, p: &Palette, cx: &mut Context<LauncherApp>) -> Div {
-    let bar = div()
-        .flex_none()
-        .min_h(px(36.0))
+/// The selected panel's buttons, which do without dragging. They float over the page.
+fn selected_bar(
+    view: &LayoutView,
+    shown: &Layout,
+    p: &Palette,
+    cx: &mut Context<LauncherApp>,
+) -> Div {
+    let bar = widgets::floating(div(), p)
+        .occlude()
+        .max_w_full()
+        .rounded(px(14.0))
+        .bg(rgb(p.panel))
+        .px(px(12.0))
+        .py(px(6.0))
         .flex()
         .flex_wrap()
         .items_center()
+        .justify_center()
         .gap(px(4.0));
-    let Some(panel) = view.selected.and_then(layout::find) else {
+    let chosen = view.selected.and_then(|id| {
+        let item = shown.iter().find(|item| item.id == id)?;
+        Some((layout::find(id)?, item))
+    });
+    let Some((panel, item)) = chosen else {
         return bar.child(widgets::meta_text(
             "Drag a panel to move it, and its lower right corner to resize it. Drag it to the left to take it off.",
             p,
         ));
     };
-    let mut bar = bar.child(
+    let key = |id: &'static str, label: &'static str, about: &'static str, step: Step| {
+        widgets::ghost_button_sized(id, label, p, 13.0, 8.0, 4.0)
+            .flex_none()
+            .aria_label(about)
+            .tooltip(pages::ports::tip(about, p))
+            .on_click(cx.listener(move |this, _, _, cx| this.step_layout(step, cx)))
+            .pad_focus()
+    };
+    let split = || {
         div()
-            .mr(px(8.0))
-            .text_size(px(13.0))
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(rgb(p.text))
-            .child(panel.name),
-    );
-    let mut steps = vec![
-        ("layout-left", "\u{2190}", "Move left", Step::Move(-1, 0)),
-        ("layout-right", "\u{2192}", "Move right", Step::Move(1, 0)),
-        ("layout-up", "\u{2191}", "Move up", Step::Move(0, -1)),
-        ("layout-down", "\u{2193}", "Move down", Step::Move(0, 1)),
-    ];
-    if panel.w.0 < panel.w.2 {
-        steps.push((
-            "layout-narrow",
-            "Narrower",
-            "One column less",
-            Step::Size(-1, 0),
+            .flex_none()
+            .mx(px(4.0))
+            .w(px(1.0))
+            .h(px(18.0))
+            .bg(rgb(p.line))
+    };
+    let size = |label: &'static str, value: i32| {
+        div()
+            .flex_none()
+            .flex()
+            .gap(px(4.0))
+            .text_size(px(11.0))
+            .text_color(rgb(p.muted))
+            .child(label)
+            .child(
+                div()
+                    .min_w(px(14.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(p.text))
+                    .child(value.to_string()),
+            )
+    };
+    let mut bar = bar
+        .child(
+            div()
+                .mr(px(4.0))
+                .text_size(px(13.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(p.text))
+                .child(panel.name),
+        )
+        .child(split())
+        .child(key(
+            "layout-left",
+            "\u{2190}",
+            "Move left",
+            Step::Move(-1, 0),
+        ))
+        .child(key(
+            "layout-right",
+            "\u{2192}",
+            "Move right",
+            Step::Move(1, 0),
+        ))
+        .child(key("layout-up", "\u{2191}", "Move up", Step::Move(0, -1)))
+        .child(key(
+            "layout-down",
+            "\u{2193}",
+            "Move down",
+            Step::Move(0, 1),
         ));
-        steps.push(("layout-wide", "Wider", "One column more", Step::Size(1, 0)));
+    if panel.w.0 < panel.w.2 {
+        bar = bar
+            .child(split())
+            .child(size("Width", item.w))
+            .child(key(
+                "layout-narrow",
+                "\u{2212}",
+                "One column less",
+                Step::Size(-1, 0),
+            ))
+            .child(key("layout-wide", "+", "One column more", Step::Size(1, 0)));
     }
     if panel.h.0 < panel.h.2 {
-        steps.push(("layout-short", "Shorter", "One row less", Step::Size(0, -1)));
-        steps.push(("layout-tall", "Taller", "One row more", Step::Size(0, 1)));
+        bar = bar
+            .child(split())
+            .child(size("Height", item.h))
+            .child(key(
+                "layout-short",
+                "\u{2212}",
+                "One row less",
+                Step::Size(0, -1),
+            ))
+            .child(key("layout-tall", "+", "One row more", Step::Size(0, 1)));
     }
-    steps.push((
+    bar.child(split()).child(key(
         "layout-remove",
         "Take off",
         "Take it off the page",
         Step::Remove,
-    ));
-    for (id, label, about, step) in steps {
-        bar = bar.child(
-            tiny(id, label, about, p)
-                .on_click(cx.listener(move |this, _, _, cx| this.step_layout(step, cx)))
-                .pad_focus(),
-        );
-    }
-    bar
+    ))
 }
 
-/// The panels that are not on the page yet.
+/// The panels that are not on the page yet, or the presets.
 fn side(
+    app: &LauncherApp,
     view: &LayoutView,
     page: Page,
     shown: &Layout,
     p: &Palette,
     cx: &mut Context<LauncherApp>,
-) -> Stateful<Div> {
+) -> Div {
     let taking_off = view.hold.as_ref().is_some_and(|hold| {
         hold.moved && !hold.new && !hold.next.iter().any(|item| item.id == hold.id)
     });
-    let mut menu = div()
-        .id("layout-side")
+    let list = if view.presets {
+        presets(app, page, shown, p, cx)
+    } else {
+        panels(view, page, shown, p, cx)
+    };
+    div()
+        .relative()
         .flex_none()
         .w(px(SIDE))
         .h_full()
-        .overflow_y_scroll()
-        .p(px(16.0))
         .flex()
         .flex_col()
-        .gap(px(4.0))
         .border_r_1()
         .border_color(rgb(p.line))
-        .when(taking_off, |menu| {
-            menu.bg(widgets::with_alpha(p.accent, 0x18))
+        .bg(rgb(p.play_card))
+        .child(
+            div()
+                .flex_none()
+                .flex()
+                .p(px(16.0))
+                .pb(px(12.0))
+                .child(pages::segments(
+                    "layout-side-tab",
+                    &[("Panels to add", !view.presets), ("Presets", view.presets)],
+                    p,
+                    cx,
+                    |this, index, _| {
+                        if let Some(view) = this.layout_view.as_mut() {
+                            view.presets = index == 1;
+                        }
+                    },
+                )),
+        )
+        .child(
+            div()
+                .id(if view.presets {
+                    "layout-side-presets"
+                } else {
+                    "layout-side"
+                })
+                .flex_1()
+                .min_h(px(0.0))
+                .overflow_y_scroll()
+                .px(px(16.0))
+                .pt(px(4.0))
+                .pb(px(16.0))
+                .child(list),
+        )
+        .when(taking_off, |side| {
+            side.child(
+                div()
+                    .absolute()
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .gap(px(12.0))
+                    .bg(widgets::with_alpha(p.play_card, 0xE6))
+                    .child(
+                        svg()
+                            .path("icons/trash.svg")
+                            .size(px(24.0))
+                            .text_color(rgb(p.accent)),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(13.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(p.text))
+                            .child("Let go to take it off"),
+                    ),
+            )
         })
-        .child(div().mb(px(4.0)).child(widgets::eyebrow(
-            if taking_off {
-                "LET GO TO TAKE IT OFF"
-            } else {
-                "PANELS TO ADD"
-            },
-            p,
-        )));
+}
+
+fn panels(
+    view: &LayoutView,
+    page: Page,
+    shown: &Layout,
+    p: &Palette,
+    cx: &mut Context<LauncherApp>,
+) -> Div {
+    let mut menu = div().w_full().flex().flex_col().gap(px(8.0));
     let mut left = 0;
     for panel in layout::PANELS {
         if !panel.on(page) || shown.iter().any(|item| item.id == panel.id) {
             continue;
         }
         left += 1;
+        // One without figures says what it is for instead.
+        let body = match view.glances.get(panel.id) {
+            Some(Glance::Empty(_) | Glance::Words(_)) | None => {
+                widgets::meta_text(panel.about, p).line_height(px(16.0))
+            }
+            Some(glance) => glance::draw(glance, 56.0, p),
+        };
         menu = menu.child(
-            div()
+            widgets::panel_card(p, 12.0)
                 .id(SharedString::from(format!("layout-add-{}", panel.id)))
                 .role(Role::Button)
                 .aria_label(SharedString::from(format!("Add {}", panel.name)))
@@ -1089,42 +1204,43 @@ fn side(
                 .flex_none()
                 .w_full()
                 .px(px(12.0))
-                .py(px(8.0))
-                .rounded(px(10.0))
-                .bg(rgb(p.panel))
-                .border_1()
-                .border_color(rgb(p.line))
+                .py(px(10.0))
                 .hover(|style| style.border_color(rgb(p.accent)))
                 .flex()
-                .items_center()
-                .gap(px(8.0))
+                .flex_col()
+                .gap(px(6.0))
                 .child(
                     div()
-                        .flex_1()
-                        .min_w(px(0.0))
+                        .flex()
+                        .items_center()
+                        .gap(px(8.0))
                         .child(
                             div()
+                                .flex_1()
+                                .min_w(px(0.0))
+                                .truncate()
                                 .text_size(px(13.0))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(rgb(p.text))
                                 .child(panel.name),
                         )
-                        .child(widgets::meta_text(panel.about, p)),
+                        .child(
+                            svg()
+                                .path("icons/plus.svg")
+                                .flex_none()
+                                .size(px(12.0))
+                                .text_color(rgb(p.accent)),
+                        ),
                 )
-                .child(
-                    svg()
-                        .path("icons/plus.svg")
-                        .flex_none()
-                        .size(px(12.0))
-                        .text_color(rgb(p.muted)),
-                )
+                .child(body)
+                .tooltip(pages::ports::tip(panel.about, p))
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, event: &MouseDownEvent, _, cx| {
                         this.hold_panel(panel, false, event, cx);
                     }),
                 )
-                .pad_focus_ring(10.0),
+                .pad_focus_ring(12.0),
         );
     }
     menu.when(left == 0, |menu| {
@@ -1132,37 +1248,36 @@ fn side(
     })
 }
 
-fn board(
-    view: &LayoutView,
-    shown: &Layout,
-    p: &Palette,
-    cx: &mut Context<LauncherApp>,
-) -> Stateful<Div> {
+fn board(view: &LayoutView, shown: &Layout, p: &Palette, cx: &mut Context<LauncherApp>) -> Div {
     let area = view.area.clone();
+    let dragging = view.hold.as_ref().is_some_and(|hold| hold.moved);
     let mut page = div()
         .relative()
         .w_full()
-        // Room below to drop on.
-        .h(px((layout::rows(shown) + 5) as f32 * ROW))
+        // Room below to drop on, and for the floating buttons.
+        .h(px((layout::rows(shown) + 4) as f32 * ROW))
         .child(
             canvas(move |bounds, _, _| area.set(bounds), |_, (), _, _| {})
                 .absolute()
                 .size_full(),
         )
-        .child(
-            div()
-                .absolute()
-                .size_full()
-                .flex()
-                .children((0..layout::COLUMNS).map(|_| {
-                    div().flex_1().h_full().px(px(4.0)).child(
-                        div()
-                            .size_full()
-                            .rounded(px(6.0))
-                            .bg(widgets::with_alpha(p.muted, 0x0D)),
-                    )
-                })),
-        );
+        // The columns show while they matter.
+        .when(dragging, |page| {
+            page.child(
+                div()
+                    .absolute()
+                    .size_full()
+                    .flex()
+                    .children((0..layout::COLUMNS).map(|_| {
+                        div().flex_1().h_full().px(px(4.0)).child(
+                            div()
+                                .size_full()
+                                .rounded(px(8.0))
+                                .bg(widgets::with_alpha(p.accent, 0x0E)),
+                        )
+                    })),
+            )
+        });
     let (held, gap) = floating(view, p).unzip();
     page = page.children(gap.flatten());
     for item in shown {
@@ -1171,13 +1286,96 @@ fn board(
         }
     }
     div()
-        .id("layout-board")
+        .relative()
         .flex_1()
         .min_h(px(0.0))
-        .overflow_y_scroll()
-        .track_scroll(&view.scroll)
-        .child(page)
+        .rounded(px(16.0))
+        .border_1()
+        .border_color(rgb(p.line))
+        .bg(widgets::with_alpha(p.play_card, 0xB0))
+        .overflow_hidden()
+        .child(
+            div()
+                .id("layout-board")
+                .size_full()
+                .overflow_y_scroll()
+                .track_scroll(&view.scroll)
+                .p(px(12.0))
+                .child(page),
+        )
+        // Out of the way of what is being dragged.
+        .when(!dragging, |board| {
+            board.child(
+                div()
+                    .absolute()
+                    .bottom(px(12.0))
+                    .left(px(12.0))
+                    .right(px(12.0))
+                    .flex()
+                    .justify_center()
+                    .child(selected_bar(view, shown, p, cx)),
+            )
+        })
         .children(held)
+}
+
+/// The page as it is with this layout, only to look at.
+fn preview(
+    app: &LauncherApp,
+    view: &LayoutView,
+    shown: &Layout,
+    p: &Palette,
+    cx: &mut Context<LauncherApp>,
+) -> Div {
+    let page = view.target.page();
+    // As wide as on the page itself.
+    let width = match page {
+        Page::Play => (app.window_width.get() - 88.0).min(1180.0),
+        Page::Port => app.window_width.get() - pages::ports::rail_width(app) - 48.0,
+    };
+    let row = app.layout_row(view);
+    let grid = super::pad::without_targets(|| {
+        super::panels::grid(app, page, shown, width, row, "preview", p, cx)
+    });
+    div()
+        .size_full()
+        .flex()
+        .flex_col()
+        .child(
+            div()
+                .flex_none()
+                .px(px(24.0))
+                .py(px(12.0))
+                .border_b_1()
+                .border_color(rgb(p.line))
+                .child(toolbar(app, view, p, cx)),
+        )
+        .child(
+            div()
+                .id("layout-preview-page")
+                .flex_1()
+                .min_h(px(0.0))
+                .overflow_y_scroll()
+                .child(
+                    div().w_full().flex().justify_center().py(px(24.0)).child(
+                        div()
+                            .relative()
+                            .flex_none()
+                            .w(px(width))
+                            .child(grid)
+                            // Its buttons do nothing here.
+                            .child(
+                                div()
+                                    .id("layout-preview-cover")
+                                    .absolute()
+                                    .top(px(0.0))
+                                    .left(px(0.0))
+                                    .size_full()
+                                    .block_mouse_except_scroll(),
+                            ),
+                    ),
+                ),
+        )
 }
 
 pub fn render(app: &mut LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> AnyElement {
@@ -1190,53 +1388,51 @@ pub fn render(app: &mut LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>)
         Some(hold) if hold.moved => hold.next.clone(),
         _ => app.edited_layout(),
     };
-    let body = div()
-        .size_full()
-        .flex()
-        .on_mouse_move(cx.listener(|this, event, _, cx| this.drag_panel(event, cx)))
-        .on_mouse_up(
-            MouseButton::Left,
-            cx.listener(|this, _, _, cx| this.drop_panel(cx)),
-        )
-        .on_mouse_up_out(
-            MouseButton::Left,
-            cx.listener(|this, _, _, cx| this.drop_panel(cx)),
-        )
-        .child(widgets::slide(
-            side(&view, page, &shown, p, cx).relative(),
-            "layout-open-side",
+    let body = if view.preview {
+        div().size_full().child(widgets::rise(
+            preview(app, &view, &shown, p, cx).relative(),
+            "layout-open-preview",
             0,
         ))
-        .child(
-            div()
-                .flex_1()
-                .min_w(px(0.0))
-                .h_full()
-                .p(px(16.0))
-                .flex()
-                .flex_col()
-                .gap(px(12.0))
-                .child(widgets::rise(
-                    toolbar(app, &view, p, cx).relative(),
-                    "layout-open-toolbar",
-                    1,
-                ))
-                .child(widgets::rise(
-                    presets(app, page, &shown, p, cx).relative(),
-                    "layout-open-presets",
-                    3,
-                ))
-                .child(widgets::rise(
-                    selected_bar(&view, p, cx).relative(),
-                    "layout-open-selected",
-                    5,
-                ))
-                .child(widgets::rise(
-                    board(&view, &shown, p, cx).relative(),
-                    "layout-open-board",
-                    6,
-                )),
-        );
+    } else {
+        div()
+            .size_full()
+            .flex()
+            .on_mouse_move(cx.listener(|this, event, _, cx| this.drag_panel(event, cx)))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| this.drop_panel(cx)),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| this.drop_panel(cx)),
+            )
+            .child(widgets::slide(
+                side(app, &view, page, &shown, p, cx),
+                "layout-open-side",
+                0,
+            ))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .h_full()
+                    .p(px(16.0))
+                    .flex()
+                    .flex_col()
+                    .gap(px(12.0))
+                    .child(widgets::rise(
+                        toolbar(app, &view, p, cx).relative(),
+                        "layout-open-toolbar",
+                        1,
+                    ))
+                    .child(widgets::rise(
+                        board(&view, &shown, p, cx),
+                        "layout-open-board",
+                        3,
+                    )),
+            )
+    };
     // The gear from the button turns once while the editor opens.
     let gear = div().child(
         gpui::svg()
@@ -1257,8 +1453,12 @@ pub fn render(app: &mut LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>)
         app,
         "Arrange your pages".to_owned(),
         vec![gear],
-        None,
-        "Every change is saved at once.",
+        Some(head_buttons(&view, p, cx)),
+        if view.preview {
+            "This is how the page looks. Its buttons work once you are done."
+        } else {
+            "Every change is saved at once."
+        },
         "layout-done",
         body,
         p,

@@ -15,6 +15,7 @@ pub mod failure;
 pub mod festive;
 pub mod find_ports;
 pub mod fonts;
+pub mod glance;
 pub mod glow_assets;
 pub mod icons;
 pub mod language;

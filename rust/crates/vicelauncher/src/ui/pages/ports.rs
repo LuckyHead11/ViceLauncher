@@ -2209,7 +2209,7 @@ pub(in crate::ui) fn copy_body(
     }
 }
 
-fn summary_of(row: &PortRow) -> String {
+pub(in crate::ui) fn summary_of(row: &PortRow) -> String {
     if !row.summary.trim().is_empty() {
         row.summary.trim().to_owned()
     } else if let Some(recipe) = &row.recipe {
@@ -3764,7 +3764,7 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
 }
 
 /// The list gives way to the port beside it on a small screen.
-fn rail_width(app: &LauncherApp) -> f32 {
+pub(in crate::ui) fn rail_width(app: &LauncherApp) -> f32 {
     if app.window_width.get() < 1120.0 {
         300.0
     } else {

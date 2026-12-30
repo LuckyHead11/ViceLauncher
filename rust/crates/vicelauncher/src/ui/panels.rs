@@ -93,30 +93,25 @@ pub(super) fn customize_gear(page: Page, p: &Palette, cx: &mut Context<LauncherA
         .id("panels-customize")
         .role(Role::Button)
         .aria_label("Arrange this page")
-        .h(px(44.0))
-        .px(px(16.0))
+        .size(px(36.0))
         .flex()
         .items_center()
-        .gap(px(8.0))
+        .justify_center()
         .rounded(px(10.0))
-        .bg(rgb(p.accent))
+        // White on every theme and picture; the shade behind it keeps it visible on light ones.
+        .bg(widgets::with_alpha(
+            0x000000,
+            if p.dark { 0x40 } else { 0x99 },
+        ))
         .cursor_pointer()
-        .hover(|style| style.opacity(0.85))
+        .hover(|style| style.bg(widgets::with_alpha(0x000000, 0xB0)))
         .active(|style| style.opacity(0.7))
         .child(
             gpui::svg()
                 .flex_none()
                 .path("icons/gear.svg")
-                .size(px(26.0))
-                .text_color(rgb(p.accent_text)),
-        )
-        .child(
-            div()
-                .whitespace_nowrap()
-                .text_size(px(13.0))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(rgb(p.accent_text))
-                .child("Customize"),
+                .size(px(24.0))
+                .text_color(rgb(0xFFFFFF)),
         )
         .tooltip(ports::tip("Arrange this page", p))
         .on_click(cx.listener(move |this, _, _, cx| this.edit_layout(page, cx)))
@@ -818,7 +813,7 @@ fn reach(row: &PortRow, p: &Palette) -> Div {
     body
 }
 
-const FEATURES: [(&str, &str); 11] = [
+pub(super) const FEATURES: [(&str, &str); 11] = [
     ("lighting", "Lighting"),
     ("shadows", "Shadows"),
     ("textures", "Textures"),

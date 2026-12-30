@@ -278,6 +278,14 @@ pub(crate) fn begin_frame(
     });
 }
 
+/// Builds something that is only to be looked at: nothing in it can be chosen with a controller.
+pub(crate) fn without_targets<T>(build: impl FnOnce() -> T) -> T {
+    let before = NAV.with(|nav| std::mem::replace(&mut nav.borrow_mut().collecting, false));
+    let built = build();
+    NAV.with(|nav| nav.borrow_mut().collecting = before);
+    built
+}
+
 /// Called right before a modal overlay is rendered so its controls become the only targets.
 pub(crate) fn collect_modal_targets() {
     NAV.with(|nav| {
