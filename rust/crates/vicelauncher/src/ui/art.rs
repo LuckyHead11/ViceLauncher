@@ -470,6 +470,31 @@ pub fn backdrop(id: &str, p: &Palette) -> Div {
     faded(img(cover(id, WIDE)).object_fit(ObjectFit::Cover), 0.0, p)
 }
 
+/// The wide sunset over the city on the welcome page, faded where the title stands.
+pub fn sunset(p: &Palette) -> Div {
+    if p.reduced_effects {
+        return layer(0.0).bg(rgb(p.panel));
+    }
+    let tint = |alpha: u8| with_alpha(p.window, alpha);
+    layer(0.0)
+        .child(
+            // This name draws the orange sun on violet.
+            img(cover("vicelauncher-3.1-19", (1280, 420)))
+                .object_fit(ObjectFit::Cover)
+                .size_full(),
+        )
+        .child(layer(0.0).bg(linear_gradient(
+            90.0,
+            linear_color_stop(tint(0xD8), 0.1),
+            linear_color_stop(tint(0x00), 0.62),
+        )))
+        .child(layer(0.0).bg(linear_gradient(
+            180.0,
+            linear_color_stop(tint(0x00), 0.45),
+            linear_color_stop(tint(0xFF), 1.0),
+        )))
+}
+
 /// The same for a card with round corners. A picture is only rounded at its own edge, so
 /// this one is painted close to the size of the card and never cropped.
 pub fn card_backdrop(id: &str, radius: f32, width: f32, height: f32, p: &Palette) -> Div {

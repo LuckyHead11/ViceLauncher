@@ -257,8 +257,8 @@ pub struct OnboardingState {
     pub news: bool,
     /// The last page of `news`.
     news_end: OnboardingStep,
-    /// Which part of the changes is shown on its first page.
-    pub(super) news_at: usize,
+    /// Its first page shows the versions before this one.
+    pub(super) older_news: bool,
     /// The player opened one page by a button.
     pub by_hand: bool,
     /// What the look at this PC found; `None` while it goes on.
@@ -326,7 +326,7 @@ impl OnboardingState {
             folder_dialog_open: false,
             updated,
             news,
-            news_at: 0,
+            older_news: false,
             news_end: if onboarding::knows_saves_page(settings) {
                 OnboardingStep::Check
             } else {
@@ -676,7 +676,7 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
     let page = if language {
         language_page(app, state, festive, p, cx)
     } else if welcome && state.news {
-        super::carry_saves::news_page(app, festive, p, cx)
+        super::carry_saves::news_page(app, p, cx)
     } else if welcome {
         welcome_page(app, state, festive, p, cx)
     } else {
@@ -3032,8 +3032,8 @@ impl LauncherApp {
                 OnboardingStep::Features => self.onboarding_enter(cx),
                 _ => {}
             },
-            "up" if step == OnboardingStep::Welcome && news => self.step_news(-1, cx),
-            "down" if step == OnboardingStep::Welcome && news => self.step_news(1, cx),
+            "up" if step == OnboardingStep::Welcome && news => self.show_older_news(false, cx),
+            "down" if step == OnboardingStep::Welcome && news => self.show_older_news(true, cx),
             "tab" if step == OnboardingStep::Folders => {
                 let next = if active_field == OnboardingField::GameFolder {
                     OnboardingField::PortsFolder
