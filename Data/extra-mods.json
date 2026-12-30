@@ -56,6 +56,332 @@
           "at": "2026-12-27T02:11:21Z"
         }
       }
+    },
+    {
+      "id": "mango-menu",
+      "name": "Mango Menu",
+      "repo": "Lorkydey/MangoMenu",
+      "category": "menus",
+      "listedAt": "2026-12-30T00:00:00Z",
+      "works": [
+        {
+          "build": "vodka",
+          "name": "VODKA",
+          "yes": 1,
+          "n": 1,
+          "dev": true
+        }
+      ],
+      "gh": {
+        "description": "A big trainer for story mode: cars, outfits, weapons, powers and a scene editor.",
+        "lead": "A menu for story mode with cars and a garage, outfits, weapons, powers, bodyguards and a scene editor. It works with a controller too.",
+        "image": "https://raw.githubusercontent.com/Lorkydey/MangoMenu/main/docs/home.png",
+        "licence": "MIT",
+        "stars": 14,
+        "release": {
+          "tag": "v1.1.0-beta.28",
+          "at": "2026-12-26T11:41:27Z"
+        }
+      }
+    },
+    {
+      "id": "lively-npcs",
+      "name": "Lively NPCs",
+      "repo": "mirrox1337/lively-npcs",
+      "category": "fun",
+      "listedAt": "2026-12-30T00:00:00Z",
+      "works": [
+        {
+          "build": "pengvin",
+          "name": "PengVIn",
+          "yes": 1,
+          "n": 1,
+          "dev": true
+        },
+        {
+          "build": "vodka",
+          "name": "VODKA",
+          "yes": 1,
+          "n": 1,
+          "dev": true
+        }
+      ],
+      "gh": {
+        "description": "Busier streets that follow the clock, the rain and your wanted level, and people who notice you.",
+        "lead": "Busier streets that follow the clock, the rain and your wanted level, drivers with a character of their own, and people who notice you.",
+        "image": "",
+        "licence": "MIT",
+        "stars": 2,
+        "release": {
+          "tag": "v1.6.0",
+          "at": "2026-12-27T17:42:09Z"
+        }
+      }
+    },
+    {
+      "id": "honest-races",
+      "name": "Honest Races",
+      "repo": "utachiwana/gta6-honest-races",
+      "category": "fun",
+      "listedAt": "2026-12-30T00:00:00Z",
+      "works": [
+        {
+          "build": "vodka",
+          "name": "VODKA",
+          "yes": 1,
+          "n": 1,
+          "dev": true
+        }
+      ],
+      "gh": {
+        "description": "Races without rubber banding: nobody gets a boost to catch up, and nobody in front is slowed down.",
+        "lead": "Races without rubber banding: nobody gets a boost to catch up, and nobody in front is slowed down.",
+        "image": "",
+        "licence": "MIT",
+        "stars": 4,
+        "release": {
+          "tag": "v1.0.0",
+          "at": "2026-12-21T12:03:20Z"
+        }
+      }
+    },
+    {
+      "id": "enrage-vi",
+      "name": "enRAGE VI",
+      "repo": "peva3/enrage-vi",
+      "category": "fun",
+      "listedAt": "2026-12-30T00:00:00Z",
+      "works": [
+        {
+          "build": "vodka",
+          "name": "VODKA",
+          "yes": 1,
+          "n": 1,
+          "dev": true
+        }
+      ],
+      "gh": {
+        "description": "Crews that remember you: grudges, gang hideouts and an app for the phone in the game.",
+        "lead": "A nemesis system for the open world: crews remember what you did to them, hold grudges and have hideouts, and an app on the phone in the game shows it all.",
+        "image": "",
+        "licence": "MIT",
+        "stars": 6,
+        "release": {
+          "tag": "v0.1.0-alpha.6",
+          "at": "2026-12-22T15:04:37Z"
+        }
+      }
+    },
+    {
+      "id": "cops-control-overhaul",
+      "name": "Cops Control Overhaul",
+      "repo": "lehenanfsteven-byte/cops-control-overhaul",
+      "category": "fun",
+      "listedAt": "2026-12-30T00:00:00Z",
+      "works": [
+        {
+          "build": "vodka",
+          "name": "VODKA",
+          "yes": 1,
+          "n": 1,
+          "dev": true
+        },
+        {
+          "build": "larp-more-better",
+          "name": "larp-more-better",
+          "yes": 1,
+          "n": 1,
+          "dev": true
+        }
+      ],
+      "gh": {
+        "description": "Traffic stops, random controls and searches, with police voices, a speedometer and a speed limiter.",
+        "lead": "Traffic stops, random controls, and searches of the trunk and for drugs, with police voices, a live speedometer, a smart speed limiter and a menu in the game.",
+        "image": "https://raw.githubusercontent.com/lehenanfsteven-byte/cops-control-overhaul/main/assets/cover.jpg",
+        "licence": "",
+        "stars": 2,
+        "release": {
+          "tag": "v1.2",
+          "at": "2026-12-27T00:18:38Z"
+        }
+      }
+    },
+    {
+      "id": "autostash",
+      "name": "AutoStash",
+      "repo": "banane-dev/GTA6-AutoStash-Trunk-Loot",
+      "category": "fixes",
+      "listedAt": "2026-12-30T00:00:00Z",
+      "works": [
+        {
+          "build": "vodka",
+          "name": "VODKA",
+          "yes": 1,
+          "n": 1,
+          "dev": true
+        }
+      ],
+      "gh": {
+        "description": "Packs marked bills and other loot in a trunk into fewer stash bags by itself.",
+        "lead": "Packs marked bills and other loot in the trunk of a car into fewer stash bags, by itself, so more fits in.",
+        "image": "https://raw.githubusercontent.com/banane-dev/GTA6-AutoStash-Trunk-Loot/main/assets/AutoStash-Cover.jpg",
+        "licence": "",
+        "stars": 2,
+        "release": {
+          "tag": "v1.0.1",
+          "at": "2026-12-29T08:16:24Z"
+        }
+      }
+    },
+    {
+      "id": "phone-kit",
+      "name": "phone-kit",
+      "repo": "dazacode/phone-kit",
+      "category": "hooks",
+      "listedAt": "2026-12-30T00:00:00Z",
+      "works": [
+        {
+          "build": "vodka",
+          "name": "VODKA",
+          "yes": 1,
+          "n": 1,
+          "dev": true
+        }
+      ],
+      "gh": {
+        "description": "Lets mods add their own apps to the phone in the game.",
+        "lead": "Lets mods add their own apps to the phone in the game. It does nothing alone: add an app such as Wallet or enRAGE VI with it.",
+        "image": "https://raw.githubusercontent.com/dazacode/phone-kit/main/docs/images/wallet-in-game.jpg",
+        "licence": "Apache-2.0",
+        "stars": 12,
+        "release": {
+          "tag": "v0.3.0",
+          "at": "2026-12-14T06:47:16Z"
+        }
+      }
+    },
+    {
+      "id": "phone-wallet",
+      "name": "Wallet for the phone",
+      "repo": "dazacode/phone-kit",
+      "category": "fun",
+      "listedAt": "2026-12-30T00:00:00Z",
+      "works": [
+        {
+          "build": "vodka",
+          "name": "VODKA",
+          "yes": 1,
+          "n": 1,
+          "dev": true
+        }
+      ],
+      "gh": {
+        "description": "An app for the phone in the game that shows your money.",
+        "lead": "An app for the phone in the game that shows your money. It needs phone-kit.",
+        "image": "https://raw.githubusercontent.com/dazacode/phone-kit/main/docs/images/wallet.jpg",
+        "licence": "Apache-2.0",
+        "stars": 12,
+        "release": {
+          "tag": "v0.3.0",
+          "at": "2026-12-14T06:47:16Z"
+        }
+      }
+    },
+    {
+      "id": "pandamart",
+      "name": "PandaMart",
+      "repo": "Leering/PandaMart",
+      "category": "fun",
+      "listedAt": "2026-12-30T00:00:00Z",
+      "works": [
+        {
+          "build": "vodka",
+          "name": "VODKA",
+          "yes": 1,
+          "n": 1,
+          "dev": true
+        }
+      ],
+      "gh": {
+        "description": "A shop on the phone in the game: cars, homes, furniture and businesses for your money.",
+        "lead": "A shop on the phone in the game, with cars, homes, furniture and businesses to spend your money on.",
+        "image": "https://raw.githubusercontent.com/Leering/PandaMart/main/img/09-phone-app-home-page.jpg",
+        "licence": "GPL-3.0",
+        "stars": 74,
+        "release": {
+          "tag": "v8",
+          "at": "2026-12-23T23:25:32Z"
+        }
+      }
+    },
+    {
+      "id": "faster-startup",
+      "name": "Faster Startup",
+      "repo": "Zlizz3R/faster-startup",
+      "category": "fixes",
+      "listedAt": "2026-12-30T00:00:00Z",
+      "works": [
+        {
+          "build": "recompdev-tequila",
+          "name": "Tequila",
+          "yes": 1,
+          "n": 1,
+          "dev": true
+        },
+        {
+          "build": "vodka",
+          "name": "VODKA",
+          "yes": 1,
+          "n": 1,
+          "dev": true
+        },
+        {
+          "build": "vodka-continued",
+          "name": "Vodka Continued",
+          "yes": 1,
+          "n": 1,
+          "dev": true
+        },
+        {
+          "build": "larp-more-better",
+          "name": "larp-more-better",
+          "yes": 1,
+          "n": 1,
+          "dev": true
+        },
+        {
+          "build": "darner",
+          "name": "Darner",
+          "yes": 1,
+          "n": 1,
+          "dev": true
+        },
+        {
+          "build": "suspect",
+          "name": "Suspect",
+          "yes": 1,
+          "n": 1,
+          "dev": true
+        },
+        {
+          "build": "victory-bogdy",
+          "name": "victory-bogdy",
+          "yes": 1,
+          "n": 1,
+          "dev": true
+        }
+      ],
+      "gh": {
+        "description": "Play 11 to 15 seconds after you press Play instead of half a minute or more.",
+        "lead": "Skips the intro, the account screen and work that is done twice at the start, so you play 11 to 15 seconds after you press Play.",
+        "image": "https://raw.githubusercontent.com/Zlizz3R/faster-startup/main/docs/pictures/times.jpg",
+        "licence": "MIT",
+        "stars": 17,
+        "release": {
+          "tag": "v1.2.5",
+          "at": "2026-12-30T17:58:39Z"
+        }
+      }
     }
   ]
 }

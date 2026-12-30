@@ -3366,6 +3366,12 @@ fn linux_tool_package(tool: &str, family: &str) -> Option<&'static str> {
             "vulkan-headers",
             "vulkan-headers",
         ),
+        "gelf.h" => (
+            "elfutils-libelf-devel",
+            "libelf-dev",
+            "libelf",
+            "libelf-devel",
+        ),
         "flex" => ("flex", "flex", "flex", "flex"),
         "bison" => ("bison", "bison", "bison", "bison"),
         "python3" => ("python3", "python3", "python", "python3"),
@@ -5627,6 +5633,22 @@ fn best_game_candidate<'a>(
     best
 }
 
+/// Why there is no game to start: the folder in Settings is not chosen, gone, or incomplete.
+fn no_game_program(folder: Option<&str>) -> String {
+    use crate::failure::CHECK_GAME_FOLDER;
+    let folder = folder.map(str::trim).unwrap_or("");
+    if folder.is_empty() {
+        return format!("No game folder is chosen yet. {CHECK_GAME_FOLDER}");
+    }
+    let folder = crate::store::expand_env(folder);
+    if !Path::new(&folder).is_dir() {
+        return format!("The game folder {folder} is not there any more. {CHECK_GAME_FOLDER}");
+    }
+    format!(
+        "There is no game_scarlett_master.exe in {folder}. Antivirus sometimes removes it, so look in its history too. {CHECK_GAME_FOLDER}"
+    )
+}
+
 fn find_game_exe(game_dir: &Path) -> Option<PathBuf> {
     if !game_dir.is_dir() {
         return None;
@@ -7169,6 +7191,9 @@ fn start(
             ));
         }
     }
+    if game_exe.is_none() && recipe.run.args.contains("{gameExe}") {
+        return Err(no_game_program(settings.game_folder()));
+    }
     let game_exe_text = game_exe
         .as_ref()
         .map(|path| path.to_string_lossy().into_owned());
@@ -7480,6 +7505,7 @@ fn start(
     }
 
     crate::carry_saves::before_play(local_root, settings, catalog, id, progress)?;
+    crate::saves_ops::sync_before_play(local_root, settings, catalog, id, progress);
     sync_shared_saves(local_root, settings, catalog, id, false, |line| {
         progress.log(line);
     });
@@ -9712,6 +9738,9 @@ mod tests {
 
         recipe.run.args = "run \"{gameExe}\"".to_owned();
         assert!(build_args(&recipe, &[], Path::new("g"), None).is_err());
+        assert!(no_game_program(None).starts_with("No game folder"));
+        assert!(no_game_program(Some("not/there")).contains("not/there is not there any more"));
+        assert!(no_game_program(Some(".")).starts_with("There is no game_scarlett_master.exe"));
     }
 
     #[test]

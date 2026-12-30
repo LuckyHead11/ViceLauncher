@@ -235,8 +235,10 @@ impl ModsSnapshot {
 
         // Mods PortWatch does not list. Its own entry wins once it does.
         if let Some(assets) = assets {
+            // Two of ours can come from one repository, so they are not compared with each other.
+            let listed = mods.len();
             for extra in read_mods(&assets.data_dir().join("extra-mods.json")) {
-                let known = mods.iter().any(|entry| {
+                let known = mods[..listed].iter().any(|entry| {
                     entry.id.eq_ignore_ascii_case(&extra.id)
                         || entry.repo.eq_ignore_ascii_case(&extra.repo)
                 });

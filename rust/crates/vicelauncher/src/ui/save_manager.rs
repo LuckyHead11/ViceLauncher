@@ -204,9 +204,9 @@ fn sync_card(
                         .text_size(px(11.0))
                         .text_color(rgb(p.muted))
                         .child(if enabled {
-                            "Each port uses the save chosen for it. Overridden saves are backed up first."
+                            "Before a port starts, it takes over your newest saves from the other ports. Its own are backed up first."
                         } else {
-                            "Use one kept save in every port."
+                            "Play on with the same saves in every port."
                         }),
                 )
                 .child(
@@ -216,7 +216,7 @@ fn sync_card(
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(p.warn))
                         .child(if enabled {
-                            "Warning: Save sync is on. Each port's save is overwritten by its chosen save. Backups are kept first."
+                            "Ports only share with ports that use the same chosen save. A port that is further in the story keeps its own."
                         } else {
                             "Warning: turning this on overwrites each port's save with the chosen save. Backups are kept first."
                         }),

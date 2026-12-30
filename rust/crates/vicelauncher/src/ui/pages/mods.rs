@@ -27,6 +27,14 @@ fn sort_label(sort: ModSort) -> &'static str {
     }
 }
 
+/// What the setting for new mods can be.
+const NEW_MOD_VERSIONS: [(&str, &str); 4] = [
+    ("", "Native and Classic"),
+    ("current", "The version I play"),
+    ("native", "Native only"),
+    ("classic", "Classic only"),
+];
+
 /// What the page says on a Mac.
 pub const NO_MAC_MODS: &str = "Mods are made for Windows and Linux ports, and no Mac port takes them yet. You can look through them here.";
 const MENU_WIDTH: f32 = 236.0;
@@ -395,12 +403,7 @@ fn side_menu(
     if two_versions && !mine {
         let chosen = app.snapshot.settings.string(NEW_MODS_FOR).unwrap_or("");
         menu = menu.child(heading("NEW MODS ARE FOR"));
-        for (value, label) in [
-            ("", "Native and Classic"),
-            ("current", "The version I play"),
-            ("native", "Native only"),
-            ("classic", "Classic only"),
-        ] {
+        for (value, label) in NEW_MOD_VERSIONS {
             menu = menu.child(
                 item(
                     format!("mods-for-{value}"),
@@ -2102,6 +2105,58 @@ fn render_detail(
             .pad_focus();
     } else {
         install_button = widgets::disabled(install_button);
+    }
+    let version = chosen.filter(|(id, _)| {
+        app.ports
+            .rows
+            .iter()
+            .any(|row| row.native.is_some() && row.id.eq_ignore_ascii_case(id))
+    });
+    // The loader is there for every mod.
+    if let Some((port_id, _)) = version.filter(|_| !entry.id.eq_ignore_ascii_case("vise")) {
+        let there = app
+            .mods
+            .on_port(port_id)
+            .find(|item| item.mod_id.eq_ignore_ascii_case(&entry.id));
+        // A mod that is there has its own version; before that, it is the one for new mods.
+        let choices: Vec<(&'static str, &'static str)> = NEW_MOD_VERSIONS
+            .into_iter()
+            .filter(|(value, _)| there.is_none() || *value != "current")
+            .collect();
+        let now = there.map_or_else(
+            || app.snapshot.settings.string(NEW_MODS_FOR).unwrap_or(""),
+            |item| item.engine.as_str(),
+        );
+        let label = choices
+            .iter()
+            .find(|(value, _)| *value == now)
+            .map_or(choices[0].1, |(_, label)| *label);
+        let target = there.map(|item| (item.mod_id.clone(), item.port_id.clone()));
+        install = install.child(
+            dropdown::choice(
+                app,
+                "mod-version-pick",
+                316.0,
+                label,
+                "Which version of the port this mod is for",
+                choices
+                    .iter()
+                    .map(|(value, label)| ((*label).to_owned(), *value == now))
+                    .collect(),
+                p,
+                cx,
+                move |this, index, cx| {
+                    let Some((value, _)) = choices.get(index) else {
+                        return;
+                    };
+                    match &target {
+                        Some((module, port)) => this.set_mod_engine(module, port, value, cx),
+                        None => this.set_setting(NEW_MODS_FOR, (*value).into(), cx),
+                    }
+                },
+            )
+            .mt(px(8.0)),
+        );
     }
     // Removing and checking need the mod to be there.
     let on_port = chosen.filter(|_| installed_on_chosen);

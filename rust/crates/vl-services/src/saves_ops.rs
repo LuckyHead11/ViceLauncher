@@ -930,6 +930,82 @@ pub fn sync_port_save(
     Ok(message)
 }
 
+/// Save sync just before a port starts: takes over the newest saves of the other installed ports.
+/// Ports only share when the same save was chosen for them. One without a choice joins the others.
+pub(crate) fn sync_before_play(
+    local_root: &Path,
+    settings: &Settings,
+    catalog: &Catalog,
+    port_id: &str,
+    progress: &Reporter,
+) {
+    if !save_sync_enabled(settings) {
+        return;
+    }
+    let id = port_id.trim();
+    let choice = |id: &str| {
+        save_sync_assignment(settings, id).map(|chosen| (chosen.port_id, chosen.archive))
+    };
+    let own = save_dir(local_root, settings, catalog, id);
+    let others: Vec<String> = catalog
+        .runners
+        .iter()
+        .map(|runner| runner.id.clone())
+        .chain(catalog.recipes.iter().map(|recipe| recipe.id.clone()))
+        .filter(|other| !other.eq_ignore_ascii_case(id))
+        .filter(|other| crate::install::is_installed(local_root, settings, other))
+        .collect();
+    let choices: Vec<_> = others
+        .iter()
+        .map(String::as_str)
+        .chain([id])
+        .filter_map(choice)
+        .collect();
+    // One port with a save of its own is left alone: the player may want to replay from there.
+    let all_share =
+        choices.len() != 1 && choices.iter().all(|chosen| Some(chosen) == choices.first());
+    let now = crate::save_progress::story(&own);
+    let newest = others
+        .iter()
+        .filter(|other| all_share || choice(other) == choice(id))
+        .filter(|other| !crate::install::is_running(other))
+        .filter_map(|other| {
+            let folder = save_dir(local_root, settings, catalog, other);
+            let story = crate::save_progress::story(&folder);
+            (story.has_saves() && !same_path(&folder, &own)).then_some((other, folder, story))
+        })
+        .max_by_key(|(_, _, story)| story.saved_at_unix);
+    let Some((other, folder, story)) = newest else {
+        return;
+    };
+    if story.saved_at_unix <= now.saved_at_unix {
+        return;
+    }
+    let from = port_name(catalog, other);
+    // A new game that was only tried out in another port must not replace a long one.
+    if story.progress < now.progress {
+        progress.log(format!(
+            "Save sync: {from} has newer saves, but this port is further in the story, so it keeps its own."
+        ));
+        return;
+    }
+    match place_saves(
+        local_root,
+        settings,
+        catalog,
+        id,
+        &folder,
+        "before save sync",
+    ) {
+        Ok(_) => progress.log(format!(
+            "Save sync: took over the newest saves from {from}."
+        )),
+        Err(error) => progress.log(format!(
+            "Save sync: could not take over the saves from {from}: {error}"
+        )),
+    }
+}
+
 /// Puts a save of a port's own library in its save folder. Returns the backup of what was there.
 pub(crate) fn place_kept(
     local_root: &Path,

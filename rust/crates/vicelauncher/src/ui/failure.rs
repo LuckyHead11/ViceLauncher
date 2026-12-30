@@ -280,6 +280,7 @@ cx,
             return true;
         }
         // Launch failed before the process could run.
+        let game_folder = message.contains(svc::CHECK_GAME_FOLDER);
         let stage = "Launch failed";
         let title = svc::issue_title(stage, &name);
         let body = svc::issue_body(
@@ -311,13 +312,22 @@ cx,
 FailureView {
             port_id,
             title,
-            header: "Something went wrong".to_owned(),
-            subtitle: format!(
-                "{name} did not start. Try the steps below first. If it keeps happening, a report is ready to send."
-            ),
+            header: if game_folder {
+                "The game was not found"
+            } else {
+                "Something went wrong"
+            }
+            .to_owned(),
+            subtitle: if game_folder {
+                message.to_owned()
+            } else {
+                format!(
+                    "{name} did not start. Try the steps below first. If it keeps happening, a report is ready to send."
+                )
+            },
             details,
             status: String::new(),
-            offer_issue: true,
+            offer_issue: !game_folder,
             external_url: String::new(),
             port_report_url: String::new(),
             fixes,

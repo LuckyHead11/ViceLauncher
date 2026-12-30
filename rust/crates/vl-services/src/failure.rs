@@ -80,6 +80,10 @@ pub fn strip(text: &str) -> String {
 }
 
 /// Last few meaningful lines, with terminal colour codes removed.
+/// Ends every message about a game folder that has to be chosen again. Nothing to report then.
+pub const CHECK_GAME_FOLDER: &str =
+    "Open Settings and pick the folder that holds game_scarlett_master.exe and the .rpf files.";
+
 pub fn tail(output: &str, lines: usize) -> String {
     let cleaned = strip(output);
     let all: Vec<&str> = cleaned
@@ -372,6 +376,15 @@ pub fn classify(exit_code: i32, output: &str) -> FailureInfo {
             "the port panicked and aborted",
             "The port's own Rust code hit a panic - an unexpected value, a failed check, or memory it could not allocate - and aborted the process. Windows records an abort as 0xC0000409 (\"fail fast\"), which is why the exit code looks like a security error. It is a bug in the port.",
             "Try a newer build of the port. The line just above the RUST_BACKTRACE note names the panic, and that port's own issue tracker is the right place to send it.",
+        );
+    }
+    if contains_ci(&text, "requires Direct3D 12 enhanced barriers")
+        || contains_ci(&text, "no D3D12 enhanced barriers")
+    {
+        return env(
+            "this graphics card or its driver is too old for the port",
+            "The port needs a part of DirectX 12 called enhanced barriers, and the graphics driver on this PC does not have it. Older cards such as the RX 400 and RX 500 series often lack it.",
+            "Install the newest graphics driver first. If it says the same after that, this card cannot run the port, so try another one from the list.",
         );
     }
     if contains_ci(&text, "of the game's archives are not beside") {
@@ -1252,6 +1265,12 @@ mod tests {
                 .contains("appdata0.rpf")
         );
 
+        let old = classify(
+            -1,
+            "Error: VODKA requires Direct3D 12 enhanced barriers (0x887A0004)",
+        );
+        assert_eq!(old.kind, FailureKind::Environment);
+        assert!(old.reason.contains("too old"), "{}", old.reason);
         let info = classify(0, "");
         assert_eq!(info.kind, FailureKind::Unknown);
     }

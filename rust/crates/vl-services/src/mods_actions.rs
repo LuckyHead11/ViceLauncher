@@ -270,11 +270,19 @@ pub fn install(
         None,
         format!("Finding the latest release of {}…", module.name),
     );
-    let release = if module.repo_url.is_empty() {
+    let mut release = if module.repo_url.is_empty() {
         resolve_release(settings, &module.repo)?
     } else {
         resolve_other_release(settings, module)?
     };
+    // Some projects give each kind of port a release of its own, and only one of them is the latest.
+    if module.repo_url.is_empty()
+        && let Some(pattern) = rule.and_then(|rule| family_asset(rule, &layout.family))
+        && pick_asset(&release, pattern).is_err()
+        && let Ok(other) = newest_release_with(settings, &module.repo, pattern)
+    {
+        release = other;
+    }
     let temp = TempDir::new("vice-mod")?;
     let asset_name = if pengvin {
         pick_pengvin_asset(&release, rule).ok_or_else(|| {
@@ -3065,7 +3073,7 @@ fn resolve_release(settings: &Settings, repo: &str) -> Result<Release, String> {
             }
             if code == 404 {
                 // Only test versions so far: GitHub calls none of those the latest.
-                return newest_test_release(settings, repo);
+                return newest_release_with(settings, repo, "*");
             }
             return Err(format!(
                 "GitHub returned {code} for {repo}'s latest release."
@@ -3081,14 +3089,16 @@ fn resolve_release(settings: &Settings, repo: &str) -> Result<Release, String> {
     read_release(&root)
 }
 
-fn newest_test_release(settings: &Settings, repo: &str) -> Result<Release, String> {
+/// The newest release, test versions too, with a file that fits `pattern`.
+fn newest_release_with(settings: &Settings, repo: &str, pattern: &str) -> Result<Release, String> {
     let url = format!("https://api.github.com/repos/{repo}/releases?per_page=5");
     let list = net::get_json(&url, Some(settings))?;
     list.as_array()
         .into_iter()
         .flatten()
         .filter(|item| item.get("draft").and_then(Value::as_bool) != Some(true))
-        .find_map(|item| read_release(item).ok())
+        .filter_map(|item| read_release(item).ok())
+        .find(|release| pick_asset(release, pattern).is_ok())
         .ok_or_else(|| format!("{repo} has no release to download yet."))
 }
 
@@ -3270,24 +3280,27 @@ fn pick_kerosene_asset(release: &Release, family: &str) -> Result<String, String
     ))
 }
 
+/// The file of a release that is made for a kind of port, for a mod with several.
+fn family_asset<'a>(rule: &'a ModRule, family: &str) -> Option<&'a str> {
+    let key = match family {
+        "pengvin" => return rule.assets.get("pengvin").map(String::as_str),
+        "victory" | "darner" => "victory",
+        _ => "larp",
+    };
+    rule.assets
+        .get(family)
+        .or_else(|| rule.assets.get(key))
+        .or_else(|| rule.assets.values().next())
+        .map(String::as_str)
+}
+
 fn pick_main_asset(
     release: &Release,
     rule: Option<&ModRule>,
     family: &str,
 ) -> Result<String, String> {
     if let Some(rule) = rule {
-        if !rule.assets.is_empty() {
-            let key = match family {
-                "victory" | "darner" => "victory",
-                _ => "larp",
-            };
-            let pattern = rule
-                .assets
-                .get(family)
-                .or_else(|| rule.assets.get(key))
-                .or_else(|| rule.assets.values().next())
-                .map(String::as_str)
-                .unwrap_or("");
+        if let Some(pattern) = family_asset(rule, family) {
             return Ok(pick_asset(release, pattern)?.name.clone());
         }
         if let Some(asset) = rule
@@ -4792,6 +4805,23 @@ mod tests {
             assert_eq!(pick(family), "ViceX-2.1.1.zip");
         }
         assert_eq!(pick("pengvin"), "ViceX-PengVIn-2.1.1.zip");
+        // Here each kind of port has a release of its own.
+        let lively = &rules["lively-npcs"];
+        for (family, file, other) in [
+            (
+                "vodka",
+                "lively-npcs-vise-1.6.0.zip",
+                "lively-npcs-1.6.0.tar.gz",
+            ),
+            (
+                "pengvin",
+                "lively-npcs-1.6.0.tar.gz",
+                "lively-npcs-vise-1.6.0.zip",
+            ),
+        ] {
+            let pattern = family_asset(lively, family).unwrap();
+            assert!(glob_match(pattern, file) && !glob_match(pattern, other));
+        }
     }
 
     #[test]

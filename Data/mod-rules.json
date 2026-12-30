@@ -3625,6 +3625,212 @@
     "leonida-exchange": {
       "kind": "manual",
       "note": "Its Leonida-Setup.cmd picks the right files for your port."
+    },
+    "mango-menu": {
+      "kind": "mods",
+      "requires": "vicehook",
+      "asset": "MangoMenu-*-win64.zip",
+      "copy": [
+        {
+          "src": "mods/MangoMenu.asi",
+          "dest": "mods"
+        },
+        {
+          "src": "mods/MangoMenu/**",
+          "dest": "mods",
+          "to": "MangoMenu"
+        }
+      ],
+      "note": "Still a beta. Press F11 in game, or F4 in SHADDER. Money and items can end up in your save, so keep a backup."
+    },
+    "lively-npcs": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "larp",
+        "dilih",
+        "shadder",
+        "vodka",
+        "whiskey",
+        "minixs",
+        "victory",
+        "darner",
+        "pengvin"
+      ],
+      "assets": {
+        "larp": "lively-npcs-vise-*.zip",
+        "pengvin": "lively-npcs-*.tar.gz"
+      },
+      "note": "A VISE script, and a native mod of its own for PengVIn."
+    },
+    "honest-races": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "vodka"
+      ],
+      "asset": "honest-races-*.zip",
+      "copy": [
+        {
+          "src": "plugins/**",
+          "dest": "plugins"
+        }
+      ],
+      "note": "VISE plugin made for VODKA. Its settings are in plugins/honest-races.ini."
+    },
+    "enrage-vi": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "larp",
+        "dilih",
+        "shadder",
+        "vodka",
+        "whiskey",
+        "minixs",
+        "victory",
+        "darner"
+      ],
+      "asset": "enrage-vi-*.zip",
+      "copy": [
+        {
+          "src": "scripts/**",
+          "dest": "scripts"
+        }
+      ],
+      "note": "An early alpha, so keep a backup of your save. Add phone-kit too for its phone app. F4 and F8 work without it."
+    },
+    "cops-control-overhaul": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "larp",
+        "dilih",
+        "shadder",
+        "vodka",
+        "whiskey",
+        "minixs",
+        "victory",
+        "darner"
+      ],
+      "asset": "Cops-Control-Overhaul-*.rar",
+      "copy": [
+        {
+          "src": "scripts/**",
+          "dest": "scripts"
+        },
+        {
+          "src": "plugins/**",
+          "dest": "plugins"
+        }
+      ],
+      "note": "Ctrl+F2 opens its menu. Do not use it together with Sorry Officer."
+    },
+    "autostash": {
+      "kind": "mods",
+      "requires": "vicehook",
+      "asset": "AutoStash-*-VODKA.zip",
+      "copy": [
+        {
+          "src": "AutoStash.asi",
+          "dest": "mods"
+        },
+        {
+          "src": "AutoStash.ini",
+          "dest": "mods"
+        },
+        {
+          "src": "Localization/**",
+          "dest": "mods",
+          "to": "Localization"
+        }
+      ],
+      "note": "ViceHook mod. It changes what is in your save, so keep a backup."
+    },
+    "phone-kit": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "larp",
+        "dilih",
+        "shadder",
+        "vodka",
+        "whiskey",
+        "minixs",
+        "victory",
+        "darner"
+      ],
+      "asset": "dazacode.phone-kit-*.zip",
+      "copy": [
+        {
+          "src": "plugins/**",
+          "dest": "plugins"
+        },
+        {
+          "src": "scripts/**",
+          "dest": "scripts"
+        }
+      ],
+      "note": "Needed by mods that put an app on the phone. Does nothing alone. Windows only."
+    },
+    "phone-wallet": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "larp",
+        "dilih",
+        "shadder",
+        "vodka",
+        "whiskey",
+        "minixs",
+        "victory",
+        "darner"
+      ],
+      "asset": "dazacode.phone-wallet-*.zip",
+      "copy": [
+        {
+          "src": "scripts/**",
+          "dest": "scripts"
+        }
+      ],
+      "note": "Add phone-kit too, or it does not show up."
+    },
+    "pandamart": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "vodka"
+      ],
+      "asset": "PandaMart-v?.zip|PandaMart-v??.zip|PandaMart-v?.?.zip",
+      "copy": [
+        {
+          "src": "plugins/**",
+          "dest": "plugins"
+        }
+      ],
+      "note": "A download of 300 MB, made for VODKA. Players report that v8 switches itself off or crashes with the newest VISE. Buying things changes your save, so keep a backup."
+    },
+    "faster-startup": {
+      "kind": "vise",
+      "requires": "vise",
+      "families": [
+        "vodka",
+        "larp",
+        "darner",
+        "victory"
+      ],
+      "asset": "Faster-Startup-*.zip",
+      "copy": [
+        {
+          "src": "plugins/**",
+          "dest": "plugins"
+        },
+        {
+          "src": "mods/**",
+          "dest": "mods"
+        }
+      ],
+      "note": "VISE plugin for game version 1.0.2.1. In Suspect it is made for Classic."
     }
   }
 }

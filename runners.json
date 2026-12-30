@@ -11853,7 +11853,8 @@
       ],
       "setupExtras": [
         "cmake",
-        "vulkan/vulkan.h"
+        "vulkan/vulkan.h",
+        "gelf.h"
       ],
       "setupPkgConfig": [
         "xcb",

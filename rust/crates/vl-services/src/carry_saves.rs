@@ -515,6 +515,42 @@ mod tests {
     }
 
     #[test]
+    fn save_sync_follows_the_newest_saves_and_never_goes_back_in_the_story() {
+        let mut pc = pc("sync");
+        fs::create_dir_all(pc.root.join("ports/vodka")).unwrap();
+        store::save_state(&pc.local, &pc.settings, "vodka", &json!({"phase": "Ready"})).unwrap();
+        let play = |pc: &Pc, id: &str, story: f64, day: i64| {
+            let mut data = header(story);
+            data[16..24].copy_from_slice(&(1_796_000_000i64 + day * 86_400).to_le_bytes());
+            fs::write(pc.saves(id).join("SARC0004/v7/1"), data).unwrap();
+        };
+        let start = |pc: &Pc, id: &str| {
+            saves_ops::sync_before_play(&pc.local, &pc.settings, &pc.catalog, id, &quiet());
+        };
+        play(&pc, "vodka", 0.38, 1);
+        start(&pc, "coroq");
+        assert_eq!(progress(&pc.saves("coroq")), 12, "sync is off");
+
+        pc.settings = saves_ops::set_save_sync_enabled(&pc.local, true).unwrap();
+        start(&pc, "coroq");
+        assert_eq!(progress(&pc.saves("coroq")), 38);
+        play(&pc, "coroq", 0.41, 2);
+        start(&pc, "vodka");
+        assert_eq!(progress(&pc.saves("vodka")), 41);
+
+        play(&pc, "coroq", 0.02, 3);
+        start(&pc, "vodka");
+        assert_eq!(progress(&pc.saves("vodka")), 41, "a new game stays apart");
+
+        pc.settings =
+            saves_ops::set_save_sync_assignment(&pc.local, "vodka", Some(("vodka", "a.zip")))
+                .unwrap();
+        play(&pc, "coroq", 0.60, 4);
+        start(&pc, "vodka");
+        assert_eq!(progress(&pc.saves("vodka")), 41, "another save was chosen");
+    }
+
+    #[test]
     fn ports_that_share_a_folder_do_not_undo_each_other() {
         let mut pc = pc("shared");
         let shared = pc.saves("darner");
