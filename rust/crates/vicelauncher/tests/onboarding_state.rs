@@ -147,7 +147,7 @@ fn new_onboarding_starts_on_the_language_without_folders() {
     assert_eq!(state.ports_folder, "");
     assert!(!state.ports_edited);
     assert_eq!(state.active_field, OnboardingField::GameFolder);
-    assert_eq!(state.cursor, 0);
+    assert_eq!(state.edit.cursor, 0);
     assert_eq!(state.game_check, GameFolderCheck::Empty);
     assert!(!state.scanning);
     assert!(!state.has_notice());

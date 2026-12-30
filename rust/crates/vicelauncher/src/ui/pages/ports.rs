@@ -3204,7 +3204,7 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
         widgets::single_line_with_caret(
             SharedString::from("ports-search-text"),
             &app.ports_search,
-            app.ports_search.chars().count(),
+            app.search_edit,
             true,
             12.0,
             26,
@@ -3246,9 +3246,7 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
         )
         .child(search_content)
         .on_click(cx.listener(|this, _, window, cx| {
-            this.search_target = Some(SearchTarget::Ports);
-            window.focus(&this.input_focus, cx);
-            cx.notify();
+            this.focus_search(SearchTarget::Ports, window, cx);
         }))
         .pad_focus_ring(10.0);
     // Everything about the list as a whole sits on one line; the page's tab already names it.

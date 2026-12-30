@@ -41,6 +41,7 @@ pub mod save_manager;
 pub mod setup;
 pub mod share;
 pub mod state;
+pub mod text_edit;
 pub mod toast;
 pub mod tools;
 pub mod update_screen;

@@ -2631,7 +2631,7 @@ fn search_box(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
         widgets::single_line_with_caret(
             "settings-search-text",
             &app.settings_search,
-            app.settings_search.chars().count(),
+            app.search_edit,
             true,
             12.5,
             20,
@@ -2673,9 +2673,7 @@ fn search_box(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
         )
         .child(text)
         .on_click(cx.listener(|this, _, window, cx| {
-            this.search_target = Some(SearchTarget::Settings);
-            window.focus(&this.input_focus, cx);
-            cx.notify();
+            this.focus_search(SearchTarget::Settings, window, cx);
         }))
         .pad_focus_ring(10.0)
 }

@@ -9,6 +9,7 @@ use super::actions::PrimaryDoes;
 use super::app::LauncherApp;
 use super::palette::{Palette, THEME_OPTIONS};
 use super::state::{SettingsPage, Tab};
+use super::text_edit::{LINE, Pressed, TextEdit};
 use super::widgets;
 
 const MOST: usize = 9;
@@ -231,6 +232,7 @@ struct Hit {
 #[derive(Debug, Clone, Default)]
 pub struct QuickFind {
     query: String,
+    edit: TextEdit,
     selected: usize,
 }
 
@@ -361,17 +363,9 @@ impl LauncherApp {
 
     pub(super) fn quick_find_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
         let count = self.quick_hits().len();
-        let paste =
-            super::app::shortcut_key(&event.keystroke.modifiers) && event.keystroke.key == "v";
-        let pasted = paste
-            .then(|| cx.read_from_clipboard().and_then(|item| item.text()))
-            .flatten();
         let Some(find) = self.quick_find.as_mut() else {
             return;
         };
-        let modifiers = &event.keystroke.modifiers;
-        // AltGr arrives as Ctrl+Alt and types a character.
-        let modified = super::app::shortcut_key(modifiers) != super::app::alt_blocks(modifiers);
         match event.keystroke.key.as_str() {
             "escape" => self.quick_find = None,
             "up" => find.selected = find.selected.checked_sub(1).unwrap_or(count.max(1) - 1),
@@ -380,20 +374,8 @@ impl LauncherApp {
                 let index = find.selected;
                 self.quick_go(index, cx);
             }
-            "backspace" => {
-                find.query.pop();
-                find.selected = 0;
-            }
-            "space" => find.query.push(' '),
-            key => {
-                let typed = event
-                    .keystroke
-                    .key_char
-                    .clone()
-                    .or_else(|| (key.chars().count() == 1).then(|| key.to_owned()))
-                    .filter(|_| !modified);
-                if let Some(text) = pasted.or(typed) {
-                    find.query.push_str(text.lines().next().unwrap_or_default());
+            _ => {
+                if find.edit.press(&mut find.query, event, LINE, cx) == Pressed::Changed {
                     find.selected = 0;
                 }
             }
@@ -475,7 +457,7 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                 .child(widgets::single_line_with_caret(
                     "quick-find-text",
                     &find.query,
-                    find.query.chars().count(),
+                    find.edit,
                     true,
                     15.0,
                     50,

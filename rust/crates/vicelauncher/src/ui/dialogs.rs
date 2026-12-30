@@ -8,6 +8,7 @@ use gpui::{AnyElement, Context, Div, FontWeight, Role, SharedString, div, px, rg
 use super::actions::{PrimaryAction, modal_backdrop};
 use super::app::LauncherApp;
 use super::palette::Palette;
+use super::text_edit::TextEdit;
 use super::widgets;
 
 #[allow(clippy::too_many_arguments)]
@@ -15,7 +16,7 @@ fn field_box(
     id: SharedString,
     label: &str,
     value: &str,
-    cursor: usize,
+    edit: TextEdit,
     active: bool,
     multiline: bool,
     p: &Palette,
@@ -26,7 +27,7 @@ fn field_box(
         widgets::text_with_caret(
             SharedString::from(format!("{id}-text")),
             value,
-            cursor,
+            edit,
             active,
             12.5,
             p,
@@ -36,7 +37,7 @@ fn field_box(
         widgets::single_line_with_caret(
             SharedString::from(format!("{id}-text")),
             value,
-            cursor,
+            edit,
             active,
             12.5,
             70,
@@ -136,7 +137,7 @@ pub fn render(app: &mut LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>)
             id,
             &field.label,
             &field.value,
-            dialog.cursor,
+            dialog.edit,
             active,
             multiline,
             p,

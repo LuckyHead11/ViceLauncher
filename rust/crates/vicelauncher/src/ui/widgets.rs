@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use super::palette::Palette;
+use super::text_edit::TextEdit;
 
 type StripSpec = (f32, Option<u32>, Option<(u32, u32)>);
 
@@ -1185,82 +1186,60 @@ pub fn caret_window(text: &str, cursor: usize, max_chars: usize) -> (String, usi
     (shown, shown_cursor)
 }
 
-/// Text with a thin blinking caret at the editing position.
+/// Text with a thin blinking caret at the editing position, and the selection behind it.
 pub fn text_with_caret(
     anim_id: impl Into<SharedString>,
     text: &str,
-    cursor: usize,
+    edit: TextEdit,
     active: bool,
     font_size: f32,
     p: &Palette,
     reduce_motion: bool,
 ) -> Div {
-    let anim_id = anim_id.into();
-    let chars: Vec<char> = text.chars().collect();
     if !active {
         return div().child(as_is(text.to_owned()));
     }
-    let cursor = cursor.min(chars.len());
+    let chars: Vec<char> = text.chars().collect();
+    let cursor = edit.cursor.min(chars.len());
+    let (from, to) = edit.selection();
     let caret_height = (font_size * 1.12).max(10.0);
-    let caret_id = SharedString::from(format!("{anim_id}-caret"));
-    if !text.contains('\n') {
-        let before: String = chars[..cursor].iter().collect();
-        let after: String = chars[cursor..].iter().collect();
-        let mut row = div().flex().items_center();
-        if !before.is_empty() {
-            row = row.child(div().flex_none().whitespace_nowrap().child(as_is(before)));
-        }
-        row = row.child(blinking_caret(caret_id, caret_height, p, reduce_motion));
-        if !after.is_empty() {
-            row = row.child(div().flex_none().whitespace_nowrap().child(as_is(after)));
-        }
-        return row;
-    }
-    let mut bounds: Vec<(usize, usize)> = Vec::new();
-    let mut start = 0usize;
-    for (index, ch) in chars.iter().enumerate() {
-        if *ch == '\n' {
-            bounds.push((start, index));
-            start = index + 1;
-        }
-    }
-    bounds.push((start, chars.len()));
+    let caret_id = SharedString::from(format!("{}-caret", anim_id.into()));
     let mut col = div().flex().flex_col().w_full();
-    for (line_start, line_end) in bounds {
-        let line_active = cursor >= line_start && cursor <= line_end;
+    let mut start = 0;
+    for line in text.split('\n') {
+        let end = start + line.chars().count();
+        let (left, right) = (from.clamp(start, end), to.clamp(start, end));
         let mut row = div()
             .flex()
             .items_center()
             .min_h(px(caret_height + 2.0))
             .whitespace_nowrap();
-        if line_active {
-            let offset = cursor - line_start;
-            let before: String = chars[line_start..line_start + offset].iter().collect();
-            let after: String = chars[line_start + offset..line_end].iter().collect();
-            if !before.is_empty() {
-                row = row.child(div().flex_none().whitespace_nowrap().child(as_is(before)));
-            }
-            row = row.child(blinking_caret(
-                caret_id.clone(),
-                caret_height,
-                p,
-                reduce_motion,
-            ));
-            if !after.is_empty() {
-                row = row.child(div().flex_none().whitespace_nowrap().child(as_is(after)));
-            }
-        } else {
-            let line_text: String = chars[line_start..line_end].iter().collect();
-            if !line_text.is_empty() {
+        // The caret stands at one end of the selection.
+        let caret_after = if cursor == from { 0 } else { 1 };
+        for (index, (a, b)) in [(start, left), (left, right), (right, end)]
+            .into_iter()
+            .enumerate()
+        {
+            if a < b {
+                let part = chars[a..b].iter().collect::<String>();
                 row = row.child(
                     div()
                         .flex_none()
-                        .whitespace_nowrap()
-                        .child(as_is(line_text)),
+                        .when(index == 1, |part| part.bg(with_alpha(p.accent, 0x66)))
+                        .child(as_is(part)),
                 );
+            }
+            if index == caret_after && (start..=end).contains(&cursor) {
+                row = row.child(blinking_caret(
+                    caret_id.clone(),
+                    caret_height,
+                    p,
+                    reduce_motion,
+                ));
             }
         }
         col = col.child(row);
+        start = end + 1;
     }
     col
 }
@@ -1270,7 +1249,7 @@ pub fn text_with_caret(
 pub fn single_line_with_caret(
     anim_id: impl Into<SharedString>,
     text: &str,
-    cursor: usize,
+    edit: TextEdit,
     active: bool,
     font_size: f32,
     max_chars: usize,
@@ -1280,8 +1259,9 @@ pub fn single_line_with_caret(
     if !active {
         return div().child(as_is(text.to_owned()));
     }
-    let (shown, cursor) = caret_window(text, cursor, max_chars);
-    text_with_caret(anim_id, &shown, cursor, true, font_size, p, reduce_motion)
+    let (shown, cursor) = caret_window(text, edit.cursor, max_chars);
+    let edit = edit.shifted(cursor, shown.chars().count());
+    text_with_caret(anim_id, &shown, edit, true, font_size, p, reduce_motion)
 }
 
 /// How far something travels when it arrives.

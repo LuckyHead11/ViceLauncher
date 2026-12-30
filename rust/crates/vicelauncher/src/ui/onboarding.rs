@@ -21,6 +21,7 @@ use super::actions::{BOARD_SITE, PrimaryAction};
 use super::app::LauncherApp;
 use super::pad::PadFocusExt;
 use super::palette::{Palette, THEME_OPTIONS};
+use super::text_edit::{LINE, Pressed, TextEdit};
 use super::widgets::{self, Glow, Tone};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -237,7 +238,7 @@ pub struct OnboardingState {
     pub ports_folder: String,
     pub ports_edited: bool,
     pub active_field: OnboardingField,
-    pub cursor: usize,
+    pub edit: TextEdit,
     pub scan_seq: u64,
     pub scanning: bool,
     pub game_check: GameFolderCheck,
@@ -288,7 +289,7 @@ impl OnboardingState {
         };
         let ports_check = (!ports_folder.is_empty())
             .then(|| onboarding::check_ports_folder(&game_folder, &ports_folder));
-        let cursor = game_folder.chars().count();
+        let edit = TextEdit::at_end(&game_folder);
         let privacy_answer = match settings.raw("shareData").and_then(Value::as_bool) {
             Some(true) => Some(PrivacyAnswer::Share),
             Some(false) => Some(PrivacyAnswer::Refuse),
@@ -311,7 +312,7 @@ impl OnboardingState {
             ports_folder,
             ports_edited,
             active_field: OnboardingField::GameFolder,
-            cursor,
+            edit,
             scan_seq: 0,
             scanning: false,
             game_check: GameFolderCheck::Empty,
@@ -1701,7 +1702,7 @@ fn path_field(
     value: &str,
     placeholder: &str,
     active: bool,
-    cursor: usize,
+    edit: TextEdit,
     field: OnboardingField,
     p: &Palette,
     cx: &mut Context<LauncherApp>,
@@ -1729,7 +1730,7 @@ fn path_field(
             widgets::single_line_with_caret(
                 SharedString::from(format!("{id}-text")),
                 value,
-                cursor,
+                edit,
                 true,
                 11.5,
                 70,
@@ -2019,7 +2020,7 @@ fn folders_step(state: &OnboardingState, p: &Palette, cx: &mut Context<LauncherA
             &state.game_folder,
             "Choose your GTA VI folder…",
             game_active,
-            state.cursor,
+            state.edit,
             OnboardingField::GameFolder,
             p,
             cx,
@@ -2043,7 +2044,7 @@ fn folders_step(state: &OnboardingState, p: &Palette, cx: &mut Context<LauncherA
             &state.ports_folder,
             "Choose where ports install…",
             ports_active,
-            state.cursor,
+            state.edit,
             OnboardingField::PortsFolder,
             p,
             cx,
@@ -3003,8 +3004,6 @@ impl LauncherApp {
         let asking = state.privacy_ask;
         let selected = state.selected_count();
         let key = event.keystroke.key.as_str();
-        let ctrl = super::app::shortcut_key(&event.keystroke.modifiers);
-        let alt = super::app::alt_blocks(&event.keystroke.modifiers);
 
         match key {
             "escape" => {
@@ -3040,31 +3039,7 @@ impl LauncherApp {
                 };
                 self.onboarding_set_active_field(next, cx);
             }
-            "backspace" | "delete" | "left" | "right" | "home" | "end"
-                if step == OnboardingStep::Folders =>
-            {
-                self.onboarding_edit_key(key, cx);
-            }
-            "v" if ctrl && step == OnboardingStep::Folders => {
-                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                    let single_line: String = text
-                        .chars()
-                        .filter(|ch| *ch != '\r' && *ch != '\n')
-                        .collect();
-                    self.onboarding_insert_text(&single_line, cx);
-                }
-            }
-            _ if step == OnboardingStep::Folders && !ctrl && !alt => {
-                let typed = event
-                    .keystroke
-                    .key_char
-                    .as_deref()
-                    .or_else(|| (key == "space").then_some(" "))
-                    .or_else(|| (key.chars().count() == 1).then_some(key));
-                if let Some(text) = typed {
-                    self.onboarding_insert_text(text, cx);
-                }
-            }
+            _ if step == OnboardingStep::Folders => self.onboarding_edit_key(event, cx),
             _ => {}
         }
     }
@@ -3076,10 +3051,10 @@ impl LauncherApp {
     ) {
         if let Some(state) = self.onboarding.as_mut() {
             state.active_field = field;
-            state.cursor = match field {
-                OnboardingField::GameFolder => state.game_folder.chars().count(),
-                OnboardingField::PortsFolder => state.ports_folder.chars().count(),
-            };
+            state.edit = TextEdit::at_end(match field {
+                OnboardingField::GameFolder => &state.game_folder,
+                OnboardingField::PortsFolder => &state.ports_folder,
+            });
         }
         cx.notify();
     }
@@ -3088,59 +3063,22 @@ impl LauncherApp {
         self.onboarding_focus_field(field, cx);
     }
 
-    fn onboarding_edit_key(&mut self, key: &str, cx: &mut Context<Self>) {
-        let Some(state) = self.onboarding.as_ref() else {
+    fn onboarding_edit_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
+        let Some(state) = self.onboarding.as_mut() else {
             return;
         };
         let field = state.active_field;
-        let mut chars: Vec<char> = match field {
-            OnboardingField::GameFolder => state.game_folder.chars().collect(),
-            OnboardingField::PortsFolder => state.ports_folder.chars().collect(),
+        let mut text = match field {
+            OnboardingField::GameFolder => state.game_folder.clone(),
+            OnboardingField::PortsFolder => state.ports_folder.clone(),
         };
-        let mut cursor = state.cursor.min(chars.len());
-        let mut changed = false;
-        match key {
-            "backspace" if cursor > 0 => {
-                chars.remove(cursor - 1);
-                cursor -= 1;
-                changed = true;
-            }
-            "delete" if cursor < chars.len() => {
-                chars.remove(cursor);
-                changed = true;
-            }
-            "left" => cursor = cursor.saturating_sub(1),
-            "right" => cursor = (cursor + 1).min(chars.len()),
-            "home" => cursor = 0,
-            "end" => cursor = chars.len(),
-            _ => {}
+        let pressed = state.edit.press(&mut text, event, LINE, cx);
+        let edit = state.edit;
+        match pressed {
+            Pressed::Nothing => {}
+            Pressed::Moved => cx.notify(),
+            Pressed::Changed => self.onboarding_apply_folder_edit(field, &text, Some(edit), cx),
         }
-        if changed {
-            let text: String = chars.into_iter().collect();
-            self.onboarding_apply_folder_cursor(field, &text, Some(cursor), cx);
-        } else if let Some(state) = self.onboarding.as_mut() {
-            state.cursor = cursor;
-            cx.notify();
-        }
-    }
-
-    fn onboarding_insert_text(&mut self, text: &str, cx: &mut Context<Self>) {
-        let Some(state) = self.onboarding.as_ref() else {
-            return;
-        };
-        let field = state.active_field;
-        let mut chars: Vec<char> = match field {
-            OnboardingField::GameFolder => state.game_folder.chars().collect(),
-            OnboardingField::PortsFolder => state.ports_folder.chars().collect(),
-        };
-        let cursor = state.cursor.min(chars.len());
-        let inserted: Vec<char> = text.chars().filter(|ch| !ch.is_control()).collect();
-        let count = inserted.len();
-        for (offset, ch) in inserted.into_iter().enumerate() {
-            chars.insert(cursor + offset, ch);
-        }
-        let text: String = chars.into_iter().collect();
-        self.onboarding_apply_folder_cursor(field, &text, Some(cursor + count), cx);
     }
 
     pub(super) fn onboarding_browse_folder(
@@ -3213,15 +3151,15 @@ impl LauncherApp {
         cursor_at_end: bool,
         cx: &mut Context<Self>,
     ) {
-        let cursor = cursor_at_end.then(|| text.chars().count());
-        self.onboarding_apply_folder_cursor(field, text, cursor, cx);
+        let edit = cursor_at_end.then(|| TextEdit::at_end(text));
+        self.onboarding_apply_folder_edit(field, text, edit, cx);
     }
 
-    fn onboarding_apply_folder_cursor(
+    fn onboarding_apply_folder_edit(
         &mut self,
         field: OnboardingField,
         text: &str,
-        cursor: Option<usize>,
+        edit: Option<TextEdit>,
         cx: &mut Context<Self>,
     ) {
         let local_root = self.snapshot.local_root.clone();
@@ -3229,8 +3167,8 @@ impl LauncherApp {
         if let Some(state) = self.onboarding.as_mut() {
             state.active_field = field;
             let should_scan = state.set_folder_text(field, text, &local_root);
-            if let Some(cursor) = cursor {
-                state.cursor = cursor;
+            if let Some(edit) = edit {
+                state.edit = edit;
             }
             if should_scan {
                 if onboarding::clean_folder_input(&state.game_folder).is_empty() {

@@ -467,7 +467,7 @@ fn search_and_sort(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>
         widgets::single_line_with_caret(
             "mods-search-text",
             &app.mods_search,
-            app.mods_search.chars().count(),
+            app.search_edit,
             true,
             13.0,
             40,
@@ -508,9 +508,7 @@ fn search_and_sort(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>
         )
         .child(text)
         .on_click(cx.listener(|this, _, window, cx| {
-            this.search_target = Some(SearchTarget::Mods);
-            window.focus(&this.input_focus, cx);
-            cx.notify();
+            this.focus_search(SearchTarget::Mods, window, cx);
         }))
         .pad_focus_ring(10.0);
     let only_working = div()

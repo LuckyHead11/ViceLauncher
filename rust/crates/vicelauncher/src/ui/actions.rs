@@ -16,6 +16,7 @@ use super::app::LauncherApp;
 use super::palette::Palette;
 use super::port_screen::port_name;
 use super::state::{ControllersPage, SettingsPage, Tab};
+use super::text_edit::{LINE, Rules, TextEdit};
 use super::widgets;
 use vl_core::controller::{
     ControllerKind, ControllerProfile, InputId, MouseControl, MouseSource, Target,
@@ -365,10 +366,20 @@ pub struct DialogState {
     pub choices: Vec<(String, String)>,
     pub choice_submits: bool,
     pub multiline: Vec<bool>,
-    pub cursor: usize,
+    pub edit: TextEdit,
 }
 
 impl DialogState {
+    /// Goes to a field, with the caret at its end.
+    fn pick(&mut self, index: usize) {
+        self.active_field = index;
+        self.edit = self
+            .fields
+            .get(index)
+            .map(|field| TextEdit::at_end(&field.value))
+            .unwrap_or_default();
+    }
+
     pub fn info(title: impl Into<String>, body: impl Into<String>) -> Self {
         Self {
             title: title.into(),
@@ -383,7 +394,7 @@ impl DialogState {
             choices: Vec::new(),
             choice_submits: false,
             multiline: Vec::new(),
-            cursor: 0,
+            edit: TextEdit::default(),
         }
     }
 
@@ -415,10 +426,7 @@ impl DialogState {
             choices: Vec::new(),
             choice_submits: false,
             multiline: vec![false; labels.len()],
-            cursor: values
-                .first()
-                .map(|value| value.chars().count())
-                .unwrap_or(0),
+            edit: TextEdit::at_end(values.first().unwrap_or(&"")),
         }
     }
 
@@ -474,7 +482,7 @@ impl DialogState {
             choices: Vec::new(),
             choice_submits: false,
             multiline: Vec::new(),
-            cursor: 0,
+            edit: TextEdit::default(),
         }
     }
 }
@@ -1708,11 +1716,7 @@ impl LauncherApp {
         cx: &mut Context<Self>,
     ) {
         let mut dialog = dialog;
-        dialog.cursor = dialog
-            .fields
-            .get(dialog.active_field)
-            .map(|field| field.value.chars().count())
-            .unwrap_or(0);
+        dialog.pick(dialog.active_field);
         self.dialog = Some(dialog);
         self.dialog_needs_focus = true;
         self.search_target = None;
@@ -2028,11 +2032,7 @@ impl LauncherApp {
     /// Opens a dialog from an async callback; the next render pass moves keyboard focus to it.
     pub fn open_dialog_later(&mut self, dialog: DialogState, cx: &mut Context<Self>) {
         let mut dialog = dialog;
-        dialog.cursor = dialog
-            .fields
-            .get(dialog.active_field)
-            .map(|field| field.value.chars().count())
-            .unwrap_or(0);
+        dialog.pick(dialog.active_field);
         self.queue_dialog(dialog);
         self.search_target = None;
         cx.notify();
@@ -5044,16 +5044,6 @@ impl LauncherApp {
 
     // ---- dialog handling -------------------------------------------------------------------------
 
-    fn insert_text_at_cursor(value: &mut String, cursor: &mut usize, text: &str) {
-        let byte = value
-            .char_indices()
-            .nth(*cursor)
-            .map(|(index, _)| index)
-            .unwrap_or(value.len());
-        value.insert_str(byte, text);
-        *cursor += text.chars().count();
-    }
-
     pub fn dialog_key(
         &mut self,
         event: &KeyDownEvent,
@@ -5061,10 +5051,7 @@ impl LauncherApp {
         cx: &mut Context<Self>,
     ) {
         let key = event.keystroke.key.as_str();
-        let modifiers = event.keystroke.modifiers;
-        // AltGr arrives as Ctrl+Alt and types a character.
-        let alt_gr = modifiers.control && modifiers.alt && event.keystroke.key_char.is_some();
-        let ctrl = super::app::shortcut_key(&modifiers) && !alt_gr;
+        let ctrl = super::app::shortcut_key(&event.keystroke.modifiers);
         let Some(dialog) = self.dialog.as_mut() else {
             return;
         };
@@ -5083,192 +5070,31 @@ impl LauncherApp {
                     cx.notify();
                 }
             }
-            "enter" => {
-                if dialog.action.is_some()
-                    && let Some(field) = dialog.fields.get_mut(dialog.active_field)
-                {
-                    let mut cursor = dialog.cursor;
-                    Self::insert_text_at_cursor(&mut field.value, &mut cursor, "\n");
-                    dialog.cursor = cursor;
-                    cx.notify();
-                }
-            }
-            "backspace" => {
-                if let Some(field) = dialog.fields.get_mut(dialog.active_field)
-                    && dialog.cursor > 0
-                {
-                    let start = field
-                        .value
-                        .char_indices()
-                        .nth(dialog.cursor - 1)
-                        .map(|(index, _)| index)
-                        .unwrap_or(0);
-                    let end = field
-                        .value
-                        .char_indices()
-                        .nth(dialog.cursor)
-                        .map(|(index, _)| index)
-                        .unwrap_or(field.value.len());
-                    field.value.replace_range(start..end, "");
-                    dialog.cursor -= 1;
-                }
-                cx.notify();
-            }
-            "delete" => {
-                if let Some(field) = dialog.fields.get_mut(dialog.active_field) {
-                    let count = field.value.chars().count();
-                    if dialog.cursor < count {
-                        let start = field
-                            .value
-                            .char_indices()
-                            .nth(dialog.cursor)
-                            .map(|(index, _)| index)
-                            .unwrap_or(field.value.len());
-                        let end = field
-                            .value
-                            .char_indices()
-                            .nth(dialog.cursor + 1)
-                            .map(|(index, _)| index)
-                            .unwrap_or(field.value.len());
-                        field.value.replace_range(start..end, "");
-                    }
-                }
-                cx.notify();
-            }
-            "left" => {
-                dialog.cursor = dialog.cursor.saturating_sub(1);
-                cx.notify();
-            }
-            "right" => {
-                let count = dialog
-                    .fields
-                    .get(dialog.active_field)
-                    .map(|field| field.value.chars().count())
-                    .unwrap_or(0);
-                dialog.cursor = (dialog.cursor + 1).min(count);
-                cx.notify();
-            }
-            "home" => {
-                dialog.cursor = 0;
-                cx.notify();
-            }
-            "end" => {
-                dialog.cursor = dialog
-                    .fields
-                    .get(dialog.active_field)
-                    .map(|field| field.value.chars().count())
-                    .unwrap_or(0);
-                cx.notify();
-            }
-            "up" if dialog.active_multiline() => {
-                if let Some(field) = dialog.fields.get(dialog.active_field) {
-                    let before: String = field.value.chars().take(dialog.cursor).collect();
-                    if let Some(newline) = before.rfind('\n') {
-                        let col = before[newline + 1..].chars().count();
-                        let prev_start = before[..newline].rfind('\n').map(|i| i + 1).unwrap_or(0);
-                        dialog.cursor = before[..prev_start].chars().count()
-                            + col.min(before[prev_start..newline].chars().count());
-                    } else {
-                        dialog.cursor = 0;
-                    }
-                }
-                cx.notify();
-            }
-            "down" if dialog.active_multiline() => {
-                if let Some(field) = dialog.fields.get(dialog.active_field) {
-                    let total = field.value.chars().count();
-                    let after: String = field.value.chars().skip(dialog.cursor).collect();
-                    if let Some(newline) = after.find('\n') {
-                        let before: String = field.value.chars().take(dialog.cursor).collect();
-                        let col = before
-                            .rsplit('\n')
-                            .next()
-                            .map(|s| s.chars().count())
-                            .unwrap_or(0);
-                        let rest = &after[newline + 1..];
-                        let line_len = rest
-                            .split('\n')
-                            .next()
-                            .map(|s| s.chars().count())
-                            .unwrap_or(0);
-                        dialog.cursor = (dialog.cursor
-                            + after[..newline + 1].chars().count()
-                            + col.min(line_len))
-                        .min(total);
-                    } else {
-                        dialog.cursor = total;
-                    }
-                }
-                cx.notify();
-            }
-            "space" => {
-                if dialog.action.is_some()
-                    && let Some(field) = dialog.fields.get_mut(dialog.active_field)
-                {
-                    let mut cursor = dialog.cursor;
-                    Self::insert_text_at_cursor(&mut field.value, &mut cursor, " ");
-                    dialog.cursor = cursor;
-                    cx.notify();
-                }
-            }
             "tab" => {
                 let count = dialog.fields.len();
                 if count > 0 {
-                    let step = if modifiers.shift { count - 1 } else { 1 };
-                    dialog.active_field = (dialog.active_field + step) % count;
-                    dialog.cursor = dialog
-                        .fields
-                        .get(dialog.active_field)
-                        .map(|field| field.value.chars().count())
-                        .unwrap_or(0);
-                }
-                cx.notify();
-            }
-            "v" if ctrl => {
-                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text())
-                    && dialog.action.is_some()
-                    && let multiline = dialog.active_multiline()
-                    && let Some(field) = dialog.fields.get_mut(dialog.active_field)
-                {
-                    let text = if multiline {
-                        text.replace("\r\n", "\n")
+                    let step = if event.keystroke.modifiers.shift {
+                        count - 1
                     } else {
-                        text.split(['\r', '\n']).collect::<Vec<_>>().join("")
+                        1
                     };
-                    let mut cursor = dialog.cursor;
-                    Self::insert_text_at_cursor(&mut field.value, &mut cursor, &text);
-                    dialog.cursor = cursor;
-                }
-                cx.notify();
-            }
-            // There is no text selection: these take the whole field.
-            "c" | "x" if ctrl => {
-                if let Some(field) = dialog.fields.get_mut(dialog.active_field)
-                    && !field.value.is_empty()
-                {
-                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(field.value.clone()));
-                    if key == "x" {
-                        field.value.clear();
-                        dialog.cursor = 0;
-                    }
+                    dialog.pick((dialog.active_field + step) % count);
                 }
                 cx.notify();
             }
             _ => {
-                let typed = event
-                    .keystroke
-                    .key_char
-                    .as_deref()
-                    .or_else(|| (key.chars().count() == 1).then_some(key));
-                if let Some(text) = typed
-                    && !ctrl
-                    && (alt_gr || !super::app::alt_blocks(&modifiers))
-                    && dialog.action.is_some()
+                let rules = Rules {
+                    multiline: dialog.active_multiline(),
+                    ..LINE
+                };
+                if dialog.action.is_some()
                     && let Some(field) = dialog.fields.get_mut(dialog.active_field)
                 {
-                    let mut cursor = dialog.cursor;
-                    Self::insert_text_at_cursor(&mut field.value, &mut cursor, text);
-                    dialog.cursor = cursor;
+                    if key == "enter" {
+                        dialog.edit.insert(&mut field.value, "\n", rules);
+                    } else {
+                        dialog.edit.press(&mut field.value, event, rules, cx);
+                    }
                     cx.notify();
                 }
             }
@@ -6611,12 +6437,7 @@ impl LauncherApp {
 
     pub fn dialog_pick_field(&mut self, index: usize, cx: &mut Context<Self>) {
         if let Some(dialog) = self.dialog.as_mut() {
-            dialog.active_field = index;
-            dialog.cursor = dialog
-                .fields
-                .get(index)
-                .map(|field| field.value.chars().count())
-                .unwrap_or(0);
+            dialog.pick(index);
         }
         cx.notify();
     }
@@ -6632,7 +6453,7 @@ impl LauncherApp {
             .as_ref()
             .is_some_and(|dialog| dialog.choice_submits && dialog.action.is_some());
         if let Some(dialog) = self.dialog.as_mut() {
-            dialog.cursor = value.chars().count();
+            dialog.edit = TextEdit::at_end(&value);
             match dialog.fields.get_mut(0) {
                 Some(field) => field.value = value,
                 None => dialog.fields.push(DialogField {

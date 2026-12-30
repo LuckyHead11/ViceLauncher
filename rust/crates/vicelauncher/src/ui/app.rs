@@ -24,6 +24,7 @@ use super::palette::{Palette, accessible_palette};
 use super::palette_extra::extra;
 use super::save_manager::SaveManagerView;
 use super::state::{SettingsPage, ShellState, Tab};
+use super::text_edit::{LINE, TextEdit};
 use super::{assets::AppAssets, pages, widgets};
 use std::time::Duration;
 use vl_services::mods::ModSort;
@@ -130,6 +131,7 @@ pub struct LauncherApp {
     pub(super) mod_images_loading: bool,
     pub(super) mod_images_attempted: std::collections::HashSet<String>,
     pub(super) search_target: Option<SearchTarget>,
+    pub(super) search_edit: TextEdit,
     pub(super) port_updates: HashMap<String, PortUpdateInfo>,
     pub(super) port_update_results:
         std::sync::Arc<std::sync::Mutex<HashMap<String, PortUpdateInfo>>>,
@@ -386,6 +388,7 @@ impl LauncherApp {
             mod_images_loading: false,
             mod_images_attempted: std::collections::HashSet::new(),
             search_target: None,
+            search_edit: TextEdit::default(),
             port_updates: HashMap::new(),
             port_update_results: std::sync::Arc::new(std::sync::Mutex::new(HashMap::new())),
             sessions_filter_port: None,
@@ -544,43 +547,31 @@ impl LauncherApp {
                 self.search_target = None;
                 cx.notify();
             }
-            "backspace" => {
-                if let Some(text) = self.search_text(target) {
-                    text.pop();
-                }
-                cx.notify();
-            }
-            "space" => {
-                if let Some(text) = self.search_text(target) {
-                    text.push(' ');
-                }
-                cx.notify();
-            }
-            "v" if shortcut_key(&event.keystroke.modifiers) => {
-                if let Some(pasted) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                    if let Some(text) = self.search_text(target) {
-                        text.push_str(pasted.trim());
-                    }
-                    cx.notify();
-                }
-            }
             _ => {
-                let typed = event
-                    .keystroke
-                    .key_char
-                    .as_deref()
-                    .or_else(|| (key.chars().count() == 1).then_some(key));
-                if let Some(typed) = typed
-                    && !shortcut_key(&event.keystroke.modifiers)
-                    && !alt_blocks(&event.keystroke.modifiers)
-                {
-                    if let Some(text) = self.search_text(target) {
-                        text.push_str(typed);
-                    }
-                    cx.notify();
+                let mut edit = self.search_edit;
+                if let Some(text) = self.search_text(target) {
+                    edit.press(text, event, LINE, cx);
                 }
+                self.search_edit = edit;
+                cx.notify();
             }
         }
+    }
+
+    /// Lets the player type into a search box.
+    pub(super) fn focus_search(
+        &mut self,
+        target: SearchTarget,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.search_target = Some(target);
+        self.search_edit = self
+            .search_text(target)
+            .map(|text| TextEdit::at_end(text))
+            .unwrap_or_default();
+        window.focus(&self.input_focus, cx);
+        cx.notify();
     }
 
     fn search_text(&mut self, target: SearchTarget) -> Option<&mut String> {

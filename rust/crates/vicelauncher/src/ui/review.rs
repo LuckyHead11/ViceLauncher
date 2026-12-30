@@ -10,6 +10,7 @@ use vl_services::progress::RefreshKind;
 
 use super::app::LauncherApp;
 use super::palette::Palette;
+use super::text_edit::{LINE, Rules, TextEdit};
 use super::widgets;
 
 pub const VERDICTS: [(i64, &str); 5] = [
@@ -53,6 +54,18 @@ pub struct ReviewView {
     pub error: Option<String>,
     pub sending: bool,
     pub active_field: Option<usize>,
+    pub edit: TextEdit,
+}
+
+impl ReviewView {
+    fn focus(&mut self, field: usize) {
+        self.active_field = Some(field);
+        self.edit = TextEdit::at_end(if field == 0 {
+            &self.fps
+        } else {
+            &self.resolution
+        });
+    }
 }
 
 impl LauncherApp {
@@ -115,14 +128,13 @@ impl LauncherApp {
 
     pub fn review_focus_field(&mut self, field: usize, cx: &mut Context<Self>) {
         if let Some(view) = self.review_view.as_mut() {
-            view.active_field = Some(field);
+            view.focus(field);
         }
         cx.notify();
     }
 
     pub fn review_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
         let key = event.keystroke.key.as_str();
-        let ctrl = super::app::shortcut_key(&event.keystroke.modifiers);
         let Some(view) = self.review_view.as_mut() else {
             return;
         };
@@ -134,71 +146,24 @@ impl LauncherApp {
                 }
             }
             "tab" => {
-                view.active_field = Some(match view.active_field {
-                    Some(0) => 1,
-                    _ => 0,
-                });
+                view.focus(if view.active_field == Some(0) { 1 } else { 0 });
                 cx.notify();
             }
-            "backspace" => {
-                if let Some(field) = view.active_field {
-                    let text = if field == 0 {
-                        &mut view.fps
-                    } else {
-                        &mut view.resolution
-                    };
-                    text.pop();
-                    cx.notify();
-                }
-            }
-            "v" if ctrl => {
-                if let Some(field) = view.active_field
-                    && let Some(text) = cx.read_from_clipboard().and_then(|item| item.text())
-                {
-                    let target = if field == 0 {
-                        &mut view.fps
-                    } else {
-                        &mut view.resolution
-                    };
-                    for c in text.chars() {
-                        if field == 0 {
-                            if c.is_ascii_digit() && target.chars().count() < 4 {
-                                target.push(c);
-                            }
-                        } else if !c.is_control() && target.chars().count() < 20 {
-                            target.push(c);
-                        }
-                    }
-                    cx.notify();
-                }
-            }
             _ => {
-                let typed = event
-                    .keystroke
-                    .key_char
-                    .as_deref()
-                    .or_else(|| (key.chars().count() == 1).then_some(key));
-                if let Some(text) = typed
-                    && !ctrl
-                    && !super::app::alt_blocks(&event.keystroke.modifiers)
-                    && let Some(field) = view.active_field
-                {
-                    let target = if field == 0 {
-                        &mut view.fps
-                    } else {
-                        &mut view.resolution
-                    };
-                    match text.chars().next() {
-                        Some(c) if field == 0 => {
-                            if c.is_ascii_digit() && target.chars().count() < 4 {
-                                target.push(c);
-                            }
-                        }
-                        Some(c) if !c.is_control() && target.chars().count() < 20 => target.push(c),
-                        _ => {}
-                    }
-                    cx.notify();
-                }
+                let (text, rules) = match view.active_field {
+                    Some(0) => (
+                        &mut view.fps,
+                        Rules {
+                            most: 4,
+                            takes: |ch| ch.is_ascii_digit(),
+                            ..LINE
+                        },
+                    ),
+                    Some(_) => (&mut view.resolution, Rules { most: 20, ..LINE }),
+                    None => return,
+                };
+                view.edit.press(text, event, rules, cx);
+                cx.notify();
             }
         }
     }
@@ -321,6 +286,7 @@ pub(super) fn choice_button(
 fn input_box(
     id: SharedString,
     value: &str,
+    edit: TextEdit,
     active: bool,
     p: &Palette,
     reduce_motion: bool,
@@ -329,7 +295,7 @@ fn input_box(
         widgets::single_line_with_caret(
             SharedString::from(format!("{id}-text")),
             value,
-            value.chars().count(),
+            edit,
             true,
             12.5,
             32,
@@ -473,6 +439,7 @@ pub fn render(app: &mut LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>)
                     input_box(
                         SharedString::from("review-fps"),
                         &view.fps,
+                        view.edit,
                         view.active_field == Some(0),
                         p,
                         reduce_motion,
@@ -500,6 +467,7 @@ pub fn render(app: &mut LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>)
                     input_box(
                         SharedString::from("review-resolution"),
                         &view.resolution,
+                        view.edit,
                         view.active_field == Some(1),
                         p,
                         reduce_motion,

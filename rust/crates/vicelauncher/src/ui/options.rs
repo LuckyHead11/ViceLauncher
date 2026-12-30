@@ -537,7 +537,7 @@ fn search_box(
         widgets::single_line_with_caret(
             "options-search-text",
             query,
-            query.chars().count(),
+            app.search_edit,
             true,
             12.5,
             18,
@@ -576,9 +576,7 @@ fn search_box(
         )
         .child(text)
         .on_click(cx.listener(|this, _, window, cx| {
-            this.search_target = Some(SearchTarget::Options);
-            window.focus(&this.input_focus, cx);
-            cx.notify();
+            this.focus_search(SearchTarget::Options, window, cx);
         }))
         .pad_focus_ring(10.0)
 }
