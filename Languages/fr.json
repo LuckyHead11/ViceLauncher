@@ -3700,7 +3700,6 @@
     "Skipped {} in the archive.": "Ignoré dans l’archive : {}.",
     "unsafe path": "chemin non sûr",
     "Flattening {} into the port folder.": "Contenu de {} placé dans le dossier du portage.",
-    "invalid archive entry {}": "entrée d’archive non valide {}",
     "The workspace has to sit on the game's volume ({}), not {}.": "Le dossier des portages doit être sur le disque du jeu ({}), pas sur {}.",
     "This release has no downloadable files.": "Cette version n’a pas de fichier à télécharger.",
     "Release {} of {repo} has no file matching \"{glob}\". It has: {}.": "La version {} de {repo} n’a aucun fichier correspondant à \"{glob}\". Elle contient : {}.",

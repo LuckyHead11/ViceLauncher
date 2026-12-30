@@ -1694,12 +1694,16 @@ fn unpack_port(
 ) -> Result<(), String> {
     let kept = crate::mods_actions::stash_port_files(local_root, settings, port_id);
     let program = resolve_port_path(local_root, settings, port_id, &recipe.run.exe);
-    // Folders of the player's own copy can hold files of theirs, so they are filled, not replaced.
-    let own = crate::store::own_copy(settings, port_id).is_some();
     let mut keeper = log.keeper.take();
+    let mut placed = Vec::new();
     let result = replacing_program(dest, program.as_deref(), &mut keeper, |keeper| {
-        extract_flat(file, dest, own, keeper, log)
+        placed = extract_flat(file, dest, keeper, log)?;
+        Ok(())
     });
+    if result.is_ok() && crate::store::own_copy(settings, port_id).is_none() {
+        let port = crate::store::port_dir(local_root, settings, port_id);
+        crate::previous::clear_dropped(&port, dest, &placed, program.as_deref(), &mut keeper);
+    }
     log.keeper = keeper;
     crate::mods_actions::restore_port_files(local_root, settings, port_id, kept.as_deref());
     result
@@ -4762,15 +4766,66 @@ pub(crate) fn unpack_with_tar(archive: &Path, dest: &Path) -> Result<(), String>
     }
 }
 
-/// Unpacks `zip_path` into `dest`. What is there under the same name is replaced; with `merge`,
-/// only files are, and a folder keeps what the archive does not have.
+/// Puts `from` at `dest/rel`. A folder is filled and not replaced: what else is in it can be the
+/// player's. `placed` gets the files.
+fn fill(
+    from: &Path,
+    dest: &Path,
+    rel: &Path,
+    keeper: &mut Option<crate::previous::Keeper>,
+    placed: &mut Vec<PathBuf>,
+) -> Result<(), String> {
+    let target = dest.join(rel);
+    let failed = |error: io::Error| format!("{}: {error}", target.display());
+    let there = fs::symlink_metadata(&target).ok();
+    let folder = fs::symlink_metadata(from).map_err(failed)?.is_dir();
+    if !(folder && target.is_dir()) {
+        if let Some(keeper) = keeper.as_mut().filter(|_| !folder || there.is_some()) {
+            keeper.set_aside(&target)?;
+        } else if there.is_some() {
+            remove_path(&target)?;
+        }
+    }
+    if folder {
+        fs::create_dir_all(&target).map_err(failed)?;
+        // A linked folder can be on another drive, where nothing can be moved aside from.
+        let mut none = None;
+        let linked = there.is_some_and(|meta| meta.file_type().is_symlink());
+        let keeper = if linked { &mut none } else { keeper };
+        for entry in fs::read_dir(from).map_err(failed)? {
+            let entry = entry.map_err(failed)?;
+            fill(
+                &entry.path(),
+                dest,
+                &rel.join(entry.file_name()),
+                keeper,
+                placed,
+            )?;
+        }
+        return Ok(());
+    }
+    if let Err(error) = fs::rename(from, &target) {
+        // On a filesystem that refuses renames, fall back to a copy.
+        copy_path(from, &target).map_err(|copy_error| {
+            format!(
+                "{}: {error}; {}: {copy_error}",
+                from.display(),
+                target.display()
+            )
+        })?;
+    }
+    placed.push(rel.to_path_buf());
+    Ok(())
+}
+
+/// Unpacks `zip_path` into `dest` and returns the files it had. Only files of the same name are
+/// replaced.
 fn extract_flat(
     zip_path: &Path,
     dest: &Path,
-    merge: bool,
     keeper: &mut Option<crate::previous::Keeper>,
     log: &mut InstallLog<'_>,
-) -> Result<(), String> {
+) -> Result<Vec<PathBuf>, String> {
     log.cancel.check()?;
     let temp = PathBuf::from(format!(
         "{}.extract",
@@ -4781,7 +4836,7 @@ fn extract_flat(
     }
     fs::create_dir_all(&temp).map_err(|error| format!("{}: {error}", temp.display()))?;
 
-    let result = (|| -> Result<(), String> {
+    let result = (|| -> Result<Vec<PathBuf>, String> {
         if is_tar(&zip_path.to_string_lossy()) {
             unpack_tar(zip_path, &temp, log)?;
         } else {
@@ -4876,39 +4931,9 @@ fn extract_flat(
             temp.clone()
         };
 
-        let source_entries: Vec<PathBuf> = fs::read_dir(&source)
-            .map_err(|error| format!("{}: {error}", source.display()))?
-            .filter_map(Result::ok)
-            .map(|entry| entry.path())
-            .collect();
-        for entry in source_entries {
-            let name = entry
-                .file_name()
-                .ok_or_else(|| format!("invalid archive entry {}", entry.display()))?;
-            let target = dest.join(name);
-            if merge && entry.is_dir() && target.is_dir() {
-                copy_path(&entry, &target)
-                    .map_err(|error| format!("{}: {error}", target.display()))?;
-                continue;
-            }
-            if let Some(keeper) = keeper {
-                keeper.set_aside(&target)?;
-            } else if fs::symlink_metadata(&target).is_ok() {
-                remove_path(&target)?;
-            }
-            if let Err(error) = fs::rename(&entry, &target) {
-                // On a filesystem that refuses renames, fall back to a bounded copy and delete.
-                copy_path(&entry, &target).map_err(|copy_error| {
-                    format!(
-                        "{}: {error}; {}: {copy_error}",
-                        entry.display(),
-                        target.display()
-                    )
-                })?;
-                remove_path(&entry)?;
-            }
-        }
-        Ok(())
+        let mut placed = Vec::new();
+        fill(&source, dest, Path::new(""), keeper, &mut placed)?;
+        Ok(placed)
     })();
 
     if fs::symlink_metadata(&temp).is_ok() {
@@ -10495,13 +10520,70 @@ mod tests {
         extract_flat(
             &zip,
             &dest,
-            true,
             &mut None,
             &mut InstallLog::new(&reporter, &log_path),
         )
         .unwrap();
         assert_eq!(fs::read_to_string(dest.join("port.exe")).unwrap(), "new");
         assert!(dest.join("mods/own.asi").is_file() && dest.join("mods/new.asi").is_file());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn an_update_keeps_what_the_player_put_into_the_ports_folders() {
+        let root = std::env::temp_dir().join(format!("vl-update-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let settings = Settings::empty();
+        let port = crate::store::port_dir(&root, &settings, "demo");
+        let app = crate::store::app_dir(&root, &settings, "demo");
+        fs::create_dir_all(&app).unwrap();
+        let mut recipe = Recipe::default();
+        recipe.run.exe = "port.exe".to_owned();
+        let (tx, _rx) = mpsc::channel();
+        let reporter = Reporter::new(tx, "test", None);
+        let log_path = root.join("log");
+        let install = |version: &str, names: &[&str], update: bool| {
+            let zip = root.join("port.zip");
+            let mut writer = zip::ZipWriter::new(File::create(&zip).unwrap());
+            for name in names {
+                writer
+                    .start_file(*name, zip::write::FileOptions::default())
+                    .unwrap();
+                writer.write_all(version.as_bytes()).unwrap();
+            }
+            writer.finish().unwrap();
+            let mut log = InstallLog::new(&reporter, &log_path);
+            if update {
+                let state = json!({"installedRef": "v1"});
+                log.keeper = crate::previous::Keeper::new(port.clone(), &recipe, &state);
+            }
+            unpack_port(&root, &settings, "demo", &recipe, &zip, &app, &mut log).unwrap();
+            if let Some(keeper) = log.keeper.take() {
+                keeper.finish(version).unwrap();
+            }
+        };
+        install(
+            "v1",
+            &["port.exe", "scripts/a.ps1", "scripts/old.luau"],
+            false,
+        );
+        fs::create_dir_all(app.join("scripts/.data")).unwrap();
+        fs::write(app.join("scripts/test.luau"), "mine").unwrap();
+        fs::write(app.join("scripts/.data/saved"), "mine").unwrap();
+        install("v2", &["port.exe", "scripts/a.ps1", "lua/new.luau"], true);
+
+        let text = |path: &str| fs::read_to_string(port.join(path)).unwrap_or_default();
+        assert_eq!(text("app/scripts/test.luau"), "mine");
+        assert_eq!(text("app/scripts/.data/saved"), "mine");
+        assert_eq!(text("app/scripts/a.ps1"), "v2");
+        assert_eq!(text("app/lua/new.luau"), "v2");
+        assert_eq!(text("app/port.exe"), "v2");
+        // The new version no longer has it, and it is there again when the update is undone.
+        assert!(!app.join("scripts/old.luau").exists());
+        assert_eq!(text("previous/app/scripts/old.luau"), "v1");
+        assert_eq!(text("previous/app/scripts/a.ps1"), "v1");
+        assert_eq!(text("previous/app/port.exe"), "v1");
+        assert!(!port.join("previous/app/scripts/test.luau").exists());
         let _ = fs::remove_dir_all(&root);
     }
 

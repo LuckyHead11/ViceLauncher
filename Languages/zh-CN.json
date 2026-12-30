@@ -3700,7 +3700,6 @@
     "Skipped {} in the archive.": "已跳过压缩包中的 {}。",
     "unsafe path": "不安全路径",
     "Flattening {} into the port folder.": "正在将 {} 扁平化解压到移植版文件夹。",
-    "invalid archive entry {}": "无效的压缩包条目 {}",
     "The workspace has to sit on the game's volume ({}), not {}.": "工作区必须位于游戏所在的磁盘卷（{}），而不是 {}。",
     "This release has no downloadable files.": "此版本没有可下载的文件。",
     "Release {} of {repo} has no file matching \"{glob}\". It has: {}.": "{repo} 的版本 {} 中没有匹配“{glob}”的文件。可用文件：{}。",

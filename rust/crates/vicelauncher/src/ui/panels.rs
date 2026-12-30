@@ -2,7 +2,7 @@
 
 use crate::ui::language::ParentElement;
 use gpui::prelude::*;
-use gpui::{AnyElement, Context, Div, FontWeight, Role, SharedString, div, px, rgb};
+use gpui::{AnyElement, Context, Div, FontWeight, Role, SharedString, Stateful, div, px, rgb};
 use vl_services::layout::{self, Layout, Page, Panel, Placed};
 use vl_services::ports::PortRow;
 use vl_services::sessions::{self, SessionReport};
@@ -53,10 +53,14 @@ pub(super) fn card(
     row: Option<&PortRow>,
     p: &Palette,
     cx: &mut Context<LauncherApp>,
-) -> Div {
+) -> Stateful<Div> {
     let high = height(rows);
     let (action, body) = body(app, page, panel, row, high - FRAME, p, cx);
-    frame(panel, action, body, p).min_h(px(high))
+    // Panels share the ids of their buttons. Without one of their own, two panels with the same
+    // button side by side give one accessibility id twice, which stops a debug build.
+    frame(panel, action, body, p)
+        .id(SharedString::from(format!("card-{}", panel.id)))
+        .min_h(px(high))
 }
 
 /// The grid the panels stand on. Something invisible in each row keeps it at its height; without

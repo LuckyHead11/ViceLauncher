@@ -475,7 +475,7 @@ fn face(
     rows: i32,
     p: &Palette,
     cx: &mut Context<LauncherApp>,
-) -> Div {
+) -> Stateful<Div> {
     let row = app.layout_row(view);
     super::pad::without_targets(|| panels::card(app, view.target.page(), panel, rows, row, p, cx))
 }

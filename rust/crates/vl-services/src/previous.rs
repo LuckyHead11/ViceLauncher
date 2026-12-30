@@ -19,6 +19,8 @@ pub(crate) const FOLDER: &str = "previous";
 /// What an install sets aside until it has worked.
 pub(crate) const STAGE: &str = "previous.new";
 const FILE: &str = "previous.json";
+/// The files the installed version brought, from the folder it was unpacked into.
+const SHIPPED: &str = "shipped.json";
 /// The version the player went back from; updating everything leaves such a port alone.
 pub(crate) const LEFT: &str = "leftRef";
 /// What `state.json` says about the installed version.
@@ -171,6 +173,38 @@ impl Keeper {
         if !self.kept.entries.contains(&entry) {
             self.kept.entries.push(entry);
         }
+    }
+}
+
+/// Sets aside what the last version brought and this one does not, so that it is not loaded along
+/// with the new files, and remembers what this one brought. Files of the player are in neither.
+// shortcut: after going back a version, the list is still the newer one's, so files only the older
+// one had stay at the next update. Keep the list with each version if that causes trouble.
+pub(crate) fn clear_dropped(
+    port: &Path,
+    dest: &Path,
+    placed: &[PathBuf],
+    program: Option<&Path>,
+    keeper: &mut Option<Keeper>,
+) {
+    let list = port.join(SHIPPED);
+    if let Some(keeper) = keeper {
+        let last: Vec<PathBuf> = store::read_json(&list)
+            .and_then(|value| serde_json::from_value(value).ok())
+            .unwrap_or_default();
+        // Windows does not tell `A.dll` from `a.dll`.
+        let name = |path: &Path| path.to_string_lossy().to_lowercase();
+        let now: std::collections::HashSet<String> = placed.iter().map(|path| name(path)).collect();
+        for path in last.iter().filter(|path| is_inside(path)) {
+            let old = dest.join(path);
+            if !now.contains(&name(path)) && Some(old.as_path()) != program && old.is_file() {
+                // One that is in use stays, which is no reason to fail the update.
+                let _ = keeper.set_aside(&old);
+            }
+        }
+    }
+    if let Ok(text) = serde_json::to_vec(placed) {
+        let _ = store::atomic_write(&list, &text);
     }
 }
 
@@ -334,13 +368,15 @@ fn make_parent(path: &Path) -> Result<(), String> {
 fn read(folder: &Path) -> Option<Kept> {
     let kept: Kept = serde_json::from_value(store::read_json(&folder.join(FILE))?).ok()?;
     // The file could have been changed by hand; nothing outside the port's folder is moved.
-    let inside = |entry: &PathBuf| {
-        entry
-            .components()
-            .all(|part| matches!(part, std::path::Component::Normal(_)))
-    };
-    let safe = kept.entries.iter().all(inside) && kept.commit.as_deref().is_none_or(is_commit);
+    let safe = kept.entries.iter().all(|entry| is_inside(entry))
+        && kept.commit.as_deref().is_none_or(is_commit);
     safe.then_some(kept)
+}
+
+fn is_inside(entry: &Path) -> bool {
+    entry
+        .components()
+        .all(|part| matches!(part, std::path::Component::Normal(_)))
 }
 
 fn write(folder: &Path, kept: &Kept) -> Result<(), String> {

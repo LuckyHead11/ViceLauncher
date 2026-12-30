@@ -3700,7 +3700,6 @@
     "Skipped {} in the archive.": "Skipped {} in the archive.",
     "unsafe path": "unsafe path",
     "Flattening {} into the port folder.": "Flattening {} into the port folder.",
-    "invalid archive entry {}": "invalid archive entry {}",
     "The workspace has to sit on the game's volume ({}), not {}.": "The workspace has to sit on the game's volume ({}), not {}.",
     "This release has no downloadable files.": "This release has no downloadable files.",
     "Release {} of {repo} has no file matching \"{glob}\". It has: {}.": "Release {} of {repo} has no file matching \"{glob}\". It has: {}.",

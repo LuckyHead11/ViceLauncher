@@ -3700,7 +3700,6 @@
     "Skipped {} in the archive.": "Пропущено в архиве: {}.",
     "unsafe path": "небезопасный путь",
     "Flattening {} into the port folder.": "Содержимое {} переносится в папку порта.",
-    "invalid archive entry {}": "неверная запись архива {}",
     "The workspace has to sit on the game's volume ({}), not {}.": "Папка портов должна быть на диске игры ({}), а не на {}.",
     "This release has no downloadable files.": "В этом выпуске нет файлов для загрузки.",
     "Release {} of {repo} has no file matching \"{glob}\". It has: {}.": "В выпуске {} из {repo} нет файла по шаблону \"{glob}\". Есть: {}.",
