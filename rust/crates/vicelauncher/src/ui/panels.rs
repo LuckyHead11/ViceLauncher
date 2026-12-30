@@ -87,19 +87,17 @@ pub(super) fn grid(
     grid
 }
 
-/// The gear in the top right corner of a page, to the editor for that page.
+/// The button in the top right corner of a page, to the editor for that page.
 pub(super) fn customize_gear(page: Page, p: &Palette, cx: &mut Context<LauncherApp>) -> AnyElement {
-    div()
+    let button = div()
         .id("panels-customize")
         .role(Role::Button)
         .aria_label("Arrange this page")
-        .absolute()
-        .top(px(8.0))
-        .right(px(8.0))
-        .size(px(36.0))
+        .h(px(44.0))
+        .px(px(16.0))
         .flex()
         .items_center()
-        .justify_center()
+        .gap(px(8.0))
         .rounded(px(10.0))
         .bg(rgb(p.accent))
         .cursor_pointer()
@@ -107,13 +105,28 @@ pub(super) fn customize_gear(page: Page, p: &Palette, cx: &mut Context<LauncherA
         .active(|style| style.opacity(0.7))
         .child(
             gpui::svg()
+                .flex_none()
                 .path("icons/gear.svg")
-                .size(px(20.0))
+                .size(px(26.0))
                 .text_color(rgb(p.accent_text)),
+        )
+        .child(
+            div()
+                .whitespace_nowrap()
+                .text_size(px(13.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(p.accent_text))
+                .child("Customize"),
         )
         .tooltip(ports::tip("Arrange this page", p))
         .on_click(cx.listener(move |this, _, _, cx| this.edit_layout(page, cx)))
-        .pad_focus_ring(10.0)
+        .pad_focus_ring(10.0);
+    // The focus ring makes the button `relative`, so its place is given by a box around it.
+    div()
+        .absolute()
+        .top(px(12.0))
+        .right(px(16.0))
+        .child(button)
         .into_any_element()
 }
 

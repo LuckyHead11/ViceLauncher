@@ -468,6 +468,8 @@ pub(super) fn local_badge(row: &PortRow, p: &Palette) -> Div {
         .text_color(rgb(p.warn))
         .child(if vl_services::ports::unmaintained(row) {
             "NOT MAINTAINED"
+        } else if row.taken_down {
+            "TAKEN DOWN"
         } else if row.leaves_in.is_some() {
             "RECENTLY REMOVED"
         } else {
@@ -886,13 +888,18 @@ fn port_row(
         second = second.child(div().flex_none().text_color(rgb(color)).child(label));
     }
     if state.local {
-        second = second.child(div().flex_none().text_color(rgb(p.warn)).child(
-            if row.leaves_in.is_some() {
-                "Recently removed"
-            } else {
-                "Not on PortWatch"
-            },
-        ));
+        second = second.child(
+            div()
+                .flex_none()
+                .text_color(rgb(p.warn))
+                .child(if row.taken_down {
+                    "Taken down"
+                } else if row.leaves_in.is_some() {
+                    "Recently removed"
+                } else {
+                    "Not on PortWatch"
+                }),
+        );
     }
 
     let mut names = div()
@@ -1207,7 +1214,28 @@ fn warning_box(p: &Palette) -> Div {
         )
 }
 
-/// For a port PortWatch lists that has no recipe here yet.
+fn taken_down_warning(p: &Palette) -> Div {
+    warning_box(p).child(
+        div()
+            .flex_1()
+            .min_w(px(0.0))
+            .child(
+                div()
+                    .text_size(px(13.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(p.text))
+                    .child("Taken down from PortWatch"),
+            )
+            .child(
+                div()
+                    .mt(px(4.0))
+                    .text_size(px(13.0))
+                    .text_color(rgb(p.muted))
+                    .child("There may have been reasons this port was taken down. Proceed with caution. Its download can be gone too."),
+            ),
+    )
+}
+
 /// Says that PortWatch dropped the port, and until when it is still in the list.
 fn removed_warning(days: i64, kept: bool, installed: bool, p: &Palette) -> Div {
     let next = if kept {
@@ -1248,6 +1276,7 @@ fn removed_warning(days: i64, kept: bool, installed: bool, p: &Palette) -> Div {
     )
 }
 
+/// For a port PortWatch lists that has no recipe here yet.
 fn support_warning(local: bool, p: &Palette) -> Div {
     warning_box(p).child(
         div()
@@ -2391,8 +2420,8 @@ fn render_detail(
         .contains(&row.id.trim().to_lowercase());
     let queue_pos = app.queued_install_position(&row.id);
     let mut content = div().flex().flex_col();
-    // The gear in the corner, which only installed ports have, takes this much.
-    let corner = if row.installed { 28.0 } else { 0.0 };
+    // The button in the corner, which only installed ports have, takes this much.
+    let corner = if row.installed { 168.0 } else { 0.0 };
 
     // ---- header (BuildHeader) ----
     let mut meta_bits = vec![if row.gpu_labels.is_empty() {
@@ -2472,6 +2501,9 @@ fn render_detail(
     let kept = vl_services::ports::is_kept(&app.snapshot.settings, &row.id);
     if let Some(days) = row.leaves_in {
         content = content.child(removed_warning(days, kept, row.installed, p));
+    }
+    if row.taken_down {
+        content = content.child(taken_down_warning(p));
     }
     if let Some(notice) = &row.notice {
         let warning = warning_box(p)
@@ -2907,6 +2939,7 @@ fn render_detail(
                     let installed_only = local
                         && !kept
                         && row.leaves_in.is_none()
+                        && !row.taken_down
                         && row.approach != "Custom runner"
                         && !row
                             .recipe
@@ -3146,6 +3179,7 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
         .iter()
         .filter(|row| {
             row.percent > 0.0
+                && !row.taken_down
                 && !row.repo.is_empty()
                 && vl_services::score::supported_here(
                     row,

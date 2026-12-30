@@ -589,7 +589,7 @@ pub(super) fn step(
 
 // ------------------------------------------------------------------ new in this version
 
-const NEWS: [(&str, &str, &str); 5] = [
+const NEWS: [(&str, &str, &str); 6] = [
     (
         "icons/monitor.svg",
         "ViceLauncher on the Mac",
@@ -614,6 +614,11 @@ const NEWS: [(&str, &str, &str); 5] = [
         "icons/chart.svg",
         "Frame rates for every port",
         "Also for ports that show none. Real and generated frames are two lines in one chart.",
+    ),
+    (
+        "icons/ports.svg",
+        "Ports that were taken down",
+        "Tequila is back for a week. A setting lists every other port PortWatch took down.",
     ),
 ];
 
@@ -764,177 +769,169 @@ const SINCE_3_0: [NewsGroup; 6] = [
     ),
 ];
 
-/// The first page after an update, which leads to the look at this PC.
+/// The parts of the first page after an update. Each one fits the window without scrolling.
+const NEWS_TABS: [&str; 4] = [
+    "New in 3.1",
+    "Ports and controllers",
+    "Saves and speed",
+    "Mods and launcher",
+];
+
+/// The first page after an update, which leads to the look at this PC. Its head and its button
+/// stay in place, and only the changes between them scroll in a very low window.
 pub(super) fn news_page(
     app: &LauncherApp,
     festive: bool,
     p: &Palette,
     cx: &mut Context<LauncherApp>,
 ) -> Div {
-    let left = div()
-        .flex_1()
-        .min_w(px(0.0))
+    let tab = app.onboarding.as_ref().map_or(0, |state| state.news_tab);
+    let head = div()
         .flex()
-        .flex_col()
-        .items_start()
+        .items_center()
+        .gap(px(16.0))
+        .child(
+            img(onboarding::logo_path(festive))
+                .flex_none()
+                .size(px(48.0)),
+        )
         .child(
             div()
-                .flex()
-                .items_center()
-                .gap(px(12.0))
-                .child(img(onboarding::logo_path(festive)).size(px(40.0)))
+                .flex_1()
+                .min_w(px(0.0))
                 .child(
                     div()
-                        .text_size(px(16.0))
-                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_size(px(28.0))
+                        .line_height(px(34.0))
+                        .font_weight(FontWeight::BOLD)
                         .text_color(rgb(p.text))
-                        .child("New in ViceLauncher"),
+                        .child(format!("ViceLauncher {}", env!("CARGO_PKG_VERSION"))),
+                )
+                .child(
+                    div()
+                        .text_size(px(13.0))
+                        .line_height(px(18.0))
+                        .text_color(rgb(p.muted))
+                        .child("Everything new since 3.0"),
                 ),
-        )
-        .child(
-            div()
-                .mt(px(8.0))
-                .text_size(px(112.0))
-                .line_height(px(120.0))
-                .font_weight(FontWeight::BOLD)
-                .text_color(rgb(p.text))
-                .child(env!("CARGO_PKG_VERSION")),
-        )
-        .child(onboarding::gradient_bar(6.0, p).w(px(160.0)))
-        .child(
-            div()
-                .mt(px(24.0))
-                .text_size(px(24.0))
-                .line_height(px(30.0))
-                .font_weight(FontWeight::BOLD)
-                .text_color(rgb(p.text))
-                .child("Everything new since 3.0"),
-        )
-        .child(
-            div()
-                .mt(px(8.0))
-                .max_w(px(420.0))
-                .text_size(px(16.0))
-                .line_height(px(24.0))
-                .text_color(rgb(p.muted))
-                .child("First a quick look at your PC, so you know that it is ready to play. It takes a few seconds and changes nothing."),
-        )
-        .child(
-            div()
-                .mt(px(24.0))
-                .flex()
-                .flex_wrap()
-                .items_center()
-                .gap(px(8.0))
-                .child(app.primary_button_ext(
-                    "news-check",
-                    "Check my PC",
-                    None,
-                    p,
-                    16.0,
-                    24.0,
-                    12.0,
-                    Some(220.0),
-                    PrimaryAction::OnboardingNext,
-                    cx,
-                )),
         );
-
-    let mut new = onboarding::card(p)
-        .gap(px(16.0))
-        .child(widgets::eyebrow("NEW IN THIS VERSION", p));
-    for (icon, head, line) in NEWS {
-        // Nothing reads the frames of a port on a Mac.
-        if vl_services::mac::ON_MAC && head == "Frame rates for every port" {
-            continue;
+    let tabs = NEWS_TABS.map(|label| (label, NEWS_TABS[tab] == label));
+    let tabs = super::pages::segments("news-tab", &tabs, p, cx, |this, index, _| {
+        if let Some(state) = this.onboarding.as_mut() {
+            state.news_tab = index;
         }
-        new = new.child(
+    })
+    .self_start();
+
+    let mut changes = div().w_full().flex().flex_col().gap(px(24.0));
+    if tab == 0 {
+        // Nothing reads the frames of a port on a Mac.
+        let news = NEWS.iter().filter(|(_, head, _)| {
+            !(vl_services::mac::ON_MAC && *head == "Frame rates for every port")
+        });
+        changes = changes.child(news_columns(news.map(|(icon, head, line)| {
             div()
                 .flex()
                 .gap(px(12.0))
                 .child(news_icon(icon, p))
-                .child(news_text(head, line, p).flex_1().min_w(px(0.0))),
-        );
+                .child(news_text(head, line, p).flex_1().min_w(px(0.0)))
+        })));
+    } else {
+        for (icon, title, lines) in SINCE_3_0.iter().skip((tab - 1) * 2).take(2) {
+            changes = changes.child(
+                div()
+                    .w_full()
+                    .flex()
+                    .flex_col()
+                    .gap(px(12.0))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.0))
+                            .child(news_icon(icon, p).mt(px(0.0)))
+                            .child(widgets::eyebrow(*title, p)),
+                    )
+                    .child(news_columns(
+                        lines.iter().map(|(head, line)| news_text(head, line, p)),
+                    )),
+            );
+        }
     }
-    let mut since = div()
-        .w_full()
+    let foot = div()
         .flex()
-        .flex_col()
-        .gap(px(32.0))
-        .child(widgets::eyebrow("SINCE 3.0", p));
-    for groups in SINCE_3_0.chunks(3) {
-        let mut row = div().w_full().flex().items_start().gap(px(32.0));
-        for (icon, title, changes) in groups {
-            let mut group = div()
+        .items_center()
+        .gap(px(24.0))
+        .child(
+            div()
                 .flex_1()
                 .min_w(px(0.0))
-                .flex()
-                .flex_col()
-                .gap(px(12.0))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(8.0))
-                        .child(news_icon(icon, p).mt(px(0.0)))
-                        .child(widgets::eyebrow(*title, p)),
-                );
-            for (head, line) in *changes {
-                group = group.child(news_text(head, line, p));
-            }
-            row = row.child(group);
-        }
-        since = since.child(row);
-    }
+                .text_size(px(13.0))
+                .line_height(px(18.0))
+                .text_color(rgb(p.muted))
+                .child("First a quick look at your PC, so you know that it is ready to play. It takes a few seconds and changes nothing."),
+        )
+        .child(div().flex_none().child(app.primary_button_ext(
+            "news-check",
+            "Check my PC",
+            None,
+            p,
+            16.0,
+            24.0,
+            12.0,
+            Some(220.0),
+            PrimaryAction::OnboardingNext,
+            cx,
+        )));
     div()
         .flex_1()
         .min_w(px(0.0))
         .h_full()
-        .pt(px(onboarding::DRAG_HEIGHT))
+        .flex()
+        .justify_center()
+        .px(px(40.0))
+        .pt(px(onboarding::DRAG_HEIGHT + 12.0))
+        .pb(px(32.0))
         .child(
             div()
-                .id("news-scroll")
                 .size_full()
-                .overflow_y_scroll()
+                .max_w(px(1080.0))
+                .flex()
+                .flex_col()
+                .gap(px(20.0))
+                .child(div().flex_none().child(onboarding::enter(0, "news", head)))
+                .child(div().flex_none().child(onboarding::enter(1, "news", tabs)))
                 .child(
                     div()
-                        .min_h_full()
+                        .id(SharedString::from(format!("news-scroll-{tab}")))
+                        .flex_1()
+                        .min_h(px(0.0))
                         .w_full()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .px(px(40.0))
-                        .pb(px(48.0))
-                        .child(
-                            div()
-                                .w_full()
-                                .max_w(px(1080.0))
-                                .flex()
-                                .flex_col()
-                                .gap(px(40.0))
-                                .child(
-                                    div()
-                                        .w_full()
-                                        .flex()
-                                        .items_center()
-                                        .gap(px(56.0))
-                                        .child(
-                                            div()
-                                                .flex_1()
-                                                .min_w(px(0.0))
-                                                .child(onboarding::enter(0, "news", left)),
-                                        )
-                                        .child(
-                                            div()
-                                                .flex_1()
-                                                .min_w(px(0.0))
-                                                .child(onboarding::enter(2, "news", new)),
-                                        ),
-                                )
-                                .child(onboarding::enter(4, "news", since)),
-                        ),
-                ),
+                        .overflow_y_scroll()
+                        .child(onboarding::enter(
+                            2,
+                            &format!("news-{tab}"),
+                            onboarding::card(p).child(changes),
+                        )),
+                )
+                .child(div().flex_none().child(onboarding::enter(4, "news", foot))),
         )
+}
+
+/// Three in a row, each as wide as the others.
+fn news_columns(parts: impl Iterator<Item = Div>) -> Div {
+    let parts: Vec<Div> = parts.collect();
+    let mut rows = div().w_full().flex().flex_col().gap(px(16.0));
+    let mut parts = parts.into_iter().peekable();
+    while parts.peek().is_some() {
+        let mut row = div().w_full().flex().items_start().gap(px(24.0));
+        for _ in 0..3 {
+            let part = parts.next().unwrap_or_else(div);
+            row = row.child(div().flex_1().min_w(px(0.0)).child(part));
+        }
+        rows = rows.child(row);
+    }
+    rows
 }
 
 fn news_icon(icon: &'static str, p: &Palette) -> gpui::Svg {

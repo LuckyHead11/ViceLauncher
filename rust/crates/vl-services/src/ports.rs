@@ -205,6 +205,9 @@ pub struct PortRow {
     /// Days until it leaves this list, for a port PortWatch dropped in the last week.
     #[serde(skip)]
     pub leaves_in: Option<i64>,
+    /// PortWatch took it down, and it is only here because the player asked for those ports.
+    #[serde(skip)]
+    pub taken_down: bool,
     /// The version an update replaced, kept to go back to.
     #[serde(skip)]
     pub previous: Option<String>,
@@ -304,6 +307,7 @@ impl Default for PortRow {
             recipe: None,
             notice: None,
             leaves_in: None,
+            taken_down: false,
             previous: None,
         }
     }
@@ -345,9 +349,36 @@ impl PortsSnapshot {
             rows = fallback_portwatch(assets, &claims, catalog);
         }
         let installed = installed_port_ids(&workspace);
-        let gone = gone_ports(local_root, &rows, live, |id| {
-            is_kept(settings, id) || installed.iter().any(|known| known.eq_ignore_ascii_case(id))
+        let all_removed = settings.boolean(REMOVED_PORTS, false);
+        let mut gone = gone_ports(local_root, &rows, live, |id| {
+            all_removed
+                || is_kept(settings, id)
+                || installed.iter().any(|known| known.eq_ignore_ascii_case(id))
         });
+        let mut removed = match (&cache.tracker, &cache.community) {
+            (Some(tracker), Some(community)) => removed_ports(tracker, community, &claims, catalog),
+            _ => Vec::new(),
+        };
+        if catalog
+            .runners
+            .iter()
+            .any(|runner| runner.id == BACK_FOR_A_WEEK)
+            && !rows.iter().any(|row| row.id == BACK_FOR_A_WEEK)
+            && let Some(days) = back_for(local_root, crate::store::now_unix())
+        {
+            match gone.iter_mut().find(|row| row.id == BACK_FOR_A_WEEK) {
+                Some(row) => row.leaves_in = row.leaves_in.max(Some(days)),
+                None => {
+                    let known = removed.iter().find(|row| row.id == BACK_FOR_A_WEEK);
+                    gone.push(PortRow {
+                        leaves_in: Some(days),
+                        ..known
+                            .cloned()
+                            .unwrap_or_else(|| row_for_installed(catalog, BACK_FOR_A_WEEK))
+                    });
+                }
+            }
+        }
 
         // Installed ports, the player's own runners and the ones we ship as `listed` are shown even
         // when PortWatch does not list them.
@@ -363,6 +394,8 @@ impl PortsSnapshot {
                 found.leaves_in = row.leaves_in;
                 row = found;
             }
+            // Its week is over, and only the setting still lists it.
+            row.taken_down = all_removed && row.leaves_in.is_none() && !is_kept(settings, &row.id);
             installed_only.insert(row.id.trim().to_lowercase());
             rows.push(row);
         }
@@ -400,8 +433,23 @@ impl PortsSnapshot {
                         .find(|found| found.id.eq_ignore_ascii_case(&id))
             {
                 row = found;
+            } else if let Some(at) = removed.iter().position(|old| old.id == row.id) {
+                // The last results before PortWatch took it down.
+                row = removed.swap_remove(at);
             }
             rows.push(row);
+        }
+        if all_removed {
+            for mut row in removed {
+                if !rows
+                    .iter()
+                    .any(|known| known.id.eq_ignore_ascii_case(&row.id))
+                {
+                    row.taken_down = true;
+                    installed_only.insert(row.id.trim().to_lowercase());
+                    rows.push(row);
+                }
+            }
         }
 
         for row in &mut rows {
@@ -545,6 +593,68 @@ impl PortsSnapshot {
 pub const KEPT_PORTS: &str = "keptPorts";
 /// How long a port that left PortWatch's list is still shown.
 const GONE_DAYS: i64 = 7;
+/// The setting that lists every port PortWatch took down.
+pub const REMOVED_PORTS: &str = "showRemovedPorts";
+/// Tequila left PortWatch before most copies of the launcher kept removed ports for a week, so
+/// each one shows it for a week from the first start of a version that knows this.
+const BACK_FOR_A_WEEK: &str = "recompdev-tequila";
+
+/// The days [`BACK_FOR_A_WEEK`] still has on this PC. `None` once its week is over.
+fn back_for(local_root: &Path, now: i64) -> Option<i64> {
+    let file = local_root.join("portwatch-back.json");
+    let since = crate::store::read_json(&file).and_then(|value| value[BACK_FOR_A_WEEK].as_i64());
+    if since.is_none() {
+        let raw = serde_json::json!({ BACK_FOR_A_WEEK: now }).to_string();
+        let _ = crate::store::atomic_write(&file, raw.as_bytes());
+    }
+    let days = (now - since.unwrap_or(now)).max(0) / 86_400;
+    (days < GONE_DAYS).then_some(GONE_DAYS - days)
+}
+
+/// Every port PortWatch retired or saw taken down, with its last results. Copies it warns about
+/// as malware stay out.
+fn removed_ports(
+    tracker: &Value,
+    community: &Value,
+    claims: &IntelClaims,
+    catalog: &Catalog,
+) -> Vec<PortRow> {
+    let list = |value: &Value, key: &str| -> Vec<Value> {
+        value[key].as_array().cloned().unwrap_or_default()
+    };
+    let flagged: HashSet<String> = list(tracker, "flagged")
+        .iter()
+        .flat_map(|entry| list(entry, "members"))
+        .filter_map(|repo| Some(repo_key(repo.as_str()?)))
+        .collect();
+    let repo_index = catalog_repo_index(catalog);
+    let mut builds = serde_json::Map::new();
+    let mut ids = HashSet::new();
+    for (key, build) in community["builds"].as_object().into_iter().flatten() {
+        if text(build, "status").eq_ignore_ascii_case("retired") {
+            ids.insert(canonical_id(&repo_index, key, &text(build, "repo")));
+            let mut build = build.clone();
+            build["status"] = Value::Null;
+            builds.insert(key.clone(), build);
+        }
+    }
+    let builds = serde_json::json!({ "builds": builds });
+    let mut rows = parse_portwatch_inner(tracker, &builds, claims, catalog, false);
+    rows.retain(|row| ids.contains(&row.id));
+    for item in list(tracker, "efforts") {
+        let id = canonical_id(&repo_index, &tracker_id(&item), &text(&item, "repo"));
+        if !item["nuked"].is_object() || !is_safe_id(&id) || rows.iter().any(|row| row.id == id) {
+            continue;
+        }
+        let mut row = tracker_effort(&item);
+        row.id = id;
+        apply_tracker_meta(&mut row, &item, claims, true);
+        row.percent = score::percent(&row);
+        rows.push(row);
+    }
+    rows.retain(|row| !flagged.contains(&repo_key(&row.repo)));
+    rows
+}
 
 pub fn kept_ports(settings: &Settings) -> Vec<String> {
     settings

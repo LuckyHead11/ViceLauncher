@@ -1202,7 +1202,11 @@ pub fn render(app: &mut LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>)
             MouseButton::Left,
             cx.listener(|this, _, _, cx| this.drop_panel(cx)),
         )
-        .child(side(&view, page, &shown, p, cx))
+        .child(widgets::slide(
+            side(&view, page, &shown, p, cx).relative(),
+            "layout-open-side",
+            0,
+        ))
         .child(
             div()
                 .flex_1()
@@ -1212,15 +1216,47 @@ pub fn render(app: &mut LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>)
                 .flex()
                 .flex_col()
                 .gap(px(12.0))
-                .child(toolbar(app, &view, p, cx))
-                .child(presets(app, page, &shown, p, cx))
-                .child(selected_bar(&view, p, cx))
-                .child(board(&view, &shown, p, cx)),
+                .child(widgets::rise(
+                    toolbar(app, &view, p, cx).relative(),
+                    "layout-open-toolbar",
+                    1,
+                ))
+                .child(widgets::rise(
+                    presets(app, page, &shown, p, cx).relative(),
+                    "layout-open-presets",
+                    3,
+                ))
+                .child(widgets::rise(
+                    selected_bar(&view, p, cx).relative(),
+                    "layout-open-selected",
+                    5,
+                ))
+                .child(widgets::rise(
+                    board(&view, &shown, p, cx).relative(),
+                    "layout-open-board",
+                    6,
+                )),
         );
+    // The gear from the button turns once while the editor opens.
+    let gear = div().child(
+        gpui::svg()
+            .path("icons/gear.svg")
+            .size(px(24.0))
+            .text_color(rgb(p.text))
+            .with_animation(
+                "layout-open-gear",
+                gpui::Animation::new(std::time::Duration::from_millis(500))
+                    .with_easing(|t| 1.0 - (1.0 - t).powi(3))
+                    .with_max_fps(60.0),
+                |gear, t| {
+                    gear.with_transformation(gpui::Transformation::rotate(gpui::percentage(t)))
+                },
+            ),
+    );
     port_screen::shell(
         app,
         "Arrange your pages".to_owned(),
-        Vec::new(),
+        vec![gear],
         None,
         "Every change is saved at once.",
         "layout-done",

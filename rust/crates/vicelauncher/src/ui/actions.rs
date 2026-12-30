@@ -1634,6 +1634,9 @@ impl LauncherApp {
         );
         let current = self.snapshot.settings.boolean(key, default);
         self.set_setting(key, Value::Bool(!current), cx);
+        if key == vl_services::ports::REMOVED_PORTS {
+            self.reload_ports();
+        }
     }
 
     /// Keeps derived shell fields in step when settings change.

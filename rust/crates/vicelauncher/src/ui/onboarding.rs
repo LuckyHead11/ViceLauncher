@@ -256,6 +256,8 @@ pub struct OnboardingState {
     pub news: bool,
     /// The last page of `news`.
     news_end: OnboardingStep,
+    /// Which part of the changes is shown on its first page.
+    pub(super) news_tab: usize,
     /// The player opened one page by a button.
     pub by_hand: bool,
     /// What the look at this PC found; `None` while it goes on.
@@ -323,6 +325,7 @@ impl OnboardingState {
             folder_dialog_open: false,
             updated,
             news,
+            news_tab: 0,
             news_end: if onboarding::knows_saves_page(settings) {
                 OnboardingStep::Check
             } else {

@@ -270,6 +270,7 @@ fn suggestions<'a>(
         .iter()
         .filter(|row| {
             !row.installed
+                && !row.taken_down
                 && !shown.is_some_and(|id| row.id.eq_ignore_ascii_case(id))
                 && row
                     .recipe
@@ -492,7 +493,7 @@ pub(in crate::ui) fn shown_port(app: &LauncherApp) -> Option<&PortRow> {
         app.ports
             .rows
             .iter()
-            .filter(|row| row.installed || !installed)
+            .filter(|row| row.installed || !(installed || row.taken_down))
             .max_by_key(|row| row.score.unwrap_or(0))
     };
     app.snapshot
@@ -1171,7 +1172,9 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                         .flex()
                         .justify_center()
                         .px(px(44.0))
-                        .py(px(24.0))
+                        // Below the button to arrange the page.
+                        .pt(px(64.0))
+                        .pb(px(24.0))
                         .child(div().w_full().max_w(px(1180.0)).child(grid)),
                 ),
         )

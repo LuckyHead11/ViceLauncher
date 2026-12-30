@@ -108,6 +108,7 @@ fn toggle_row(
             "showConsole" => "Enable the console window",
             "useMirrors" => "Use a copy when GitHub no longer has a port",
             "notifyNewPorts" => "Tell me about new ports",
+            vl_services::ports::REMOVED_PORTS => "List every port PortWatch took down",
             "keepInTray" => "Keep running in the tray when I close the window",
             "shareData" => "Share anonymous counts and reviews with the Vice Board",
             "reduceMotion" => "Reduce motion",
@@ -884,6 +885,14 @@ fn page_general(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -
             "Tell me about new ports",
             "Shows a card in the corner for every new port. Ones that suit this PC also send a desktop notification.",
             settings.boolean("notifyNewPorts", true),
+            p,
+            cx,
+        ))
+        .child(toggle_row(
+            vl_services::ports::REMOVED_PORTS,
+            "List every port PortWatch took down",
+            "Adds them back to your ports list. There may have been reasons a port was taken down, so proceed with caution.",
+            settings.boolean(vl_services::ports::REMOVED_PORTS, false),
             p,
             cx,
         ))

@@ -165,7 +165,7 @@ fn finish_refresh(
         let fresh: Vec<_> = snapshot
             .rows
             .iter()
-            .filter(|row| fresh.contains(&row.id))
+            .filter(|row| fresh.contains(&row.id) && !row.taken_down && row.leaves_in.is_none())
             .collect();
         if let Some((title, text)) = new_ports_card(&fresh) {
             let port = (fresh.len() == 1).then(|| fresh[0].id.clone());
