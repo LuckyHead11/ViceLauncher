@@ -2655,11 +2655,11 @@
     "ViceLauncher restarts by itself when the download is done.": "ViceLauncher restarts by itself when the download is done.",
     "Open the download page": "Open the download page",
     "Restart and update": "Restart and update",
+    "Release page": "Release page",
     "Keep using ViceLauncher": "Keep using ViceLauncher",
     "Later": "Later",
     "This release came without patch notes.": "This release came without patch notes.",
-    "What changed": "What changed",
-    "Release page": "Release page"
+    "What changed": "What changed"
   },
   "whats_new": {
     "What's new in {port_name}": "What's new in {port_name}",
@@ -4252,6 +4252,12 @@
     "Device:": "Device:",
     "Vendor:": "Vendor:",
     "{vendor} GPU": "{vendor} GPU"
+  },
+  "self_replace": {
+    "the package has no ViceLauncher in it": "the package has no ViceLauncher in it",
+    "the new version does not run on this PC: {error}": "the new version does not run on this PC: {error}",
+    "the new version does not run on this PC": "the new version does not run on this PC",
+    "the program has no folder": "the program has no folder"
   },
   "sessions": {
     "Every play is kept here: frame times, the time in each band, memory and what the build reported.": "Every play is kept here: frame times, the time in each band, memory and what the build reported.",

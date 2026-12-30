@@ -254,8 +254,8 @@ Después elige un port y pulsa **Instalar** y **Jugar**. El primer inicio de un 
 ## Actualizar
 
 - **Los ports** muestran un botón para actualizar, con las notas de la versión. **Ajustes, Actualizaciones** puede buscar cada cierto tiempo y actualizarlos por ti.
-- **El launcher instalado en Windows y el AppImage** se actualizan solos y abren la versión nueva al terminar. Una actualización grande muestra los cambios en una página completa; una de arreglos, en una ventana pequeña.
-- **El zip portátil, `.deb`, `.rpm` y el tarball**, no. Descarga el paquete nuevo e instálalo de la misma forma.
+- **El launcher instalado en Windows, el zip portátil, el AppImage y el tarball** se actualizan solos y abren la versión nueva al terminar. Una actualización grande muestra los cambios en una página completa; una de arreglos, en una ventana pequeña.
+- **Los paquetes `.deb` y `.rpm`**, no. Descarga el paquete nuevo e instálalo de la misma forma.
 
 ¿Vienes de la 2.6 o anterior? Los ajustes, ports y partidas se leen de las mismas carpetas que antes.
 
