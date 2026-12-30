@@ -18,9 +18,7 @@
     const exact = pool.filter((r) => same(r.gpu, now));
     const line = VB.series(now);
     const near = line ? pool.filter((r) => !same(r.gpu, now) && VB.series(r.gpu) === line) : [];
-    /* Ports change fast, so a verdict only counts the last seven days. */
-    const week = (list) => list.filter((r) => r.at * 1000 > Date.now() - 7 * 86400000);
-    const typical = mean(week(pool).map((r) => r.verdict)) || 3;
+    const typical = mean(pool.map((r) => r.verdict)) || 3;
     const alive = new Map(board.ports.map((p) => [p.id, p]));
 
     const rows = [];
@@ -29,17 +27,17 @@
       const mine = exact.filter((r) => r.port === id), like = near.filter((r) => r.port === id);
       if (!mine.length && !like.length) continue;
       /* The same card counts in full, its series for a third, and one typical review steadies it. */
-      const own = week(mine), close = week(like), weight = own.length + close.length * 0.33 + 1;
-      const score = weight > 1 ? (own.reduce((t, r) => t + r.verdict, 0) + close.reduce((t, r) => t + r.verdict, 0) * 0.33 + typical) / weight : null;
+      const weight = mine.length + like.length * 0.33 + 1;
+      const score = (mine.reduce((t, r) => t + r.verdict, 0) + like.reduce((t, r) => t + r.verdict, 0) * 0.33 + typical) / weight;
       const rate = (list) => mean(list.filter((r) => r.fps > 1).map((r) => r.fps));
       rows.push({ id, name: port.name, score, mine: mine.length, like: like.length, fps: rate(mine) ?? rate(like), own: rate(mine) !== null, playing: port.playing });
     }
     const machines = (hardware?.cards || hardware?.gpu || []).filter((g) => same(g.name, now));
     const count = machines.reduce((t, g) => t + g.machines, 0);
-    const best = rows.filter((r) => r.score).sort((a, b) => b.score - a.score)[0];
+    const best = rows.slice().sort((a, b) => b.score - a.score)[0];
     const fps = mean(exact.filter((r) => r.fps > 1).map((r) => r.fps));
     const cells = [
-      [best ? best.name : "–", "best bet", best ? "likely " + one(best.score) + " of 5" : "no review with it this week"],
+      [best ? best.name : "–", "best bet", best ? "likely " + one(best.score) + " of 5" : "nobody has reviewed with it"],
       [n(exact.length), exact.length === 1 ? "review from this card" : "reviews from this card", line ? n(near.length) + " more from the " + line + " series" : ""],
       [fps ? n(fps) : "–", "average fps", fps ? "in any port" : "no frame rate given yet"],
       [n(count), "launchers with it", hardware ? "of " + n(hardware.machines) : ""],
@@ -67,7 +65,7 @@
     const gl = document.createElement("canvas").getContext("webgl");
     const info = gl?.getExtension("WEBGL_debug_renderer_info");
     const raw = gl ? String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : "";
-    const hit = raw.match(/(?:GeForce\s+)?((?:RTX|GTX)\s*\d{3,4}(?:\s*(?:Ti|SUPER))*(?:\s*Laptop GPU)?)|((?:Radeon\s+)?RX\s*\d{4}\s*(?:XTX|XT|GRE|M|S)?)|(Arc(?:\(TM\))?\s*[AB]\d{3})|(Apple M\d+(?: (?:Pro|Max|Ultra))?)/i);
+    const hit = raw.match(/(?:GeForce\s+)?((?:RTX|GTX)\s*\d{3,4}(?:\s*(?:Ti|SUPER))*(?:\s*Laptop GPU)?)|((?:Radeon\s+)?RX\s*\d{4}\s*(?:XTX|XT|GRE|M|S)?)|(Arc(?:\(TM\))?\s*[AB]\d{3})/i);
     const name = hit ? VB.gpu(hit[0]).replace(/^Radeon\s+/i, "").trim() : "";
     $("detect-note").textContent = name ? "Your browser says: " + name + ". It stayed on this page." : "Your browser would not say which card it is. Type its name above.";
     if (name) { $("card").value = name; show(name); }

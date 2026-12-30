@@ -35,7 +35,7 @@
     const of = (p) => stats?.ports?.[p.id] || {};
     /* 1: more is better, -1: less is better, 0: just a fact. */
     const lines = [
-      ["Verdict, last seven days", 1, (p) => p.verdict, (v) => one(v) + " of 5"],
+      ["Verdict", 1, (p) => p.reviews ? p.verdict : null, (v) => one(v) + " of 5"],
       ["Reviews", 0, (p) => p.reviews, n],
       ["Fps in reviews", 1, (p) => p.avg_fps || null, (v) => n(v, 1)],
       ["Progress, from PortWatch", 1, (p) => p.score || null, (v) => v + "%"],

@@ -19,7 +19,6 @@
       [n(board.reviews.total), "reviews", "from people who played"],
       stats?.releases ? [n(stats.releases.total), "downloads", "all versions, on GitHub"] : null,
       [n(board.deck?.total), "Steam Decks", n(board.deck?.online) + " open right now"],
-      board.systems?.macos?.installs ? [n(board.systems.macos.installs), "Macs", n(board.systems.macos.online) + " open right now"] : null,
     ].filter(Boolean);
     host.replaceChildren(...cells.map(([v, label, small, id]) => {
       const value = el("b", "", v);
@@ -57,7 +56,7 @@
     const cols = [
       { key: "name", label: "Port", cell: (r) => {
         const name = link("port.html?id=" + encodeURIComponent(r.id), r.name, "strong");
-        return el("span", "", name, el("span", "sub", [String(r.gpu || "").split("/").map((g) => g === "INTEL" ? "Intel" : g).join(", "), r.system === "macos" ? "Mac" : "", r.gone ? "taken down" : ""].filter(Boolean).join(" · ")));
+        return el("span", "", name, el("span", "sub", [String(r.gpu || "").split("/").map((g) => g === "INTEL" ? "Intel" : g).join(", "), r.gone ? "taken down" : ""].filter(Boolean).join(" · ")));
       } },
       { key: "playing", label: "Playing now", num: true, cell: (r) => r.playing ? el("b", "", n(r.playing)) : "0" },
       { key: "day", label: "Last 24 h", num: true, low: true, sort: false, cell: (r) => spark(r.day, 88, 24, "Players in the last 24 hours, at most " + n(Math.max(0, ...(r.day || [0])))) },
@@ -67,7 +66,7 @@
       { key: "stay", label: "Come back", num: true, low: true, about: "Of the people who ran it, how many ran it three times or more", cell: (r) => has(r.stay) ? r.stay + "%" : null },
       { key: "avg_fps", label: "Fps", num: true, about: "Average frame rate from reviews", cell: (r) => r.avg_fps ? n(r.avg_fps) : null },
       { key: "tested", label: "Progress", num: true, low: true, about: "How far the port has come, from PortWatch", cell: (r) => r.tested ? r.tested + "%" : null },
-      { key: "verdict", label: "Verdict", num: true, about: "Average of the reviews of the last seven days, out of five", cell: (r) => rating(r.verdict, r.week_reviews) },
+      { key: "verdict", label: "Verdict", get: (r) => r.reviews ? r.verdict : null, num: true, about: "Average of its reviews, out of five", cell: (r) => rating(r.verdict, r.reviews) },
     ];
     list = VB.table($("ports"), { cols, rows: [], sort: { key: stats ? "week" : "playing" }, limit: 15, empty: "No port matches that." });
     show();
