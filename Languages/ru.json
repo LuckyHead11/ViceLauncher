@@ -4647,6 +4647,12 @@
     "Vendor:": "Vendor:",
     "{vendor} GPU": "{vendor} GPU"
   },
+  "self_replace": {
+    "the package has no ViceLauncher in it": "в пакете нет ViceLauncher",
+    "the new version does not run on this PC: {error}": "новая версия не работает на этом ПК: {error}",
+    "the new version does not run on this PC": "новая версия не работает на этом ПК",
+    "the program has no folder": "у программы нет папки"
+  },
   "sessions": {
     "Every play is kept here: frame times, the time in each band, memory and what the build reported.": "Здесь хранится каждый запуск: кадры, время по диапазонам, память и данные сборки.",
     "Nothing kept yet. Play a port and its report lands here.": "Пока пусто. Поиграйте в порт, и здесь появится отчёт.",

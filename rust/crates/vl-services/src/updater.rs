@@ -4,6 +4,7 @@ use crate::catalog::Catalog;
 use crate::install::is_archive;
 use crate::net;
 use crate::progress::Reporter;
+use crate::self_replace;
 use crate::store;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
@@ -11,6 +12,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use vl_core::recipe::{Recipe, SourceSpec};
 use vl_core::settings::Settings;
 
@@ -186,14 +188,17 @@ fn app_release_info(root: &Value) -> AppUpdateInfo {
         return AppUpdateInfo::default();
     }
     let assets = parse_app_assets(root);
-    let in_appimage = std::env::var_os("APPIMAGE").is_some_and(|value| !value.is_empty());
+    let kind = install_kind();
     let picked = if crate::mac::ON_MAC {
         select_mac_asset(&assets)
     } else {
-        select_app_asset(&assets, cfg!(target_os = "linux"), in_appimage)
+        select_app_asset(&assets, cfg!(target_os = "linux"), kind)
     };
-    let Some(picked) = picked else {
-        return AppUpdateInfo::default();
+    let picked = match picked {
+        Some(picked) => picked,
+        // Without its own package the new version is still told about, with the page to get it.
+        None if matches!(kind, InstallKind::Folder(_)) => AssetChoice::default(),
+        None => return AppUpdateInfo::default(),
     };
     let name = root
         .get("name")
@@ -353,14 +358,68 @@ pub enum Applied {
     NextStart,
 }
 
-/// The portable Windows version and a copy from a Linux package or archive are replaced by hand.
+/// How this copy got here, which decides what a new version is downloaded as.
+#[derive(Debug, PartialEq, Eq)]
+enum InstallKind {
+    /// By the Windows installer.
+    Installer,
+    AppImage,
+    /// The `.app` of a Mac.
+    MacApp,
+    /// Unpacked from the portable zip, or from the Linux archive, into this folder.
+    Folder(PathBuf),
+    /// A deb or rpm package, or a build of the source: replaced by hand.
+    Manual,
+}
+
+/// Stays the same while the launcher runs, and is asked for every frame.
+fn install_kind() -> &'static InstallKind {
+    static KIND: OnceLock<InstallKind> = OnceLock::new();
+    KIND.get_or_init(|| {
+        if cfg!(target_os = "linux")
+            && std::env::var_os("APPIMAGE").is_some_and(|value| !value.is_empty())
+        {
+            return InstallKind::AppImage;
+        }
+        let Ok(exe) = std::env::current_exe() else {
+            return InstallKind::Manual;
+        };
+        if cfg!(target_os = "macos") {
+            return own_bundle(&exe).map_or(InstallKind::Manual, |_| InstallKind::MacApp);
+        }
+        if cfg!(target_os = "windows") && was_installed(&exe) {
+            return InstallKind::Installer;
+        }
+        self_replace::replaceable_folder(&exe).map_or(InstallKind::Manual, InstallKind::Folder)
+    })
+}
+
 pub fn can_update_itself() -> bool {
-    if cfg!(target_os = "windows") {
-        std::env::current_exe().is_ok_and(|exe| was_installed(&exe))
-    } else if cfg!(target_os = "macos") {
-        std::env::current_exe().is_ok_and(|exe| own_bundle(&exe).is_some())
-    } else {
-        std::env::var_os("APPIMAGE").is_some_and(|value| !value.is_empty())
+    *install_kind() != InstallKind::Manual
+}
+
+/// The older client has other files in its package, so a plain folder is not turned into it.
+pub fn can_revert_itself() -> bool {
+    matches!(
+        install_kind(),
+        InstallKind::Installer | InstallKind::AppImage
+    )
+}
+
+/// Makes a finished download ready for [`apply_and_restart`], which only has to be quick then.
+pub fn prepare_app_update(package: &Path, version: &str) -> Result<PathBuf, String> {
+    let InstallKind::Folder(folder) = install_kind() else {
+        return Ok(package.to_path_buf());
+    };
+    let staged = self_replace::stage(package, folder, version);
+    let _ = fs::remove_file(package);
+    staged
+}
+
+/// Removes what the last update of a plain folder left behind.
+pub fn clean_up_after_update() {
+    if let InstallKind::Folder(folder) = install_kind() {
+        self_replace::clean_up(folder);
     }
 }
 
@@ -395,6 +454,12 @@ pub fn is_major_update(new: &str, current: &str) -> bool {
 }
 
 pub fn apply_and_restart(setup_path: &Path) -> Result<Applied, String> {
+    if matches!(install_kind(), InstallKind::Folder(_)) {
+        // Asked before the swap: afterwards Linux gives the place the old program went to.
+        let exe = std::env::current_exe().map_err(|error| error.to_string())?;
+        self_replace::swap(setup_path, &exe)?;
+        return Ok(restart_platform(&exe));
+    }
     if !setup_path.is_file() {
         return Err(format!("installer not found: {}", setup_path.display()));
     }
@@ -402,32 +467,38 @@ pub fn apply_and_restart(setup_path: &Path) -> Result<Applied, String> {
     apply_platform(&setup)
 }
 
-/// Waits until the launcher is gone, installs, and starts it again whether that worked or not.
+/// Waits until the launcher is gone, runs the installer if there is one, and starts the launcher
+/// again whether that worked or not.
 #[cfg(target_os = "windows")]
-fn windows_update_script(pid: u32, setup: &Path, exe: &Path) -> String {
+fn windows_update_script(pid: u32, setup: Option<&Path>, exe: &Path) -> String {
     let quoted = |path: &Path| path.display().to_string().replace('%', "%%");
-    let (setup, exe) = (quoted(setup), quoted(exe));
-    [
+    let (setup, exe) = (setup.map(quoted), quoted(exe));
+    let mut lines = vec![
         "@echo off".to_owned(),
         // This file is UTF-8, and a Windows user name in the paths may need it.
         "chcp 65001 >nul".to_owned(),
         "set sys=%SystemRoot%\\System32".to_owned(),
         "set tries=0".to_owned(),
         ":wait".to_owned(),
-        format!("\"%sys%\\tasklist.exe\" /fi \"PID eq {pid}\" /nh | \"%sys%\\find.exe\" \" {pid} \" >nul || goto gone"),
+        format!(
+            "\"%sys%\\tasklist.exe\" /fi \"PID eq {pid}\" /nh | \"%sys%\\find.exe\" \" {pid} \" >nul || goto gone"
+        ),
         "set /a tries+=1".to_owned(),
         "if %tries% geq 40 goto gone".to_owned(),
         "\"%sys%\\ping.exe\" -n 2 127.0.0.1 >nul".to_owned(),
         "goto wait".to_owned(),
         ":gone".to_owned(),
-        format!("start /wait \"\" \"{setup}\" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS"),
-        format!("start \"\" \"{exe}\""),
+    ];
+    if let Some(setup) = &setup {
+        lines.push(format!("start /wait \"\" \"{setup}\" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS"));
+    }
+    lines.push(format!("start \"\" \"{exe}\""));
+    if let Some(setup) = &setup {
         // The setup is ~50 MB; do not leave it in %TEMP% after a successful update.
-        "\"%sys%\\ping.exe\" -n 6 127.0.0.1 >nul".to_owned(),
-        format!("del /q \"{setup}\" 2>nul"),
-    ]
-    .join("\r\n")
-        + "\r\n"
+        lines.push("\"%sys%\\ping.exe\" -n 6 127.0.0.1 >nul".to_owned());
+        lines.push(format!("del /q \"{setup}\" 2>nul"));
+    }
+    lines.join("\r\n") + "\r\n"
 }
 
 #[cfg(target_os = "windows")]
@@ -441,10 +512,25 @@ fn apply_platform(setup: &Path) -> Result<Applied, String> {
     let folder = setup
         .parent()
         .ok_or_else(|| "the installer has no folder".to_owned())?;
+    run_update_script(folder, Some(setup), &exe)?;
+    Ok(Applied::Restarting)
+}
+
+/// The new version is in place already.
+#[cfg(target_os = "windows")]
+fn restart_platform(exe: &Path) -> Applied {
+    match run_update_script(&std::env::temp_dir(), None, exe) {
+        Ok(()) => Applied::Restarting,
+        Err(_) => Applied::NextStart,
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn run_update_script(folder: &Path, setup: Option<&Path>, exe: &Path) -> Result<(), String> {
     let script = folder.join("apply-update.cmd");
     fs::write(
         &script,
-        windows_update_script(std::process::id(), setup, &exe),
+        windows_update_script(std::process::id(), setup, exe),
     )
     .map_err(|error| format!("{}: {error}", script.display()))?;
     vl_platform::command("cmd.exe")
@@ -456,13 +542,12 @@ fn apply_platform(setup: &Path) -> Result<Applied, String> {
         .stderr(std::process::Stdio::null())
         .spawn()
         .map_err(|error| format!("could not start the updater: {error}"))?;
-    Ok(Applied::Restarting)
+    Ok(())
 }
 
 #[cfg(target_os = "linux")]
 fn apply_platform(setup: &Path) -> Result<Applied, String> {
     use std::os::unix::fs::PermissionsExt;
-    use std::os::unix::process::CommandExt;
 
     let target = std::env::var("APPIMAGE")
         .ok()
@@ -493,9 +578,17 @@ fn apply_platform(setup: &Path) -> Result<Applied, String> {
         return Err(format!("{}: {error}", target.display()));
     }
     let _ = fs::remove_file(setup);
+    Ok(restart_platform(&target))
+}
+
+/// The new version is in place already.
+#[cfg(target_os = "linux")]
+fn restart_platform(target: &Path) -> Applied {
+    use std::os::unix::process::CommandExt;
+
     // Steam ends everything it started once the launcher closes, so it has to open the new one.
     if crate::device::steam_mode() {
-        return Ok(Applied::NextStart);
+        return Applied::NextStart;
     }
     let mut again = std::process::Command::new("sh");
     again
@@ -505,7 +598,7 @@ fn apply_platform(setup: &Path) -> Result<Applied, String> {
             "sh",
         ])
         .arg(std::process::id().to_string())
-        .arg(&target)
+        .arg(target)
         .current_dir("/")
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
@@ -518,10 +611,10 @@ fn apply_platform(setup: &Path) -> Result<Applied, String> {
     for name in ["VICELAUNCHER_SETTLED", "APPIMAGE", "APPDIR", "ARGV0", "OWD"] {
         again.env_remove(name);
     }
-    Ok(match again.spawn() {
+    match again.spawn() {
         Ok(_) => Applied::Restarting,
         Err(_) => Applied::NextStart,
-    })
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -583,6 +676,11 @@ fn swap_bundle(zip: &Path, bundle: &Path) -> Result<(), String> {
     })();
     let _ = fs::remove_dir_all(&work);
     result
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
+fn restart_platform(_exe: &Path) -> Applied {
+    Applied::NextStart
 }
 
 fn resolve_port_repo(
@@ -1081,20 +1179,45 @@ fn select_mac_asset(assets: &[AssetChoice]) -> Option<AssetChoice> {
         .cloned()
 }
 
-fn select_app_asset(assets: &[AssetChoice], linux: bool, in_appimage: bool) -> Option<AssetChoice> {
+/// Every package so far is for x86-64, which its name does not always say. One for ARM would.
+fn fits_processor(name: &str, arm: bool) -> bool {
+    let lower = name.to_ascii_lowercase();
+    (lower.contains("arm64") || lower.contains("aarch64")) == arm
+}
+
+fn select_app_asset(
+    assets: &[AssetChoice],
+    linux: bool,
+    kind: &InstallKind,
+) -> Option<AssetChoice> {
+    let assets: Vec<&AssetChoice> = assets
+        .iter()
+        .filter(|asset| fits_processor(&asset.name, cfg!(target_arch = "aarch64")))
+        .collect();
+    if matches!(kind, InstallKind::Folder(_)) {
+        // An installer would add a second copy somewhere else.
+        let system = if linux { "linux" } else { "portable-win" };
+        return assets
+            .into_iter()
+            .find(|asset| {
+                let lower = asset.name.to_ascii_lowercase();
+                lower.ends_with(".zip") && lower.contains(system)
+            })
+            .cloned();
+    }
     if !linux {
         if let Some(hit) = assets.iter().find(|asset| {
             let lower = asset.name.to_ascii_lowercase();
             lower.ends_with(".exe") && lower.contains("setup")
         }) {
-            return Some(hit.clone());
+            return Some((*hit).clone());
         }
         return assets
-            .iter()
+            .into_iter()
             .find(|asset| asset.name.to_ascii_lowercase().ends_with(".exe"))
             .cloned();
     }
-    let preferred: &[&str] = if in_appimage {
+    let preferred: &[&str] = if *kind == InstallKind::AppImage {
         &[".appimage", ".tar.gz", ".zip"]
     } else {
         &[".tar.gz", ".appimage", ".zip"]
@@ -1104,10 +1227,10 @@ fn select_app_asset(assets: &[AssetChoice], linux: bool, in_appimage: bool) -> O
             let lower = asset.name.to_ascii_lowercase();
             lower.ends_with(extension) && lower.contains("linux")
         }) {
-            return Some(hit.clone());
+            return Some((*hit).clone());
         }
     }
-    assets.first().cloned()
+    assets.first().map(|asset| (*asset).clone())
 }
 
 /// Numeric version components (`v1.5.2` -> `[1, 5, 2]`), matching the Linux client's parser.
@@ -2036,17 +2159,61 @@ mod tests {
             asset("ViceLauncher-portable.exe", "https://x/portable", 1),
             asset("ViceLauncher-1.5-Setup.exe", "https://x/setup", 2),
         ];
-        let picked = select_app_asset(&assets, false, false).unwrap();
+        let picked = select_app_asset(&assets, false, &InstallKind::Installer).unwrap();
         assert_eq!(picked.name, "ViceLauncher-1.5-Setup.exe");
         assert_eq!(picked.url, "https://x/setup");
         assert_eq!(picked.size, 2);
 
         let plain = vec![asset("ViceLauncher.exe", "https://x/app", 3)];
         assert_eq!(
-            select_app_asset(&plain, false, false).unwrap().name,
+            select_app_asset(&plain, false, &InstallKind::Manual)
+                .unwrap()
+                .name,
             "ViceLauncher.exe"
         );
-        assert!(select_app_asset(&[asset("notes.txt", "https://x/t", 1)], false, false).is_none());
+        let notes = [asset("notes.txt", "https://x/t", 1)];
+        assert!(select_app_asset(&notes, false, &InstallKind::Installer).is_none());
+    }
+
+    #[test]
+    fn every_copy_picks_its_own_package_of_a_real_release() {
+        let assets: Vec<AssetChoice> = [
+            "SHA256SUMS-win-3.0.9.txt",
+            "ViceLauncher-3.0.9-linux-aarch64.zip",
+            "ViceLauncher-3.0.9-portable-win-arm64.zip",
+            "ViceLauncher-3.0.9-linux-x86_64-SHA256SUMS.txt",
+            "ViceLauncher-3.0.9-linux-x86_64.AppImage",
+            "ViceLauncher-3.0.9-linux-x86_64.deb",
+            "ViceLauncher-3.0.9-linux-x86_64.rpm",
+            "ViceLauncher-3.0.9-linux-x86_64.tar.gz",
+            "ViceLauncher-3.0.9-linux-x86_64.zip",
+            "ViceLauncher-3.0.9-portable-win-x64.zip",
+            "ViceLauncher-Setup-3.0.9.exe",
+        ]
+        .iter()
+        .map(|name| asset(name, "https://x/", 1))
+        .collect();
+        let folder = InstallKind::Folder(PathBuf::from("app"));
+        for (linux, copy, wanted) in [
+            (
+                false,
+                &InstallKind::Installer,
+                "ViceLauncher-Setup-3.0.9.exe",
+            ),
+            (false, &folder, "ViceLauncher-3.0.9-portable-win-x64.zip"),
+            (
+                true,
+                &InstallKind::AppImage,
+                "ViceLauncher-3.0.9-linux-x86_64.AppImage",
+            ),
+            (true, &folder, "ViceLauncher-3.0.9-linux-x86_64.zip"),
+        ] {
+            let picked = select_app_asset(&assets, linux, copy).unwrap();
+            assert_eq!(picked.name, wanted);
+        }
+        // A folder never takes an installer instead.
+        assert!(select_app_asset(&assets[10..], false, &folder).is_none());
+        assert!(fits_processor("a-arm64.zip", true) && !fits_processor("a-x64.zip", true));
     }
 
     #[test]
@@ -2056,11 +2223,15 @@ mod tests {
             asset("ViceLauncher-1.5-linux-x86_64.tar.gz", "https://x/t", 11),
         ];
         assert_eq!(
-            select_app_asset(&assets, true, false).unwrap().name,
+            select_app_asset(&assets, true, &InstallKind::Manual)
+                .unwrap()
+                .name,
             "ViceLauncher-1.5-linux-x86_64.tar.gz"
         );
         assert_eq!(
-            select_app_asset(&assets, true, true).unwrap().name,
+            select_app_asset(&assets, true, &InstallKind::AppImage)
+                .unwrap()
+                .name,
             "ViceLauncher-1.5-linux-x86_64.AppImage"
         );
     }
@@ -2384,7 +2555,7 @@ fn only_a_copy_from_the_installer_is_installed() {
 fn the_update_script_waits_installs_and_starts_again() {
     let text = windows_update_script(
         4321,
-        Path::new("C:/T 100%/setup.exe"),
+        Some(Path::new("C:/T 100%/setup.exe")),
         Path::new("C:/A/ViceLauncher.exe"),
     );
     let wait = text.find("PID eq 4321").expect("waits");
@@ -2395,6 +2566,10 @@ fn the_update_script_waits_installs_and_starts_again() {
         .find("start \"\" \"C:/A/ViceLauncher.exe\"")
         .expect("starts again");
     assert!(wait < install && install < again);
+    // A folder that was swapped already only waits and starts.
+    let text_only = windows_update_script(4321, None, Path::new("C:/A/ViceLauncher.exe"));
+    assert!(text_only.contains("PID eq 4321") && !text_only.contains("VERYSILENT"));
+    assert!(text_only.ends_with("start \"\" \"C:/A/ViceLauncher.exe\"\r\n"));
     if let Some(path) = std::env::var_os("VL_UPDATE_SCRIPT") {
         fs::write(path, text).expect("written");
     }

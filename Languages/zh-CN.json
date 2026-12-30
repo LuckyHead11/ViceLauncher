@@ -4647,6 +4647,12 @@
     "Vendor:": "Vendor:",
     "{vendor} GPU": "{vendor} GPU"
   },
+  "self_replace": {
+    "the package has no ViceLauncher in it": "软件包中没有 ViceLauncher",
+    "the new version does not run on this PC: {error}": "新版本无法在此电脑上运行：{error}",
+    "the new version does not run on this PC": "新版本无法在此电脑上运行",
+    "the program has no folder": "程序没有所在文件夹"
+  },
   "sessions": {
     "Every play is kept here: frame times, the time in each band, memory and what the build reported.": "每次游玩记录都会保存在这里：帧时间、各帧率区间时长、内存占用以及版本报告的信息。",
     "Nothing kept yet. Play a port and its report lands here.": "暂无记录。游玩某个移植版后，其报告会显示在这里。",

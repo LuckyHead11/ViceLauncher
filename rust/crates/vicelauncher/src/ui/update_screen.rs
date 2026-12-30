@@ -132,7 +132,8 @@ impl LauncherApp {
             vl_services::progress::RefreshKind::None,
             cx,
             move |reporter| {
-                updater::download_app_update(&info, &target, &settings, reporter)
+                let package = updater::download_app_update(&info, &target, &settings, reporter)?;
+                updater::prepare_app_update(&package, &info.version)
                     .map(|path| path.to_string_lossy().into_owned())
             },
         );
@@ -201,7 +202,7 @@ impl LauncherApp {
     /// Asks before the older client replaces this one.
     pub(super) fn ask_revert_to_legacy(&mut self, cx: &mut Context<Self>) {
         let old = updater::LEGACY_VERSION;
-        let how = if updater::can_update_itself() {
+        let how = if updater::can_revert_itself() {
             "It is downloaded, checked and installed, and then opens by itself."
         } else {
             "Its download page opens, because this copy cannot replace itself."
@@ -219,7 +220,7 @@ impl LauncherApp {
     }
 
     pub(super) fn revert_to_legacy(&mut self, cx: &mut Context<Self>) {
-        if !updater::can_update_itself() {
+        if !updater::can_revert_itself() {
             if let Err(error) = vl_platform::open_url(&updater::legacy_page()) {
                 self.show_info("The page did not open", error);
             }
@@ -282,6 +283,7 @@ impl LauncherApp {
 
     /// Says after the restart how the update went.
     pub(super) fn report_last_update(&mut self, cx: &mut Context<Self>) {
+        updater::clean_up_after_update();
         let Some(tried) = self
             .snapshot
             .settings
@@ -468,6 +470,17 @@ pub fn render(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) -> 
                 .pad_focus()
                 .into_any_element()
         });
+    }
+    // The large screen has this beside the notes.
+    if !major && itself && app.update_screen.error.is_some() && !info.page_url.is_empty() {
+        let page_url = info.page_url.clone();
+        buttons = buttons.child(
+            widgets::action_button("update-page", None, "Release page", false, p)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.open_release_page(&page_url, cx);
+                }))
+                .pad_focus(),
+        );
     }
     buttons = buttons.child(
         widgets::action_button(
