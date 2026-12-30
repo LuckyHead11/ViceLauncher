@@ -529,8 +529,8 @@ fn search_and_sort(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>
         }))
         .pad_focus_ring(10.0);
     let sorts = [
-        ModSort::MostUsed,
         ModSort::MostStars,
+        ModSort::MostUsed,
         ModSort::Newest,
         ModSort::Name,
     ];

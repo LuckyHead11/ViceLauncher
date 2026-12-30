@@ -376,7 +376,7 @@ impl LauncherApp {
             ports_show_incompatible: true,
             ports_search: String::new(),
             mods_search: String::new(),
-            mods_sort: ModSort::MostUsed,
+            mods_sort: ModSort::MostStars,
             mods_show_installed: false,
             mods_show_works: false,
             mods_chosen_port: None,
