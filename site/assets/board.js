@@ -151,4 +151,5 @@
       VB.put("live-at", "Read " + VB.clock(board.generated_at));
     } catch { /* the figures on the page stay as they are */ }
   }, 60000);
+  setInterval(() => { if (!document.hidden) skyline().catch(() => {}); }, 300000);
 })();

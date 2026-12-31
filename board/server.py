@@ -33,7 +33,8 @@ PLAYING_WINDOW = 5 * 60      # and named a port in the last five
 # A port changes fast, so its verdict only counts the reviews of the last seven days.
 VERDICT_WINDOW = 7 * 86400
 BOARD_CACHE_SECONDS = 15
-SNAPSHOT_STEP = 15 * 60      # one point every quarter of an hour
+SNAPSHOT_STEP = 5 * 60       # one point every five minutes
+OLD_STEP = 15 * 60           # and every quarter of an hour until 2026-12-31
 RETENTION = 30 * 86400       # a month of history, no more
 MAX_HOURS = 24 * 30
 
@@ -1540,7 +1541,7 @@ def reviews(conn: sqlite3.Connection, port: str, limit: int = 50) -> dict:
 # ---------------------------------------------------------------- history
 
 def snapshot(conn: sqlite3.Connection, now: int) -> bool:
-    """One point for this quarter hour. Called by the timer, and by the first heartbeat of a slot."""
+    """One point for these five minutes. Called by the timer, and by the first heartbeat of a slot."""
     at = now - (now % SNAPSHOT_STEP)
     if conn.execute("SELECT 1 FROM snapshot WHERE at = ?", (at,)).fetchone():
         return False
@@ -1586,7 +1587,9 @@ def snapshot(conn: sqlite3.Connection, now: int) -> bool:
 
 
 def history(conn: sqlite3.Connection, now: int, hours: int, full: bool = False) -> dict:
-    """The last few hours as a dense grid: one slot per quarter hour, null where nothing was recorded.
+    """The last few hours as a dense grid: one slot per five minutes, null where nothing was recorded.
+
+    A quarter hour with only its first point is from before the five minutes, so that point fills it.
 
     full=True starts at the earliest snapshot still kept, so Full data shows every point the board
     has rather than a fixed rolling window (and does not pad the left with empty slots before the
@@ -1607,7 +1610,15 @@ def history(conn: sqlite3.Connection, now: int, hours: int, full: bool = False) 
         start = end - (hours * 3600)
         slots = [start + i * SNAPSHOT_STEP for i in range(int(hours * 3600 / SNAPSHOT_STEP) + 1)]
         hours_out = hours
-    index = {at: i for i, at in enumerate(slots)}
+    recorded_at = {row[0] for row in conn.execute(
+        "SELECT at FROM snapshot WHERE at >= ? AND at <= ?", (start - OLD_STEP, end))}
+    # shortcut: a real stop of under a quarter hour is filled too, until OLD_STEP goes after 2027-01-30.
+    index: dict[int, list[int]] = {}
+    for i, at in enumerate(slots):
+        quarter = at - at % OLD_STEP
+        later = range(quarter + SNAPSHOT_STEP, quarter + OLD_STEP, SNAPSHOT_STEP)
+        source = quarter if at not in recorded_at and not recorded_at.intersection(later) else at
+        index.setdefault(source, []).append(i)
 
     online = [None] * len(slots)
     windows = [None] * len(slots)
@@ -1617,26 +1628,22 @@ def history(conn: sqlite3.Connection, now: int, hours: int, full: bool = False) 
     custom = [None] * len(slots)
     for row in conn.execute(
             "SELECT at, online, playing, windows, linux, macos, custom FROM snapshot WHERE at >= ? AND at <= ?",
-            (start, end)):
-        i = index.get(row["at"])
-        if i is None:
-            continue
-        online[i] = row["online"]
-        playing[i] = row["playing"]
-        windows[i] = row["windows"]
-        linux[i] = row["linux"]
-        macos[i] = row["macos"]
-        custom[i] = row["custom"]
+            (start - OLD_STEP, end)):
+        for i in index.get(row["at"], ()):
+            online[i] = row["online"]
+            playing[i] = row["playing"]
+            windows[i] = row["windows"]
+            linux[i] = row["linux"]
+            macos[i] = row["macos"]
+            custom[i] = row["custom"]
 
     versions: dict[str, list[int | None]] = {}
     counted = set()  # versions are recorded since 3.0.3, so older slots stay null
     for row in conn.execute(
-            "SELECT at, version, online FROM version_snapshot WHERE at >= ? AND at <= ?", (start, end)):
-        i = index.get(row["at"])
-        if i is None:
-            continue
-        counted.add(i)
-        versions.setdefault(row["version"], [None] * len(slots))[i] = row["online"]
+            "SELECT at, version, online FROM version_snapshot WHERE at >= ? AND at <= ?", (start - OLD_STEP, end)):
+        for i in index.get(row["at"], ()):
+            counted.add(i)
+            versions.setdefault(row["version"], [None] * len(slots))[i] = row["online"]
     for values in versions.values():
         for i in counted:
             values[i] = values[i] or 0
@@ -1648,11 +1655,9 @@ def history(conn: sqlite3.Connection, now: int, hours: int, full: bool = False) 
 
     series: dict[str, list[int | None]] = {}
     for row in conn.execute(
-            "SELECT at, port, playing FROM port_snapshot WHERE at >= ? AND at <= ?", (start, end)):
-        i = index.get(row["at"])
-        if i is None:
-            continue
-        series.setdefault(row["port"], [None] * len(slots))[i] = row["playing"]
+            "SELECT at, port, playing FROM port_snapshot WHERE at >= ? AND at <= ?", (start - OLD_STEP, end)):
+        for i in index.get(row["at"], ()):
+            series.setdefault(row["port"], [None] * len(slots))[i] = row["playing"]
 
     # A port with nobody in it is a zero, not a gap — but only in the slots the board actually
     # recorded. Missing slots stay null so the chart can show its own downtime.
@@ -1792,7 +1797,9 @@ def shown_ports(conn: sqlite3.Connection) -> dict[str, str]:
 
 
 def week_grid(rows, now: int) -> list[float | None]:
-    """The usual number of players in each hour of the week, Monday 00:00 UTC first."""
+    """The usual number of players in each hour of the week, Monday 00:00 UTC first.
+
+    Callers pass only the points on the quarter hour, so weeks from before the five minutes weigh the same."""
     sums, counts = [0.0] * 168, [0] * 168
     for row in rows:
         # The epoch began on a Thursday.
@@ -1900,7 +1907,7 @@ def stats(conn: sqlite3.Connection, now: int) -> dict:
         "generated_at": now,
         "days": daily,
         "week": week_grid(conn.execute(
-            "SELECT at, playing AS n FROM snapshot WHERE at >= ? AND online > 0",
+            "SELECT at, playing AS n FROM snapshot WHERE at >= ? AND online > 0 AND at % 900 = 0",
             (now - 28 * 86400,)), now),
         "records": {
             "online": top("online"), "playing": top("playing"),
@@ -1969,7 +1976,7 @@ def port_detail(conn: sqlite3.Connection, port: str, now: int) -> dict:
     grid = week_grid(conn.execute(
         "SELECT s.at AS at, coalesce(p.playing, 0) AS n FROM snapshot s"
         " LEFT JOIN port_snapshot p ON p.at = s.at AND p.port = ?"
-        " WHERE s.at >= ? AND s.online > 0", (port, now - 28 * 86400)), now)
+        " WHERE s.at >= ? AND s.online > 0 AND s.at % 900 = 0", (port, now - 28 * 86400)), now)
     return {
         "id": port, "name": names[port], "generated_at": now,
         "days": daily, "week": grid, "lengths": run_groups(conn, port),
@@ -2373,7 +2380,7 @@ _answer_locks: dict[str, threading.Lock] = {}
 def cached(name: str, conn: sqlite3.Connection, make) -> dict:
     """One answer for everyone who asks within two minutes.
 
-    An older answer is still handed out at once while a single thread works out the next one, so
+    One up to five minutes old is still handed out at once while a single thread works out the next one, so
     a reader only ever waits for the first answer after a restart.
     """
     with _cache_lock:
@@ -2382,7 +2389,7 @@ def cached(name: str, conn: sqlite3.Connection, make) -> dict:
     age = time.time() - held[0] if held else None
     if held and age < STATS_CACHE_SECONDS:
         return held[1]
-    if held and age < 3600:
+    if held and age < SNAPSHOT_STEP:
         if lock.acquire(blocking=False):
             def renew() -> None:
                 try:
@@ -2528,7 +2535,10 @@ class Handler(BaseHTTPRequestHandler):
                         hours = int(raw_hours)
                     except ValueError:
                         hours = 24
-                    return self.send(200, history(conn, int(time.time()), hours, full=full))
+                    # Only the full month is big enough to keep; a kept answer per length could fill the memory.
+                    return self.send(200, cached(
+                        "history", conn, lambda c: history(c, int(time.time()), hours, full=True))
+                        if full else history(conn, int(time.time()), hours))
                 if url.path == "/api/reviews":
                     port = ident((parse_qs(url.query).get("port") or [""])[0], "port", minimum=1)
                     return self.send(200, reviews(conn, port))

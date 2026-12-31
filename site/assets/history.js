@@ -24,7 +24,7 @@
       [n(best), "most people playing", at(data.playing, best)],
       [n(mean(online)), "open on average", ""],
       [n(mean(playing)), "playing on average", n(mean(playing) * 100 / (mean(online) || 1)) + "% of open launchers"],
-      [n(playing.reduce((a, b) => a + b, 0) / 4), "hours played", "from the points shown"],
+      [n(playing.reduce((a, b) => a + b, 0) * data.step / 3600), "hours played", "from the points shown"],
     ] : [];
     $("figures").replaceChildren(...cells.map(([v, a, b]) => el("div", "", el("b", "", v), el("span", "", a), el("small", "", b))));
     $("range-note").textContent = `${VB.stamp(group.from)} to ${VB.stamp(group.to)}. Drag across a chart to zoom in. Every chart follows.`;
@@ -131,7 +131,7 @@
     const last = data.at[data.at.length - 1];
     group.from = Math.max(data.at[0], last - 168 * 3600);
     group.to = last;
-    chosen = data.ports.filter((p) => !p.custom).map((p) => ({ id: p.id, sum: p.playing.slice(-672).reduce((a, b) => a + (b || 0), 0) })).sort((a, b) => b.sum - a.sum).slice(0, 4).map((p) => p.id);
+    chosen = data.ports.filter((p) => !p.custom).map((p) => ({ id: p.id, sum: p.playing.slice(-168 * 3600 / data.step).reduce((a, b) => a + (b || 0), 0) })).sort((a, b) => b.sum - a.sum).slice(0, 4).map((p) => p.id);
     setup();
     VB.lines($("main-line"), { times: data.at, group, marks, zoom: true, height: 300, label: "Launchers open and people playing",
       series: [{ name: "Launchers open", colour: "#7B5CFF", values: clean(data.online) }, { name: "In a port", colour: "#F2508C", values: clean(data.playing) }] });

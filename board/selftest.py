@@ -264,22 +264,22 @@ def main() -> int:
     # --- history ---
     made = server.snapshot(conn, now + 30 * 60)
     check("a snapshot writes one point", made)
-    check("the same quarter hour is not written twice",
+    check("the same five minutes are not written twice",
           server.snapshot(conn, now + 30 * 60) is False)
     beat(conn, now + 44 * 60, port="darner", name="Darner", gpu="NVIDIA")
     server.snapshot(conn, now + 45 * 60)
 
     got = server.history(conn, now + 45 * 60, 2)
     check("the history is a dense grid",
-          len(got["at"]) == len(got["online"]) == 9, str(len(got["at"])))
+          len(got["at"]) == len(got["online"]) == 25, str(len(got["at"])))
     check("a slot with nothing recorded is null", got["online"][0] is None)
     check("the newest slot carries the count", got["online"][-1] == 1, str(got["online"][-1]))
     check("the window starts where asked",
-          got["at"][-1] - got["at"][0] == 8 * server.SNAPSHOT_STEP)
+          got["at"][-1] - got["at"][0] == 2 * 3600)
     port = next(p for p in got["ports"] if p["id"] == "darner")
     check("the port series says who was in it", port["playing"][-1] == 1, str(port["playing"]))
     check("uptime is the share of slots someone was in it",
-          port["uptime"] == 0.25, str(port["uptime"]))
+          port["uptime"] == 0.5, str(port["uptime"]))
     check("every series is as long as the grid",
           all(len(p["playing"]) == len(got["at"]) for p in got["ports"]))
     seen = {v["name"]: v["online"] for v in got["versions"]}
@@ -294,13 +294,16 @@ def main() -> int:
     check("full history starts at the earliest snapshot",
           full["from"] == old_at - (old_at % server.SNAPSHOT_STEP)
           and full["at"][0] == full["from"] and full["at"][-1] == full["to"]
-          and len(full["at"]) == 20, f"{full['from']} {len(full['at'])}")
+          and len(full["at"]) == 58, f"{full['from']} {len(full['at'])}")
     check("full history keeps the same grid step",
           all(full["at"][i + 1] - full["at"][i] == server.SNAPSHOT_STEP for i in range(len(full["at"]) - 1)))
+    at = {t - full["from"]: v for t, v in zip(full["at"], full["online"])}
+    check("a point from the quarter hour days fills its quarter hour, and no more",
+          at[0] is not None and at[300] == at[600] == at[0] and at[900] is None, str(list(at.values())[:5]))
     clamped = server.history(conn, now + 45 * 60, 99999)
     check("a range past a month is clamped to 1M",
           clamped["hours"] == server.MAX_HOURS
-          and len(clamped["at"]) == server.MAX_HOURS * 4 + 1, str(clamped["hours"]))
+          and len(clamped["at"]) == server.MAX_HOURS * 12 + 1, str(clamped["hours"]))
 
     # --- text handling ---
     check("control characters are stripped", server.text("a\x00b\nc", 10, "x") == "abc")
