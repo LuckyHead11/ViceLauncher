@@ -797,7 +797,7 @@ fn platform_rig(preferred_adapter: Option<&str>) -> Rig {
 
 /// The output of a small query tool, or `None` when it is missing, fails or hangs.
 #[cfg(target_os = "linux")]
-fn query(program: &str, args: &[&str]) -> Option<String> {
+pub(crate) fn query(program: &str, args: &[&str]) -> Option<String> {
     use std::io::Read as _;
     use std::time::{Duration, Instant};
     let mut child = std::process::Command::new(program)
