@@ -1760,6 +1760,26 @@
     "{} community mod": "{} мод сообщества",
     "{} community mods": "модов сообщества: {}"
   },
+  "pages/online": {
+    "server list: {error}": "список серверов: {error}",
+    "The game is running": "Игра запущена",
+    "Close the game before you join a server.": "Закройте игру, прежде чем заходить на сервер.",
+    "Could not open AmericasM": "Не удалось открыть AmericasM",
+    "Opening AmericasM…": "Открывается AmericasM…",
+    "Could not load the server list": "Не удалось загрузить список серверов",
+    "Check your connection, then refresh the list.": "Проверьте подключение и обновите список.",
+    "No servers online right now": "Сейчас нет серверов в сети",
+    "Multiplayer": "Мультиплеер",
+    "Servers run by players, on AmericasM: a separate program with its own settings.": "Серверы игроков на AmericasM: это отдельная программа со своими настройками.",
+    "{} servers online · {playing} playing": "Серверов в сети: {} · играют: {playing}",
+    "Install it from its website, then join a server from here.": "Установите его с официального сайта, а затем заходите на серверы отсюда.",
+    "Joining from the launcher works on Windows only for now.": "Пока заходить на серверы из лаунчера можно только в Windows.",
+    "AmericasM is not installed": "AmericasM не установлен",
+    "Open its website": "Открыть сайт",
+    "Could not open the website": "Не удалось открыть сайт",
+    "Join": "Войти",
+    "Whitelist": "Белый список"
+  },
   "pages/play": {
     "{ago}: {online:.0} online, {playing:.0} playing": "{ago}: {online:.0} в сети, {playing:.0} играют",
     "48 h ago": "48 ч назад",
@@ -2545,6 +2565,7 @@
     "Back to Play": "Назад: «Играть»",
     "Back to Ports": "Назад к портам",
     "Back to Mods": "Назад к модам",
+    "Back to Online": "Назад к разделу «Онлайн»",
     "Back to Input": "Назад: «Ввод»",
     "Back to Stats": "Назад к статистике",
     "Back to Settings": "Назад к настройкам",
@@ -2827,6 +2848,7 @@
     "Catalogue entry": "Запись каталога",
     "PLAY": "ИГРАТЬ",
     "MODS": "МОДЫ",
+    "ONLINE": "ОНЛАЙН",
     "INPUT": "ВВОД",
     "STATS": "СТАТИСТИКА"
   },
@@ -4060,6 +4082,10 @@
     "ViceHook was not updated: {error}": "ViceHook не обновлён: {error}",
     "Finding the ViceHook loader release…": "Поиск выпуска загрузчика ViceHook…",
     "The archive carries an unsafe file path: {}": "В архиве небезопасный путь: {}"
+  },
+  "multiplayer": {
+    "the server list has another format": "у списка серверов другой формат",
+    "not a server id: {id}": "это не ID сервера: {id}"
   },
   "net": {
     "GitHub rate limit reached (60 requests an hour per connection).": "Достигнут лимит GitHub (60 запросов в час на соединение).",

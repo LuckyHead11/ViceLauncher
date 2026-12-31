@@ -1760,6 +1760,26 @@
     "{} community mod": "{} mod de la communauté",
     "{} community mods": "{} mods de la communauté"
   },
+  "pages/online": {
+    "server list: {error}": "liste des serveurs : {error}",
+    "The game is running": "Le jeu est en cours",
+    "Close the game before you join a server.": "Fermez le jeu avant de rejoindre un serveur.",
+    "Could not open AmericasM": "Impossible d’ouvrir AmericasM",
+    "Opening AmericasM…": "Ouverture d’AmericasM…",
+    "Could not load the server list": "Impossible de charger la liste des serveurs",
+    "Check your connection, then refresh the list.": "Vérifiez votre connexion, puis actualisez la liste.",
+    "No servers online right now": "Aucun serveur en ligne pour le moment",
+    "Multiplayer": "Multijoueur",
+    "Servers run by players, on AmericasM: a separate program with its own settings.": "Des serveurs tenus par des joueurs, sur AmericasM : un programme séparé avec ses propres réglages.",
+    "{} servers online · {playing} playing": "{} serveurs en ligne · {playing} en jeu",
+    "Install it from its website, then join a server from here.": "Installez-le depuis son site, puis rejoignez un serveur d’ici.",
+    "Joining from the launcher works on Windows only for now.": "Pour l’instant, rejoindre depuis le launcher ne marche que sous Windows.",
+    "AmericasM is not installed": "AmericasM n’est pas installé",
+    "Open its website": "Ouvrir son site",
+    "Could not open the website": "Impossible d’ouvrir le site",
+    "Join": "Rejoindre",
+    "Whitelist": "Liste blanche"
+  },
   "pages/play": {
     "{ago}: {online:.0} online, {playing:.0} playing": "{ago} : {online:.0} en ligne, {playing:.0} en jeu",
     "48 h ago": "il y a 48 h",
@@ -2545,6 +2565,7 @@
     "Back to Play": "Retour à Jouer",
     "Back to Ports": "Retour aux portages",
     "Back to Mods": "Retour aux mods",
+    "Back to Online": "Retour à En ligne",
     "Back to Input": "Retour aux commandes",
     "Back to Stats": "Retour aux statistiques",
     "Back to Settings": "Retour aux paramètres",
@@ -2827,6 +2848,7 @@
     "Catalogue entry": "Entrée du catalogue",
     "PLAY": "JOUER",
     "MODS": "MODS",
+    "ONLINE": "EN LIGNE",
     "INPUT": "COMMANDES",
     "STATS": "STATS"
   },
@@ -4060,6 +4082,10 @@
     "ViceHook was not updated: {error}": "ViceHook n’a pas été mis à jour : {error}",
     "Finding the ViceHook loader release…": "Recherche de la version du chargeur ViceHook…",
     "The archive carries an unsafe file path: {}": "L’archive contient un chemin de fichier non sûr : {}"
+  },
+  "multiplayer": {
+    "the server list has another format": "la liste des serveurs a un autre format",
+    "not a server id: {id}": "pas un identifiant de serveur : {id}"
   },
   "net": {
     "GitHub rate limit reached (60 requests an hour per connection).": "Limite de GitHub atteinte (60 requêtes par heure et par connexion).",

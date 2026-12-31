@@ -24,6 +24,7 @@ pub fn back_label(tab: Tab) -> &'static str {
         Tab::Play => "Back to Play",
         Tab::Ports => "Back to Ports",
         Tab::Mods => "Back to Mods",
+        Tab::Online => "Back to Online",
         Tab::Controllers => "Back to Input",
         Tab::Statistics => "Back to Stats",
         Tab::Settings => "Back to Settings",

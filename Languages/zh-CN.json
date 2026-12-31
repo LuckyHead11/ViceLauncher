@@ -1760,6 +1760,26 @@
     "{} community mod": "{} 个社区模组",
     "{} community mods": "{} 个社区模组"
   },
+  "pages/online": {
+    "server list: {error}": "服务器列表：{error}",
+    "The game is running": "游戏正在运行",
+    "Close the game before you join a server.": "加入服务器前请先关闭游戏。",
+    "Could not open AmericasM": "无法打开 AmericasM",
+    "Opening AmericasM…": "正在打开 AmericasM…",
+    "Could not load the server list": "无法加载服务器列表",
+    "Check your connection, then refresh the list.": "请检查网络连接，然后刷新列表。",
+    "No servers online right now": "目前没有在线服务器",
+    "Multiplayer": "多人游戏",
+    "Servers run by players, on AmericasM: a separate program with its own settings.": "由玩家运营的 AmericasM 服务器：它是一个独立程序，有自己的设置。",
+    "{} servers online · {playing} playing": "{} 个服务器在线 · {playing} 人在玩",
+    "Install it from its website, then join a server from here.": "请从其网站安装，然后即可在此加入服务器。",
+    "Joining from the launcher works on Windows only for now.": "目前仅支持在 Windows 上从启动器加入。",
+    "AmericasM is not installed": "未安装 AmericasM",
+    "Open its website": "打开其网站",
+    "Could not open the website": "无法打开网站",
+    "Join": "加入",
+    "Whitelist": "白名单"
+  },
   "pages/play": {
     "{ago}: {online:.0} online, {playing:.0} playing": "{ago}：{online:.0} 人在线，{playing:.0} 人游玩中",
     "48 h ago": "48 小时前",
@@ -2545,6 +2565,7 @@
     "Back to Play": "返回游玩",
     "Back to Ports": "返回移植版",
     "Back to Mods": "返回模组",
+    "Back to Online": "返回在线",
     "Back to Input": "返回输入",
     "Back to Stats": "返回统计",
     "Back to Settings": "返回设置",
@@ -2827,6 +2848,7 @@
     "Catalogue entry": "目录条目",
     "PLAY": "游玩",
     "MODS": "模组",
+    "ONLINE": "在线",
     "INPUT": "输入",
     "STATS": "统计"
   },
@@ -4060,6 +4082,10 @@
     "ViceHook was not updated: {error}": "ViceHook 未更新：{error}",
     "Finding the ViceHook loader release…": "正在查找 ViceHook 加载器版本…",
     "The archive carries an unsafe file path: {}": "压缩包包含不安全的文件路径：{}"
+  },
+  "multiplayer": {
+    "the server list has another format": "服务器列表的格式不同",
+    "not a server id: {id}": "不是服务器 ID：{id}"
   },
   "net": {
     "GitHub rate limit reached (60 requests an hour per connection).": "已达到 GitHub 速率限制（每个连接每小时 60 次请求）。",

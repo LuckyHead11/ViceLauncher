@@ -5796,6 +5796,9 @@ impl LauncherApp {
             self.reload_mods();
             self.refresh_mods_live(false, cx);
         }
+        if tab == Tab::Online {
+            self.refresh_online(cx);
+        }
         if tab == Tab::Controllers {
             self.reload_controllers();
         }

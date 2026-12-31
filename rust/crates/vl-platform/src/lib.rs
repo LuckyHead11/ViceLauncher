@@ -198,6 +198,21 @@ pub fn open_url(url: &str) -> Result<(), String> {
     if !url.starts_with("https://") && !url.starts_with("http://") {
         return Err(format!("not a web link: {url}"));
     }
+    open_link(url)
+}
+
+/// Opens a link that belongs to another program on this PC, such as `steam://`.
+pub fn open_app_link(scheme: &str, link: &str) -> Result<(), String> {
+    let ours = link
+        .strip_prefix(scheme)
+        .is_some_and(|rest| rest.starts_with("://"));
+    if !ours || !link.bytes().all(|b| b.is_ascii_graphic() && b != b'"') {
+        return Err(format!("not a {scheme} link: {link}"));
+    }
+    open_link(link)
+}
+
+fn open_link(url: &str) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
         // Windows handles window messages while it opens the link. On the window's own thread

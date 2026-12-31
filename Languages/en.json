@@ -1760,6 +1760,26 @@
     "{} community mod": "{} community mod",
     "{} community mods": "{} community mods"
   },
+  "pages/online": {
+    "server list: {error}": "server list: {error}",
+    "The game is running": "The game is running",
+    "Close the game before you join a server.": "Close the game before you join a server.",
+    "Could not open AmericasM": "Could not open AmericasM",
+    "Opening AmericasM…": "Opening AmericasM…",
+    "Could not load the server list": "Could not load the server list",
+    "Check your connection, then refresh the list.": "Check your connection, then refresh the list.",
+    "No servers online right now": "No servers online right now",
+    "Multiplayer": "Multiplayer",
+    "Servers run by players, on AmericasM: a separate program with its own settings.": "Servers run by players, on AmericasM: a separate program with its own settings.",
+    "{} servers online · {playing} playing": "{} servers online · {playing} playing",
+    "Install it from its website, then join a server from here.": "Install it from its website, then join a server from here.",
+    "Joining from the launcher works on Windows only for now.": "Joining from the launcher works on Windows only for now.",
+    "AmericasM is not installed": "AmericasM is not installed",
+    "Open its website": "Open its website",
+    "Could not open the website": "Could not open the website",
+    "Join": "Join",
+    "Whitelist": "Whitelist"
+  },
   "pages/play": {
     "{ago}: {online:.0} online, {playing:.0} playing": "{ago}: {online:.0} online, {playing:.0} playing",
     "48 h ago": "48 h ago",
@@ -2545,6 +2565,7 @@
     "Back to Play": "Back to Play",
     "Back to Ports": "Back to Ports",
     "Back to Mods": "Back to Mods",
+    "Back to Online": "Back to Online",
     "Back to Input": "Back to Input",
     "Back to Stats": "Back to Stats",
     "Back to Settings": "Back to Settings",
@@ -2827,6 +2848,7 @@
     "Catalogue entry": "Catalogue entry",
     "PLAY": "PLAY",
     "MODS": "MODS",
+    "ONLINE": "ONLINE",
     "INPUT": "INPUT",
     "STATS": "STATS"
   },
@@ -4060,6 +4082,10 @@
     "ViceHook was not updated: {error}": "ViceHook was not updated: {error}",
     "Finding the ViceHook loader release…": "Finding the ViceHook loader release…",
     "The archive carries an unsafe file path: {}": "The archive carries an unsafe file path: {}"
+  },
+  "multiplayer": {
+    "the server list has another format": "the server list has another format",
+    "not a server id: {id}": "not a server id: {id}"
   },
   "net": {
     "GitHub rate limit reached (60 requests an hour per connection).": "GitHub rate limit reached (60 requests an hour per connection).",

@@ -116,6 +116,7 @@ pub struct LauncherApp {
     pub(super) ports_sort: PortsSort,
     pub(super) ports_show_incompatible: bool,
     pub(super) ports_search: String,
+    pub(super) online: pages::online::OnlineView,
     pub(super) mods_search: String,
     pub(super) mods_sort: ModSort,
     pub(super) mods_show_installed: bool,
@@ -375,6 +376,7 @@ impl LauncherApp {
             ports_sort: PortsSort::Fit,
             ports_show_incompatible: true,
             ports_search: String::new(),
+            online: pages::online::OnlineView::default(),
             mods_search: String::new(),
             mods_sort: ModSort::MostStars,
             mods_show_installed: false,
@@ -2318,6 +2320,9 @@ impl Render for LauncherApp {
         {
             self.ensure_mod_images(cx);
         }
+        if self.shell.active_tab == Tab::Online {
+            self.ensure_online(cx);
+        }
         if self.dialog_needs_focus {
             self.dialog_needs_focus = false;
             window.focus(&self.input_focus, cx);
@@ -2349,6 +2354,7 @@ impl Render for LauncherApp {
                 Tab::Play => pages::play::render(self, p, cx),
                 Tab::Ports => pages::ports::render(self, p, cx),
                 Tab::Mods => pages::mods::render(self, p, cx),
+                Tab::Online => pages::online::render(self, p, cx),
                 Tab::Controllers => pages::controllers::render(self, p, cx),
                 Tab::Statistics => pages::sessions::render(self, p, cx),
                 Tab::Settings => pages::settings::render(self, p, cx, system_dark),

@@ -30,6 +30,7 @@ pub mod mod_sets;
 pub mod mod_votes;
 pub mod mods;
 pub mod mods_actions;
+pub mod multiplayer;
 pub mod net;
 pub mod onboarding;
 pub mod option_groups;

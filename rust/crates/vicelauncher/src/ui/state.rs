@@ -61,22 +61,24 @@ pub fn port_subtitle(catalog: &Catalog, id: &str) -> String {
     }
 }
 
-/// The six main tabs, in the Windows client's order with Controllers after Mods.
+/// The main tabs, in the Windows client's order with Online and Controllers after Mods.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
     Play,
     Ports,
     Mods,
+    Online,
     Controllers,
     Statistics,
     Settings,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 6] = [
+    pub const ALL: [Tab; 7] = [
         Tab::Play,
         Tab::Ports,
         Tab::Mods,
+        Tab::Online,
         Tab::Controllers,
         Tab::Statistics,
         Tab::Settings,
@@ -87,6 +89,7 @@ impl Tab {
             Self::Play => "play",
             Self::Ports => "ports",
             Self::Mods => "mods",
+            Self::Online => "online",
             Self::Controllers => "controllers",
             Self::Statistics => "sessions",
             Self::Settings => "settings",
@@ -98,6 +101,7 @@ impl Tab {
             Self::Play => "PLAY",
             Self::Ports => "PORTS",
             Self::Mods => "MODS",
+            Self::Online => "ONLINE",
             Self::Controllers => "INPUT",
             Self::Statistics => "STATS",
             Self::Settings => "SETTINGS",
@@ -109,6 +113,7 @@ impl Tab {
             "play" => Some(Self::Play),
             "ports" => Some(Self::Ports),
             "mods" => Some(Self::Mods),
+            "online" | "multiplayer" => Some(Self::Online),
             "controllers" | "controller" | "input" => Some(Self::Controllers),
             "sessions" | "statistics" | "stats" => Some(Self::Statistics),
             "settings" => Some(Self::Settings),
@@ -298,7 +303,9 @@ mod tests {
     fn every_tab_id_label_and_alias_round_trips() {
         assert_eq!(
             Tab::ALL.map(|tab| tab.label()),
-            ["PLAY", "PORTS", "MODS", "INPUT", "STATS", "SETTINGS"]
+            [
+                "PLAY", "PORTS", "MODS", "ONLINE", "INPUT", "STATS", "SETTINGS"
+            ]
         );
         for tab in Tab::ALL {
             assert_eq!(Tab::from_setting(tab.id()), Some(tab));
