@@ -382,6 +382,32 @@
           "at": "2026-12-30T17:58:39Z"
         }
       }
+    },
+    {
+      "id": "no-witnesses",
+      "name": "No Witnesses",
+      "repo": "SilentProvider244/no-witnesses",
+      "category": "gameplay",
+      "listedAt": "2026-12-31T00:00:00Z",
+      "works": [
+        {
+          "build": "pengvin",
+          "name": "PengVIn",
+          "yes": 1,
+          "n": 1,
+          "dev": true
+        }
+      ],
+      "gh": {
+        "description": "A quiet kill that nobody sees brings no wanted level.",
+        "lead": "A quiet kill that nobody sees brings no wanted level, not even when it is a police officer.",
+        "licence": "GPL-3.0",
+        "stars": 1,
+        "release": {
+          "tag": "v0.3.6",
+          "at": "2026-12-31T00:00:00Z"
+        }
+      }
     }
   ]
 }

@@ -3236,10 +3236,20 @@ fn download_with_progress(
 }
 
 fn pick_asset<'a>(release: &'a Release, pattern: &str) -> Result<&'a ReleaseAsset, String> {
+    // "local-*.zip" also fits a Linux build beside the Windows one, so that one comes last
+    // unless the pattern asks for it.
+    let asked = pattern.to_lowercase();
+    let other_system = |asset: &&ReleaseAsset| {
+        let name = asset.name.to_lowercase();
+        ["linux", "macos", "pengvin"]
+            .iter()
+            .any(|system| name.contains(system) && !asked.contains(system))
+    };
     if let Some(hit) = release
         .assets
         .iter()
-        .find(|asset| glob_match(pattern, &asset.name))
+        .filter(|asset| glob_match(pattern, &asset.name))
+        .min_by_key(other_system)
     {
         return Ok(hit);
     }
@@ -4236,6 +4246,20 @@ mod tests {
 
     #[test]
     fn release_asset_picking_matches_reference() {
+        // The Linux build of a mod must not win just by being listed first.
+        let both = Release {
+            tag: "v6".to_owned(),
+            assets: ["local-6-linux-test.zip", "local-6.zip"]
+                .map(|name| ReleaseAsset {
+                    name: name.to_owned(),
+                    url: String::new(),
+                    size: 1,
+                })
+                .to_vec(),
+        };
+        let picked = |pattern| pick_asset(&both, pattern).unwrap().name.as_str();
+        assert_eq!(picked("local-*.zip"), "local-6.zip");
+        assert_eq!(picked("local-*linux*.zip"), "local-6-linux-test.zip");
         let release = Release {
             tag: "v1.2".to_owned(),
             assets: vec![

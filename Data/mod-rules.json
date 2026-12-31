@@ -662,6 +662,16 @@
       "asset": "LeonidaInteractiveMap-*-NativeOverlay.zip",
       "note": "ViceHook mod (LeonidaNativeMap.asi and LeonidaMap folder)."
     },
+    "no-witnesses": {
+      "kind": "mods",
+      "families": [
+        "pengvin"
+      ],
+      "assets": {
+        "pengvin": "NoWitnesses-*.zip"
+      },
+      "note": "Made for PengVIn and needs VISE there. Turn it on in PengVIn's Mods page."
+    },
     "local-achievements": {
       "kind": "mods",
       "asset": "local-*.zip",

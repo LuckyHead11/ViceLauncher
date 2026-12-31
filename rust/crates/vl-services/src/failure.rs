@@ -1044,14 +1044,29 @@ fn url_encode(text: &str) -> String {
     out
 }
 
+/// Keeps a report short enough for a link. The log loses its first lines, not its last: what went
+/// wrong is at the end.
+fn shorten(body: &str, max: usize) -> String {
+    let length = body.chars().count();
+    if length <= max {
+        return body.to_owned();
+    }
+    const LOG: &str = "**Log (last lines)**\n```\n";
+    if let Some(at) = body.find(LOG) {
+        let (head, log) = body.split_at(at + LOG.len());
+        if let Some(room) = max.checked_sub(head.chars().count()) {
+            let skip = log.chars().count().saturating_sub(room);
+            let end: String = log.chars().skip(skip).collect();
+            return format!("{head}…{end}");
+        }
+    }
+    let mut short: String = body.chars().take(max).collect();
+    short.push_str("\n…(truncated)");
+    short
+}
+
 pub fn issue_url(title: &str, body: &str) -> String {
-    let trimmed: String = if body.chars().count() > 2200 {
-        let mut short: String = body.chars().take(2200).collect();
-        short.push_str("\n…(truncated)");
-        short
-    } else {
-        body.to_owned()
-    };
+    let trimmed = shorten(body, 2200);
     format!(
         "https://github.com/{ISSUE_REPO}/issues/new?title={}&body={}&labels=bug",
         url_encode(title),
@@ -1273,6 +1288,17 @@ mod tests {
         assert!(old.reason.contains("too old"), "{}", old.reason);
         let info = classify(0, "");
         assert_eq!(info.kind, FailureKind::Unknown);
+    }
+
+    #[test]
+    fn a_long_report_keeps_the_end_of_its_log() {
+        let body = format!(
+            "error\n**Log (last lines)**\n```\n{}the reason\n```\n",
+            "noise\n".repeat(900)
+        );
+        let short = shorten(&body, 2200);
+        assert!(short.starts_with("error") && short.contains("the reason"));
+        assert!(short.chars().count() <= 2201);
     }
 
     #[test]

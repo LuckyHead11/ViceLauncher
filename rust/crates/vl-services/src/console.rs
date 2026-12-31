@@ -944,7 +944,8 @@ impl Monitor {
         #[cfg(target_os = "windows")]
         let gpu = gpu_monitor::PdhGpu::new();
         #[cfg(target_os = "linux")]
-        let gpu = Some(crate::gpu_monitor::GpuMonitor::detect());
+        // A card nothing can read says so, and does not sit at 0%.
+        let gpu = Some(crate::gpu_monitor::GpuMonitor::detect()).filter(|gpu| gpu.is_supported());
         Self {
             sys,
             #[cfg(target_os = "windows")]
