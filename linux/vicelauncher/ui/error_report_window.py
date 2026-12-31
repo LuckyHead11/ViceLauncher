@@ -60,8 +60,7 @@ class ErrorReportWindow(Gtk.Window):
         tools = box(False, 8)
         margins(tools, top=10)
         for text, run in (fixes or []):
-            # button() calls its handler with no arguments; the loop variables bind as defaults.
-            def act(action=run, button_text=text):
+            def act(_button, action=run, button_text=text):
                 try:
                     action()
                     self.status.set_text(button_text + ": started. Follow the prompt, then press Check again.")
