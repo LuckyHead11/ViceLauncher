@@ -87,7 +87,7 @@
     VB.week($("week"), detail.week);
     VB.columns($("lengths"), { label: "Runs by length", first: "Length", labels: detail.lengths.map((l) => l.label.replace(" min", "").replace("Under ", "<").replace("Over 2 h", ">2 h").replace(" to ", "-")), long: detail.lengths.map((l) => l.label), height: 190,
       series: [{ name: "Runs", colour: "#7B5CFF", values: detail.lengths.map((l) => l.runs) }] });
-    cards("");
+    cards($("card-find").value);
     VB.spread($("spread"), detail.verdict);
     const systems = detail.systems.filter((s) => ["windows", "linux", "macos"].includes(s.name));
     if (systems.length) VB.table($("systems"), { rows: systems, cols: [
@@ -142,6 +142,19 @@
       ] });
     }).catch(() => {});
   })();
+
+  VB.every(async () => {
+    if (!detail) return;
+    const [board, fresh, all, got] = await Promise.all([get("/api/board"), get("/api/port?id=" + encodeURIComponent(id)), get("/api/reviews/all"), get("/api/mods")]);
+    const port = board.ports.find((p) => p.id === id);
+    if (!port) return;
+    detail = fresh;
+    top(port);
+    more();
+    reviews = all.reviews.filter((r) => r.port === id);
+    drawReviews();
+    $("mods-box").hidden = !VB.mods($("mods"), $("mods-note"), got, id);
+  });
 
   VB.choice("measure", (v) => { measure = v; if (detail) days(); });
   VB.choice("review-os", (v) => { os = v; shown = 10; drawReviews(); });

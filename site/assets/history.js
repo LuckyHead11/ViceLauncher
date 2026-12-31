@@ -54,7 +54,7 @@
     group.charts = group.charts.filter((c) => c !== portLines.draw);
     const before = group.charts.length;
     VB.lines(host, { times: data.at, group, marks, zoom: true, height: 300, label: "People playing in each chosen port",
-      series: chosen.map((id, i) => ({ id, i })).filter((c) => c.id).map(({ id, i }) => { const p = data.ports.find((x) => x.id === id); return { name: p.name, colour: VB.COLOURS[i], values: clean(p.playing) }; }) });
+      series: chosen.map((id, i) => ({ id, i })).filter((c) => data.ports.some((p) => p.id === c.id)).map(({ id, i }) => { const p = data.ports.find((x) => x.id === id); return { name: p.name, colour: VB.COLOURS[i], values: clean(p.playing) }; }) });
     portLines.draw = group.charts[before];
   }
   function picker() {
@@ -115,12 +115,8 @@
     group.quiet = false;
   }
 
-  (async () => {
-    try { data = await get("/api/history?full=1"); } catch (error) {
-      VB.failed(error);
-      for (const id of ["main-line", "os-line", "ports-line"]) VB.noData($(id), 200);
-      return;
-    }
+  function take(got) {
+    data = got;
     gone = VB.offline(data);
     /* The first days had one or two launchers and mostly blanks: begin where the board really does. */
     const begin = Math.max(0, data.online.findIndex((v, i) => v > 0 && data.online.slice(i, i + 8).every((x) => x > 0)));
@@ -128,22 +124,54 @@
     for (const p of data.ports) p.playing = p.playing.slice(begin);
     for (const v of data.versions || []) v.online = v.online.slice(begin);
     gone = gone.slice(begin);
+  }
+  function mainLines() {
+    VB.lines($("main-line"), { times: data.at, group, marks, zoom: true, height: 300, label: "Launchers open and people playing",
+      series: [{ name: "Launchers open", colour: "#7B5CFF", values: clean(data.online) }, { name: "In a port", colour: "#F2508C", values: clean(data.playing) }] });
+    VB.lines($("os-line"), { times: data.at, group, marks, zoom: true, height: 200, label: "Launchers open on Windows, Linux and Mac",
+      series: [{ name: "Windows", colour: "#5B8DEF", values: clean(data.windows) }, { name: "Linux", colour: "#C08A2E", values: clean(data.linux) }, { name: "Mac", colour: "#2FA89A", values: clean(data.macos) }] });
+  }
+  function fromStats(got) {
+    stats = got;
+    marks.splice(0, marks.length, ...bigReleases(stats.releases?.list || []));
+    for (const draw of group.charts) draw();
+    versionLines();
+    versionTable();
+    daily();
+    VB.week($("week"), stats.week);
+  }
+
+  async function first() {
+    try { take(await get("/api/history?full=1")); } catch (error) {
+      VB.failed(error);
+      for (const id of ["main-line", "os-line", "ports-line"]) VB.noData($(id), 200);
+      return;
+    }
     const last = data.at[data.at.length - 1];
     group.from = Math.max(data.at[0], last - 168 * 3600);
     group.to = last;
     chosen = data.ports.filter((p) => !p.custom).map((p) => ({ id: p.id, sum: p.playing.slice(-168 * 3600 / data.step).reduce((a, b) => a + (b || 0), 0) })).sort((a, b) => b.sum - a.sum).slice(0, 4).map((p) => p.id);
     setup();
-    VB.lines($("main-line"), { times: data.at, group, marks, zoom: true, height: 300, label: "Launchers open and people playing",
-      series: [{ name: "Launchers open", colour: "#7B5CFF", values: clean(data.online) }, { name: "In a port", colour: "#F2508C", values: clean(data.playing) }] });
-    VB.lines($("os-line"), { times: data.at, group, marks, zoom: true, height: 200, label: "Launchers open on Windows, Linux and Mac",
-      series: [{ name: "Windows", colour: "#5B8DEF", values: clean(data.windows) }, { name: "Linux", colour: "#C08A2E", values: clean(data.linux) }, { name: "Mac", colour: "#2FA89A", values: clean(data.macos) }] });
+    mainLines();
     versionLines();
     picker();
     portLines();
     group.changed = () => { $("reset").hidden = !!group.quiet; figures(); };
     figures();
-    try { stats = await get("/api/stats"); marks.push(...bigReleases(stats.releases?.list || [])); for (const draw of group.charts) draw(); versionLines(); versionTable(); daily(); VB.week($("week"), stats.week); } catch { VB.empty($("versions"), "Not available right now."); VB.empty($("daily"), "Not available right now."); VB.empty($("week"), "Not available right now."); }
-  })();
+    try { fromStats(await get("/api/stats")); } catch { VB.empty($("versions"), "Not available right now."); VB.empty($("daily"), "Not available right now."); VB.empty($("week"), "Not available right now."); }
+  }
+  first();
+  VB.every(async () => {
+    if (!data) return first();
+    const [points, days] = await Promise.all([get("/api/history?full=1"), get("/api/stats")]);
+    const before = data.at;
+    take(points);
+    VB.follow(group, before, data.at);
+    mainLines();
+    portLines();
+    figures();
+    fromStats(days);
+  });
   VB.choice("range", (v) => { if (data) range(v); });
   VB.choice("measure", (v) => { measure = v; if (stats) daily(); });
   $("reset").onclick = () => range(preset);

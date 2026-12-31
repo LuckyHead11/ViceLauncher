@@ -83,7 +83,7 @@ APPROVED_CUSTOM = frozenset({"amer", "larp-amd"})
 DOWNLOADS_BASE = "https://vice.kirbybirdies.com/downloads/whiplash/"
 PORTWATCH_URL = "https://portwatch-vi.xyz/data/community.json"
 PORTWATCH_SITE = "https://portwatch-vi.xyz/"
-BUILDWATCH_TTL = 600
+BUILDWATCH_TTL = 300
 MODS_URL = "https://portwatch-vi.xyz/data/mods.json"
 _ml: dict[str, object] = {"at": 0.0, "checked": 0.0, "list": []}
 _bw = {"at": 0.0, "projects": [], "by_repo": {}, "by_slug": {}, "checked": 0.0}
@@ -1712,7 +1712,7 @@ STATS_CACHE_SECONDS = 120
 RUN_GROUPS = ((5, "Under 5 min"), (15, "5 to 15 min"), (30, "15 to 30 min"), (60, "30 to 60 min"),
               (120, "1 to 2 h"), (None, "Over 2 h"))
 RELEASES_URL = "https://api.github.com/repos/LuckyHead11/ViceLauncher/releases?per_page=100"
-RELEASES_TTL = 1800
+RELEASES_TTL = 300
 _rel: dict[str, object] = {"at": 0.0, "checked": 0.0, "body": None}
 
 
@@ -1799,7 +1799,7 @@ def shown_ports(conn: sqlite3.Connection) -> dict[str, str]:
 def week_grid(rows, now: int) -> list[float | None]:
     """The usual number of players in each hour of the week, Monday 00:00 UTC first.
 
-    Callers pass only the points on the quarter hour, so weeks from before the five minutes weigh the same."""
+    Callers pass one average per hour, so weeks with a point every quarter hour weigh the same."""
     sums, counts = [0.0] * 168, [0] * 168
     for row in rows:
         # The epoch began on a Thursday.
@@ -1907,7 +1907,7 @@ def stats(conn: sqlite3.Connection, now: int) -> dict:
         "generated_at": now,
         "days": daily,
         "week": week_grid(conn.execute(
-            "SELECT at, playing AS n FROM snapshot WHERE at >= ? AND online > 0 AND at % 900 = 0",
+            "SELECT at, avg(playing) AS n FROM snapshot WHERE at >= ? AND online > 0 GROUP BY at / 3600",
             (now - 28 * 86400,)), now),
         "records": {
             "online": top("online"), "playing": top("playing"),
@@ -1974,9 +1974,9 @@ def port_detail(conn: sqlite3.Connection, port: str, now: int) -> dict:
             verdict[str(row["verdict"])] = verdict.get(str(row["verdict"]), 0) + 1
     # A slot the board recorded without this port in it is a zero.
     grid = week_grid(conn.execute(
-        "SELECT s.at AS at, coalesce(p.playing, 0) AS n FROM snapshot s"
+        "SELECT s.at AS at, avg(coalesce(p.playing, 0)) AS n FROM snapshot s"
         " LEFT JOIN port_snapshot p ON p.at = s.at AND p.port = ?"
-        " WHERE s.at >= ? AND s.online > 0 AND s.at % 900 = 0", (port, now - 28 * 86400)), now)
+        " WHERE s.at >= ? AND s.online > 0 GROUP BY s.at / 3600", (port, now - 28 * 86400)), now)
     return {
         "id": port, "name": names[port], "generated_at": now,
         "days": daily, "week": grid, "lengths": run_groups(conn, port),
@@ -2380,16 +2380,17 @@ _answer_locks: dict[str, threading.Lock] = {}
 def cached(name: str, conn: sqlite3.Connection, make) -> dict:
     """One answer for everyone who asks within two minutes.
 
-    One up to five minutes old is still handed out at once while a single thread works out the next one, so
-    a reader only ever waits for the first answer after a restart.
+    An older one is still handed out at once while a single thread works out the next, but never one
+    from before the newest five minute point.
     """
     with _cache_lock:
         lock = _answer_locks.setdefault(name, threading.Lock())
     held = _answers.get(name)
     age = time.time() - held[0] if held else None
-    if held and age < STATS_CACHE_SECONDS:
+    same = held and held[0] // SNAPSHOT_STEP == time.time() // SNAPSHOT_STEP
+    if same and age < STATS_CACHE_SECONDS:
         return held[1]
-    if held and age < SNAPSHOT_STEP:
+    if same:
         if lock.acquire(blocking=False):
             def renew() -> None:
                 try:
@@ -2406,7 +2407,7 @@ def cached(name: str, conn: sqlite3.Connection, make) -> dict:
         return held[1]
     with lock:
         held = _answers.get(name)
-        if held and time.time() - held[0] < STATS_CACHE_SECONDS:
+        if held and held[0] // SNAPSHOT_STEP == time.time() // SNAPSHOT_STEP:
             return held[1]
         body = make(conn)
         _answers[name] = (time.time(), body)

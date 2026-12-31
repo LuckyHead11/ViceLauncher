@@ -61,6 +61,25 @@ const VB = (() => {
     return job;
   }
 
+  /* Read the page's figures again after every new point, which the board writes every five minutes.
+     A hidden tab waits and catches up when it is looked at; nothing moves under a drag or the keyboard. */
+  const IN_USE = ".stage:active, main :is(.stage, a, button):focus-visible";
+  function every(run) {
+    const late = 45000 + Math.random() * 45000;
+    const point = () => Math.floor((Date.now() - late) / 300000);
+    let done = point(), busy = false;
+    const tick = async () => {
+      if (busy || document.hidden || done === point() || document.querySelector(IN_USE)) return;
+      busy = true;
+      done = point();
+      held.clear();
+      try { await run(); await strip(); } catch (error) { console.warn("Vice Board:", error.message); }
+      busy = false;
+    };
+    setInterval(tick, 20000);
+    document.addEventListener("visibilitychange", tick);
+  }
+
   /* ------------------------------------------------------------- writing */
 
   const has = (v) => v !== null && v !== undefined && v !== "" && !Number.isNaN(v);
@@ -220,12 +239,15 @@ const VB = (() => {
 
   /* ------------------------------------------------------------- tables */
 
+  /* What the reader chose on a table or under a chart, kept when it is drawn again. */
+  const sorted = new WeakMap(), opened = new WeakMap(), watched = new WeakMap();
   function table(host, options) {
-    const state = { key: options.sort?.key, dir: options.sort?.dir || -1, all: false, rows: options.rows || [] };
+    const state = Object.assign({ key: options.sort?.key, dir: options.sort?.dir || -1, all: false }, sorted.get(host), { rows: options.rows || [] });
+    const keep = (choice) => sorted.set(host, Object.assign(sorted.get(host) || {}, choice));
     const wrap = el("div", "table-wrap");
     const more = el("button", "btn more");
     more.type = "button";
-    more.onclick = () => { state.all = !state.all; draw(); };
+    more.onclick = () => { state.all = !state.all; keep({ all: state.all }); draw(); };
     host.replaceChildren(wrap, more);
 
     function value(col, row) {
@@ -248,6 +270,7 @@ const VB = (() => {
           button.onclick = () => {
             state.dir = on ? -state.dir : (col.num ? -1 : 1);
             state.key = col.key;
+            keep({ key: state.key, dir: state.dir });
             draw();
             wrap.querySelector("th button.on")?.focus();
           };
@@ -310,6 +333,7 @@ const VB = (() => {
     /* The same figures as a table, for anyone the drawing does not work for. */
     const box = el("details", "numbers", el("summary", "", "Show the numbers"));
     box.addEventListener("toggle", () => {
+      if (box.isConnected) opened.set(host, box.open);
       if (!box.open || box.querySelector("table")) return;
       const top = el("tr", "", ...head.map((h, i) => el("th", i ? "num" : "", h)));
       const body = el("tbody");
@@ -317,6 +341,7 @@ const VB = (() => {
       box.append(el("div", "table-wrap tall", el("table", "data", el("thead", "", top), body)));
     });
     host.append(box);
+    if (opened.get(host)) box.open = true;
   }
   function legend(list) {
     const box = el("div", "legend");
@@ -329,12 +354,15 @@ const VB = (() => {
   }
   function redraw(host, draw) {
     let width = 0;
-    new ResizeObserver(() => {
+    watched.get(host)?.disconnect();
+    const watch = new ResizeObserver(() => {
       if (host.clientWidth && Math.abs(host.clientWidth - width) > 1) {
         width = host.clientWidth;
         draw();
       }
-    }).observe(host);
+    });
+    watched.set(host, watch);
+    watch.observe(host);
   }
   function tipAt(tip, x, width, lines) {
     tip.replaceChildren(...lines);
@@ -523,6 +551,17 @@ const VB = (() => {
     group.to = to;
     for (const draw of group.charts) draw();
     if (group.changed) group.changed(from, to);
+  }
+
+  /* The same stretch once new points are in: an end at the newest point moves along with it. */
+  function follow(group, before, times) {
+    const last = before[before.length - 1], next = times[times.length - 1];
+    if (group.to >= last) {
+      group.from = group.from <= before[0] ? times[0] : group.from + next - last;
+      group.to = next;
+    }
+    group.from = Math.max(times[0], group.from);
+    group.charts.length = 0;
   }
 
   /* Columns by day or by group, stacked when there is more than one series. */
@@ -725,7 +764,7 @@ const VB = (() => {
 
   return { API, VERDICTS, ISSUES, STAGES, COLOURS, el, svg, $, put, link, get, has, n, one, plural, big, size, span, ago, date,
     clock, stamp, day, gpu, cpu, ram, models, series, osName, rating, empty, noData, spark, bars, mods, modKind, table, ticks, legend,
-    lines, zoom, columns, week, review, offline, strip, failed, choice, pickFile, spread };
+    lines, zoom, follow, every, columns, week, review, offline, strip, failed, choice, pickFile, spread };
 })();
 
 document.addEventListener("DOMContentLoaded", () => {

@@ -73,15 +73,19 @@
     if (name) { $("card").value = name; show(name); }
   }
 
-  (async () => {
-    try {
-      [board, hardware, reviews] = await Promise.all([get("/api/board"), get("/api/hardware").catch(() => null), get("/api/reviews/all").then((r) => r.reviews)]);
-    } catch (error) { VB.failed(error); return; }
+  const read = async () => {
+    [board, hardware, reviews] = await Promise.all([get("/api/board"), get("/api/hardware").catch(() => hardware), get("/api/reviews/all").then((r) => r.reviews)]);
+  };
+  function common() {
     const names = new Map();
     for (const g of hardware?.cards || hardware?.gpu || []) if (VB.series(g.name) && !g.name.includes("/")) names.set(VB.gpu(g.name), (names.get(VB.gpu(g.name)) || 0) + g.machines);
     const ranked = [...names].sort((a, b) => b[1] - a[1]);
     $("card-list").replaceChildren(...ranked.map(([name]) => { const o = el("option"); o.value = name; return o; }));
     VB.bars($("common"), ranked.slice(0, 14).map(([name, count]) => ({ label: name, value: count, href: "#" + encodeURIComponent(name) })));
+  }
+  (async () => {
+    try { await read(); } catch (error) { VB.failed(error); return; }
+    common();
     const asked = () => { const card = decodeURIComponent(location.hash.slice(1)); $("card").value = card; show(card); };
     window.addEventListener("hashchange", asked);
     if ($("card").value) show($("card").value); else asked();
@@ -89,5 +93,6 @@
     $("card").addEventListener("input", () => { clearTimeout(wait); wait = setTimeout(() => show($("card").value), 250); });
     $("os").addEventListener("change", () => show(now));
     $("detect").onclick = detect;
+    VB.every(async () => { await read(); common(); if (now) show(now); });
   })();
 })();

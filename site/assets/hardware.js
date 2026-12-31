@@ -70,15 +70,22 @@
       { key: "fps", label: "Fps", num: true, cell: (r) => r.fps ? n(r.fps) : null },
     ] });
   }
+  function rates(all) {
+    const got = {};
+    for (const r of all.reviews) { const s = VB.series(r.gpu); if (s && r.fps > 1) (got[s] ||= []).push(r.fps); }
+    VB.bars($("series-fps"), Object.entries(got).filter(([, v]) => v.length >= 5).map(([k, v]) => ({ label: k, value: v.reduce((a, b) => a + b, 0) / v.length, count: v.length }))
+      .sort((a, b) => b.value - a.value).slice(0, 10).map((r) => ({ label: r.label, value: r.value, text: n(r.value) + " fps", title: `${r.label}: ${n(r.value, 1)} fps over ${r.count} reviews` })), { empty: "Not enough reviews yet." });
+  }
   (async () => {
     try { data = await get("/api/hardware"); draw(); } catch (error) { VB.failed(error); return; }
-    try {
-      const got = {};
-      for (const r of (await get("/api/reviews/all")).reviews) { const s = VB.series(r.gpu); if (s && r.fps > 1) (got[s] ||= []).push(r.fps); }
-      VB.bars($("series-fps"), Object.entries(got).filter(([, v]) => v.length >= 5).map(([k, v]) => ({ label: k, value: v.reduce((a, b) => a + b, 0) / v.length, count: v.length }))
-        .sort((a, b) => b.value - a.value).slice(0, 10).map((r) => ({ label: r.label, value: r.value, text: n(r.value) + " fps", title: `${r.label}: ${n(r.value, 1)} fps over ${r.count} reviews` })), { empty: "Not enough reviews yet." });
-    } catch { VB.empty($("series-fps"), "Not available right now."); }
+    try { rates(await get("/api/reviews/all")); } catch { VB.empty($("series-fps"), "Not available right now."); }
   })();
+  VB.every(async () => {
+    const [fresh, all] = await Promise.all([get("/api/hardware"), get("/api/reviews/all")]);
+    data = fresh;
+    draw();
+    rates(all);
+  });
   $("find").addEventListener("input", (event) => { state.q = event.target.value; if (list) cards(); });
   VB.choice("family", (v) => { state.family = v; if (list) cards(); });
 })();

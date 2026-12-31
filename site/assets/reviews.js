@@ -55,5 +55,6 @@
     draw();
     for (const id of ["q", "port", "os", "issue", "order"]) $(id).addEventListener(id === "q" ? "input" : "change", () => { state.shown = 20; draw(); });
     $("more").onclick = () => { state.shown += 30; draw(); };
+    VB.every(async () => { all = (await get("/api/reviews/all")).reviews; total = all.length; draw(); });
   })();
 })();

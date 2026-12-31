@@ -28,7 +28,7 @@
     }));
   }
 
-  async function skyline(board) {
+  async function skyline() {
     const h = await get("/api/history?hours=24");
     const gone = VB.offline(h);
     const clean = (list) => list.map((v, i) => gone[i] ? null : v);
@@ -121,7 +121,7 @@
       figures(board, null);
       build(board, null);
       $("latest").replaceChildren(...board.recent.slice(0, 8).map((r) => VB.review(r, true)));
-      skyline(board).catch(() => VB.noData($("skyline"), 190));
+      skyline().catch(() => VB.noData($("skyline"), 190));
     } else VB.noData($("skyline"), 190);
     try { stats = await get("/api/stats"); } catch (error) { console.warn(error.message); }
     if (board && stats) {
@@ -151,5 +151,14 @@
       VB.put("live-at", "Read " + VB.clock(board.generated_at));
     } catch { /* the figures on the page stay as they are */ }
   }, 60000);
-  setInterval(() => { if (!document.hidden) skyline().catch(() => {}); }, 300000);
+  VB.every(async () => {
+    const [board, stats, got] = await Promise.all([get("/api/board"), get("/api/stats"), get("/api/mods")]);
+    figures(board, stats);
+    build(board, stats);
+    $("latest").replaceChildren(...board.recent.slice(0, 8).map((r) => VB.review(r, true)));
+    extras(stats);
+    download(stats);
+    VB.mods($("mods"), $("mods-note"), got);
+    await skyline();
+  });
 })();

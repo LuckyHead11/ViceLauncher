@@ -2,7 +2,7 @@
 "use strict";
 (() => {
   const { $, el, n, get, link, date } = VB;
-  get("/api/stats").then((stats) => {
+  function show(stats) {
     const all = stats.releases, latest = all?.latest;
     if (!latest) throw new Error("no release list");
     const when = (at) => date(Date.parse(at) / 1000);
@@ -37,7 +37,9 @@
       { key: "downloads", label: "Downloads", num: true, sort: false },
       { key: "url", label: "", sort: false, cell: (r) => link(r.url, "What changed") },
     ] });
-  }).catch(() => {
+  }
+  VB.every(async () => show(await get("/api/stats")));
+  get("/api/stats").then(show).catch(() => {
     for (const id of ["by-version", "versions", "totals"]) VB.empty($(id), "The counts cannot be read right now. The buttons above still open the newest release.");
   });
 })();

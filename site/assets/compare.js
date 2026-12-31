@@ -2,7 +2,7 @@
 "use strict";
 (() => {
   const { $, el, n, one, has, get, link } = VB;
-  let board = null, stats = null, week = null, chosen = [];
+  let board = null, stats = null, week = null, chosen = [], group = null;
 
   function selects() {
     const names = board.ports.slice().sort((a, b) => a.name.localeCompare(b.name));
@@ -23,8 +23,9 @@
     }
   }
 
-  function draw() {
-    selects();
+  /* `again` is the same ports with newer figures: the choice and the zoom stay. */
+  function draw(again) {
+    if (again !== true) { selects(); group = { charts: [], from: 0, to: 0 }; }
     const ports = chosen.map((id) => board.ports.find((p) => p.id === id)).filter(Boolean);
     if (!ports.length) {
       VB.empty($("table"), "Choose a port above to begin.");
@@ -68,7 +69,7 @@
 
     if (week) {
       const gone = VB.offline(week);
-      VB.lines($("lines"), { times: week.at, height: 260, zoom: true, label: "People playing each port over seven days", series: ports.map((p, i) => {
+      VB.lines($("lines"), { times: week.at, group, height: 260, zoom: true, label: "People playing each port over seven days", series: ports.map((p, i) => {
         const row = week.ports.find((w) => w.id === p.id);
         return { name: p.name, colour: VB.COLOURS[i], values: week.at.map((_, k) => gone[k] ? null : row?.playing[k] ?? 0) };
       }) });
@@ -92,4 +93,11 @@
     window.addEventListener("hashchange", () => { chosen = read(); draw(); });
     draw();
   })();
+  VB.every(async () => {
+    if (!week || !group) return;
+    const got = await Promise.all([get("/api/board"), get("/api/stats"), get("/api/history?hours=168")]);
+    VB.follow(group, week.at, got[2].at);
+    [board, stats, week] = got;
+    draw(true);
+  });
 })();

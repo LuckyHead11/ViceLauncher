@@ -2,7 +2,7 @@
 "use strict";
 (() => {
   const { $, el, n, get, link, plural } = VB;
-  let all = [], list = null;
+  let all = [], list = null, got = null;
   /* PortWatch's testers, the maker, or three quarters of the players. */
   const runs = (b) => b.yes || b.maker || (b.said_n && b.said_yes * 4 >= b.said_n * 3);
   const onPort = (m, port) => m.builds.find((b) => b.id === port);
@@ -24,7 +24,7 @@
     box.title = good.map((b) => b.name).join(", ");
     return box;
   }
-  function start(got) {
+  function charts() {
     all = got.mods;
     const ports = new Map(), kinds = new Map();
     for (const m of all) {
@@ -35,11 +35,6 @@
         ports.set(b.id, p);
       }
     }
-    for (const p of [...ports.values()].sort((a, b) => a.name.localeCompare(b.name))) $("port").append(new Option(p.name, p.id));
-    for (const k of [...kinds.keys()].sort()) $("kind").append(new Option(VB.modKind(k), k));
-    $("port").value = new URLSearchParams(location.search).get("port") || "";
-    if ($("port").selectedIndex < 0) $("port").value = "";
-
     const used = all.filter((m) => m.players).sort((a, b) => b.players - a.players);
     if (used.length) VB.bars($("players"), used.slice(0, 10).map((m) => ({ label: m.name, value: m.players, href: m.url, title: `${m.name}: ${plural(m.players, "player")}` })));
     else {
@@ -49,6 +44,14 @@
     VB.bars($("ports"), [...ports.values()].filter((p) => p.mods).sort((a, b) => b.mods - a.mods).slice(0, 10)
       .map((p) => ({ label: p.name, value: p.mods, href: p.page ? "port.html?id=" + encodeURIComponent(p.id) : "" })));
     VB.bars($("kinds"), [...kinds].sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ label: VB.modKind(k), value: v })));
+    return { ports, kinds };
+  }
+  function start() {
+    const { ports, kinds } = charts();
+    for (const p of [...ports.values()].sort((a, b) => a.name.localeCompare(b.name))) $("port").append(new Option(p.name, p.id));
+    for (const k of [...kinds.keys()].sort()) $("kind").append(new Option(VB.modKind(k), k));
+    $("port").value = new URLSearchParams(location.search).get("port") || "";
+    if ($("port").selectedIndex < 0) $("port").value = "";
 
     const cols = [
       { key: "name", label: "Mod", cell: (m) => el("span", "", m.url ? link(m.url, m.name, "strong") : el("span", "strong", m.name), el("span", "sub", m.about || VB.modKind(m.kind))) },
@@ -63,8 +66,16 @@
     draw();
     for (const id of ["q", "port", "kind"]) $(id).addEventListener(id === "q" ? "input" : "change", draw);
   }
-  get("/api/mods").then((got) => {
-    if (got.mods.length) return start(got);
+  VB.every(async () => {
+    const fresh = await get("/api/mods");
+    if (!list || !fresh.mods.length) return;
+    got = fresh;
+    charts();
+    draw();
+  });
+  get("/api/mods").then((first) => {
+    got = first;
+    if (got.mods.length) return start();
     $("count").textContent = "";
     for (const id of ["list", "players", "ports", "kinds"]) VB.empty($(id), "The mod list cannot be read right now.");
   }).catch((error) => {
