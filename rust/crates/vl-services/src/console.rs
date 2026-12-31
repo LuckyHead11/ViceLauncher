@@ -78,6 +78,8 @@ pub struct ConsoleSnapshot {
     pub gpu_percent: f64,
     pub gpu_avg: f64,
     pub gpu_peak: f64,
+    /// False when the OS has no way to read the GPU (Linux without a supported vendor).
+    pub gpu_measured: bool,
     pub ram_used_gb: f64,
     pub ram_total_gb: f64,
     pub ram_percent_avg: f64,
@@ -251,6 +253,8 @@ struct Recorder {
     gpu_sum: f64,
     gpu_n: u32,
     gpu_peak: f64,
+    /// False while this OS cannot read the card; the console says so instead of showing 0%.
+    gpu_measured: bool,
     ram_used_gb: f64,
     ram_total_gb: f64,
     ram_percent: f64,
@@ -342,6 +346,7 @@ pub fn snapshot() -> Option<ConsoleSnapshot> {
         gpu_percent: state.gpu_percent,
         gpu_avg: average(state.gpu_sum, state.gpu_n),
         gpu_peak: state.gpu_peak,
+        gpu_measured: state.gpu_measured,
         ram_used_gb: state.ram_used_gb,
         ram_total_gb: state.ram_total_gb,
         ram_percent_avg: average(state.ram_percent_sum, state.ram_n),
@@ -464,6 +469,7 @@ pub(crate) fn begin(
         gpu_sum: 0.0,
         gpu_n: 0,
         gpu_peak: 0.0,
+        gpu_measured: false,
         ram_used_gb: 0.0,
         ram_total_gb: ram_total_gb.max(0.0),
         ram_percent: 0.0,
@@ -683,6 +689,7 @@ impl Recorder {
         push_history(&mut self.cpu_history, metrics.cpu);
 
         self.gpu_percent = metrics.gpu_percent;
+        self.gpu_measured = metrics.gpu_supported;
         self.gpu_sum += metrics.gpu_percent;
         self.gpu_n += 1;
         self.gpu_peak = self.gpu_peak.max(metrics.gpu_percent);
@@ -914,6 +921,8 @@ struct Metrics {
     ram_used_gb: f64,
     ram_total_gb: f64,
     gpu_percent: f64,
+    /// False when this OS has no way to read the card (Linux without a supported vendor).
+    gpu_supported: bool,
     vram_used_gb: f64,
     tree_memory: u64,
     title: Option<String>,
@@ -923,6 +932,8 @@ struct Monitor {
     sys: System,
     #[cfg(target_os = "windows")]
     gpu: gpu_monitor::PdhGpu,
+    #[cfg(target_os = "linux")]
+    gpu: Option<crate::gpu_monitor::GpuMonitor>,
 }
 
 impl Monitor {
@@ -932,9 +943,13 @@ impl Monitor {
         sys.refresh_memory();
         #[cfg(target_os = "windows")]
         let gpu = gpu_monitor::PdhGpu::new();
+        #[cfg(target_os = "linux")]
+        let gpu = Some(crate::gpu_monitor::GpuMonitor::detect());
         Self {
             sys,
             #[cfg(target_os = "windows")]
+            gpu,
+            #[cfg(target_os = "linux")]
             gpu,
         }
     }
@@ -956,17 +971,29 @@ impl Monitor {
             .map(|root| tree_memory(&self.sys, root))
             .unwrap_or(0);
         #[cfg(target_os = "windows")]
-        let (gpu_percent, vram_used_gb) = {
+        let (gpu_percent, vram_used_gb, gpu_supported) = {
             let (percent, bytes) = self.gpu.sample();
-            (percent, bytes.max(0.0) / GIB)
+            (percent, bytes.max(0.0) / GIB, true)
         };
         #[cfg(target_os = "macos")]
-        let (gpu_percent, vram_used_gb) = {
+        let (gpu_percent, vram_used_gb, gpu_supported) = {
             let (percent, bytes) = crate::mac::graphics_use();
-            (percent, bytes / GIB)
+            (percent, bytes / GIB, true)
         };
-        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-        let (gpu_percent, vram_used_gb) = (0.0, 0.0);
+        // A vendor backend that has not answered yet reads as idle, not as unsupported.
+        #[cfg(target_os = "linux")]
+        let (gpu_percent, vram_used_gb, gpu_supported) = match self.gpu.as_ref() {
+            Some(monitor) => monitor.sample().map_or((0.0, 0.0, true), |reading| {
+                (
+                    reading.percent.clamp(0.0, 100.0),
+                    reading.vram_used_bytes as f64 / GIB,
+                    true,
+                )
+            }),
+            None => (0.0, 0.0, false),
+        };
+        #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
+        let (gpu_percent, vram_used_gb, gpu_supported) = (0.0, 0.0, false);
         #[cfg(target_os = "windows")]
         let title = root_pid.and_then(|root| foreground_title_in_tree(root, &self.sys));
         #[cfg(not(target_os = "windows"))]
@@ -976,6 +1003,7 @@ impl Monitor {
             ram_used_gb,
             ram_total_gb,
             gpu_percent,
+            gpu_supported,
             vram_used_gb,
             tree_memory,
             title,

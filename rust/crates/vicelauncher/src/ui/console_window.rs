@@ -3,9 +3,6 @@
 
 use std::time::Duration;
 
-/// Linux does not tell how busy the graphics card is so far.
-const CARD_MEASURED: bool = cfg!(not(target_os = "linux"));
-
 use crate::ui::language::{ParentElement, as_is};
 use gpui::prelude::*;
 use gpui::{
@@ -542,7 +539,7 @@ fn dashboard(snap: &ConsoleSnapshot, p: &Palette) -> Div {
     } else {
         format!("{:.1} GB", snap.ram_used_gb)
     };
-    let vram_line = if !CARD_MEASURED {
+    let vram_line = if !snap.gpu_measured {
         "\u{2014}".to_owned()
     } else if snap.vram_total_gb > 0.0 {
         format!(
@@ -567,12 +564,12 @@ fn dashboard(snap: &ConsoleSnapshot, p: &Palette) -> Div {
         ))
         .child(system_card(
             "GPU",
-            if CARD_MEASURED {
+            if snap.gpu_measured {
                 format!("{:.0}%", snap.gpu_percent)
             } else {
                 "\u{2014}".to_owned()
             },
-            if CARD_MEASURED {
+            if snap.gpu_measured {
                 format!("avg {gpu_avg:.0}%  ·  peak {:.0}%", snap.gpu_peak)
             } else {
                 "Not measured on Linux".to_owned()
@@ -600,7 +597,7 @@ fn dashboard(snap: &ConsoleSnapshot, p: &Palette) -> Div {
         .child(system_card(
             "GPU MEMORY",
             vram_line,
-            if CARD_MEASURED {
+            if snap.gpu_measured {
                 format!(
                     "avg {vram_avg:.0}%  ·  peak {:.0}% ({:.1} GB)",
                     snap.vram_percent_peak,

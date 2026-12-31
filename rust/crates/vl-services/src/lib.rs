@@ -19,6 +19,8 @@ mod error;
 pub mod failure;
 pub mod festive;
 pub mod frames;
+#[cfg(target_os = "linux")]
+pub mod gpu_monitor;
 pub mod install;
 pub mod layout;
 pub mod mac;
