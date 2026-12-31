@@ -8,24 +8,51 @@
   /* Everyone in a port adds a minute of play each minute, so 60 people make an hour. */
   const perMinute = (board) => n(has(board.playing) ? board.playing / 60 : null, 1);
 
-  function figures(board, stats) {
-    const host = $("figures");
-    const seen = board.retention || {};
-    const cells = [
-      [big(Math.round(board.played / 3600)), "hours played", "that's over " + n(Math.floor(board.played / 3155760) / 10, 1) + " years!"],
-      [perMinute(board), "hours played per minute", "at the pace right now", "per-minute"],
-      [n(board.installs), "launchers counted", n(board.new_today) + " new today"],
-      [n(board.today), "opened it today", n(seen.active_yesterday) + " yesterday"],
-      [n(board.reviews.total), "reviews", "from people who played"],
-      stats?.releases ? [n(stats.releases.total), "downloads", "all versions, on GitHub"] : null,
-      [n(board.deck?.total), "Steam Decks", n(board.deck?.online) + " open right now"],
-      board.systems?.macos?.installs ? [n(board.systems.macos.installs), "Macs", n(board.systems.macos.online) + " open right now"] : null,
-    ].filter(Boolean);
-    host.replaceChildren(...cells.map(([v, label, small, id]) => {
-      const value = el("b", "", v);
-      if (id) value.id = id;
-      return el("div", "", value, el("span", "", label), el("small", "", small));
+  /* Four big numbers with their last two weeks, then the rest in three short lists. */
+  function figures(board, stats, views) {
+    const days = stats?.days || [], today = days[days.length - 1], before = days[days.length - 2];
+    const releases = stats?.releases, seen = board.retention || {}, systems = board.systems || {};
+    /* Today is left out of the small lines: a day that has just begun looks like a fall. */
+    const past = (list, key) => (list || []).slice(-15, -1).map((d) => d[key]);
+    const began = views?.days.find((d) => d.views > 0);
+    const big4 = [
+      ["Hours played", big(Math.round(board.played / 3600)), "that's over " + n(Math.floor(board.played / 3155760) / 10, 1) + " years!", past(days, "hours")],
+      ["Launchers counted", n(board.installs), n(board.new_today) + " new today", past(days, "new")],
+      ["Runs finished", n(board.runs?.count), today ? n(today.runs) + " today" : "", past(days, "runs")],
+      ["Vice Board views", views ? n(views.total) : "–", views ? n(views.today) + " today" + (began ? ", counted since " + day(began.day) : "") : "", past(views?.days, "views")],
+    ];
+    $("figures").replaceChildren(...big4.map(([label, value, small, line]) => {
+      const most = Math.max(0, ...line.filter(has));
+      return el("div", "", el("span", "", label), el("b", "", value), el("small", "", small),
+        most ? spark(line, 240, 44, `The last two weeks, at most ${n(most)} in a day`) : "");
     }));
+
+    const open = (s) => n(s?.online) + " open right now";
+    const lists = [
+      ["Today", [
+        ["Launchers opened", n(board.today), n(seen.active_yesterday) + " yesterday"],
+        ["Opened for the first time", n(board.new_today), before ? n(before.new) + " yesterday" : ""],
+        ["Hours played", today ? n(today.hours) : "–", before ? n(before.hours) + " yesterday" : ""],
+        ["Hours played per minute", perMinute(board), "at the pace right now", "per-minute"],
+      ]],
+      ["All time", [
+        ["Downloads", releases ? n(releases.total) : "–", "all versions, on GitHub"],
+        ["Launcher releases", releases ? n(releases.list.length) : "–", releases ? "newest: " + releases.latest.version : ""],
+        ["Reviews", n(board.reviews.total), "from people who played"],
+        ["Average run", board.runs?.avg_seconds ? span(board.runs.avg_seconds) : "–", "over all ports"],
+      ]],
+      ["Systems", [
+        ["Windows", n(systems.windows?.installs), open(systems.windows)],
+        ["Linux", n(systems.linux?.installs), open(systems.linux)],
+        ["Mac", n(systems.macos?.installs), open(systems.macos)],
+        ["Steam Decks", n(board.deck?.total), open(board.deck)],
+      ]],
+    ];
+    $("tally").replaceChildren(...lists.map(([title, rows]) => el("div", "", el("h2", "", title), el("dl", "", ...rows.map(([label, value, small, id]) => {
+      const cell = el("b", "", value);
+      if (id) cell.id = id;
+      return el("div", "", el("dt", "", label), el("dd", "", el("small", "", small), cell));
+    })))));
   }
 
   async function skyline() {
@@ -77,7 +104,7 @@
     list?.set(rows.filter((r) => (!state.gpu || String(r.gpu).toUpperCase().includes(state.gpu)) && (!q || r.name.toLowerCase().includes(q) || r.id.includes(q))));
   }
 
-  function extras(stats) {
+  function extras(stats, views) {
     VB.week($("week"), stats.week);
     const days = stats.days.slice(-21);
     VB.columns($("daily"), {
@@ -90,12 +117,16 @@
     VB.bars($("rising"), moves.map((m) => ({ label: m.name, value: m.by, text: "+" + n(m.by), href: "port.html?id=" + encodeURIComponent(m.id), title: `${m.name}: ${n(m.now)} players this week, ${n(m.by)} more than the week before` })),
       { empty: "No port gained players this week." });
     const r = stats.records;
-    const facts = el("dl", "facts");
-    const fact = (label, value, small) => facts.append(el("div", "", el("dt", "", label), el("dd", "", value, el("small", "", small))));
+    const facts = el("dl", "records");
+    const fact = (label, value, small) => facts.append(el("div", "", el("dt", "", label), el("dd", "", el("b", "", value), el("small", "", small))));
+    const best = (list, key) => (list || []).reduce((top, d) => d[key] > (top?.[key] || 0) ? d : top, null);
+    const runs = best(stats.days, "runs"), seen = best(views?.days, "views");
     if (r.online) fact("Most launchers open", n(r.online.count), VB.stamp(r.online.at));
     if (r.playing) fact("Most people playing", n(r.playing.count), VB.stamp(r.playing.at));
-    if (r.day) fact("Busiest day", n(r.day.count) + " launchers", day(r.day.day, true));
-    if (r.hours) fact("Most hours in a day", n(r.hours.count) + " h", day(r.hours.day, true));
+    if (r.day) fact("Most launchers in a day", n(r.day.count), day(r.day.day, true));
+    if (r.hours) fact("Most hours in a day", n(r.hours.count), day(r.hours.day, true));
+    if (runs) fact("Most runs in a day", n(runs.runs), day(runs.day, true));
+    if (seen) fact("Most Vice Board views in a day", n(seen.views), day(seen.day, true));
     $("records").replaceChildren(facts);
     VB.bars($("versions"), stats.versions.slice(0, 7).map((v) => ({ label: v.name, value: v.launchers })));
   }
@@ -114,6 +145,7 @@
 
   (async () => {
     let board, stats = null;
+    const seen = get("/api/views?days=180").catch(() => null);
     try { board = await get("/api/board"); } catch (error) { VB.failed(error); }
     if (board) {
       VB.put("now-online", n(board.online));
@@ -124,8 +156,9 @@
       skyline().catch(() => VB.noData($("skyline"), 190));
     } else VB.noData($("skyline"), 190);
     try { stats = await get("/api/stats"); } catch (error) { console.warn(error.message); }
+    const views = await seen;
+    if (board && (stats || views)) figures(board, stats, views);
     if (board && stats) {
-      figures(board, stats);
       build(board, stats);
     } else if (!board) {
       VB.empty($("ports"), "The list comes back when the board does.");
@@ -133,7 +166,7 @@
     }
     get("/api/mods").then((got) => VB.mods($("mods"), $("mods-note"), got))
       .catch(() => { VB.empty($("mods"), "Not available right now."); $("mods-note").textContent = ""; });
-    if (stats) { extras(stats); download(stats); }
+    if (stats) { extras(stats, views); download(stats); }
     else for (const id of ["week", "daily", "rising", "records", "versions"]) VB.empty($(id), "Not available right now.");
   })();
 
@@ -152,11 +185,11 @@
     } catch { /* the figures on the page stay as they are */ }
   }, 60000);
   VB.every(async () => {
-    const [board, stats, got] = await Promise.all([get("/api/board"), get("/api/stats"), get("/api/mods")]);
-    figures(board, stats);
+    const [board, stats, got, views] = await Promise.all([get("/api/board"), get("/api/stats"), get("/api/mods"), get("/api/views?days=180")]);
+    figures(board, stats, views);
     build(board, stats);
     $("latest").replaceChildren(...board.recent.slice(0, 8).map((r) => VB.review(r, true)));
-    extras(stats);
+    extras(stats, views);
     download(stats);
     VB.mods($("mods"), $("mods-note"), got);
     await skyline();
