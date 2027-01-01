@@ -368,7 +368,9 @@
     "{} installed port": "{} installierter Port",
     "{} installed ports": "{} installierte Ports",
     "{} location": "{} Ort",
-    "{} locations": "{} Orte"
+    "{} locations": "{} Orte",
+    "Wait until the install or the game is done, then prepare the shaders.": "Warte, bis die Installation oder das Spiel beendet ist, und bereite dann die Shader vor.",
+    "Preparing shaders": "Shader werden vorbereitet"
   },
   "app": {
     "VICE": "VICE",
@@ -2079,7 +2081,8 @@
     "NO PORT SELECTED": "KEIN PORT AUSGEWÄHLT",
     "Nothing to list. The port catalogue could not be read.": "Nichts anzuzeigen. Der Port-Katalog konnte nicht gelesen werden.",
     "Choose a port from the list.": "Wähle einen Port aus der Liste.",
-    "{} setting": "{} Einstellung"
+    "{} setting": "{} Einstellung",
+    "Prepare shaders now": "Shader jetzt vorbereiten"
   },
   "pages/sessions": {
     "{value:.0} fps": "{value:.0} fps",
@@ -3876,7 +3879,17 @@
     "{} missing file": "{} fehlende Datei",
     "{} missing files": "{} fehlende Dateien",
     "{} unsafe path": "{} unsicherer Pfad",
-    "{} unsafe paths": "{} unsichere Pfade"
+    "{} unsafe paths": "{} unsichere Pfade",
+    "Suspect's shaders are ready.": "Die Shader von Suspect sind fertig.",
+    "The shaders known so far are ready. The game may make more while you first play.": "Die bisher bekannten Shader sind fertig. Beim ersten Spielen kann das Spiel weitere erzeugen.",
+    "Part of the shaders are ready. Prepare again after you have played.": "Ein Teil der Shader ist fertig. Bereite sie nach dem Spielen noch einmal vor.",
+    "{id} is being installed.": "{id} wird gerade installiert.",
+    "Getting the shaders ready": "Shader werden vorbereitet",
+    "Suspect Native could not be started: {error}": "Suspect Native konnte nicht gestartet werden: {error}",
+    "Suspect Native says nothing.": "Suspect Native meldet nichts.",
+    "Stopped. The shaders made so far are kept.": "Angehalten. Die bisher erzeugten Shader bleiben erhalten.",
+    "The shaders could not be prepared: {reason}": "Die Shader konnten nicht vorbereitet werden: {reason}",
+    "Suspect Native ended before the shaders were ready ({}).": "Suspect Native endete, bevor die Shader fertig waren ({})."
   },
   "layout": {
     "Play button": "Spielen-Knopf",

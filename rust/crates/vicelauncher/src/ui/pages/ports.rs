@@ -2698,6 +2698,17 @@ fn render_detail(
                         .child(about),
                 ),
         );
+        #[cfg(target_os = "windows")]
+        if native && !running && row.id == "suspect" && app.port_progress(&row.id).is_none() {
+            let id = row.id.clone();
+            head = head.child(div().mb(px(12.0)).flex().child(super::segments(
+                "port-prepare-shaders",
+                &[("Prepare shaders now", false)],
+                p,
+                cx,
+                move |this, _, cx| this.prepare_shaders(&id, cx),
+            )));
+        }
     }
     let mut primary_row = div()
         .relative()

@@ -2831,9 +2831,7 @@ fn build_names_dxc(dir: &Path, depth: usize) -> bool {
 /// A shader compiler that is new enough, fetched on Windows when this PC has none. Only a recipe
 /// that `requires` it stops here without one; other builds may still have a way of their own.
 fn shader_compiler(requires: bool, log: &mut InstallLog<'_>) -> Result<Option<PathBuf>, String> {
-    #[cfg_attr(not(target_os = "windows"), allow(unused_mut))]
     let mut found = crate::deps::find_dxc();
-    #[cfg(target_os = "windows")]
     if found.is_none() {
         log.line("No recent enough DirectX Shader Compiler here, so the launcher gets one.");
         match crate::deps::install("dxc", log.progress) {
@@ -6446,6 +6444,145 @@ fn fetch_suspect_native(
     }
 }
 
+/// The last line of `suspect-native run <game> --prepare`:
+/// `prepared <all, first or part> <pipelines looked at> <still missing>`.
+fn prepared_message(line: &str) -> Option<String> {
+    let mut words = line.strip_prefix("prepared ")?.split_whitespace();
+    let how = words.next()?;
+    Some(
+        match how {
+            "all" => "Suspect's shaders are ready.",
+            "first" => {
+                "The shaders known so far are ready. The game may make more while you first play."
+            }
+            _ => "Part of the shaders are ready. Prepare again after you have played.",
+        }
+        .to_owned(),
+    )
+}
+
+/// Makes Suspect Native's shaders without opening the game. Cancel keeps what is made.
+#[cfg(target_os = "windows")]
+pub fn prepare_native_shaders(
+    local_root: &Path,
+    settings: &Settings,
+    catalog: &Catalog,
+    port_id: &str,
+    progress: &Reporter,
+) -> Result<String, String> {
+    use std::io::BufRead;
+
+    let id = port_id.trim();
+    let state = crate::store::load_state(local_root, settings, id);
+    if !is_ready_phase(&state_phase(&state)) {
+        return Err(format!("{id} is not installed yet. Install it first."));
+    }
+    if is_running_anywhere(local_root, settings, id) {
+        return Err(format!("{id} is running. Stop it first."));
+    }
+    let _session = SessionClaim::take(id)?;
+    let recipe = crate::store::recipe_for_id(catalog, id)
+        .ok_or_else(|| format!("No recipe for port '{id}' in this build."))?;
+    let game_dir = game_content_dir(&play_game_dir(local_root, settings, id));
+    let game = find_game_exe(&game_dir)
+        .or_else(|| {
+            let folder = crate::store::expand_env(settings.game_folder()?.trim());
+            find_game_exe(Path::new(&folder))
+        })
+        .ok_or_else(|| no_game_program(settings.game_folder()))?;
+
+    let cancel = Arc::new(InstallCancel::default());
+    let key = registry_key(id);
+    if let Ok(mut map) = install_cancels().lock() {
+        if map.contains_key(&key) {
+            return Err(format!("{id} is being installed."));
+        }
+        map.insert(key.clone(), cancel.clone());
+    }
+    let _cancel_guard = CancelGuard {
+        key,
+        state: cancel.clone(),
+    };
+
+    let prefs = crate::store::load_prefs(local_root, settings, id);
+    let options = crate::store::load_options(local_root, settings, id);
+    let flags = resolve_flags(
+        &crate::store::effective_flags(local_root, settings, id, &recipe),
+        &options,
+    );
+    let mut env = launch_env(settings, &recipe, &flags, &prefs);
+    env.remove("SUSPECT_ENGINE");
+    let dir = suspect_native_dir(local_root, settings, id);
+    stop_native_helper(&dir);
+    let build = get_text(&state, "installedRef").unwrap_or_default();
+    let program = fetch_suspect_native(local_root, settings, id, &recipe, &build, progress)?;
+    cancel.check()?;
+    let saves = match env.get("SUSPECT_DATA_DIR") {
+        Some(data) => Path::new(data).join("7952987A").join("saves"),
+        None => crate::saves_ops::folder_for(local_root, settings, id, Some(&recipe)),
+    };
+    let app = crate::store::app_dir(local_root, settings, id);
+    suspect_native_env(&dir, &app, &game_dir, &saves, &mut env)?;
+
+    let stop = dir.join("native").join("preload.quit");
+    let _ = fs::remove_file(&stop);
+    progress.progress(None, "Getting the shaders ready");
+    let mut child = vl_platform::command(&program)
+        .arg("run")
+        .arg(&game)
+        .arg("--prepare")
+        .envs(&env)
+        .current_dir(&dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|error| format!("Suspect Native could not be started: {error}"))?;
+    let lines = child.stdout.take().ok_or("Suspect Native says nothing.")?;
+    let finished = Arc::new(AtomicBool::new(false));
+    // It stops by itself when this file appears, and keeps what is made.
+    let watcher = thread::spawn({
+        let (cancel, finished, stop) = (cancel.clone(), finished.clone(), stop.clone());
+        move || {
+            while !finished.load(Ordering::SeqCst) {
+                if cancel.is_cancelled() {
+                    if let Some(parent) = stop.parent() {
+                        let _ = fs::create_dir_all(parent);
+                    }
+                    let _ = fs::write(&stop, b"");
+                    return;
+                }
+                thread::sleep(Duration::from_millis(200));
+            }
+        }
+    });
+    let (mut done, mut failed) = (None, None);
+    for line in std::io::BufReader::new(lines).lines().map_while(Result::ok) {
+        if let Some(message) = prepared_message(&line) {
+            done = Some(message);
+        } else if let Some(reason) = line.strip_prefix("failed: ") {
+            failed = Some(reason.to_owned());
+        } else if line.starts_with("step ") {
+            progress.progress(None, &line);
+        }
+    }
+    let status = child.wait();
+    finished.store(true, Ordering::SeqCst);
+    let _ = watcher.join();
+    let _ = fs::remove_file(&stop);
+    if cancel.is_cancelled() {
+        return Ok("Stopped. The shaders made so far are kept.".to_owned());
+    }
+    match (done, failed) {
+        (_, Some(reason)) => Err(format!("The shaders could not be prepared: {reason}")),
+        (Some(message), None) => Ok(message),
+        (None, None) => Err(format!(
+            "Suspect Native ended before the shaders were ready ({}).",
+            status.map_or_else(|error| error.to_string(), |status| status.to_string())
+        )),
+    }
+}
+
 /// What Suspect Native is told. It keeps its own settings and shaders, because both versions write
 /// a `settings.ini` of their own, but plays the saves of Classic.
 #[cfg(target_os = "windows")]
@@ -9568,6 +9705,13 @@ mod tests {
             assert!(all.iter().any(|other| other == name), "{name}");
         }
         assert_eq!(steamos_packages(&packages(&["ninja"]), true), ["ninja"]);
+    }
+
+    #[test]
+    fn the_last_line_of_a_shader_preparation_is_read() {
+        assert!(prepared_message("prepared all 900 0").is_some_and(|m| m.contains("ready")));
+        assert!(prepared_message("prepared part 900 30").is_some_and(|m| m.contains("again")));
+        assert_eq!(prepared_message("step 2 of 5"), None);
     }
 
     #[test]

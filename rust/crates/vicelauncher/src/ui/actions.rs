@@ -2252,6 +2252,39 @@ impl LauncherApp {
         );
     }
 
+    /// Runs as the port's install task, so it has its progress bar and Cancel.
+    #[cfg(target_os = "windows")]
+    pub fn prepare_shaders(&mut self, port_id: &str, cx: &mut Context<Self>) {
+        if self.is_install_busy() || self.play_task_running() {
+            self.set_status(
+                "Wait until the install or the game is done, then prepare the shaders.",
+                true,
+                cx,
+            );
+            return;
+        }
+        let local_root = self.snapshot.local_root.clone();
+        let settings = self.snapshot.settings.clone();
+        let catalog = self.snapshot.catalog.clone();
+        let id = port_id.to_owned();
+        self.start_task(
+            &format!("install:{port_id}"),
+            "Preparing shaders",
+            Some(port_id),
+            RefreshKind::All,
+            cx,
+            move |reporter| {
+                vl_services::install::prepare_native_shaders(
+                    &local_root,
+                    &settings,
+                    &catalog,
+                    &id,
+                    reporter,
+                )
+            },
+        );
+    }
+
     pub fn start_next_queued_install(&mut self, cx: &mut Context<Self>) {
         if self.install_task_running() {
             return;

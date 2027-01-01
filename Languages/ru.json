@@ -368,7 +368,9 @@
     "{} installed port": "{} установленный порт",
     "{} installed ports": "установленных портов: {}",
     "{} location": "{} место",
-    "{} locations": "мест: {}"
+    "{} locations": "мест: {}",
+    "Wait until the install or the game is done, then prepare the shaders.": "Дождитесь конца установки или игры, затем подготовьте шейдеры.",
+    "Preparing shaders": "Подготовка шейдеров"
   },
   "app": {
     "VICE": "VICE",
@@ -2079,7 +2081,8 @@
     "NO PORT SELECTED": "ПОРТ НЕ ВЫБРАН",
     "Nothing to list. The port catalogue could not be read.": "Нечего показать. Не удалось прочитать каталог портов.",
     "Choose a port from the list.": "Выберите порт в списке.",
-    "{} setting": "{} настройка"
+    "{} setting": "{} настройка",
+    "Prepare shaders now": "Подготовить шейдеры"
   },
   "pages/sessions": {
     "{value:.0} fps": "{value:.0} fps",
@@ -3876,7 +3879,17 @@
     "{} missing file": "{} недостающий файл",
     "{} missing files": "недостающих файлов: {}",
     "{} unsafe path": "{} небезопасный путь",
-    "{} unsafe paths": "небезопасных путей: {}"
+    "{} unsafe paths": "небезопасных путей: {}",
+    "Suspect's shaders are ready.": "Шейдеры Suspect готовы.",
+    "The shaders known so far are ready. The game may make more while you first play.": "Известные на сегодня шейдеры готовы. При первом запуске игра может создать ещё.",
+    "Part of the shaders are ready. Prepare again after you have played.": "Готова часть шейдеров. Подготовьте их снова после игры.",
+    "{id} is being installed.": "{id} сейчас устанавливается.",
+    "Getting the shaders ready": "Подготавливаются шейдеры",
+    "Suspect Native could not be started: {error}": "Не удалось запустить Suspect Native: {error}",
+    "Suspect Native says nothing.": "Suspect Native ничего не сообщает.",
+    "Stopped. The shaders made so far are kept.": "Остановлено. Уже созданные шейдеры сохранены.",
+    "The shaders could not be prepared: {reason}": "Не удалось подготовить шейдеры: {reason}",
+    "Suspect Native ended before the shaders were ready ({}).": "Suspect Native завершился раньше, чем шейдеры были готовы ({})."
   },
   "layout": {
     "Play button": "Кнопка «Играть»",

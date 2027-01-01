@@ -368,7 +368,9 @@
     "{} installed port": "{} 个已安装的移植版",
     "{} installed ports": "{} 个已安装的移植版",
     "{} location": "{} 个位置",
-    "{} locations": "{} 个位置"
+    "{} locations": "{} 个位置",
+    "Wait until the install or the game is done, then prepare the shaders.": "请等安装或游戏结束后再准备着色器。",
+    "Preparing shaders": "正在准备着色器"
   },
   "app": {
     "VICE": "VICE",
@@ -2079,7 +2081,8 @@
     "NO PORT SELECTED": "未选择移植版",
     "Nothing to list. The port catalogue could not be read.": "列表为空，无法读取移植版目录。",
     "Choose a port from the list.": "请从列表中选择一个移植版。",
-    "{} setting": "{} 项设置"
+    "{} setting": "{} 项设置",
+    "Prepare shaders now": "立即准备着色器"
   },
   "pages/sessions": {
     "{value:.0} fps": "{value:.0} fps",
@@ -3876,7 +3879,17 @@
     "{} missing file": "{} 个缺失的文件",
     "{} missing files": "{} 个缺失的文件",
     "{} unsafe path": "{} 个不安全的路径",
-    "{} unsafe paths": "{} 个不安全的路径"
+    "{} unsafe paths": "{} 个不安全的路径",
+    "Suspect's shaders are ready.": "Suspect 的着色器已就绪。",
+    "The shaders known so far are ready. The game may make more while you first play.": "目前已知的着色器已就绪。首次游玩时游戏可能还会生成更多。",
+    "Part of the shaders are ready. Prepare again after you have played.": "部分着色器已就绪。玩过之后请再准备一次。",
+    "{id} is being installed.": "{id} 正在安装。",
+    "Getting the shaders ready": "正在生成着色器",
+    "Suspect Native could not be started: {error}": "无法启动 Suspect Native：{error}",
+    "Suspect Native says nothing.": "Suspect Native 没有任何输出。",
+    "Stopped. The shaders made so far are kept.": "已停止。已生成的着色器会保留。",
+    "The shaders could not be prepared: {reason}": "无法准备着色器：{reason}",
+    "Suspect Native ended before the shaders were ready ({}).": "Suspect Native 在着色器就绪前就结束了（{}）。"
   },
   "layout": {
     "Play button": "游玩按钮",
