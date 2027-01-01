@@ -14,6 +14,7 @@ use evdev::{
 use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 use vl_core::controller::{
     ControllerKind, InputId, Key, MouseMotion, OutputState, PAD_TARGETS, PadState,
@@ -451,9 +452,111 @@ fn env_for(vendors: &[u16]) -> Vec<(&'static str, String)> {
 /// The controller Steam Input makes for the programs it starts.
 const STEAM_PAD: (u16, u16) = (0x28DE, 0x11FF);
 
+/// Does slow work on a thread of its own, one job at a time.
+struct Background<Job, Answer> {
+    jobs: Sender<Job>,
+    answers: Receiver<Answer>,
+    busy: bool,
+}
+
+impl<Job: Send + 'static, Answer: Send + 'static> Background<Job, Answer> {
+    fn start(name: &str, mut work: impl FnMut(Job) -> Answer + Send + 'static) -> Self {
+        let (jobs, todo) = channel();
+        let (done, answers) = channel();
+        // It ends by itself once `jobs` is dropped.
+        let _ = std::thread::Builder::new()
+            .name(name.to_owned())
+            .spawn(move || {
+                while let Ok(job) = todo.recv() {
+                    if done.send(work(job)).is_err() {
+                        break;
+                    }
+                }
+            });
+        Self {
+            jobs,
+            answers,
+            busy: false,
+        }
+    }
+
+    fn ask(&mut self, job: Job) {
+        self.busy = self.jobs.send(job).is_ok();
+    }
+
+    /// The answer if it is there already; never waits for it.
+    fn answer(&mut self) -> Option<Answer> {
+        let answer = self.answers.try_recv().ok()?;
+        self.busy = false;
+        Some(answer)
+    }
+}
+
+struct Search {
+    /// Counts up when what to look for changes, so an answer from before that is not used.
+    round: u32,
+    /// Nodes that are in use already or were disconnected by the user.
+    skip: HashSet<PathBuf>,
+    steam_input: bool,
+}
+
+struct FoundPad {
+    path: PathBuf,
+    device: Device,
+    kind: ControllerKind,
+    motion: Option<MotionSensors>,
+}
+
+struct Found {
+    round: u32,
+    pads: Vec<FoundPad>,
+    event_nodes: usize,
+    readable_events: usize,
+    steam_locked: bool,
+}
+
+/// Opens every input device to find the controllers. Closing one again takes the kernel several
+/// milliseconds, so with a few dozen devices this can take half a second.
+fn search(job: Search) -> Found {
+    let (event_nodes, readable_events) = event_access();
+    let pads = evdev::enumerate()
+        .filter(|(path, _)| !job.skip.contains(path))
+        .filter_map(|(path, device)| {
+            let name = device.name().unwrap_or("");
+            let id = device.input_id();
+            if name.starts_with(VIRTUAL_PREFIX)
+                || job.steam_input && (id.vendor(), id.product()) != STEAM_PAD
+            {
+                return None;
+            }
+            let kind = classify(&device, name)?;
+            device.set_nonblocking(true).ok()?;
+            let motion = motion_of(id.vendor(), device.unique_name());
+            Some(FoundPad {
+                path,
+                device,
+                kind,
+                motion,
+            })
+        })
+        .collect();
+    Found {
+        round: job.round,
+        pads,
+        event_nodes,
+        readable_events,
+        steam_locked: !job.steam_input && steam::locked(),
+    }
+}
+
 struct LinuxSource {
     pads: Vec<PhysicalPad>,
     ignored: HashSet<String>,
+    /// Not on the polling thread: button presses would wait until the search is over.
+    search: Background<Search, Found>,
+    round: u32,
+    /// The search of this round is done, so `pads` is complete.
+    searched: bool,
     last_scan: Option<Instant>,
     last_grab_try: Option<Instant>,
     capture: bool,
@@ -471,6 +574,9 @@ impl LinuxSource {
         Self {
             pads: Vec::new(),
             ignored: HashSet::new(),
+            search: Background::start("vl-controller-search", search),
+            round: 0,
+            searched: false,
             last_scan: None,
             last_grab_try: None,
             capture: false,
@@ -482,39 +588,49 @@ impl LinuxSource {
         }
     }
 
+    /// Looks again right away, and leaves out what a running search finds.
+    fn search_anew(&mut self) {
+        self.round = self.round.wrapping_add(1);
+        self.searched = false;
+        self.last_scan = None;
+    }
+
     fn scan(&mut self, now: Instant) {
-        if self
-            .last_scan
-            .is_some_and(|last| now.duration_since(last) < Duration::from_millis(1500))
+        if let Some(found) = self.search.answer()
+            && found.round == self.round
+        {
+            self.searched = true;
+            self.add_found(found);
+        }
+        if self.search.busy
+            || self
+                .last_scan
+                .is_some_and(|last| now.duration_since(last) < Duration::from_millis(1500))
         {
             return;
         }
         self.last_scan = Some(now);
-        let known: HashSet<PathBuf> = self.pads.iter().map(|pad| pad.path.clone()).collect();
+        let in_use = self.pads.iter().map(|pad| pad.path.clone());
+        let ignored = self.ignored.iter();
+        let ignored = ignored.filter_map(|id| id.strip_prefix("evdev:").map(PathBuf::from));
+        self.search.ask(Search {
+            round: self.round,
+            skip: in_use.chain(ignored).collect(),
+            steam_input: self.steam_input,
+        });
+    }
+
+    fn add_found(&mut self, found: Found) {
         let mut result_note = String::new();
-        let (event_nodes, readable_events) = event_access();
         let mut found_any = self.pads.len();
-        for (path, mut device) in evdev::enumerate() {
-            if known.contains(&path) {
-                continue;
-            }
-            if self.ignored.contains(&format!("evdev:{}", path.display())) {
-                continue;
-            }
+        for pad in found.pads {
+            let FoundPad {
+                path,
+                mut device,
+                kind,
+                motion,
+            } = pad;
             let name = device.name().unwrap_or("").to_owned();
-            if name.starts_with(VIRTUAL_PREFIX) {
-                continue;
-            }
-            let id = device.input_id();
-            if self.steam_input && (id.vendor(), id.product()) != STEAM_PAD {
-                continue;
-            }
-            let Some(kind) = classify(&device, &name) else {
-                continue;
-            };
-            if device.set_nonblocking(true).is_err() {
-                continue;
-            }
             let mut ranges = HashMap::new();
             if let Ok(absinfo) = device.get_absinfo() {
                 for (axis, info) in absinfo {
@@ -552,14 +668,14 @@ impl LinuxSource {
                 .to_owned(),
                 state: PadState::default(),
                 buzz: None,
-                motion: motion_of(id.vendor(), device.unique_name()),
+                motion,
                 ranges,
                 grabbed,
                 device,
             });
         }
-        if !self.steam_input && steam::locked()
-            || found_any == 0 && permission_blocked(event_nodes, readable_events)
+        if found.steam_locked
+            || found_any == 0 && permission_blocked(found.event_nodes, found.readable_events)
         {
             result_note = PERMISSION_NOTE.to_owned();
         }
@@ -856,7 +972,7 @@ impl PadSource for LinuxSource {
                 self.note.clear();
             }
         }
-        if self.capture {
+        if self.capture && self.searched {
             let vendors = self.pads.iter().map(|pad| pad.device.input_id().vendor());
             set_replaced(Some(vendors.collect()));
         }
@@ -932,6 +1048,7 @@ impl PadSource for LinuxSource {
 
     fn disconnect(&mut self, id: &str) {
         self.ignored.insert(id.to_owned());
+        self.search_anew();
         if id.starts_with("switch2:") {
             self.ble.disconnect(id);
         }
@@ -969,7 +1086,7 @@ impl PadSource for LinuxSource {
 
     fn reconnect(&mut self) {
         self.ignored.clear();
-        self.last_scan = None;
+        self.search_anew();
         self.ble.reconnect();
         if let Some(steam) = &self.steam {
             steam.reconnect();
@@ -984,7 +1101,7 @@ impl PadSource for LinuxSource {
         }
         // Closing a device also gives it back to everybody else.
         self.pads.clear();
-        self.last_scan = None;
+        self.search_anew();
     }
 
     fn note(&self) -> String {
@@ -1557,6 +1674,43 @@ impl VirtualSink for LinuxSink {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn slow_work_never_holds_up_the_one_who_asked() {
+        let (finish, wait) = channel();
+        let mut slow = Background::start("vl-test-slow", move |job: u32| {
+            wait.recv().unwrap();
+            job + 1
+        });
+        assert!(!slow.busy);
+        slow.ask(1);
+        // Would hang here if it waited: nothing has let the work finish yet.
+        assert!(slow.answer().is_none() && slow.busy);
+        finish.send(()).unwrap();
+        let answer = (0..500).find_map(|_| {
+            std::thread::sleep(Duration::from_millis(10));
+            slow.answer()
+        });
+        assert_eq!(answer, Some(2));
+        assert!(!slow.busy);
+    }
+
+    /// Run it with the usual keyboard, mouse and headset plugged in: each of them is opened.
+    #[test]
+    #[ignore = "opens the real input devices"]
+    fn looking_for_controllers_does_not_delay_the_ones_in_use() {
+        let mut source = LinuxSource::new();
+        let mut slowest = Duration::ZERO;
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(5) {
+            let poll = Instant::now();
+            source.poll();
+            slowest = slowest.max(poll.elapsed());
+            std::thread::sleep(Duration::from_millis(8));
+        }
+        println!("slowest poll: {slowest:?}");
+        assert!(slowest < Duration::from_millis(30), "{slowest:?}");
+    }
 
     #[test]
     fn every_keyboard_key_has_an_evdev_code() {
