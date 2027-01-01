@@ -34,6 +34,8 @@ pub mod mods;
 pub mod mods_actions;
 pub mod net;
 pub mod onboarding;
+pub mod online;
+pub mod online_mods;
 pub mod option_groups;
 pub mod option_menu;
 pub mod option_sync;

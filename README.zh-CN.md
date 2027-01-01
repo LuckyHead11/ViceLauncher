@@ -4,7 +4,7 @@
 
 <p align="center">
   <strong>用 Rust 打造的快速、稳定的 GTA PC 移植版启动器。</strong><br>
-  找到适合你电脑的移植版，一键安装，即刻开玩。支持 Windows、macOS、Linux 和 Steam Deck。
+  找到适合你电脑的移植版，一键安装，即刻开玩。支持 Windows、macOS、Linux 和 Steam Deck。 还能在同一个窗口里加入联机服务器。
 </p>
 
 <p align="center">
@@ -16,6 +16,7 @@
 
 <p align="center">
   <a href="#安装">安装</a> &middot;
+  <a href="#联机游玩">联机</a> &middot;
   <a href="#用-rust-打造">Rust</a> &middot;
   <a href="#功能">功能</a> &middot;
   <a href="#内置移植版">移植版</a> &middot;
@@ -35,6 +36,17 @@
 > [!NOTE]
 > 从 3.0.7 版起，可在首个设置页面或 Settings 的 Appearance 中将启动器切换为简体中文。更早版本仅有英文，因此下文中的按钮和页面名称保留英文。如有出入，以[英文版](README.md)为准。
 
+## 联机游玩
+
+**内置多人联机。** **联机**标签页把 FasterMP、VI:MP、AmericasM 和 LeonidaMP 的全部服务器列在一起，在线人数来自 [PortWatch](https://portwatch-vi.xyz/servers/)。选一个，点**加入**。
+
+- **自动安装。** 启动器从模组作者的网站下载联机模组，装进你的移植版，设置玩家名称并带你进入服务器（Windows）。
+- **移植版由你选**，每个模组单独设置，只列出该模组能运行的移植版。
+- **找到你的服务器。** 可搜索，按模组、类型和语言筛选，收藏的服务器置顶。
+- **单机游戏不受影响。** 联机结束后，FasterMP、VI:MP 和 LeonidaMP 会从移植版中移除。
+
+联机模组由他人制作。在 Linux 和 macOS 上可以浏览列表并复制服务器名称或地址。
+
 ## 用 Rust 打造
 
 为了速度和稳定性，ViceLauncher 3 使用 [Rust](https://www.rust-lang.org) 从零重写。
@@ -48,6 +60,7 @@
 
 | | |
 | --- | --- |
+| **内置联机** | FasterMP、VI:MP、AmericasM 和 LeonidaMP 的服务器列在一起。“加入”会安装模组并带你进入（Windows）。 |
 | **用 Rust 打造** | 一个快速的原生程序，适用于 Windows、macOS、Linux 和 Steam Deck。 |
 | **针对你的电脑评分** | 查看每个移植版与你的显卡、处理器和内存的匹配程度。 |
 | **画面预设** | 一个滑块，从 Ultra FPS 到 Ultra Quality，适用于所有带画面选项的移植版。 |
@@ -329,6 +342,7 @@ cd ViceLauncher-<version>-linux-x86_64
 - **崩溃报告** 会在浏览器中打开，你可以在发送前阅读和修改。
 - **每个移植版和模组在解压前都会进行病毒检查，** Windows 上使用 Microsoft Defender，Linux 上使用 ClamAV（如已安装）。
   从源代码构建的移植版会在构建前检查。移植版页面会显示结果，可在 **Settings, Updates** 中关闭此功能。
+- **联机标签页**从 PortWatch 读取服务器列表。加入时从作者网站下载联机模组，并与其公布的校验值比对；AmericasM 未公布。
 
 ## 疑难解答
 

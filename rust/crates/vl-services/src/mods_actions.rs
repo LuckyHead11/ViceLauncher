@@ -2066,6 +2066,40 @@ fn try_delete_file(full: &Path, stop_at: &Path) -> bool {
 
 // ---------------------------------------------------------------- port layout
 
+/// The program that runs the port's game. A port's settings window often sits beside it, which a
+/// multiplayer mod would otherwise pick.
+pub(crate) fn online_program(app: &Path) -> Option<PathBuf> {
+    ["bin/larp.exe"]
+        .iter()
+        .chain(&VODKA_PROGRAMS)
+        .chain(&["larp.exe"])
+        .map(|name| app.join(name))
+        .find(|path| path.is_file())
+}
+
+const VODKA_PROGRAMS: [&str; 5] = [
+    "vodka.exe",
+    "vodka-continued.exe",
+    "tequila.exe",
+    "victory-suspect.exe",
+    "suspect-classic.exe",
+];
+
+/// The port's family, its own folder and the folder its loader reads native mods from.
+pub(crate) fn online_target(
+    local_root: &Path,
+    settings: &Settings,
+    port_id: &str,
+) -> (String, PathBuf, PathBuf) {
+    let layout = ModLayout::for_port(local_root, settings, port_id);
+    let app = store::app_dir(local_root, settings, port_id);
+    let plugins = match &layout.loader_dir {
+        Some(loader) => loader.join("mods"),
+        None => layout.mods_dir.clone(),
+    };
+    (layout.family, app, plugins)
+}
+
 #[derive(Debug, Clone)]
 struct ModLayout {
     family: String,
@@ -2164,16 +2198,7 @@ impl ModLayout {
             .to_owned();
             mods_dir = app.join("mods");
             loader_dir = Some(exe_dir.clone());
-        } else if [
-            "vodka.exe",
-            "vodka-continued.exe",
-            "tequila.exe",
-            "victory-suspect.exe",
-            "suspect-classic.exe",
-        ]
-        .iter()
-        .any(|exe| app.join(exe).is_file())
-        {
+        } else if VODKA_PROGRAMS.iter().any(|exe| app.join(exe).is_file()) {
             exe_dir = app.clone();
             family = "vodka".to_owned();
             mods_dir = app.join("mods");

@@ -225,6 +225,8 @@ impl PortsSort {
 pub enum SearchTarget {
     Ports,
     Mods,
+    Online,
+    OnlineName,
     Settings,
     Options,
 }
@@ -980,6 +982,9 @@ impl LauncherApp {
                         if let Some(info) = info {
                             self.app_update_found(info, false, cx);
                         }
+                    }
+                    if task == super::pages::online::TASK {
+                        self.online_joined(ok, cx);
                     }
                     if task.starts_with("launch:") && ok {
                         // Steam's Game Mode shows one window at a time, and that is the game.
@@ -5795,6 +5800,9 @@ impl LauncherApp {
         if tab == Tab::Mods {
             self.reload_mods();
             self.refresh_mods_live(false, cx);
+        }
+        if tab == Tab::Online {
+            self.refresh_online(false, cx);
         }
         if tab == Tab::Controllers {
             self.reload_controllers();

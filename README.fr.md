@@ -4,7 +4,7 @@
 
 <p align="center">
   <strong>Un lanceur rapide et stable pour les portages PC de GTA, écrit en Rust.</strong><br>
-  Trouvez le portage adapté à votre PC, installez-le en un clic et jouez. Pour Windows, macOS, Linux et le Steam Deck.
+  Trouvez le portage adapté à votre PC, installez-le en un clic et jouez. Pour Windows, macOS, Linux et le Steam Deck. Puis rejoignez des serveurs multijoueur depuis la même fenêtre.
 </p>
 
 <p align="center">
@@ -16,6 +16,7 @@
 
 <p align="center">
   <a href="#installation">Installation</a> &middot;
+  <a href="#jouer-en-ligne">En ligne</a> &middot;
   <a href="#écrit-en-rust">Rust</a> &middot;
   <a href="#fonctions">Fonctions</a> &middot;
   <a href="#portages-intégrés">Portages</a> &middot;
@@ -34,6 +35,17 @@
 > [!NOTE]
 > Le lanceur se met en français sur la première page de la configuration ou dans Paramètres, Apparence, à partir de la version 3.0.7. En cas de différence, la [version anglaise](README.md) fait foi.
 
+## Jouer en ligne
+
+**Le multijoueur est intégré.** L’onglet **En ligne** réunit tous les serveurs FasterMP, VI:MP, AmericasM et LeonidaMP dans une liste, avec le nombre de joueurs en direct de [PortWatch](https://portwatch-vi.xyz/servers/). Choisissez-en un et appuyez sur **Rejoindre**.
+
+- **Tout s’installe seul.** Le lanceur télécharge le mod multijoueur depuis le site de son auteur, le place dans votre portage, règle votre nom de joueur et vous amène sur le serveur (Windows).
+- **Vous choisissez le portage** de chaque mod. Seuls ceux où le mod fonctionne sont proposés.
+- **Trouvez votre serveur.** Cherchez, filtrez par mod, type et langue, et gardez vos favoris en haut.
+- **Votre partie solo reste intacte.** FasterMP, VI:MP et LeonidaMP sont retirés du portage après le jeu en ligne.
+
+Les mods multijoueur sont faits par d’autres. Sous Linux et macOS, vous pouvez parcourir la liste et copier le nom ou l’adresse d’un serveur.
+
 ## Écrit en Rust
 
 ViceLauncher 3 a été réécrit de zéro en [Rust](https://www.rust-lang.org), pour la vitesse et la stabilité.
@@ -46,6 +58,7 @@ ViceLauncher 3 a été réécrit de zéro en [Rust](https://www.rust-lang.org), 
 
 | | |
 | --- | --- |
+| **Multijoueur intégré** | Les serveurs FasterMP, VI:MP, AmericasM et LeonidaMP dans une liste. Rejoindre installe le mod et vous y amène (Windows). |
 | **Écrit en Rust** | Un seul programme natif et rapide pour Windows, macOS, Linux et le Steam Deck. |
 | **Portages notés pour votre PC** | Voyez si chacun convient à votre carte graphique, processeur et mémoire. |
 | **Préréglages graphiques** | Un curseur d’Ultra FPS à Ultra qualité, pour tout portage avec des options d’image. |
@@ -301,6 +314,7 @@ Partager des chiffres et des avis est facultatif. [Ce qui est envoyé, exactemen
 - **Les autres connexions** sont PortWatch, GitHub et les autres sites qui hébergent des portages, et les outils nécessaires pour en compiler un.
 - **Les rapports de plantage** s’ouvrent dans votre navigateur : vous pouvez les lire et les modifier avant l’envoi.
 - **Chaque portage et mod est analysé** avant d’être décompressé, par Microsoft Defender sous Windows et ClamAV sous Linux si vous l’avez. Un portage compilé depuis les sources est analysé avant. Sa page montre le résultat, et **Paramètres, Mises à jour** permet de désactiver l’analyse.
+- **L’onglet En ligne** lit la liste des serveurs sur PortWatch. Rejoindre télécharge le mod multijoueur depuis le site de son auteur et le compare à sa somme de contrôle ; AmericasM n’en publie pas.
 
 ## Dépannage
 

@@ -9,6 +9,7 @@ use super::widgets;
 
 pub mod controllers;
 pub mod mods;
+pub mod online;
 pub mod play;
 pub mod ports;
 pub mod sessions;

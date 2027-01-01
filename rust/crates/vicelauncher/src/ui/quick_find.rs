@@ -301,6 +301,7 @@ impl LauncherApp {
             ("Play", "icons/play.svg", Tab::Play),
             ("Ports", "icons/ports.svg", Tab::Ports),
             ("Mods", "icons/mods.svg", Tab::Mods),
+            ("Online", "icons/monitor.svg", Tab::Online),
             ("Controllers", "icons/controller.svg", Tab::Controllers),
             ("Statistics", "icons/chart.svg", Tab::Statistics),
             ("Settings", "icons/sliders.svg", Tab::Settings),

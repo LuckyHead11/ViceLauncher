@@ -6993,6 +6993,8 @@ fn start(
         ));
     }
     let session = SessionClaim::take(id)?;
+    // A multiplayer mod stays in a port only for the game it was joined for.
+    let online = crate::online_mods::tidy(local_root, settings, id);
     // A session without mods may have been cut short; the mods belong back before anything runs.
     crate::mods_actions::unpark_mods(local_root, settings, id)?;
     let recipe = crate::store::recipe_for_id(catalog, id)
@@ -7300,6 +7302,11 @@ fn start(
         for key in ["COROQ_MODS", "COROQ_LOAD_DLLS"] {
             // Empty: nothing is loaded.
             env_set(&mut env, key, "");
+        }
+    }
+    if test.is_none() && !without_mods {
+        for (key, value) in &online {
+            env_set(&mut env, key, value);
         }
     }
     let map_path = |path: &Path| {

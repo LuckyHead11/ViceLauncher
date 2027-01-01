@@ -117,6 +117,7 @@ pub struct LauncherApp {
     pub(super) ports_show_incompatible: bool,
     pub(super) ports_search: String,
     pub(super) mods_search: String,
+    pub(super) online: pages::online::OnlineView,
     pub(super) mods_sort: ModSort,
     pub(super) mods_show_installed: bool,
     pub(super) mods_show_works: bool,
@@ -376,6 +377,7 @@ impl LauncherApp {
             ports_show_incompatible: true,
             ports_search: String::new(),
             mods_search: String::new(),
+            online: pages::online::OnlineView::default(),
             mods_sort: ModSort::MostStars,
             mods_show_installed: false,
             mods_show_works: false,
@@ -578,6 +580,8 @@ impl LauncherApp {
         Some(match target {
             SearchTarget::Ports => &mut self.ports_search,
             SearchTarget::Mods => &mut self.mods_search,
+            SearchTarget::Online => &mut self.online.search,
+            SearchTarget::OnlineName => &mut self.online.name,
             SearchTarget::Settings => &mut self.settings_search,
             SearchTarget::Options => &mut self.options_view.as_mut()?.query,
         })
@@ -648,6 +652,11 @@ impl LauncherApp {
         if self.shell.active_tab == Tab::Mods
             && (self.mod_settings.take().is_some() || self.mods_detail.take().is_some())
         {
+            super::pad::reset_focus();
+            cx.notify();
+            return true;
+        }
+        if self.shell.active_tab == Tab::Online && self.online.close_details() {
             super::pad::reset_focus();
             cx.notify();
             return true;
@@ -2318,6 +2327,10 @@ impl Render for LauncherApp {
         {
             self.ensure_mod_images(cx);
         }
+        // Also when the launcher starts on this tab.
+        if self.shell.active_tab == Tab::Online && self.online.never_asked() {
+            self.refresh_online(false, cx);
+        }
         if self.dialog_needs_focus {
             self.dialog_needs_focus = false;
             window.focus(&self.input_focus, cx);
@@ -2349,6 +2362,7 @@ impl Render for LauncherApp {
                 Tab::Play => pages::play::render(self, p, cx),
                 Tab::Ports => pages::ports::render(self, p, cx),
                 Tab::Mods => pages::mods::render(self, p, cx),
+                Tab::Online => pages::online::render(self, p, cx),
                 Tab::Controllers => pages::controllers::render(self, p, cx),
                 Tab::Statistics => pages::sessions::render(self, p, cx),
                 Tab::Settings => pages::settings::render(self, p, cx, system_dark),

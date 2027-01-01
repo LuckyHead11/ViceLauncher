@@ -4,7 +4,7 @@
 
 <p align="center">
   <strong>A fast, stable launcher for GTA PC ports, made in Rust.</strong><br>
-  Find the port that fits your PC, install it with one press, and play. For Windows, macOS, Linux and the Steam Deck.
+  Find the port that fits your PC, install it with one press, and play. For Windows, macOS, Linux and the Steam Deck. Then join multiplayer servers from the same window.
 </p>
 
 <p align="center">
@@ -16,6 +16,7 @@
 
 <p align="center">
   <a href="#installation">Install</a> &middot;
+  <a href="#play-online">Online</a> &middot;
   <a href="#made-in-rust">Rust</a> &middot;
   <a href="#features">Features</a> &middot;
   <a href="#built-in-ports">Ports</a> &middot;
@@ -31,6 +32,17 @@
 > [!IMPORTANT]
 > ViceLauncher ships no game files. Every port runs against the copy you already own, linked into the
 > port's folder instead of copied.
+
+## Play online
+
+**Multiplayer is built in.** The **Online** tab puts every FasterMP, VI:MP, AmericasM and LeonidaMP server in one list, with live player counts from [PortWatch](https://portwatch-vi.xyz/servers/). Pick one and press **Join**.
+
+- **It sets itself up.** The launcher downloads the multiplayer mod from its maker's own site, puts it into your port, sets your player name and takes you to the server (Windows).
+- **You choose the port** for each mod. Only ports the mod runs in are offered.
+- **Find your server.** Search, filter by mod, type and language, and keep favorites at the top.
+- **Single player stays yours.** FasterMP, VI:MP and LeonidaMP are taken out of the port again after online play.
+
+The multiplayer mods are made by others. On Linux and macOS you can browse the list and copy a server's name or address.
 
 ## Made in Rust
 
@@ -48,6 +60,7 @@ stability.
 
 | | |
 | --- | --- |
+| **Multiplayer built in** | FasterMP, VI:MP, AmericasM and LeonidaMP servers in one list. Join installs the mod and takes you there (Windows). |
 | **Made in Rust** | One fast, native program for Windows, macOS, Linux and the Steam Deck. |
 | **Ports rated for your PC** | See how well each one fits your graphics card, processor and memory. |
 | **Graphics presets** | One slider from Ultra FPS to Ultra Quality, for every port with picture options. |
@@ -359,6 +372,7 @@ answer in **Settings, General**.
 - **Every port and mod is checked for viruses** before it is unpacked, with Microsoft Defender on
   Windows and ClamAV on Linux if you have it. A port built from source is checked before it is built.
   The port's page shows the result, and **Settings, Updates** can turn this off.
+- **The Online tab** reads the server list from PortWatch. Joining downloads the multiplayer mod from its maker's site and checks it against the maker's checksum; AmericasM publishes none.
 
 ## Troubleshooting
 

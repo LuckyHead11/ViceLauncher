@@ -4,7 +4,7 @@
 
 <p align="center">
   <strong>Un launcher rápido y estable para ports de GTA en PC, hecho en Rust.</strong><br>
-  Encuentra el port que va con tu PC, instálalo con un clic y juega. Para Windows, macOS, Linux y la Steam Deck.
+  Encuentra el port que va con tu PC, instálalo con un clic y juega. Para Windows, macOS, Linux y la Steam Deck. Y entra en servidores multijugador desde la misma ventana.
 </p>
 
 <p align="center">
@@ -16,6 +16,7 @@
 
 <p align="center">
   <a href="#instalación">Instalación</a> &middot;
+  <a href="#jugar-en-línea">En línea</a> &middot;
   <a href="#hecho-en-rust">Rust</a> &middot;
   <a href="#funciones">Funciones</a> &middot;
   <a href="#ports-incluidos">Ports</a> &middot;
@@ -34,6 +35,17 @@
 > [!NOTE]
 > El launcher se puede poner en español en la primera página de la configuración o en Ajustes, Apariencia, desde la versión 3.0.7. Si algo no coincide, vale la [versión en inglés](README.md).
 
+## Jugar en línea
+
+**El multijugador va incluido.** La pestaña **En línea** reúne en una lista todos los servidores de FasterMP, VI:MP, AmericasM y LeonidaMP, con jugadores en directo de [PortWatch](https://portwatch-vi.xyz/servers/). Elige uno y pulsa **Unirse**.
+
+- **Se instala solo.** El launcher descarga el mod multijugador de la web de su autor, lo pone en tu port, fija tu nombre de jugador y te lleva al servidor (Windows).
+- **Tú eliges el port** de cada mod. Solo se ofrecen los ports en los que funciona.
+- **Encuentra tu servidor.** Busca, filtra por mod, tipo e idioma, y deja tus favoritos arriba.
+- **Tu partida en solitario sigue igual.** FasterMP, VI:MP y LeonidaMP se retiran del port después de jugar en línea.
+
+Los mods multijugador son de otras personas. En Linux y macOS puedes ver la lista y copiar el nombre o la dirección de un servidor.
+
 ## Hecho en Rust
 
 ViceLauncher 3 se escribió de nuevo desde cero en [Rust](https://www.rust-lang.org), para que sea rápido y estable.
@@ -46,6 +58,7 @@ ViceLauncher 3 se escribió de nuevo desde cero en [Rust](https://www.rust-lang.
 
 | | |
 | --- | --- |
+| **Multijugador incluido** | Servidores de FasterMP, VI:MP, AmericasM y LeonidaMP en una lista. Unirse instala el mod y te lleva allí (Windows). |
 | **Hecho en Rust** | Un programa nativo y rápido para Windows, macOS, Linux y la Steam Deck. |
 | **Ports valorados para tu PC** | Mira cómo encaja cada uno con tu gráfica, procesador y memoria. |
 | **Preajustes gráficos** | Un control de Ultra FPS a Ultra calidad, en todo port con opciones de imagen. |
@@ -301,6 +314,7 @@ Compartir datos y reseñas es opcional. [Qué se envía, exactamente](https://lu
 - **Otras conexiones** son PortWatch, GitHub y los demás sitios que alojan ports, y las herramientas que un port necesita para compilarse.
 - **Los informes de cierres** se abren en el navegador, para que puedas leerlos y cambiarlos antes de enviarlos.
 - **Cada port y mod se analiza en busca de virus** antes de descomprimirlo, con Microsoft Defender en Windows y ClamAV en Linux si lo tienes. Un port que se compila desde el código se analiza antes. La página del port muestra el resultado, y puedes desactivarlo en **Ajustes, Actualizaciones**.
+- **La pestaña En línea** lee la lista de servidores de PortWatch. Al unirte se descarga el mod multijugador de la web de su autor y se comprueba con su suma de verificación; AmericasM no publica ninguna.
 
 ## Solución de problemas
 

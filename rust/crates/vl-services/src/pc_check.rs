@@ -388,7 +388,7 @@ fn parts(items: Vec<DepItem>) -> Vec<Check> {
 
 #[cfg(target_os = "windows")]
 #[allow(unsafe_code)]
-fn registry_text(key: &str, name: &str) -> Option<String> {
+pub(crate) fn registry_text(key: &str, name: &str) -> Option<String> {
     use windows_sys::Win32::System::Registry::{
         HKEY_LOCAL_MACHINE, RRF_RT_REG_MULTI_SZ, RRF_RT_REG_SZ, RegGetValueW,
     };

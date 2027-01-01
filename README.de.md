@@ -4,7 +4,7 @@
 
 <p align="center">
   <strong>Ein schneller, stabiler Launcher für PC-Ports von GTA, in Rust geschrieben.</strong><br>
-  Finde den Port, der zu deinem PC passt, installiere ihn mit einem Klick und spiele. Für Windows, macOS, Linux und das Steam Deck.
+  Finde den Port, der zu deinem PC passt, installiere ihn mit einem Klick und spiele. Für Windows, macOS, Linux und das Steam Deck. Und tritt im selben Fenster Mehrspieler-Servern bei.
 </p>
 
 <p align="center">
@@ -16,6 +16,7 @@
 
 <p align="center">
   <a href="#installation">Installation</a> &middot;
+  <a href="#online-spielen">Online</a> &middot;
   <a href="#in-rust-geschrieben">Rust</a> &middot;
   <a href="#funktionen">Funktionen</a> &middot;
   <a href="#eingebaute-ports">Ports</a> &middot;
@@ -34,6 +35,17 @@
 > [!NOTE]
 > Auf Deutsch lässt sich der Launcher auf der ersten Seite der Einrichtung oder unter Einstellungen, Aussehen umstellen, ab Version 3.0.7. Bei Abweichungen gilt die [englische Fassung](README.md).
 
+## Online spielen
+
+**Mehrspieler ist eingebaut.** Der Tab **Online** zeigt alle Server von FasterMP, VI:MP, AmericasM und LeonidaMP in einer Liste, mit aktuellen Spielerzahlen von [PortWatch](https://portwatch-vi.xyz/servers/). Wähle einen und drücke **Beitreten**.
+
+- **Er richtet sich selbst ein.** Der Launcher lädt die Mehrspieler-Mod von der Seite ihres Herstellers, setzt sie in deinen Port, trägt deinen Spielernamen ein und bringt dich auf den Server (Windows).
+- **Du wählst den Port** für jede Mod. Angeboten werden nur Ports, in denen die Mod läuft.
+- **Finde deinen Server.** Suche, filtere nach Mod, Art und Sprache und halte Favoriten oben.
+- **Der Einzelspieler bleibt deiner.** FasterMP, VI:MP und LeonidaMP werden nach dem Online-Spiel wieder aus dem Port entfernt.
+
+Die Mehrspieler-Mods stammen von anderen. Unter Linux und macOS kannst du die Liste ansehen und Name oder Adresse eines Servers kopieren.
+
 ## In Rust geschrieben
 
 ViceLauncher 3 wurde von Grund auf neu in [Rust](https://www.rust-lang.org) geschrieben, für Tempo und Stabilität.
@@ -46,6 +58,7 @@ ViceLauncher 3 wurde von Grund auf neu in [Rust](https://www.rust-lang.org) gesc
 
 | | |
 | --- | --- |
+| **Mehrspieler eingebaut** | Server von FasterMP, VI:MP, AmericasM und LeonidaMP in einer Liste. Beitreten installiert die Mod und bringt dich hin (Windows). |
 | **In Rust geschrieben** | Ein schnelles, natives Programm für Windows, macOS, Linux und das Steam Deck. |
 | **Ports für deinen PC bewertet** | Sieh, wie gut jeder zu Grafikkarte, Prozessor und Arbeitsspeicher passt. |
 | **Grafik-Voreinstellungen** | Ein Regler von Ultra-FPS bis Ultra-Qualität, für jeden Port mit Bildoptionen. |
@@ -301,6 +314,7 @@ Zahlen und Bewertungen zu teilen ist freiwillig. [Was genau gesendet wird](https
 - **Weitere Verbindungen** gehen zu PortWatch, GitHub und den anderen Seiten, die Ports anbieten, sowie zu Werkzeugen, die ein Port zum Bauen braucht.
 - **Absturzberichte** öffnen sich in deinem Browser, du kannst sie also vor dem Senden lesen und ändern.
 - **Jeder Port und Mod wird auf Viren geprüft,** bevor er entpackt wird, mit Microsoft Defender unter Windows und ClamAV unter Linux, falls vorhanden. Ein Port aus Quellcode wird vor dem Bauen geprüft. Die Seite des Ports zeigt das Ergebnis, und unter **Einstellungen, Updates** lässt es sich abschalten.
+- **Der Tab Online** liest die Serverliste von PortWatch. Beim Beitreten wird die Mehrspieler-Mod von der Seite ihres Herstellers geladen und mit dessen Prüfsumme verglichen; AmericasM veröffentlicht keine.
 
 ## Problembehebung
 
