@@ -18,6 +18,9 @@ use super::super::state::SettingsPage;
 use super::super::widgets::{self, Tone};
 use vl_core::theme::normalize_theme;
 
+/// Where GitHub hands out personal access tokens, for the button next to the token field.
+const GITHUB_TOKEN_PAGE: &str = "https://github.com/settings/tokens";
+
 fn clickable(
     id: &'static str,
     child: impl gpui::IntoElement,
@@ -159,6 +162,13 @@ fn path_box(path: String, p: &Palette) -> Div {
         .text_color(rgb(p.muted))
         .truncate()
         .child(path)
+}
+
+/// The last four characters of a saved token, so it can be recognised without showing it.
+fn masked_token(token: &str) -> String {
+    let count = token.chars().count();
+    let tail: String = token.chars().skip(count.saturating_sub(4)).collect();
+    format!("\u{2022}\u{2022}\u{2022}\u{2022}{tail}")
 }
 
 fn folder_row(
@@ -2332,6 +2342,86 @@ fn page_advanced(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) 
             )),
         );
 
+    let saved_token = vl_services::net::github_token(settings);
+    let token_field = match &saved_token {
+        Some(token) => format!("Saved \u{00b7} {}", masked_token(token)),
+        None => "Not set".to_owned(),
+    };
+    let token_hint = if saved_token.is_some() {
+        "On. Requests to api.github.com carry this token, so GitHub gives this PC 5,000 requests an hour instead of the 60 an hour its network address shares with everyone behind the same router, carrier or VPN."
+    } else {
+        "Off. The launcher shares GitHub's 60 requests an hour with everyone behind the same router, carrier or VPN, and installs stop with a limit error once that is used up."
+    };
+    let token = card(p)
+        .child(card_title("GitHub token", p))
+        .child(div().h(px(4.0)))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .child(help("Token", p))
+                .child(clickable(
+                    "github-token",
+                    widgets::field_box(token_field, 320.0, false, p),
+                    cx,
+                    move |this, window, cx| {
+                        let initial = saved_token.clone().unwrap_or_default();
+                        this.open_dialog(
+                            DialogState::prompt(
+                                "GitHub token",
+                                "Paste a GitHub personal access token. No scopes are needed: it only signs the launcher's public GitHub API reads. Leave the field empty and save to remove the saved token.",
+                                &["Token"],
+                                &[&initial],
+                                "Save",
+                                DialogAction::GithubToken,
+                            )
+                            .with_masked(&[0]),
+                            window,
+                            cx,
+                        );
+                    },
+                ))
+                .child(
+                    clickable(
+                        "github-token-page",
+                        widgets::secondary_button_sized(
+                            "github-token-page-button",
+                            "Open GitHub token page",
+                            p,
+                            11.5,
+                            12.0,
+                            5.0,
+                        ),
+                        cx,
+                        move |this, _, cx| match vl_platform::open_url(GITHUB_TOKEN_PAGE) {
+                            Ok(()) => this.set_status(
+                                "Opened github.com/settings/tokens in your browser",
+                                true,
+                                cx,
+                            ),
+                            Err(error) => {
+                                this.show_info("Could not open the browser", error);
+                                cx.notify();
+                            }
+                        },
+                    )
+                    .pad_focus(),
+                ),
+        )
+        .child(
+            div()
+                .ml(px(24.0))
+                .mt(px(4.0))
+                .child(help(token_hint, p)),
+        )
+        .child(
+            div().ml(px(24.0)).mt(px(4.0)).child(help(
+                "Create one at github.com/settings/tokens (classic, with no scopes ticked). The token is kept in settings.json on this PC as plain text, is sent only to api.github.com, and is hidden from logs and reports.",
+                p,
+            )),
+        );
+
     let mcp = card(p)
         .child(card_title("MCP control (Claude, OpenCode)", p))
         .child(div().h(px(4.0)))
@@ -2474,6 +2564,7 @@ fn page_advanced(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) 
         .flex_col()
         .gap(px(12.0))
         .child(proxy)
+        .child(token)
         .child(mcp)
         .child(sources)
         .child(logs_card)

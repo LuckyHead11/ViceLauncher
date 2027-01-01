@@ -370,7 +370,11 @@
     "{} location": "{} emplacement",
     "{} locations": "{} emplacements",
     "Wait until the install or the game is done, then prepare the shaders.": "Attendez la fin de l’installation ou du jeu, puis préparez les shaders.",
-    "Preparing shaders": "Préparation des shaders"
+    "Preparing shaders": "Préparation des shaders",
+    "GitHub token removed": "Jeton GitHub supprimé",
+    "Could not save the GitHub token": "Impossible d'enregistrer le jeton GitHub",
+    "Checking GitHub token": "Vérification du jeton GitHub",
+    "GitHub token saved. {} of {} requests left this hour.": "Jeton GitHub enregistré. {} requêtes restantes sur {} cette heure."
   },
   "app": {
     "VICE": "VICE",
@@ -889,7 +893,9 @@
     "{} hour": "{} heure",
     "{} hours": "{} heures",
     "{} day": "{} jour",
-    "{} days": "{} jours"
+    "{} days": "{} jours",
+    "Wait until the limit resets - usually within an hour - then press Retry install. A GitHub token in Settings, Advanced raises the limit to 5,000 requests an hour.": "Attendez la réinitialisation de la limite - généralement en moins d'une heure - puis appuyez sur Réessayer l'installation. Un jeton GitHub dans Paramètres, Avancé porte la limite à 5 000 requêtes par heure.",
+    "The saved GitHub token's 5,000 requests an hour are used up too. Wait until the limit resets, or save another token in Settings, Advanced, then press Retry install.": "Les 5 000 requêtes par heure du jeton GitHub enregistré sont également épuisées. Attendez la réinitialisation ou enregistrez un autre jeton dans Paramètres, Avancé, puis appuyez sur Réessayer l'installation."
   },
   "find_ports": {
     "Choose the Americas Launcher folder": "Choisissez le dossier d’Americas Launcher",
@@ -1084,7 +1090,8 @@
     "The setting could not be saved.": "Le réglage n’a pas pu être enregistré.",
     "Unknown tool: {other}": "Outil inconnu : {other}",
     "{} game file": "{} fichier du jeu",
-    "{} game files": "{} fichiers du jeu"
+    "{} game files": "{} fichiers du jeu",
+    "That does not look like a GitHub token. Send the token text with no spaces.": "Cela ne ressemble pas à un jeton GitHub. Envoyez le texte du jeton sans espaces."
   },
   "mod_settings": {
     "Close the port first, so that the mod does not write over it.": "Fermez d’abord le portage, pour que le mod n’écrase pas le fichier.",
@@ -2452,7 +2459,17 @@
     "PICK A LOOK": "CHOISISSEZ UN STYLE",
     "No setting matches": "Aucun réglage ne correspond",
     "Try another word, such as folder, theme or backup.": "Essayez un autre mot, comme dossier, thème ou copie.",
-    "Settings that match what you typed.": "Réglages correspondant à votre saisie."
+    "Settings that match what you typed.": "Réglages correspondant à votre saisie.",
+    "GitHub token": "Jeton GitHub",
+    "Token": "Jeton",
+    "Saved · {}": "Enregistré · {}",
+    "Off. The launcher shares GitHub's 60 requests an hour with everyone behind the same router, carrier or VPN, and installs stop with a limit error once that is used up.": "Désactivé. Le lanceur partage les 60 requêtes par heure de GitHub avec tous ceux derrière le même routeur, opérateur ou VPN ; une fois épuisées, les installations s'arrêtent sur une erreur de limite.",
+    "On. Requests to api.github.com carry this token, so GitHub gives this PC 5,000 requests an hour instead of the 60 an hour its network address shares with everyone behind the same router, carrier or VPN.": "Activé. Les requêtes vers api.github.com portent ce jeton : GitHub accorde donc à ce PC 5 000 requêtes par heure au lieu des 60 que son adresse réseau partage avec tous ceux derrière le même routeur, opérateur ou VPN.",
+    "Create one at github.com/settings/tokens (classic, with no scopes ticked). The token is kept in settings.json on this PC as plain text, is sent only to api.github.com, and is hidden from logs and reports.": "Créez-en un sur github.com/settings/tokens (classique, sans aucune autorisation cochée). Le jeton est conservé en clair dans settings.json sur ce PC, n'est envoyé qu'à api.github.com et reste hors des journaux et des rapports.",
+    "Paste a GitHub personal access token. No scopes are needed: it only signs the launcher's public GitHub API reads. Leave the field empty and save to remove the saved token.": "Collez un jeton d'accès personnel GitHub. Aucune autorisation n'est nécessaire : il signe seulement les lectures publiques de l'API GitHub du lanceur. Laissez le champ vide et enregistrez pour supprimer le jeton enregistré.",
+    "Open GitHub token page": "Ouvrir la page des jetons GitHub",
+    "Opened github.com/settings/tokens in your browser": "github.com/settings/tokens ouvert dans le navigateur",
+    "Could not open the browser": "Impossible d'ouvrir le navigateur"
   },
   "palette": {
     "Dark": "Sombre",
@@ -4147,7 +4164,13 @@
     "{url}: unexpected answer": "{url} : réponse inattendue",
     "{url}: HTTP 304 without a cached copy": "{url} : HTTP 304 sans copie en cache",
     "{url}: download ended early ({done} of {total} bytes)": "{url} : téléchargement interrompu ({done} sur {total} octets)",
-    "{url}: unexpected HTTP {status}": "{url} : HTTP {status} inattendu"
+    "{url}: unexpected HTTP {status}": "{url} : HTTP {status} inattendu",
+    "GitHub rate limit reached (5,000 requests an hour for the saved token).": "Limite de débit de GitHub atteinte (5 000 requêtes par heure pour le jeton enregistré).",
+    " A GitHub token in Settings, Advanced raises the limit to 5,000 requests an hour.": " Un jeton GitHub dans Paramètres, Avancé porte la limite à 5 000 requêtes par heure.",
+    "Paste a GitHub token first.": "Collez d'abord un jeton GitHub.",
+    "That does not look like a GitHub token: it has no spaces.": "Cela ne ressemble pas à un jeton GitHub : il ne contient pas d'espaces.",
+    "GitHub rejected the token (401 Bad credentials). Check that it was copied whole and has not expired.": "GitHub a refusé le jeton (401 identifiants invalides). Vérifiez qu'il a été copié en entier et qu'il n'a pas expiré.",
+    "GitHub rejected the saved token (401 Bad credentials). Save a new token in Settings, Advanced, or clear it to go back to anonymous requests.": "GitHub a refusé le jeton enregistré (401 identifiants invalides). Enregistrez un nouveau jeton dans Paramètres, Avancé ou effacez-le pour revenir aux requêtes anonymes."
   },
   "online": {
     "Join installs FasterMP into your port, starts it and connects you when the world has loaded.": "Rejoindre installe FasterMP dans votre portage, le lance et vous connecte une fois le monde chargé.",

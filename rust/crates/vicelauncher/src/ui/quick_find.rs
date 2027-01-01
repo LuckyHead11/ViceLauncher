@@ -15,7 +15,7 @@ use super::widgets;
 const MOST: usize = 9;
 
 /// Every setting by the words on its row, the page it is on, and other words people try.
-pub const SETTINGS: [(&str, SettingsPage, &str); 38] = [
+pub const SETTINGS: [(&str, SettingsPage, &str); 39] = [
     ("Game folder", SettingsPage::General, "gta vi path location"),
     (
         "Ports folder",
@@ -157,6 +157,11 @@ pub const SETTINGS: [(&str, SettingsPage, &str); 38] = [
         "system hardware",
     ),
     ("Network proxy", SettingsPage::Advanced, "http address"),
+    (
+        "GitHub token",
+        SettingsPage::Advanced,
+        "api rate limit 5000 requests hour",
+    ),
     (
         "MCP control",
         SettingsPage::Advanced,

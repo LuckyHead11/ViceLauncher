@@ -451,7 +451,7 @@ fn tool_definitions() -> Vec<Value> {
         ),
         tool(
             "set_setting",
-            "Change one launcher setting. Keys: show_console, auto_update_ports, check_on_start, check_interval_minutes, minimise_on_launch, session_reports, session_screenshots, proxy_enabled, proxy_url, cache_folder, output_folder, log_level, theme, mcp_enabled, mcp_port.",
+            "Change one launcher setting. Keys: show_console, auto_update_ports, check_on_start, check_interval_minutes, minimise_on_launch, session_reports, session_screenshots, proxy_enabled, proxy_url, github_token, cache_folder, output_folder, log_level, theme, mcp_enabled, mcp_port.",
             json!({"key": {"type": "string", "description": "Setting name."}, "value": {"type": "string", "description": "New value (booleans/numbers may be sent as text)."}}),
             &["key", "value"],
         ),

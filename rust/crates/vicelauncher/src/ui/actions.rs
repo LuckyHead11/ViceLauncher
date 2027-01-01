@@ -286,6 +286,7 @@ pub enum DialogAction {
     InstallTrueKeys,
     RemoveTrueKeys,
     ProxyAddress,
+    GithubToken,
     ShotMinutes,
     SaveKeep,
     GpuAdapter,
@@ -368,6 +369,8 @@ pub struct DialogState {
     pub choices: Vec<(String, String)>,
     pub choice_submits: bool,
     pub multiline: Vec<bool>,
+    /// Fields shown as dots, for tokens and other secrets.
+    pub masked: Vec<bool>,
     pub edit: TextEdit,
 }
 
@@ -396,6 +399,7 @@ impl DialogState {
             choices: Vec::new(),
             choice_submits: false,
             multiline: Vec::new(),
+            masked: Vec::new(),
             edit: TextEdit::default(),
         }
     }
@@ -428,6 +432,7 @@ impl DialogState {
             choices: Vec::new(),
             choice_submits: false,
             multiline: vec![false; labels.len()],
+            masked: vec![false; labels.len()],
             edit: TextEdit::at_end(values.first().unwrap_or(&"")),
         }
     }
@@ -457,6 +462,20 @@ impl DialogState {
         self
     }
 
+    /// Shows these fields as dots, the way a password box does.
+    pub fn with_masked(mut self, indexes: &[usize]) -> Self {
+        for index in indexes {
+            if let Some(slot) = self.masked.get_mut(*index) {
+                *slot = true;
+            }
+        }
+        self
+    }
+
+    pub fn field_masked(&self, index: usize) -> bool {
+        self.masked.get(index).copied().unwrap_or(false)
+    }
+
     pub fn active_multiline(&self) -> bool {
         self.multiline
             .get(self.active_field)
@@ -484,6 +503,7 @@ impl DialogState {
             choices: Vec::new(),
             choice_submits: false,
             multiline: Vec::new(),
+            masked: Vec::new(),
             edit: TextEdit::default(),
         }
     }
@@ -918,6 +938,10 @@ impl LauncherApp {
                             view.sending = false;
                             view.error = Some(message.clone());
                         }
+                        handled = true;
+                    }
+                    if task == "github-token" && !ok && !message.trim().is_empty() {
+                        self.queue_dialog(DialogState::info("GitHub token", message.clone()));
                         handled = true;
                     }
                     if (task == "controller-driver"
@@ -1678,6 +1702,7 @@ impl LauncherApp {
     /// Keeps derived shell fields in step when settings change.
     pub fn sync_settings_state(&mut self) {
         self.shell.set_theme_pref(self.snapshot.settings.theme());
+        vl_services::net::remember_github_token(&self.snapshot.settings);
         super::pad::set_enabled(
             self.snapshot
                 .settings
@@ -5391,6 +5416,45 @@ impl LauncherApp {
                 }
                 self.set_setting("proxyUrl", Value::String(url), cx);
                 self.set_status("Proxy address saved", true, cx);
+            }
+            DialogAction::GithubToken => {
+                let token = value(0);
+                if token.is_empty() {
+                    match vl_services::store::set_setting(
+                        &self.snapshot.local_root,
+                        "githubToken",
+                        Value::Null,
+                    ) {
+                        Ok(settings) => {
+                            self.snapshot.settings = settings;
+                            self.sync_settings_state();
+                            self.set_status("GitHub token removed", true, cx);
+                        }
+                        Err(error) => {
+                            self.show_info("Could not save the GitHub token", error.to_string());
+                            cx.notify();
+                        }
+                    }
+                    return;
+                }
+                let root = self.snapshot.local_root.clone();
+                let settings = self.snapshot.settings.clone();
+                self.start_task(
+                    "github-token",
+                    "Checking GitHub token",
+                    None,
+                    RefreshKind::Settings,
+                    cx,
+                    move |_| {
+                        let info = vl_services::net::check_github_token(&token, &settings)?;
+                        vl_services::store::set_setting(&root, "githubToken", Value::String(token))
+                            .map_err(|error| error.to_string())?;
+                        Ok(format!(
+                            "GitHub token saved. {} of {} requests left this hour.",
+                            info.remaining, info.limit
+                        ))
+                    },
+                );
             }
             DialogAction::ShotMinutes => {
                 let raw = value(0);
