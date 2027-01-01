@@ -164,7 +164,7 @@ fn duplicate_recipe_ids_are_rejected() {
 fn canonical_runners_and_embedded_recipes_load() {
     let raw = fs::read_to_string(repo_file("runners.json")).unwrap();
     let runners = parse_runners(&raw).unwrap();
-    assert_eq!(runners.len(), 16);
+    assert_eq!(runners.len(), 17);
     assert!(runners.iter().any(|runner| runner.id == "pengvin"));
     assert!(runners.iter().any(|runner| runner.id == "minixs"));
     assert!(

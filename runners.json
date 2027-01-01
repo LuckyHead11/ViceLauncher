@@ -13625,5 +13625,346 @@
         "link": "Coroq requirements"
       }
     }
+  },
+  {
+    "id": "wingvin",
+    "name": "WingVIn",
+    "repo": "wingvindev/WingVIn",
+    "branch": "main",
+    "approach": "Native Windows / AMD",
+    "gpu": [
+      "AMD"
+    ],
+    "fps": 36.5,
+    "render": 0.91,
+    "story": 1.0,
+    "stability": 0.98,
+    "percent": 97,
+    "verified": false,
+    "pros": [
+      "About 37 fps on AMD cards in PortWatch's tests, with ray tracing on; 98% say it works.",
+      "Runs on Windows with its own graphics driver, with nothing installed into Windows.",
+      "FSR 4 upscaling, FSR frame generation and AMD Ray Regeneration.",
+      "Loads .dll mods, and .asi and .luau mods with VISE switched on."
+    ],
+    "cons": [
+      "Only for AMD cards (Radeon RX 6000, 7000 or 9000) with Resizable BAR switched on.",
+      "Wants 32 GB of memory; 16 GB works at a lower frame rate.",
+      "Still young: some players need a test version, mostly on Windows 10.",
+      "It keeps its own saves, so progress from other ports has to be copied over."
+    ],
+    "notes": "WingVIn is PengVIn for Windows, by maxwell_wingvin, for AMD Radeon RX 6000, 7000 and 9000 cards with Resizable BAR. NVIDIA cards are not supported. F3 shows the frame rate. The numbers come from 29 PortWatch testers.",
+    "recipe": {
+      "id": "wingvin",
+      "listed": true,
+      "repo": "https://git.gtahub.st/wingvindev/WingVIn",
+      "branch": "main",
+      "homepage": "https://git.gtahub.st/wingvindev/WingVIn",
+      "source": {
+        "type": "release",
+        "asset": "WingVIn-windows-x64.zip",
+        "dest": "app"
+      },
+      "prep": {
+        "type": "none"
+      },
+      "run": {
+        "exe": "app\\WingVIn.exe",
+        "args": "run --game \"{game}\"",
+        "workingDir": "app"
+      },
+      "shaderPrep": {
+        "exe": "app\\WingVIn.exe",
+        "args": "shaders --game \"{port}\\game\" compile",
+        "label": "Prepare shaders"
+      },
+      "flags": [
+        {
+          "key": "--precompile {value}",
+          "label": "Shader precompile before play",
+          "desc": "all compiles every shader first, smart the essential ones, first the previously used ones, off none.",
+          "kind": "Value",
+          "default": "smart",
+          "section": "Shaders",
+          "value": "smart"
+        },
+        {
+          "key": "--set title.console={value}",
+          "label": "Xbox console profile",
+          "desc": "series-x is the full Series X profile; series-s is lighter, for cards short on video memory.",
+          "kind": "Value",
+          "default": "series-s",
+          "section": "Console",
+          "value": "series-s"
+        },
+        {
+          "key": "--set display.output={value}",
+          "label": "Output resolution",
+          "desc": "monitor matches the screen, or a size such as 1920x1080, 2560x1440 or 3840x2160.",
+          "kind": "Value",
+          "default": "2560x1440",
+          "section": "Display",
+          "value": "2560x1440"
+        },
+        {
+          "key": "--set display.fullscreen=false",
+          "label": "Windowed",
+          "desc": "Show the game in a window.",
+          "kind": "Switch",
+          "default": "",
+          "section": "Display"
+        },
+        {
+          "key": "--set display.vsync=true",
+          "label": "VSync",
+          "desc": "Stops tearing; adds some input lag.",
+          "kind": "Switch",
+          "default": "",
+          "section": "Display"
+        },
+        {
+          "key": "--set display.hdr=true",
+          "label": "HDR output",
+          "desc": "Needs an HDR screen with HDR switched on in Windows.",
+          "kind": "Switch",
+          "default": "",
+          "section": "Display"
+        },
+        {
+          "key": "--set display.aspect_ratio={value}",
+          "label": "Aspect ratio",
+          "desc": "auto, 16:9, 16:10, 21:9, 32:9, 4:3 or 3:2.",
+          "kind": "Value",
+          "default": "21:9",
+          "section": "Display",
+          "value": "21:9"
+        },
+        {
+          "key": "--set display.frame_start={value}",
+          "label": "Low latency",
+          "desc": "anti_lag (AMD Anti-Lag 2), present_timed or off.",
+          "kind": "Value",
+          "default": "present_timed",
+          "section": "Display",
+          "value": "present_timed"
+        },
+        {
+          "key": "--set display.upscaler={value}",
+          "label": "Upscaler",
+          "desc": "title keeps the game's own, fsr4 or fsr3 use AMD FSR, off renders at the output size.",
+          "kind": "Value",
+          "default": "fsr4",
+          "section": "Upscaling",
+          "value": "fsr4"
+        },
+        {
+          "key": "--set display.upscaler_quality={value}",
+          "label": "Upscaler quality",
+          "desc": "native, ultra_quality, quality, balanced, performance or ultra_performance.",
+          "kind": "Value",
+          "default": "quality",
+          "section": "Upscaling",
+          "value": "quality"
+        },
+        {
+          "key": "--set display.frame_generation={value}",
+          "label": "Frame generation",
+          "desc": "off or fsr. Needs an upscaler. The multiplier is set in the game's menu.",
+          "kind": "Value",
+          "default": "fsr",
+          "section": "Frame generation",
+          "value": "fsr"
+        },
+        {
+          "key": "--set display.ray_tracing={value}",
+          "label": "Ray tracing",
+          "desc": "on, off (minimal) or custom.",
+          "kind": "Value",
+          "default": "off",
+          "section": "Graphics",
+          "value": "off"
+        },
+        {
+          "key": "--set display.ray_tracing_quality={value}",
+          "label": "Ray tracing quality",
+          "desc": "console, high or ultra.",
+          "kind": "Value",
+          "default": "high",
+          "section": "Graphics",
+          "value": "high"
+        },
+        {
+          "key": "--set display.ray_regeneration=true",
+          "label": "AMD Ray Regeneration",
+          "desc": "Less noise in reflections and shadows. Radeon RX 6000 or newer.",
+          "kind": "Switch",
+          "default": "",
+          "section": "Graphics"
+        },
+        {
+          "key": "--set display.fog_smoothing={value}",
+          "label": "Fog smoothing",
+          "desc": "off, filter or full.",
+          "kind": "Value",
+          "default": "full",
+          "section": "Graphics",
+          "value": "full"
+        },
+        {
+          "key": "--set display.sharp_sun_shadows=true",
+          "label": "Sharp sun shadows",
+          "desc": "Finer sun shadows at a lower frame rate.",
+          "kind": "Switch",
+          "default": "",
+          "section": "Graphics"
+        },
+        {
+          "key": "--set display.detailed_clouds=true",
+          "label": "Detailed clouds",
+          "desc": "Finer shapes in clouds, for a little GPU time.",
+          "kind": "Switch",
+          "default": "",
+          "section": "Graphics"
+        },
+        {
+          "key": "--set display.smoother_hair=true",
+          "label": "Smoother hair",
+          "desc": "Blends the dots in hair with FSR 4.",
+          "kind": "Switch",
+          "default": "",
+          "section": "Graphics"
+        },
+        {
+          "key": "--set display.clean_detail_changes=true",
+          "label": "Clean detail changes",
+          "desc": "No dots on buildings and objects while they change detail.",
+          "kind": "Switch",
+          "default": "",
+          "section": "Graphics"
+        },
+        {
+          "key": "--set display.clearer_rain=true",
+          "label": "Clearer rain",
+          "desc": "Longer raindrops that stay visible farther away.",
+          "kind": "Switch",
+          "default": "",
+          "section": "Graphics"
+        },
+        {
+          "key": "--set display.softer_highlights=true",
+          "label": "Softer highlights",
+          "desc": "Less glare on sunlit sand, walls and clouds.",
+          "kind": "Switch",
+          "default": "",
+          "section": "Graphics"
+        },
+        {
+          "key": "--set display.colour_filter=true",
+          "label": "Remove the color filter",
+          "desc": "Removes the warm yellow-green tint.",
+          "kind": "Switch",
+          "default": "",
+          "section": "Graphics"
+        },
+        {
+          "key": "--set display.water_filter=false",
+          "label": "Water filter off",
+          "desc": "The game's own, grainier water reflections.",
+          "kind": "Switch",
+          "default": "",
+          "section": "Graphics"
+        },
+        {
+          "key": "--set display.depth_of_field=false",
+          "label": "Depth of field off",
+          "desc": "No blur outside the camera's focus.",
+          "kind": "Switch",
+          "default": "",
+          "section": "Graphics"
+        },
+        {
+          "key": "--set display.vignette=false",
+          "label": "Vignette off",
+          "desc": "Removes the vignette and the screen color gradient.",
+          "kind": "Switch",
+          "default": "",
+          "section": "Graphics"
+        },
+        {
+          "key": "--set display.heat_haze=false",
+          "label": "Heat haze off",
+          "desc": "No distortion from hot air.",
+          "kind": "Switch",
+          "default": "",
+          "section": "Graphics"
+        },
+        {
+          "key": "--set display.hud_placement={value}",
+          "label": "HUD placement",
+          "desc": "edges, or centered to keep the HUD in a 16:9 area on ultrawide screens.",
+          "kind": "Value",
+          "default": "centered",
+          "section": "HUD",
+          "value": "centered"
+        },
+        {
+          "key": "--set display.cutscenes={value}",
+          "label": "Ultrawide cutscenes",
+          "desc": "full_width, original or fill.",
+          "kind": "Value",
+          "default": "original",
+          "section": "HUD",
+          "value": "original"
+        },
+        {
+          "key": "--set display.perf_hud={value}",
+          "label": "Performance overlay",
+          "desc": "off, mini, fps, frame, full or ultra. F3 cycles in the game.",
+          "kind": "Value",
+          "default": "fps",
+          "section": "HUD",
+          "value": "fps"
+        },
+        {
+          "key": "--set title.skip_press_play=false",
+          "label": "Show Press Play",
+          "desc": "Do not open straight into the newest save.",
+          "kind": "Switch",
+          "default": "",
+          "section": "Game"
+        },
+        {
+          "key": "--set title.add_ons=false",
+          "label": "Add-ons off",
+          "desc": "Add-ons no longer read as owned.",
+          "kind": "Switch",
+          "default": "",
+          "section": "Game"
+        }
+      ],
+      "writable": [
+        "*.log",
+        "logs/**",
+        "cache/**"
+      ],
+      "saves": "app/saves",
+      "notes": "WingVIn is PengVIn for Windows, by maxwell_wingvin, for AMD Radeon RX 6000, 7000 and 9000 cards with Resizable BAR. NVIDIA cards are not supported. F3 shows the frame rate. The numbers come from 29 PortWatch testers.",
+      "links": [
+        {
+          "label": "WingVIn releases",
+          "url": "https://git.gtahub.st/wingvindev/WingVIn/releases"
+        },
+        {
+          "label": "WingVIn help server",
+          "url": "https://fluxer.gg/ZAzdg4Gb"
+        }
+      ],
+      "notice": {
+        "title": "AMD cards only",
+        "text": "WingVIn needs a Radeon RX 6000, 7000 or 9000 card with Resizable BAR (Smart Access Memory) switched on in the BIOS. The first start prepares every shader, which takes a few minutes.",
+        "url": "https://git.gtahub.st/wingvindev/WingVIn#readme",
+        "link": "WingVIn requirements"
+      }
+    }
   }
 ]

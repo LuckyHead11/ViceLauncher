@@ -217,6 +217,7 @@ Vodka Continued 以及你安装过的所有移植版，因此会有变化。最�
 | Larpcity AMD | AMD | 不支持 | 带有 AMD 修复、FSR 帧生成和 Anti-Lag 2 的 Larpcity。 |
 | larp-more-better | NVIDIA、AMD | Proton | 支持 DLSS、FSR 和 XeSS、帧生成、硬件配置，并带有 F10 菜单。 |
 | PengVIn | AMD | 原生 | 仅限 Linux，面向 Radeon RDNA 2、3 和 4 显卡，从源代码构建。 |
+| WingVIn | AMD | 不支持 | PengVIn 的 Windows 版本，支持开启 Resizable BAR 的 Radeon RX 6000、7000 和 9000 显卡。 |
 | SHADDER | NVIDIA、AMD、Intel | Proton | 面向 6 GB 及以上显存的显卡，支持 DLSS、XeSS、FSR 和帧生成。 |
 | Suspect | NVIDIA | Proton | VIctory 系列的移植版，下载包内含所有升频技术，F9 显示帧率，F10 打开设置。 |
 | Tequila | NVIDIA | Proton | VODKA 系列的移植版，带有自己的启动器和均衡的着色器准备方式。 |

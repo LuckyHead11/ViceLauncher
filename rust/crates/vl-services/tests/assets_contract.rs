@@ -40,7 +40,7 @@ fn discovery_from_dev_tree_loads_canonical_catalogue() {
     assert_eq!(catalog.recipes.len(), recipe_files);
     assert_eq!(
         catalog.runners.len(),
-        16 + if cfg!(target_os = "macos") { 3 } else { 0 }
+        17 + if cfg!(target_os = "macos") { 3 } else { 0 }
     );
     assert!(
         catalog

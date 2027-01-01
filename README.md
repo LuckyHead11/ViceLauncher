@@ -233,6 +233,7 @@ top ten, plus Coroq, VODKA and Vodka Continued and every port you installed, so 
 | Larpcity AMD | AMD | No | Larpcity with the AMD fixes, FSR frame generation and Anti-Lag 2. |
 | larp-more-better | NVIDIA, AMD | Proton | DLSS, FSR and XeSS, frame generation, hardware profiles and an F10 menu. |
 | PengVIn | AMD | Native | A Linux-only port for Radeon RDNA 2, 3 and 4 cards, built from source. |
+| WingVIn | AMD | No | A Windows port of PengVIn for Radeon RX 6000, 7000 and 9000 cards with Resizable BAR. |
 | SHADDER | NVIDIA, AMD, Intel | Proton | For cards with 6 GB and up, with DLSS, XeSS, FSR and frame generation. |
 | Suspect | NVIDIA | Proton | A port in the VIctory line with every upscaler in the download, a frame rate display on F9 and settings on F10. |
 | Tequila | NVIDIA | Proton | A port in the VODKA line with its own launcher and balanced shader preparation. |

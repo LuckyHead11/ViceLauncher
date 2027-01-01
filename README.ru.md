@@ -202,6 +202,7 @@ ViceLauncher 3 написан заново с нуля на [Rust](https://www.r
 | Larpcity AMD | AMD | Нет | Larpcity с исправлениями для AMD, генерацией кадров FSR и Anti-Lag 2. |
 | larp-more-better | NVIDIA, AMD | Proton | DLSS, FSR и XeSS, генерация кадров, профили оборудования и меню на F10. |
 | PengVIn | AMD | Родной | Порт только для Linux и карт Radeon RDNA 2, 3 и 4, собирается из исходников. |
+| WingVIn | AMD | Нет | Версия PengVIn для Windows, для карт Radeon RX 6000, 7000 и 9000 с Resizable BAR. |
 | SHADDER | NVIDIA, AMD, Intel | Proton | Для карт от 6 ГБ, с DLSS, XeSS, FSR и генерацией кадров. |
 | Suspect | NVIDIA | Proton | Порт из линии VIctory со всеми апскейлерами в загрузке, частотой кадров на F9 и настройками на F10. |
 | Tequila | NVIDIA | Proton | Порт из линии VODKA со своим лаунчером и сбалансированной подготовкой шейдеров. |

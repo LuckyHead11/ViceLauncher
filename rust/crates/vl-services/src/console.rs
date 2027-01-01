@@ -1336,6 +1336,9 @@ static VICTORY_RE: LazyLock<Regex> = LazyLock::new(|| {
 static LARP_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)(?P<fps>[\d.]+)\s*fps,\s*(?P<ms>[\d.]+)\s*ms/frame").expect("larp regex")
 });
+static WINGVIN_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"speed: (?P<fps>[\d.]+) fps, 1% low (?P<low1>[\d.]+)").expect("wingvin regex")
+});
 static TITLE_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)(?P<fps>\d+(?:[.,]\d+)?)\s*fps[\s,]+(?P<ms>\d+(?:[.,]\d+)?)\s*ms/frame")
         .expect("title regex")
@@ -1396,6 +1399,21 @@ fn parse_line(raw: &str, at: f64) -> Option<FrameSample> {
             low1,
             generated: 0.0,
             frames,
+        });
+    }
+    if let Some(caps) = WINGVIN_RE.captures(&line) {
+        let real = |key: &str| {
+            caps.name(key)
+                .and_then(|m| parse_num(m.as_str()))
+                .filter(|fps| *fps > 0.0 && *fps <= MAX_TRACKED_FPS)
+        };
+        return Some(FrameSample {
+            at,
+            fps: real("fps")?,
+            low5: None,
+            low1: real("low1"),
+            generated: 0.0,
+            frames: 0,
         });
     }
     let caps = LARP_RE.captures(&line)?;
@@ -1646,6 +1664,13 @@ fn compute_stats(samples: &[FrameSample], seconds: f64, skip_seconds: f64) -> St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wingvin_speed_line_gives_the_frame_rate_and_the_low() {
+        let line = "INFO speed: 39.4 fps, 1% low 30.1, frames 25.0 ms (slowest 1% 33.2)";
+        let sample = parse_line(line, 0.0).unwrap();
+        assert_eq!((sample.fps, sample.low1), (39.4, Some(30.1)));
+    }
 
     fn sample(at: f64, fps: f64) -> FrameSample {
         FrameSample {

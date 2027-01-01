@@ -202,6 +202,7 @@ O ViceLauncher sabe instalar, iniciar e configurar estes. A lista do launcher mo
 | Larpcity AMD | AMD | Não | Larpcity com as correções para AMD, geração de quadros FSR e Anti-Lag 2. |
 | larp-more-better | NVIDIA, AMD | Proton | DLSS, FSR e XeSS, geração de quadros, perfis de hardware e um menu no F10. |
 | PengVIn | AMD | Nativo | Um port só para Linux e placas Radeon RDNA 2, 3 e 4, compilado do código-fonte. |
+| WingVIn | AMD | Não | A versão do PengVIn para Windows, para placas Radeon RX 6000, 7000 e 9000 com Resizable BAR. |
 | SHADDER | NVIDIA, AMD, Intel | Proton | Para placas de 6 GB ou mais, com DLSS, XeSS, FSR e geração de quadros. |
 | Suspect | NVIDIA | Proton | Um port da linha do VIctory com todos os upscalers no download, taxa de quadros no F9 e ajustes no F10. |
 | Tequila | NVIDIA | Proton | Um port da linha do VODKA com launcher próprio e preparação equilibrada de shaders. |
