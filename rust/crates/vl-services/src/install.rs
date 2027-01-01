@@ -6446,6 +6446,7 @@ fn fetch_suspect_native(
 
 /// The last line of `suspect-native run <game> --prepare`:
 /// `prepared <all, first or part> <pipelines looked at> <still missing>`.
+#[cfg(any(windows, test))]
 fn prepared_message(line: &str) -> Option<String> {
     let mut words = line.strip_prefix("prepared ")?.split_whitespace();
     let how = words.next()?;
