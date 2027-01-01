@@ -2352,6 +2352,11 @@ fn page_advanced(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) 
     } else {
         "Off. The launcher shares GitHub's 60 requests an hour with everyone behind the same router, carrier or VPN, and installs stop with a limit error once that is used up."
     };
+    let storage_note = if vl_platform::secret::PROTECTS_AT_REST {
+        "Create one at github.com/settings/tokens (classic, with no scopes ticked). The token is kept encrypted in settings.json for this account, is sent only to api.github.com, and is hidden from logs and reports."
+    } else {
+        "Create one at github.com/settings/tokens (classic, with no scopes ticked). The token is kept in settings.json on this PC as plain text, is sent only to api.github.com, and is hidden from logs and reports."
+    };
     let token = card(p)
         .child(card_title("GitHub token", p))
         .child(div().h(px(4.0)))
@@ -2416,10 +2421,10 @@ fn page_advanced(app: &LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>) 
                 .child(help(token_hint, p)),
         )
         .child(
-            div().ml(px(24.0)).mt(px(4.0)).child(help(
-                "Create one at github.com/settings/tokens (classic, with no scopes ticked). The token is kept in settings.json on this PC as plain text, is sent only to api.github.com, and is hidden from logs and reports.",
-                p,
-            )),
+            div()
+                .ml(px(24.0))
+                .mt(px(4.0))
+                .child(help(storage_note, p)),
         );
 
     let mcp = card(p)

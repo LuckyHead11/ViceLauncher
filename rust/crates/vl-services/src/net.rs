@@ -34,13 +34,67 @@ fn github_token_slot() -> &'static Mutex<Option<String>> {
     GITHUB_TOKEN.get_or_init(|| Mutex::new(None))
 }
 
-/// The token saved in Settings, trimmed; None when the field is empty.
+/// The token saved in Settings, trimmed and opened when it is sealed; None when the field is
+/// empty or the sealed value cannot be opened for this account.
 pub fn github_token(settings: &Settings) -> Option<String> {
-    settings
+    let stored = settings
         .string("githubToken")
         .map(str::trim)
-        .filter(|token| !token.is_empty())
+        .filter(|text| !text.is_empty())?;
+    let token = vl_platform::secret::unprotect(stored)?;
+    let token = token.trim();
+    (!token.is_empty()).then(|| token.to_owned())
+}
+
+/// The value to keep in settings.json for a token: sealed with the OS key when it can be, as
+/// typed otherwise. An empty token removes the setting.
+pub fn github_token_value(token: &str) -> Value {
+    let token = token.trim();
+    if token.is_empty() {
+        return Value::Null;
+    }
+    match vl_platform::secret::protect(token) {
+        Some(sealed) => Value::String(sealed),
+        None => Value::String(token.to_owned()),
+    }
+}
+
+/// Seals a token that an older build saved as plain text, once. Returns the settings as saved,
+/// or None when there is nothing to do.
+pub fn protect_saved_github_token(root: &Path, settings: &Settings) -> Option<Settings> {
+    let stored = settings.string("githubToken")?.trim();
+    if stored.is_empty() || vl_platform::secret::is_protected(stored) {
+        return None;
+    }
+    let sealed = vl_platform::secret::protect(stored)?;
+    let saved = store::set_setting(root, "githubToken", Value::String(sealed)).ok()?;
+    // Saving moves the old file into settings.json.bak, which then still holds the plain token.
+    seal_backup_token(root);
+    Some(saved)
+}
+
+/// Seals the token in `settings.json.bak` as well, or leaves the file alone when nothing is there.
+fn seal_backup_token(root: &Path) {
+    let backup = store::settings_path(root).with_extension("json.bak");
+    let Ok(raw) = fs::read_to_string(&backup) else {
+        return;
+    };
+    let Ok(mut copy) = Settings::parse(&raw) else {
+        return;
+    };
+    let Some(stored) = copy
+        .string("githubToken")
+        .map(str::trim)
+        .filter(|text| !text.is_empty() && !vl_platform::secret::is_protected(text))
         .map(str::to_owned)
+    else {
+        return;
+    };
+    let Some(sealed) = vl_platform::secret::protect(&stored) else {
+        return;
+    };
+    copy.set("githubToken", Value::String(sealed));
+    let _ = fs::write(&backup, copy.to_json_pretty());
 }
 
 /// Keeps the saved token for requests that get no settings at hand.
@@ -874,6 +928,60 @@ mod tests {
         let blank = Settings::parse(r#"{"githubToken": "   "}"#).unwrap();
         assert_eq!(github_token(&blank), None);
         assert_eq!(github_token(&Settings::empty()), None);
+    }
+
+    #[test]
+    fn saved_token_is_sealed_when_the_os_can() {
+        let root = temp_dir("token-seal");
+        let plain = "ghp_plainToken123";
+        let legacy = Settings::parse(r#"{"githubToken": "ghp_plainToken123"}"#).unwrap();
+        // Plain text from older builds still reads as the token itself.
+        assert_eq!(github_token(&legacy).as_deref(), Some(plain));
+
+        let value = github_token_value(plain);
+        let raw = value.as_str().unwrap_or_default().to_owned();
+        if !vl_platform::secret::PROTECTS_AT_REST {
+            assert_eq!(raw, plain);
+            assert!(protect_saved_github_token(&root, &legacy).is_none());
+            let _ = fs::remove_dir_all(root);
+            return;
+        }
+        assert!(raw.starts_with(vl_platform::secret::PREFIX), "{raw}");
+        assert!(!raw.contains("plainToken"), "{raw}");
+        assert!(!raw.contains(plain), "{raw}");
+        let mut sealed = Settings::parse("{}").unwrap();
+        sealed.set("githubToken", value);
+        assert_eq!(github_token(&sealed).as_deref(), Some(plain));
+
+        // A plain token left by an older build is sealed once, and still reads.
+        store::set_setting(&root, "githubToken", serde_json::json!(plain)).unwrap();
+        let loaded = store::load_settings(&root);
+        let migrated = protect_saved_github_token(&root, &loaded).expect("plain text is sealed");
+        let stored = migrated.string("githubToken").unwrap().to_owned();
+        assert!(vl_platform::secret::is_protected(&stored), "{stored}");
+        assert!(!stored.contains(plain), "{stored}");
+        assert_eq!(github_token(&migrated).as_deref(), Some(plain));
+        let from_disk = store::load_settings(&root);
+        assert_eq!(github_token(&from_disk).as_deref(), Some(plain));
+        // The backup that saving left behind is sealed too, not still plain text.
+        let backup = store::settings_path(&root).with_extension("json.bak");
+        let backup_text = fs::read_to_string(&backup).unwrap_or_default();
+        assert!(!backup_text.contains(plain), "{backup_text}");
+        assert!(
+            backup_text.contains(vl_platform::secret::PREFIX),
+            "{backup_text}"
+        );
+        assert!(
+            protect_saved_github_token(&root, &from_disk).is_none(),
+            "already sealed"
+        );
+
+        // A sealed value that cannot be opened here (another account or PC) is no token.
+        let foreign = Settings::parse(r#"{"githubToken": "v1:00112233"}"#).unwrap();
+        assert_eq!(github_token(&foreign), None);
+        // An empty token removes the setting.
+        assert_eq!(github_token_value("   "), Value::Null);
+        let _ = fs::remove_dir_all(root);
     }
 
     #[test]

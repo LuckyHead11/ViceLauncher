@@ -2469,7 +2469,8 @@
     "Paste a GitHub personal access token. No scopes are needed: it only signs the launcher's public GitHub API reads. Leave the field empty and save to remove the saved token.": "粘贴 GitHub 个人访问令牌。无需勾选任何权限：它仅用于签名启动器对 GitHub 公开 API 的读取请求。留空并保存即可移除已保存的令牌。",
     "Open GitHub token page": "打开 GitHub 令牌页面",
     "Opened github.com/settings/tokens in your browser": "已在浏览器中打开 github.com/settings/tokens",
-    "Could not open the browser": "无法打开浏览器"
+    "Could not open the browser": "无法打开浏览器",
+    "Create one at github.com/settings/tokens (classic, with no scopes ticked). The token is kept encrypted in settings.json for this account, is sent only to api.github.com, and is hidden from logs and reports.": "可在 github.com/settings/tokens 创建（经典令牌，不勾选任何权限范围）。令牌会加密保存在 settings.json 中，仅当前账号可读；只会发送给 api.github.com，并会从日志和报告中隐藏。"
   },
   "palette": {
     "Dark": "深色",

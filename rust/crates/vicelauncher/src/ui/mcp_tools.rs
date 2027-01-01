@@ -628,12 +628,23 @@ impl LauncherApp {
             "get_settings" => dump(&self.mcp_settings_doc()),
             "set_setting" => {
                 let key = text_arg(arguments, "key");
-                let (stored, value) = parse_setting(&key, &text_arg(arguments, "value"))?;
+                let (stored, mut value) = parse_setting(&key, &text_arg(arguments, "value"))?;
+                let secret = stored == "githubToken";
+                if secret {
+                    // The token is sealed before it reaches settings.json, and never echoed back.
+                    value =
+                        vl_services::net::github_token_value(value.as_str().unwrap_or_default());
+                }
                 self.set_setting(stored, value.clone(), cx);
                 if self.snapshot.settings.raw(stored).unwrap_or(&Value::Null) != &value {
                     return Err("The setting could not be saved.".to_owned());
                 }
-                dump(&json!({"ok": true, "key": key, "value": value}))
+                let shown = if secret && !value.is_null() {
+                    json!("(saved)")
+                } else {
+                    value
+                };
+                dump(&json!({"ok": true, "key": key, "value": shown}))
             }
             other => Err(format!("Unknown tool: {other}")),
         }

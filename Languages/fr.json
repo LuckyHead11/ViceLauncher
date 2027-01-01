@@ -2469,7 +2469,8 @@
     "Paste a GitHub personal access token. No scopes are needed: it only signs the launcher's public GitHub API reads. Leave the field empty and save to remove the saved token.": "Collez un jeton d'accès personnel GitHub. Aucune autorisation n'est nécessaire : il signe seulement les lectures publiques de l'API GitHub du lanceur. Laissez le champ vide et enregistrez pour supprimer le jeton enregistré.",
     "Open GitHub token page": "Ouvrir la page des jetons GitHub",
     "Opened github.com/settings/tokens in your browser": "github.com/settings/tokens ouvert dans le navigateur",
-    "Could not open the browser": "Impossible d'ouvrir le navigateur"
+    "Could not open the browser": "Impossible d'ouvrir le navigateur",
+    "Create one at github.com/settings/tokens (classic, with no scopes ticked). The token is kept encrypted in settings.json for this account, is sent only to api.github.com, and is hidden from logs and reports.": "Créez-en un sur github.com/settings/tokens (classique, sans aucune autorisation cochée). Le jeton est conservé chiffré dans settings.json pour ce compte, n'est envoyé qu'à api.github.com et reste hors des journaux et des rapports."
   },
   "palette": {
     "Dark": "Sombre",

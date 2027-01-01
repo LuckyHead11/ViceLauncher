@@ -1396,6 +1396,12 @@ impl LauncherApp {
     pub fn reload_settings(&mut self) {
         let root = self.snapshot.local_root.clone();
         self.snapshot.settings = vl_services::store::load_settings(&root);
+        // A token an older build stored as plain text is sealed on first load.
+        if let Some(sealed) =
+            vl_services::net::protect_saved_github_token(&root, &self.snapshot.settings)
+        {
+            self.snapshot.settings = sealed;
+        }
         self.snapshot.settings_error = None;
         self.shell.theme_pref = {
             let theme = self.snapshot.settings.theme().trim();
@@ -5447,8 +5453,12 @@ impl LauncherApp {
                     cx,
                     move |_| {
                         let info = vl_services::net::check_github_token(&token, &settings)?;
-                        vl_services::store::set_setting(&root, "githubToken", Value::String(token))
-                            .map_err(|error| error.to_string())?;
+                        vl_services::store::set_setting(
+                            &root,
+                            "githubToken",
+                            vl_services::net::github_token_value(&token),
+                        )
+                        .map_err(|error| error.to_string())?;
                         Ok(format!(
                             "GitHub token saved. {} of {} requests left this hour.",
                             info.remaining, info.limit
