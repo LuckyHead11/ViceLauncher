@@ -160,7 +160,7 @@
     "People in a port, over the last four weeks.": "Люди в портах за последние четыре недели.",
     "Every port": "Все порты",
     "Busiest first, for the time shown above.": "Сначала самые популярные за показанный выше период.",
-    "A point is written every fifteen minutes and kept for a month. When the board itself was offline the line is joined across the gap, and pointing at it says “Not recorded”.": "Точка пишется каждые пятнадцать минут и хранится месяц. Если сам Vice Board был недоступен, линия соединяет разрыв, а при наведении видно «Не записано»."
+    "A point is written every five minutes and kept for a month. When the board itself was offline the line is joined across the gap, and pointing at it says “Not recorded” or “No play counts”.": "????? ???????????? ?????? ???? ????? ? ???????? ?????. ????? ?????? ???? ??????????, ????? ??????????? ????? ???????, ? ??? ????????? ???????????? «?? ????????» ??? «??? ?????? ?? ???????»."
   },
   "index": {
     "ViceLauncher: play the community ports": "ViceLauncher: играйте в порты сообщества",
@@ -349,9 +349,9 @@
     "Only the frames you ticked in the share window, as JPEG, with how far into the session each was taken. No file path, folder or save is included.": "Только снимки, отмеченные вами в окне, в JPEG, с указанием момента сеанса. Без путей к файлам, папок и сохранений.",
     "The exact request": "Точный запрос",
     "On the first start, before any sharing choice, one minimal heartbeat counts the launcher:": "При первом запуске, до выбора об отправке данных, один минимальный сигнал считает лаунчер:",
-    "POST /api/heartbeat Content-Type: application/json {\"install\":\"7f3c1a9e-2b44-4f0a-9d55-1c0b2f7a8e31\",\"version\":\"3.1.4\",\"os\":\"linux\"}": "POST /api/heartbeat Content-Type: application/json {\"install\":\"7f3c1a9e-2b44-4f0a-9d55-1c0b2f7a8e31\",\"version\":\"3.1.4\",\"os\":\"linux\"}",
+    "POST /api/heartbeat Content-Type: application/json {\"install\":\"7f3c1a9e-2b44-4f0a-9d55-1c0b2f7a8e31\",\"version\":\"3.1.5\",\"os\":\"linux\"}": "POST /api/heartbeat Content-Type: application/json {\"install\":\"7f3c1a9e-2b44-4f0a-9d55-1c0b2f7a8e31\",\"version\":\"3.1.5\",\"os\":\"linux\"}",
     "Nothing else is in that startup ping. While sharing is on, the regular heartbeat looks like this:": "Больше в этом сигнале ничего нет. При включённой отправке обычный сигнал выглядит так:",
-    "POST /api/heartbeat Content-Type: application/json {\"install\":\"7f3c1a9e-2b44-4f0a-9d55-1c0b2f7a8e31\",\"version\":\"3.1.4\", \"os\":\"linux\",\"deck\":true,\"distro\":\"SteamOS\",\"cpu\":\"AMD Custom APU 0405\",\"ram_gb\":16, \"pc_gpu\":\"AMD Radeon Graphics\",\"port\":\"darner\",\"name\":\"Darner\",\"gpu\":\"NVIDIA\", \"playtime\":5400,\"run_seconds\":1800}": "POST /api/heartbeat Content-Type: application/json {\"install\":\"7f3c1a9e-2b44-4f0a-9d55-1c0b2f7a8e31\",\"version\":\"3.1.4\", \"os\":\"linux\",\"deck\":true,\"distro\":\"SteamOS\",\"cpu\":\"AMD Custom APU 0405\",\"ram_gb\":16, \"pc_gpu\":\"AMD Radeon Graphics\",\"port\":\"darner\",\"name\":\"Darner\",\"gpu\":\"NVIDIA\", \"playtime\":5400,\"run_seconds\":1800}",
+    "POST /api/heartbeat Content-Type: application/json {\"install\":\"7f3c1a9e-2b44-4f0a-9d55-1c0b2f7a8e31\",\"version\":\"3.1.5\", \"os\":\"linux\",\"deck\":true,\"distro\":\"SteamOS\",\"cpu\":\"AMD Custom APU 0405\",\"ram_gb\":16, \"pc_gpu\":\"AMD Radeon Graphics\",\"port\":\"darner\",\"name\":\"Darner\",\"gpu\":\"NVIDIA\", \"playtime\":5400,\"run_seconds\":1800}": "POST /api/heartbeat Content-Type: application/json {\"install\":\"7f3c1a9e-2b44-4f0a-9d55-1c0b2f7a8e31\",\"version\":\"3.1.5\", \"os\":\"linux\",\"deck\":true,\"distro\":\"SteamOS\",\"cpu\":\"AMD Custom APU 0405\",\"ram_gb\":16, \"pc_gpu\":\"AMD Radeon Graphics\",\"port\":\"darner\",\"name\":\"Darner\",\"gpu\":\"NVIDIA\", \"playtime\":5400,\"run_seconds\":1800}",
     "What is never sent": "Что никогда не отправляется",
     "Your name, account, email, or anything you signed in with — there is nothing to sign in with.": "Ваше имя, учётная запись, почта или данные для входа: входа здесь просто нет.",
     "Your game folder, your saves, your ports' logs, your settings, your list of installed ports.": "Папка игры, сохранения, журналы портов, настройки и список установленных портов.",
@@ -678,7 +678,9 @@
     "{0} report": "{0} отчёт",
     "{0} reports": "отчётов: {0}",
     "yesterday": "вчера",
-    "{0} h {1} min": "{0} ч {1} мин"
+    "{0} h {1} min": "{0} ч {1} мин",
+    "No play counts": "??? ?????? ?? ???????",
+    "The board did not record who was in a port at this time.": "?????? ?? ????????, ??? ? ??? ????? ??? ? ?????."
   },
   "missing.js": {
     "Nobody is in a port this minute.": "Прямо сейчас в портах никого."

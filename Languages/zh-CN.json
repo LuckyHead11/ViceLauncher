@@ -838,7 +838,6 @@
     "The site that hosts this port reported a legal restriction, so the file cannot be fetched from there. Nothing on this PC is at fault, and retrying the same address will not help.": "托管该移植版的网站报告了法律限制，因此无法从该处获取文件。这并非本机的问题，重试同一地址也无济于事。",
     "rate limit": "rate limit",
     "GitHub allows a limited number of requests per hour from one connection. The install stopped before anything was placed.": "GitHub 限制了单个连接每小时的请求次数。安装在写入任何文件前已停止。",
-    "Wait until the limit resets - usually within an hour - then press Retry install.": "请等待限制重置（通常在一小时内），然后点击“重试安装”。",
     "Something between this PC and GitHub ended or rewrote the TLS handshake: an antivirus that inspects HTTPS, a corporate proxy, or a VPN.": "本机与 GitHub 之间的某个环节终止或改写了 TLS 握手，例如检查 HTTPS 的杀毒软件、公司代理或 VPN。",
     "Allow github.com in that tool, or turn off HTTPS scanning for it, then press Retry install.": "请在该工具中放行 github.com 或关闭对其的 HTTPS 扫描，然后点击“重试安装”。",
     "did not match": "did not match",
@@ -2709,7 +2708,8 @@
     "Switch theme": "切换主题",
     "Ports, settings, themes and actions": "移植版、设置、主题和操作",
     "Nothing matches. Try a port's name, or a word such as theme or folder.": "没有匹配项。请尝试输入移植版名称，或主题、文件夹等关键词。",
-    "Up and Down to choose  ·  Enter to open  ·  Esc to close": "上下键选择  ·  Enter 打开  ·  Esc 关闭"
+    "Up and Down to choose  ·  Enter to open  ·  Esc to close": "上下键选择  ·  Enter 打开  ·  Esc 关闭",
+    "api rate limit 5000 requests hour": "api ???? 5000 ?? ??"
   },
   "review": {
     "Broken": "无法运行",
@@ -3907,7 +3907,10 @@
     "Suspect Native says nothing.": "Suspect Native 没有任何输出。",
     "Stopped. The shaders made so far are kept.": "已停止。已生成的着色器会保留。",
     "The shaders could not be prepared: {reason}": "无法准备着色器：{reason}",
-    "Suspect Native ended before the shaders were ready ({}).": "Suspect Native 在着色器就绪前就结束了（{}）。"
+    "Suspect Native ended before the shaders were ready ({}).": "Suspect Native 在着色器就绪前就结束了（{}）。",
+    "Ini": "Ini",
+    "Game language set to {language}.": "??????? {language}?",
+    "Could not set the game language: {error}": "?????????{error}"
   },
   "layout": {
     "Play button": "游玩按钮",
@@ -4171,7 +4174,8 @@
     "Paste a GitHub token first.": "请先粘贴 GitHub 令牌。",
     "That does not look like a GitHub token: it has no spaces.": "这看起来不是 GitHub 令牌：令牌中不含空格。",
     "GitHub rejected the token (401 Bad credentials). Check that it was copied whole and has not expired.": "GitHub 拒绝了这个令牌（401 凭据无效）。请确认已完整复制且尚未过期。",
-    "GitHub rejected the saved token (401 Bad credentials). Save a new token in Settings, Advanced, or clear it to go back to anonymous requests.": "GitHub 拒绝了已保存的令牌（401 凭据无效）。请在设置 → 高级中保存新的令牌，或清空它以恢复匿名请求。"
+    "GitHub rejected the saved token (401 Bad credentials). Save a new token in Settings, Advanced, or clear it to go back to anonymous requests.": "GitHub 拒绝了已保存的令牌（401 凭据无效）。请在设置 → 高级中保存新的令牌，或清空它以恢复匿名请求。",
+    "Bearer {token}": "Bearer {token}"
   },
   "online": {
     "Join installs FasterMP into your port, starts it and connects you when the world has loaded.": "“加入”会把 FasterMP 安装到你的移植版、启动它，并在世界加载完成后为你连接。",
@@ -4646,7 +4650,11 @@
     "Display mode": "显示模式",
     "Shader precompile": "着色器预编译",
     "Memory tuning": "内存调优",
-    "Low-memory preset": "低内存预设"
+    "Low-memory preset": "低内存预设",
+    "Upscaling quality": "????",
+    "FPS limit": "????",
+    "Frame Generation": "???",
+    "NVIDIA Reflex": "NVIDIA Reflex"
   },
   "option_sync": {
     "Before the last copy": "上次复制之前",
@@ -4842,7 +4850,10 @@
     "That archive has a file outside its folders.": "该压缩包中包含超出目录范围的文件。",
     "Could not extract {}: {error}": "无法解压 {}：{error}",
     "Could not copy {}: {error}": "无法复制 {}：{error}",
-    "Could not write {}: {error}": "无法写入 {}：{error}"
+    "Could not write {}: {error}": "无法写入 {}：{error}",
+    "Save Game Data": "Save Game Data",
+    "No compatible save containers were found to convert for CNF 2.0.": "??????? CNF 2.0 ????????",
+    "No compatible save containers were found to convert.": "??????????????"
   },
   "score": {
     "UNKNOWN": "UNKNOWN",
@@ -4949,7 +4960,8 @@
     "{name} is no longer in your Steam library": "{name} 已从你的 Steam 库移除"
   },
   "store": {
-    "Tells the game which bought extras this copy has. Pick only what you own.": "用于告知游戏此副本包含哪些已购买的额外内容。请仅勾选你拥有的项目。"
+    "Tells the game which bought extras this copy has. Pick only what you own.": "用于告知游戏此副本包含哪些已购买的额外内容。请仅勾选你拥有的项目。",
+    "Language of the game's text and menus. By default it follows the language already set in the game; pick another here to change it, and the launcher writes it into the save profile before each start. Type Other to use another short language code the game knows.": "???????????????????????????????????????????????????????????????????????????????"
   },
   "truekeys": {
     "JF PC Native Controls handles the keyboard and mouse.": "由 JF PC Native Controls 负责键盘和鼠标控制。",
@@ -5116,5 +5128,8 @@
   },
   "settings": {
     "expected a JSON object": "应为 JSON 对象"
+  },
+  "save_progress": {
+    "Save Game Header": "Save Game Header"
   }
 }

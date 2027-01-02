@@ -197,6 +197,7 @@ O ViceLauncher sabe instalar, iniciar e configurar estes. A lista do launcher mo
 | Port | Placas de vídeo | Linux | O que é |
 | --- | --- | --- | --- |
 | AMER | NVIDIA, AMD | Proton | Um fork do LarpCity para placas de 6 ou 8 GB, com versões separadas para placas sem ray tracing. |
+| CNF 2.0 | NVIDIA, AMD | Proton | Uma nova reescrita D3D12 do port Larpcity, com FSR 4, DLSS, gera??o de quadros e interface s? para controle. |
 | Coroq | NVIDIA, AMD, Intel | Proton | Um port que nasceu do Kelvaroq. O ViceLauncher inicia o motor dele diretamente. |
 | Darner | NVIDIA | Proton | A versão NVIDIA do VIctory como programa próprio, com ajustes no F1 e dados no F3. |
 | Larpcity AMD | AMD | Não | Larpcity com as correções para AMD, geração de quadros FSR e Anti-Lag 2. |

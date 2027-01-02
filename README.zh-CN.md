@@ -212,6 +212,7 @@ Vodka Continued 以及你安装过的所有移植版，因此会有变化。最�
 | 移植版 | 显卡 | Linux | 简介 |
 | --- | --- | --- | --- |
 | AMER | NVIDIA、AMD | Proton | LarpCity 的分支，面向 6 或 8 GB 显存的显卡，并为不支持光线追踪的显卡提供单独构建。 |
+| CNF 2.0 | NVIDIA?AMD | Proton | Larpcity ?????? D3D12 ????? FSR 4?DLSS?????????????? |
 | Coroq | NVIDIA、AMD、Intel | Proton | 由 Kelvaroq 发展而来的移植版。ViceLauncher 会直接启动它的引擎。 |
 | Darner | NVIDIA | Proton | VIctory 的 NVIDIA 构建的独立程序，F1 打开设置，F3 显示统计。 |
 | Larpcity AMD | AMD | 不支持 | 带有 AMD 修复、FSR 帧生成和 Anti-Lag 2 的 Larpcity。 |

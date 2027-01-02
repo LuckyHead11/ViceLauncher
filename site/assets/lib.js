@@ -454,14 +454,18 @@ const VB = (() => {
         }
       }
       let free = 0;
-      for (const mark of o.marks || []) {
+      const markers = [
+        ...(o.marks || []).map((mark) => ({ at: mark.at, label: mark.label, gap: false })),
+        ...(o.placeholders || []).map((gap) => ({ at: gap.at, label: gap.label, gap: true })),
+      ].sort((a, b) => a.at - b.at);
+      for (const mark of markers) {
         if (mark.at < from || mark.at > to) continue;
         const x = X(mark.at), half = mark.label.length * 3.5 + 3;
-        art.append(svg("line", { x1: x, x2: x, y1: pad.t - 6, y2: h - pad.b, class: "mark" }));
+        art.append(svg("line", { x1: x, x2: x, y1: pad.t - 6, y2: h - pad.b, class: mark.gap ? "gap-mark" : "mark" }));
         const middle = Math.min(x, w - half);
         if (middle - half < free) continue;
         free = middle + half;
-        art.append(svg("text", { x: middle, y: 14, "text-anchor": "middle", class: "mark-name" }, mark.label));
+        art.append(svg("text", { x: middle, y: 14, "text-anchor": "middle", class: mark.gap ? "gap-name" : "mark-name" }, mark.label));
       }
       const plot = svg("g", { "clip-path": `url(#${id}k)` });
       all.forEach((s, k) => {
@@ -507,6 +511,8 @@ const VB = (() => {
         rows.push(tipLine(s.colour, s.name, n(s.values[i], o.digits) + o.unit));
       }
       if (!any) rows.push(el("span", "tip-line", "Not recorded"));
+      for (const gap of o.placeholders || [])
+        if (gap.at === times[i]) rows.push(el("span", "tip-line", gap.text));
       for (const mark of o.marks || [])
         if (mark.at >= geo.from && mark.at <= geo.to && Math.abs(geo.X(mark.at) - x) < 7) rows.push(el("span", "tip-line", `ViceLauncher ${mark.label} came out`));
       tipAt(tip, x, geo.w, rows);

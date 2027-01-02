@@ -38,6 +38,7 @@
     "Downloading ViceLauncher update": "Downloading ViceLauncher update",
     "Downloading the legacy version": "Downloading the legacy version",
     "Review": "Review",
+    "GitHub token": "GitHub token",
     "Driver setup": "Driver setup",
     "GitHub limit reached": "GitHub limit reached",
     "Could not check for an update": "Could not check for an update",
@@ -280,6 +281,10 @@
     "That address is not supported": "That address is not supported",
     "Use http://host:port (for example http://127.0.0.1:8080). One HTTP proxy carries HTTPS sites too.": "Use http://host:port (for example http://127.0.0.1:8080). One HTTP proxy carries HTTPS sites too.",
     "Proxy address saved": "Proxy address saved",
+    "GitHub token removed": "GitHub token removed",
+    "Could not save the GitHub token": "Could not save the GitHub token",
+    "Checking GitHub token": "Checking GitHub token",
+    "GitHub token saved. {} of {} requests left this hour.": "GitHub token saved. {} of {} requests left this hour.",
     "Screenshot interval saved": "Screenshot interval saved",
     "Use a positive number": "Use a positive number",
     "Enter the minutes between screenshots, for example 12 or 0.5.": "Enter the minutes between screenshots, for example 12 or 0.5.",
@@ -370,11 +375,7 @@
     "{} installed port": "{} installed port",
     "{} installed ports": "{} installed ports",
     "{} location": "{} location",
-    "{} locations": "{} locations",
-    "GitHub token removed": "GitHub token removed",
-    "Could not save the GitHub token": "Could not save the GitHub token",
-    "Checking GitHub token": "Checking GitHub token",
-    "GitHub token saved. {} of {} requests left this hour.": "GitHub token saved. {} of {} requests left this hour."
+    "{} locations": "{} locations"
   },
   "app": {
     "VICE": "VICE",
@@ -837,8 +838,9 @@
     "Look at the port's page to see if others report the same. Only its author can say what the file does.": "Look at the port's page to see if others report the same. Only its author can say what the file does.",
     "The site that hosts this port reported a legal restriction, so the file cannot be fetched from there. Nothing on this PC is at fault, and retrying the same address will not help.": "The site that hosts this port reported a legal restriction, so the file cannot be fetched from there. Nothing on this PC is at fault, and retrying the same address will not help.",
     "rate limit": "rate limit",
+    "The saved GitHub token's 5,000 requests an hour are used up too. Wait until the limit resets, or save another token in Settings, Advanced, then press Retry install.": "The saved GitHub token's 5,000 requests an hour are used up too. Wait until the limit resets, or save another token in Settings, Advanced, then press Retry install.",
+    "Wait until the limit resets - usually within an hour - then press Retry install. A GitHub token in Settings, Advanced raises the limit to 5,000 requests an hour.": "Wait until the limit resets - usually within an hour - then press Retry install. A GitHub token in Settings, Advanced raises the limit to 5,000 requests an hour.",
     "GitHub allows a limited number of requests per hour from one connection. The install stopped before anything was placed.": "GitHub allows a limited number of requests per hour from one connection. The install stopped before anything was placed.",
-    "Wait until the limit resets - usually within an hour - then press Retry install.": "Wait until the limit resets - usually within an hour - then press Retry install.",
     "Something between this PC and GitHub ended or rewrote the TLS handshake: an antivirus that inspects HTTPS, a corporate proxy, or a VPN.": "Something between this PC and GitHub ended or rewrote the TLS handshake: an antivirus that inspects HTTPS, a corporate proxy, or a VPN.",
     "Allow github.com in that tool, or turn off HTTPS scanning for it, then press Retry install.": "Allow github.com in that tool, or turn off HTTPS scanning for it, then press Retry install.",
     "did not match": "did not match",
@@ -893,9 +895,7 @@
     "{} hour": "{} hour",
     "{} hours": "{} hours",
     "{} day": "{} day",
-    "{} days": "{} days",
-    "Wait until the limit resets - usually within an hour - then press Retry install. A GitHub token in Settings, Advanced raises the limit to 5,000 requests an hour.": "Wait until the limit resets - usually within an hour - then press Retry install. A GitHub token in Settings, Advanced raises the limit to 5,000 requests an hour.",
-    "The saved GitHub token's 5,000 requests an hour are used up too. Wait until the limit resets, or save another token in Settings, Advanced, then press Retry install.": "The saved GitHub token's 5,000 requests an hour are used up too. Wait until the limit resets, or save another token in Settings, Advanced, then press Retry install."
+    "{} days": "{} days"
   },
   "find_ports": {
     "Choose the Americas Launcher folder": "Choose the Americas Launcher folder",
@@ -1041,6 +1041,7 @@
     "{key} must be a full folder path.": "{key} must be a full folder path.",
     "A https:// proxy address is not supported. Use http://host:port.": "A https:// proxy address is not supported. Use http://host:port.",
     "That is not a proxy address. Use http://host:port.": "That is not a proxy address. Use http://host:port.",
+    "That does not look like a GitHub token. Send the token text with no spaces.": "That does not look like a GitHub token. Send the token text with no spaces.",
     "log_level must be normal, debug or trace.": "log_level must be normal, debug or trace.",
     "theme must be one of: {}.": "theme must be one of: {}.",
     "Unknown setting key: {key}": "Unknown setting key: {key}",
@@ -1090,8 +1091,7 @@
     "The setting could not be saved.": "The setting could not be saved.",
     "Unknown tool: {other}": "Unknown tool: {other}",
     "{} game file": "{} game file",
-    "{} game files": "{} game files",
-    "That does not look like a GitHub token. Send the token text with no spaces.": "That does not look like a GitHub token. Send the token text with no spaces."
+    "{} game files": "{} game files"
   },
   "mod_settings": {
     "Close the port first, so that the mod does not write over it.": "Close the port first, so that the mod does not write over it.",
@@ -2029,6 +2029,7 @@
     "★ Pinned": "★ Pinned",
     "☆ Pin to Play": "☆ Pin to Play",
     "Tools": "Tools",
+    "Save manager": "Save manager",
     "Open folder": "Open folder",
     "I have it already": "I have it already",
     "Pick the folder this port is in. It starts from there, and nothing is copied.": "Pick the folder this port is in. It starts from there, and nothing is copied.",
@@ -2039,7 +2040,6 @@
     "Keep in list": "Keep in list",
     "This port stays in your list on this PC, even when PortWatch removes it. Press to undo.": "This port stays in your list on this PC, even when PortWatch removes it. Press to undo.",
     "Keeps this port in your list on this PC for good, even when PortWatch removes it.": "Keeps this port in your list on this PC for good, even when PortWatch removes it.",
-    "Save manager": "Save manager",
     "Uninstall": "Uninstall",
     "Stop the port, or wait for its install, first.": "Stop the port, or wait for its install, first.",
     "Stop using this copy": "Stop using this copy",
@@ -2406,6 +2406,16 @@
     "Proxy address": "Proxy address",
     "Use http://host:port (an HTTP proxy carries HTTPS sites too). Credentials can be in the address: http://user:pass@host:port.": "Use http://host:port (an HTTP proxy carries HTTPS sites too). Credentials can be in the address: http://user:pass@host:port.",
     "Use http://host:port. One HTTP proxy carries HTTPS sites too. Credentials can be in the address: http://user:pass@host:port. Left off, the system proxy is used as before.": "Use http://host:port. One HTTP proxy carries HTTPS sites too. Credentials can be in the address: http://user:pass@host:port. Left off, the system proxy is used as before.",
+    "Saved · {}": "Saved · {}",
+    "On. Requests to api.github.com carry this token, so GitHub gives this PC 5,000 requests an hour instead of the 60 an hour its network address shares with everyone behind the same router, carrier or VPN.": "On. Requests to api.github.com carry this token, so GitHub gives this PC 5,000 requests an hour instead of the 60 an hour its network address shares with everyone behind the same router, carrier or VPN.",
+    "Off. The launcher shares GitHub's 60 requests an hour with everyone behind the same router, carrier or VPN, and installs stop with a limit error once that is used up.": "Off. The launcher shares GitHub's 60 requests an hour with everyone behind the same router, carrier or VPN, and installs stop with a limit error once that is used up.",
+    "Create one at github.com/settings/tokens (classic, with no scopes ticked). The token is kept encrypted in settings.json for this account, is sent only to api.github.com, and is hidden from logs and reports.": "Create one at github.com/settings/tokens (classic, with no scopes ticked). The token is kept encrypted in settings.json for this account, is sent only to api.github.com, and is hidden from logs and reports.",
+    "Create one at github.com/settings/tokens (classic, with no scopes ticked). The token is kept in settings.json on this PC as plain text, is sent only to api.github.com, and is hidden from logs and reports.": "Create one at github.com/settings/tokens (classic, with no scopes ticked). The token is kept in settings.json on this PC as plain text, is sent only to api.github.com, and is hidden from logs and reports.",
+    "Token": "Token",
+    "Paste a GitHub personal access token. No scopes are needed: it only signs the launcher's public GitHub API reads. Leave the field empty and save to remove the saved token.": "Paste a GitHub personal access token. No scopes are needed: it only signs the launcher's public GitHub API reads. Leave the field empty and save to remove the saved token.",
+    "Open GitHub token page": "Open GitHub token page",
+    "Opened github.com/settings/tokens in your browser": "Opened github.com/settings/tokens in your browser",
+    "Could not open the browser": "Could not open the browser",
     "MCP control (Claude, OpenCode)": "MCP control (Claude, OpenCode)",
     "Copy prompt": "Copy prompt",
     "MCP prompt copied (http://127.0.0.1:{port}/mcp)": "MCP prompt copied (http://127.0.0.1:{port}/mcp)",
@@ -2459,18 +2469,7 @@
     "PICK A LOOK": "PICK A LOOK",
     "No setting matches": "No setting matches",
     "Try another word, such as folder, theme or backup.": "Try another word, such as folder, theme or backup.",
-    "Settings that match what you typed.": "Settings that match what you typed.",
-    "GitHub token": "GitHub token",
-    "Token": "Token",
-    "Saved · {}": "Saved · {}",
-    "Off. The launcher shares GitHub's 60 requests an hour with everyone behind the same router, carrier or VPN, and installs stop with a limit error once that is used up.": "Off. The launcher shares GitHub's 60 requests an hour with everyone behind the same router, carrier or VPN, and installs stop with a limit error once that is used up.",
-    "On. Requests to api.github.com carry this token, so GitHub gives this PC 5,000 requests an hour instead of the 60 an hour its network address shares with everyone behind the same router, carrier or VPN.": "On. Requests to api.github.com carry this token, so GitHub gives this PC 5,000 requests an hour instead of the 60 an hour its network address shares with everyone behind the same router, carrier or VPN.",
-    "Create one at github.com/settings/tokens (classic, with no scopes ticked). The token is kept in settings.json on this PC as plain text, is sent only to api.github.com, and is hidden from logs and reports.": "Create one at github.com/settings/tokens (classic, with no scopes ticked). The token is kept in settings.json on this PC as plain text, is sent only to api.github.com, and is hidden from logs and reports.",
-    "Paste a GitHub personal access token. No scopes are needed: it only signs the launcher's public GitHub API reads. Leave the field empty and save to remove the saved token.": "Paste a GitHub personal access token. No scopes are needed: it only signs the launcher's public GitHub API reads. Leave the field empty and save to remove the saved token.",
-    "Open GitHub token page": "Open GitHub token page",
-    "Opened github.com/settings/tokens in your browser": "Opened github.com/settings/tokens in your browser",
-    "Could not open the browser": "Could not open the browser",
-    "Create one at github.com/settings/tokens (classic, with no scopes ticked). The token is kept encrypted in settings.json for this account, is sent only to api.github.com, and is hidden from logs and reports.": "Create one at github.com/settings/tokens (classic, with no scopes ticked). The token is kept encrypted in settings.json for this account, is sent only to api.github.com, and is hidden from logs and reports."
+    "Settings that match what you typed.": "Settings that match what you typed."
   },
   "palette": {
     "Dark": "Dark",
@@ -2686,6 +2685,7 @@
     "CPU, RAM and VRAM sampling": "CPU, RAM and VRAM sampling",
     "system hardware": "system hardware",
     "http address": "http address",
+    "api rate limit 5000 requests hour": "api rate limit 5000 requests hour",
     "MCP control": "MCP control",
     "claude opencode assistant server": "claude opencode assistant server",
     "portwatch source": "portwatch source",
@@ -3800,6 +3800,7 @@
     "This port is being installed. Cancel that first, then uninstall it.": "This port is being installed. Cancel that first, then uninstall it.",
     "{id} was uninstalled. Its files, links and downloads are gone.": "{id} was uninstalled. Its files, links and downloads are gone.",
     "Env": "Env",
+    "Ini": "Ini",
     "Could not find the game executable in the folder you selected. Check that the folder holds the Xbox install.": "Could not find the game executable in the folder you selected. Check that the folder holds the Xbox install.",
     "this version of Suspect has no Native": "this version of Suspect has no Native",
     "Suspect Native was not updated: {error}": "Suspect Native was not updated: {error}",
@@ -3844,6 +3845,8 @@
     "The game executable": "The game executable",
     "Helper file: {warning}": "Helper file: {warning}",
     "{} from the port's own menu taken over.": "{} from the port's own menu taken over.",
+    "Game language set to {language}.": "Game language set to {language}.",
+    "Could not set the game language: {error}": "Could not set the game language: {error}",
     "Could not write the port's own settings, so your options count for this start only: {error}": "Could not write the port's own settings, so your options count for this start only: {error}",
     "The port's own keyboard mode could not be turned off for TrueKeys: {error}": "The port's own keyboard mode could not be turned off for TrueKeys: {error}",
     "The port's own folder has newer saves than the one you picked, so it is used until you press Play in ViceLauncher and choose.": "The port's own folder has newer saves than the one you picked, so it is used until you press Play in ViceLauncher and choose.",
@@ -4154,23 +4157,24 @@
     "The archive carries an unsafe file path: {}": "The archive carries an unsafe file path: {}"
   },
   "net": {
-    "GitHub rate limit reached (60 requests an hour per connection).": "GitHub rate limit reached (60 requests an hour per connection).",
+    "Bearer {token}": "Bearer {token}",
     " It resets at {:02}:{:02} UTC.": " It resets at {:02}:{:02} UTC.",
     " Try again in {} min.": " Try again in {} min.",
     " Wait a few minutes and try again.": " Wait a few minutes and try again.",
-    "{url}: HTTP {code}": "{url}: HTTP {code}",
-    "application/json, text/plain, */*": "application/json, text/plain, */*",
-    "reading {url}: {error}": "reading {url}: {error}",
-    "{url}: unexpected answer": "{url}: unexpected answer",
-    "{url}: HTTP 304 without a cached copy": "{url}: HTTP 304 without a cached copy",
-    "{url}: download ended early ({done} of {total} bytes)": "{url}: download ended early ({done} of {total} bytes)",
-    "{url}: unexpected HTTP {status}": "{url}: unexpected HTTP {status}",
     "GitHub rate limit reached (5,000 requests an hour for the saved token).": "GitHub rate limit reached (5,000 requests an hour for the saved token).",
+    "GitHub rate limit reached (60 requests an hour per connection).": "GitHub rate limit reached (60 requests an hour per connection).",
     " A GitHub token in Settings, Advanced raises the limit to 5,000 requests an hour.": " A GitHub token in Settings, Advanced raises the limit to 5,000 requests an hour.",
     "Paste a GitHub token first.": "Paste a GitHub token first.",
     "That does not look like a GitHub token: it has no spaces.": "That does not look like a GitHub token: it has no spaces.",
     "GitHub rejected the token (401 Bad credentials). Check that it was copied whole and has not expired.": "GitHub rejected the token (401 Bad credentials). Check that it was copied whole and has not expired.",
-    "GitHub rejected the saved token (401 Bad credentials). Save a new token in Settings, Advanced, or clear it to go back to anonymous requests.": "GitHub rejected the saved token (401 Bad credentials). Save a new token in Settings, Advanced, or clear it to go back to anonymous requests."
+    "reading {url}: {error}": "reading {url}: {error}",
+    "{url}: unexpected answer": "{url}: unexpected answer",
+    "GitHub rejected the saved token (401 Bad credentials). Save a new token in Settings, Advanced, or clear it to go back to anonymous requests.": "GitHub rejected the saved token (401 Bad credentials). Save a new token in Settings, Advanced, or clear it to go back to anonymous requests.",
+    "{url}: HTTP {code}": "{url}: HTTP {code}",
+    "application/json, text/plain, */*": "application/json, text/plain, */*",
+    "{url}: HTTP 304 without a cached copy": "{url}: HTTP 304 without a cached copy",
+    "{url}: download ended early ({done} of {total} bytes)": "{url}: download ended early ({done} of {total} bytes)",
+    "{url}: unexpected HTTP {status}": "{url}: unexpected HTTP {status}"
   },
   "online": {
     "Join installs FasterMP into your port, starts it and connects you when the world has loaded.": "Join installs FasterMP into your port, starts it and connects you when the world has loaded.",
@@ -4616,6 +4620,12 @@
     "--framegen {value}": "--framegen {value}",
     "--fg-type {value}": "--fg-type {value}",
     "--precompile {value}": "--precompile {value}",
+    "Upscaler": "Upscaler",
+    "DLSS (NVIDIA)": "DLSS (NVIDIA)",
+    "Upscaling quality": "Upscaling quality",
+    "FPS limit": "FPS limit",
+    "Frame Generation": "Frame Generation",
+    "NVIDIA Reflex": "NVIDIA Reflex",
     "Console profile": "Console profile",
     "Series X (full)": "Series X (full)",
     "Series S (lighter)": "Series S (lighter)",
@@ -4623,8 +4633,6 @@
     "Series S (safer on 8–12 GB)": "Series S (safer on 8–12 GB)",
     "Series X (16 GB+)": "Series X (16 GB+)",
     "Series S (8–12 GB)": "Series S (8–12 GB)",
-    "Upscaler": "Upscaler",
-    "DLSS (NVIDIA)": "DLSS (NVIDIA)",
     "FSR (AMD)": "FSR (AMD)",
     "XeSS (Intel)": "XeSS (Intel)",
     "FSR 4 (AMD)": "FSR 4 (AMD)",
@@ -4778,6 +4786,9 @@
     "UPSCALER": "UPSCALER",
     "ANISOTROPY": "ANISOTROPY"
   },
+  "save_progress": {
+    "Save Game Header": "Save Game Header"
+  },
   "saves_ops": {
     "This port has no setting for its save folder, so it keeps using its own.": "This port has no setting for its save folder, so it keeps using its own.",
     "The port keeps using its own save folder: the one you picked has to end in {}.": "The port keeps using its own save folder: the one you picked has to end in {}.",
@@ -4824,6 +4835,11 @@
     "Videos": "Videos",
     "{} holds the game, a port or launcher/user data. Pick a saves folder of its own.": "{} holds the game, a port or launcher/user data. Pick a saves folder of its own.",
     "There are no save files in there. Nothing was changed.": "There are no save files in there. Nothing was changed.",
+    "Save Game Data": "Save Game Data",
+    "Could not copy {}: {error}": "Could not copy {}: {error}",
+    "Could not write {}: {error}": "Could not write {}: {error}",
+    "No compatible save containers were found to convert for CNF 2.0.": "No compatible save containers were found to convert for CNF 2.0.",
+    "No compatible save containers were found to convert.": "No compatible save containers were found to convert.",
     "Could not replace {}: {error}. The saves there were not changed; close the game and try again.": "Could not replace {}: {error}. The saves there were not changed; close the game and try again.",
     "Save {short} {}": "Save {short} {}",
     "Save {short}": "Save {short}",
@@ -4839,9 +4855,7 @@
     "That archive could not be read: {error}": "That archive could not be read: {error}",
     "That archive has no save files in it.": "That archive has no save files in it.",
     "That archive has a file outside its folders.": "That archive has a file outside its folders.",
-    "Could not extract {}: {error}": "Could not extract {}: {error}",
-    "Could not copy {}: {error}": "Could not copy {}: {error}",
-    "Could not write {}: {error}": "Could not write {}: {error}"
+    "Could not extract {}: {error}": "Could not extract {}: {error}"
   },
   "score": {
     "UNKNOWN": "UNKNOWN",
@@ -4948,6 +4962,7 @@
     "{name} is no longer in your Steam library": "{name} is no longer in your Steam library"
   },
   "store": {
+    "Language of the game's text and menus. By default it follows the language already set in the game; pick another here to change it, and the launcher writes it into the save profile before each start. Type Other to use another short language code the game knows.": "Language of the game's text and menus. By default it follows the language already set in the game; pick another here to change it, and the launcher writes it into the save profile before each start. Type Other to use another short language code the game knows.",
     "Tells the game which bought extras this copy has. Pick only what you own.": "Tells the game which bought extras this copy has. Pick only what you own."
   },
   "truekeys": {

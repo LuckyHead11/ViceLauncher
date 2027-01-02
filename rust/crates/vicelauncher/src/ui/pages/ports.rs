@@ -2771,6 +2771,20 @@ fn render_detail(
                 .pad_focus(),
         );
     }
+    if row.installed {
+        primary_row = primary_row.child(
+            widgets::ghost_icon_button("port-saves", "icons/save.svg", "Save manager", p)
+                .ml(px(8.0))
+                .on_click({
+                    let id = row.id.clone();
+                    cx.listener(move |this, _, _, cx| {
+                        this.open_save_manager(&id);
+                        cx.notify();
+                    })
+                })
+                .pad_focus(),
+        );
+    }
     if launch_menu_open {
         // Deferred so later siblings in the detail panel cannot paint over the menu.
         primary_row = primary_row.child(gpui::deferred(launch_dropdown(&row.id, p, cx)));
@@ -2896,19 +2910,6 @@ fn render_detail(
         })
         .pad_focus(),
     );
-    if row.installed {
-        secondary_row = secondary_row.child(
-            widgets::ghost_icon_button("port-saves", "icons/save.svg", "Save manager", p)
-                .on_click({
-                    let id = row.id.clone();
-                    cx.listener(move |this, _, _, cx| {
-                        this.open_save_manager(&id);
-                        cx.notify();
-                    })
-                })
-                .pad_focus(),
-        );
-    }
     let share = app
         .snapshot
         .settings

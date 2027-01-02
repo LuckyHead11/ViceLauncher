@@ -1202,10 +1202,564 @@ fn replace_save_dir_from_source(dir: &Path, source: &Path) -> Result<(), String>
         if !has_files(&from) {
             return Err("There are no save files in there. Nothing was changed.".to_owned());
         }
-        swap_folder(&from, dir)
+        let converted = convert_save_layout(&from, dir)?;
+        let result = swap_folder(converted.as_deref().unwrap_or(&from), dir);
+        if let Some(path) = converted {
+            let _ = fs::remove_dir_all(path);
+        }
+        result
     })();
     let _ = fs::remove_dir_all(&temp);
     result
+}
+
+/// CNF 2.0 keeps its saves under its own `GameSave` folder in a different layout from the
+/// VIctory-lineage ports: `<container hash>\v<N>\{0 (header), 1 (data), manifest}` with the
+/// header first and a manifest that names each blob. The standard layout is
+/// `0009000000000001\00000000-...\<Container>~<hash>\v<N>\{0 (data), 1 (header), manifest}`.
+fn is_cnf_v2_save_folder(dir: &Path) -> bool {
+    let scid = file_name_str(dir);
+    let Some(parent) = dir.parent() else {
+        return false;
+    };
+    let title = file_name_str(parent);
+    let Some(grandparent) = parent.parent() else {
+        return false;
+    };
+    let game_save = file_name_str(grandparent);
+    scid.eq_ignore_ascii_case("scid-00000000-0000-0000-0000-00007952987a")
+        && title.eq_ignore_ascii_case("000900002C4E0001")
+        && game_save.eq_ignore_ascii_case("GameSave")
+}
+
+#[derive(Clone)]
+struct SaveManifest {
+    name: String,
+    display: String,
+    blobs: Vec<String>,
+    cnf: bool,
+}
+
+fn manifest_u32(data: &[u8], at: &mut usize) -> Option<u32> {
+    let end = at.checked_add(4)?;
+    let bytes = data.get(*at..end)?;
+    *at = end;
+    Some(u32::from_le_bytes(bytes.try_into().ok()?))
+}
+
+fn manifest_string(data: &[u8], at: &mut usize) -> Option<String> {
+    let len = manifest_u32(data, at)? as usize;
+    let end = at.checked_add(len)?;
+    let bytes = data.get(*at..end)?;
+    *at = end;
+    String::from_utf8(bytes.to_vec()).ok()
+}
+
+fn parse_save_manifest(data: &[u8]) -> Option<SaveManifest> {
+    let mut at = 0;
+    let name = manifest_string(data, &mut at)?;
+    let display = manifest_string(data, &mut at)?;
+    let mut cnf_at = at;
+    if let Some(count) = manifest_u32(data, &mut cnf_at)
+        && (1..=64).contains(&count)
+    {
+        let mut blobs = Vec::with_capacity(count as usize);
+        let mut ok = true;
+        for _ in 0..count {
+            match manifest_string(data, &mut cnf_at) {
+                Some(blob) => blobs.push(blob),
+                None => {
+                    ok = false;
+                    break;
+                }
+            }
+        }
+        if ok && cnf_at == data.len() {
+            return Some(SaveManifest {
+                name,
+                display,
+                blobs,
+                cnf: true,
+            });
+        }
+    }
+    let mut standard_at = at;
+    let mut blobs = Vec::new();
+    while standard_at < data.len() {
+        blobs.push(manifest_string(data, &mut standard_at)?);
+    }
+    (!blobs.is_empty()).then_some(SaveManifest {
+        name,
+        display,
+        blobs,
+        cnf: false,
+    })
+}
+
+fn push_manifest_string(out: &mut Vec<u8>, text: &str) {
+    out.extend_from_slice(&(text.len() as u32).to_le_bytes());
+    out.extend_from_slice(text.as_bytes());
+}
+
+fn cnf_manifest_bytes(container: &str, display: &str) -> Vec<u8> {
+    let blobs = ["Save Game Header", "Save Game Data"];
+    let mut out = Vec::new();
+    push_manifest_string(&mut out, container);
+    push_manifest_string(&mut out, display);
+    out.extend_from_slice(&(blobs.len() as u32).to_le_bytes());
+    for blob in blobs {
+        push_manifest_string(&mut out, blob);
+    }
+    out
+}
+
+fn standard_manifest_bytes(container: &str, display: &str) -> Vec<u8> {
+    let mut out = Vec::new();
+    push_manifest_string(&mut out, container);
+    push_manifest_string(&mut out, display);
+    for blob in ["Save Game Data", "Save Game Header"] {
+        push_manifest_string(&mut out, blob);
+    }
+    out
+}
+
+fn container_dirs(root: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut paths: Vec<PathBuf> = entries
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| path.is_dir())
+            .collect();
+        paths.sort();
+        for path in paths {
+            let name = file_name_str(&path);
+            if let Some((container, hash)) = name.split_once('~') {
+                if !container.trim().is_empty() && !hash.trim().is_empty() {
+                    out.push(path);
+                }
+                continue;
+            }
+            stack.push(path);
+        }
+    }
+    out
+}
+
+fn newest_version_dir(container: &Path) -> Option<PathBuf> {
+    let mut best: Option<(i32, PathBuf)> = None;
+    for entry in fs::read_dir(container).ok()?.filter_map(Result::ok) {
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let Some(number) = file_name_str(&path)
+            .strip_prefix(['v', 'V'])
+            .and_then(|rest| rest.parse::<i32>().ok())
+        else {
+            continue;
+        };
+        if best.as_ref().is_none_or(|(have, _)| number > *have) {
+            best = Some((number, path));
+        }
+    }
+    best.map(|(_, path)| path)
+}
+
+fn blob_files(version_dir: &Path, manifest: Option<&SaveManifest>) -> Option<(PathBuf, PathBuf)> {
+    let find = |wanted: &str| {
+        manifest.and_then(|manifest| {
+            manifest
+                .blobs
+                .iter()
+                .position(|blob| blob.eq_ignore_ascii_case(wanted))
+                .map(|index| version_dir.join(index.to_string()))
+                .filter(|path| path.is_file())
+        })
+    };
+    let header = find("Save Game Header");
+    let data = find("Save Game Data");
+    if let (Some(header), Some(data)) = (header, data) {
+        return Some((header, data));
+    }
+    let mut numeric: Vec<(u32, PathBuf)> = fs::read_dir(version_dir)
+        .ok()?
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let path = entry.path();
+            let number = file_name_str(&path).parse::<u32>().ok()?;
+            path.is_file().then_some((number, path))
+        })
+        .collect();
+    numeric.sort_by_key(|(number, _)| *number);
+    let header = numeric
+        .iter()
+        .find(|(_, path)| {
+            fs::metadata(path)
+                .map(|meta| meta.len() == 296)
+                .unwrap_or(false)
+        })
+        .map(|(_, path)| path.clone())?;
+    let data = numeric
+        .iter()
+        .find(|(_, path)| *path != header)
+        .map(|(_, path)| path.clone())?;
+    Some((header, data))
+}
+
+fn convert_standard_to_cnf(source: &Path, dest: &Path) -> Result<usize, String> {
+    let mut converted = 0;
+    for container_dir in container_dirs(source) {
+        let name = file_name_str(&container_dir).to_owned();
+        let Some((container, hash)) = name.split_once('~') else {
+            continue;
+        };
+        let (container, hash) = (container.trim(), hash.trim());
+        if container.is_empty() || hash.is_empty() {
+            continue;
+        }
+        let Some(version_dir) = newest_version_dir(&container_dir) else {
+            continue;
+        };
+        let manifest = fs::read(version_dir.join("manifest"))
+            .ok()
+            .and_then(|data| parse_save_manifest(&data));
+        let Some((header, data)) = blob_files(&version_dir, manifest.as_ref()) else {
+            continue;
+        };
+        let out = dest.join(hash).join("v1");
+        fs::create_dir_all(&out)
+            .map_err(|error| format!("Could not create {}: {error}", out.display()))?;
+        fs::copy(&header, out.join("0"))
+            .map_err(|error| format!("Could not copy {}: {error}", header.display()))?;
+        fs::copy(&data, out.join("1"))
+            .map_err(|error| format!("Could not copy {}: {error}", data.display()))?;
+        let display = manifest
+            .as_ref()
+            .map(|manifest| manifest.display.trim())
+            .filter(|display| !display.is_empty())
+            .unwrap_or(container);
+        fs::write(out.join("manifest"), cnf_manifest_bytes(container, display))
+            .map_err(|error| format!("Could not write {}: {error}", out.display()))?;
+        converted += 1;
+    }
+    Ok(converted)
+}
+
+fn cnf_containers(root: &Path) -> Vec<(PathBuf, String, SaveManifest)> {
+    let mut out = Vec::new();
+    let Ok(entries) = fs::read_dir(root) else {
+        return out;
+    };
+    let mut paths: Vec<PathBuf> = entries
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.is_dir())
+        .collect();
+    paths.sort();
+    for hash_dir in paths {
+        let hash = file_name_str(&hash_dir).to_owned();
+        if hash.contains('~') {
+            continue;
+        }
+        let Some(version_dir) = newest_version_dir(&hash_dir) else {
+            continue;
+        };
+        let Some(manifest) = fs::read(version_dir.join("manifest"))
+            .ok()
+            .and_then(|data| parse_save_manifest(&data))
+        else {
+            continue;
+        };
+        if manifest.cnf
+            && manifest
+                .blobs
+                .iter()
+                .any(|blob| blob.eq_ignore_ascii_case("Save Game Header"))
+            && manifest
+                .blobs
+                .iter()
+                .any(|blob| blob.eq_ignore_ascii_case("Save Game Data"))
+        {
+            out.push((version_dir, hash, manifest));
+        }
+    }
+    out
+}
+
+fn convert_cnf_to_standard(source: &Path, dest: &Path) -> Result<usize, String> {
+    let mut converted = 0;
+    for (version_dir, hash, manifest) in cnf_containers(source) {
+        let container = manifest.name.trim();
+        if container.is_empty() || hash.is_empty() {
+            continue;
+        }
+        let Some((header, data)) = blob_files(&version_dir, Some(&manifest)) else {
+            continue;
+        };
+        let out = dest
+            .join("0009000000000001")
+            .join("00000000-0000-0000-0000-00007952987a")
+            .join(format!("{container}~{hash}"))
+            .join("v1");
+        fs::create_dir_all(&out)
+            .map_err(|error| format!("Could not create {}: {error}", out.display()))?;
+        fs::copy(&data, out.join("0"))
+            .map_err(|error| format!("Could not copy {}: {error}", data.display()))?;
+        fs::copy(&header, out.join("1"))
+            .map_err(|error| format!("Could not copy {}: {error}", header.display()))?;
+        let display = if manifest.display.trim().is_empty() {
+            container
+        } else {
+            manifest.display.trim()
+        };
+        fs::write(
+            out.join("manifest"),
+            standard_manifest_bytes(container, display),
+        )
+        .map_err(|error| format!("Could not write {}: {error}", out.display()))?;
+        converted += 1;
+    }
+    Ok(converted)
+}
+
+fn convert_save_layout(source: &Path, dest_folder: &Path) -> Result<Option<PathBuf>, String> {
+    if is_cnf_v2_save_folder(dest_folder) {
+        if container_dirs(source).is_empty() {
+            return Ok(None);
+        }
+        let out = temp_path("saves-cnf");
+        fs::create_dir_all(&out)
+            .map_err(|error| format!("Could not create {}: {error}", out.display()))?;
+        let count = convert_standard_to_cnf(source, &out);
+        match count {
+            Ok(0) => {
+                let _ = fs::remove_dir_all(&out);
+                Err("No compatible save containers were found to convert for CNF 2.0.".to_owned())
+            }
+            Ok(_) => Ok(Some(out)),
+            Err(error) => {
+                let _ = fs::remove_dir_all(&out);
+                Err(error)
+            }
+        }
+    } else if !cnf_containers(source).is_empty() {
+        let out = temp_path("saves-standard");
+        fs::create_dir_all(&out)
+            .map_err(|error| format!("Could not create {}: {error}", out.display()))?;
+        let count = convert_cnf_to_standard(source, &out);
+        match count {
+            Ok(0) => {
+                let _ = fs::remove_dir_all(&out);
+                Err("No compatible save containers were found to convert.".to_owned())
+            }
+            Ok(_) => Ok(Some(out)),
+            Err(error) => {
+                let _ = fs::remove_dir_all(&out);
+                Err(error)
+            }
+        }
+    } else {
+        Ok(None)
+    }
+}
+
+/// GTA's language setting in `SettingsProfileSettings` is the joaat hash of a short code such as
+/// `en` or `fr`, stored as the `$data` string of key `$0x4b62d3b2`.
+fn joaat_lower(text: &str) -> u32 {
+    let mut hash: u32 = 0;
+    for byte in text.bytes() {
+        let byte = byte.to_ascii_lowercase() as u32;
+        hash = hash.wrapping_add(byte);
+        hash = hash.wrapping_add(hash << 10);
+        hash ^= hash >> 6;
+    }
+    hash = hash.wrapping_add(hash << 3);
+    hash ^= hash >> 11;
+    hash = hash.wrapping_add(hash << 15);
+    hash
+}
+
+fn find_bytes(haystack: &[u8], needle: &[u8], from: usize) -> Option<usize> {
+    if from > haystack.len() || needle.is_empty() {
+        return None;
+    }
+    haystack[from..]
+        .windows(needle.len())
+        .position(|window| window == needle)
+        .map(|at| at + from)
+}
+
+pub(crate) const GAME_LANGUAGE_CODES: [&str; 14] = [
+    "en", "fr", "de", "it", "es", "es-mx", "pt", "pt-br", "ru", "pl", "ko", "ja", "zh-cn", "zh-tw",
+];
+
+fn profile_language_range(data: &[u8]) -> Option<std::ops::Range<usize>> {
+    const KEY: &[u8] = b"\"$0x4b62d3b2\"";
+    const DATA: &[u8] = b"\"$data\"";
+    let key_at = find_bytes(data, KEY, 0)?;
+    let data_at = find_bytes(data, DATA, key_at)?;
+    let hex_at = find_bytes(data, b"0x", data_at)?;
+    let start = hex_at + 2;
+    let slot = data.get(start..start + 8)?;
+    slot.iter()
+        .all(u8::is_ascii_hexdigit)
+        .then_some(start..start + 8)
+}
+
+fn patch_profile_language(data: &mut [u8], code: &str) -> bool {
+    let Some(range) = profile_language_range(data) else {
+        return false;
+    };
+    let hash = format!("{:08x}", joaat_lower(code.trim()));
+    data[range].copy_from_slice(hash.as_bytes());
+    true
+}
+
+/// The language currently saved in a profile, when it is one of our choices.
+pub(crate) fn current_game_language(save_dir: &Path) -> Option<String> {
+    let file = profile_data_file(save_dir)?;
+    let data = fs::read(file).ok()?;
+    let range = profile_language_range(&data)?;
+    let text = std::str::from_utf8(&data[range]).ok()?;
+    let hash = u32::from_str_radix(text, 16).ok()?;
+    GAME_LANGUAGE_CODES
+        .iter()
+        .find(|code| joaat_lower(code) == hash)
+        .map(|code| (*code).to_owned())
+}
+
+fn profile_data_file(save_dir: &Path) -> Option<PathBuf> {
+    let blob = |version_dir: &Path| -> Option<PathBuf> {
+        let manifest = fs::read(version_dir.join("manifest"))
+            .ok()
+            .and_then(|data| parse_save_manifest(&data));
+        if let Some(manifest) = &manifest
+            && let Some(index) = manifest
+                .blobs
+                .iter()
+                .position(|blob| blob.eq_ignore_ascii_case("Save Game Data"))
+        {
+            let path = version_dir.join(index.to_string());
+            if path.is_file() {
+                return Some(path);
+            }
+        }
+        ["0", "1"].into_iter().find_map(|name| {
+            let path = version_dir.join(name);
+            let data = fs::read(&path).ok()?;
+            find_bytes(&data, b"\"$0x4b62d3b2\"", 0).map(|_| path)
+        })
+    };
+    let mut best: Option<(i32, PathBuf)> = None;
+    // CNF 2.0 layout: direct hash folder with a manifest naming the profile container.
+    if let Ok(entries) = fs::read_dir(save_dir) {
+        let mut dirs: Vec<PathBuf> = entries
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| path.is_dir())
+            .collect();
+        dirs.sort();
+        for hash_dir in dirs {
+            let Some(version_dir) = newest_version_dir(&hash_dir) else {
+                continue;
+            };
+            let manifest = fs::read(version_dir.join("manifest"))
+                .ok()
+                .and_then(|data| parse_save_manifest(&data));
+            let is_profile = manifest.as_ref().is_some_and(|manifest| {
+                manifest
+                    .name
+                    .trim()
+                    .eq_ignore_ascii_case("SettingsProfileSettings")
+            });
+            if !is_profile {
+                continue;
+            }
+            let version = file_name_str(&version_dir)
+                .strip_prefix(['v', 'V'])
+                .and_then(|rest| rest.parse::<i32>().ok())
+                .unwrap_or(0);
+            if best.as_ref().is_none_or(|(have, _)| version > *have)
+                && let Some(path) = blob(&version_dir)
+            {
+                best = Some((version, path));
+            }
+        }
+    }
+    if best.is_some() {
+        return best.map(|(_, path)| path);
+    }
+    // Standard layout, in case the folder has not been converted yet.
+    for container in container_dirs(save_dir) {
+        if !file_name_str(&container)
+            .to_ascii_lowercase()
+            .starts_with("settingsprofilesettings~")
+        {
+            continue;
+        }
+        let Some(version_dir) = newest_version_dir(&container) else {
+            continue;
+        };
+        let version = file_name_str(&version_dir)
+            .strip_prefix(['v', 'V'])
+            .and_then(|rest| rest.parse::<i32>().ok())
+            .unwrap_or(0);
+        if best.as_ref().is_none_or(|(have, _)| version > *have)
+            && let Some(path) = blob(&version_dir)
+        {
+            best = Some((version, path));
+        }
+    }
+    best.map(|(_, path)| path)
+}
+
+/// Sets the language stored in the live CNF 2.0 save profile. Returns false when the profile
+/// (or its language entry) is not there yet.
+fn normalize_language_code(code: &str) -> String {
+    let lower = code.trim().to_ascii_lowercase().replace('_', "-");
+    match lower.as_str() {
+        "en-us" | "en-gb" | "en" => "en",
+        "fr-fr" | "fr" => "fr",
+        "de-de" | "de" => "de",
+        "it-it" | "it" => "it",
+        "es-es" | "es" => "es",
+        "es-mx" => "es-mx",
+        "pt-br" => "pt-br",
+        "pt-pt" | "pt" => "pt",
+        "ru-ru" | "ru" => "ru",
+        "pl-pl" | "pl" => "pl",
+        "ko-kr" | "ko" => "ko",
+        "ja-jp" | "ja" => "ja",
+        "zh-cn" => "zh-cn",
+        "zh-tw" => "zh-tw",
+        other => other,
+    }
+    .to_owned()
+}
+
+pub(crate) fn set_game_language(save_dir: &Path, code: &str) -> Result<bool, String> {
+    let code = normalize_language_code(code);
+    if code.is_empty() {
+        return Ok(false);
+    }
+    let Some(file) = profile_data_file(save_dir) else {
+        return Ok(false);
+    };
+    let mut data =
+        fs::read(&file).map_err(|error| format!("Could not read {}: {error}", file.display()))?;
+    let original = data.clone();
+    if !patch_profile_language(&mut data, &code) {
+        return Ok(false);
+    }
+    if data != original {
+        store::atomic_write(&file, &data).map_err(|error| error.to_string())?;
+    }
+    Ok(true)
 }
 
 /// Puts a full copy of `from` in the place of `dir`, or leaves `dir` exactly as it was.
@@ -2201,6 +2755,144 @@ mod tests {
             fs::read_to_string(live.join("keep.txt")).unwrap(),
             "precious"
         );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn cnf_v2_restores_standard_saves_in_its_game_save_layout() {
+        let root = temp_root("cnf-layout");
+        let header = {
+            let mut data = vec![0u8; 296];
+            data[16..24].copy_from_slice(&1_796_000_000_i64.to_le_bytes());
+            data[24..28].copy_from_slice(&((0.2_f64 * 4_294_967_296.0) as u32).to_le_bytes());
+            let units: Vec<u16> = "Reward".encode_utf16().collect();
+            for (index, unit) in units.iter().enumerate() {
+                let offset = 36 + index * 2;
+                data[offset..offset + 2].copy_from_slice(&unit.to_le_bytes());
+            }
+            data
+        };
+        let data = b"save data".to_vec();
+        let source = root.join("standard");
+        let version = source
+            .join("0009000000000001")
+            .join("00000000-0000-0000-0000-00007952987a")
+            .join("SARC0000~f3a9b4e1a0576c96")
+            .join("v17");
+        fs::create_dir_all(&version).unwrap();
+        fs::write(version.join("0"), &data).unwrap();
+        fs::write(version.join("1"), &header).unwrap();
+        fs::write(
+            version.join("manifest"),
+            standard_manifest_bytes("SARC0000", "SARC0000"),
+        )
+        .unwrap();
+
+        let cnf = root
+            .join("GameSave")
+            .join("000900002C4E0001")
+            .join("scid-00000000-0000-0000-0000-00007952987a");
+        fs::create_dir_all(&cnf).unwrap();
+        fs::write(cnf.join("stale.txt"), "old").unwrap();
+        replace_save_dir_from_source(&cnf, &source).unwrap();
+
+        let out = cnf.join("f3a9b4e1a0576c96").join("v1");
+        assert_eq!(fs::read(out.join("0")).unwrap(), header);
+        assert_eq!(fs::read(out.join("1")).unwrap(), data);
+        assert!(!cnf.join("stale.txt").exists());
+        assert!(!cnf.join("0009000000000001").exists());
+        let manifest = parse_save_manifest(&fs::read(out.join("manifest")).unwrap()).unwrap();
+        assert!(manifest.cnf);
+        assert_eq!(manifest.name, "SARC0000");
+        assert_eq!(manifest.blobs, ["Save Game Header", "Save Game Data"]);
+        let summary = crate::save_progress::scan_folder(&cnf);
+        assert_eq!(summary.title, "Reward");
+        assert!((summary.progress - 0.2).abs() < 0.001);
+
+        // A saved CNF folder already in CNF format is restored unchanged.
+        let already = root
+            .join("GameSave")
+            .join("000900002C4E0001")
+            .join("scid-00000000-0000-0000-0000-00007952987a");
+        replace_save_dir_from_source(&already, &cnf).unwrap();
+        assert_eq!(
+            fs::read(already.join("f3a9b4e1a0576c96").join("v1").join("0")).unwrap(),
+            header
+        );
+
+        // Restoring CNF saves into another port converts them back to the standard layout.
+        let other = root.join("other").join("game").join("Saves");
+        replace_save_dir_from_source(&other, &cnf).unwrap();
+        let converted = other
+            .join("0009000000000001")
+            .join("00000000-0000-0000-0000-00007952987a")
+            .join("SARC0000~f3a9b4e1a0576c96")
+            .join("v1");
+        assert_eq!(fs::read(converted.join("0")).unwrap(), data);
+        assert_eq!(fs::read(converted.join("1")).unwrap(), header);
+        let manifest = parse_save_manifest(&fs::read(converted.join("manifest")).unwrap()).unwrap();
+        assert!(!manifest.cnf);
+        assert_eq!(manifest.blobs, ["Save Game Data", "Save Game Header"]);
+        assert!(!other.join("f3a9b4e1a0576c96").exists());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn cnf_v2_profile_language_follows_the_option() {
+        assert_eq!(joaat_lower("en"), 0x0865_9ed8);
+        assert_eq!(joaat_lower("fr"), 0xaa17_6149);
+        let root = temp_root("cnf-language");
+        let saves = root
+            .join("GameSave")
+            .join("000900002C4E0001")
+            .join("scid-00000000-0000-0000-0000-00007952987a");
+        let version = saves.join("0b4e25fca06268d0").join("v1");
+        fs::create_dir_all(&version).unwrap();
+        fs::write(
+            version.join("manifest"),
+            cnf_manifest_bytes("SettingsProfileSettings", "SettingsProfileSettings"),
+        )
+        .unwrap();
+        fs::write(version.join("0"), vec![0u8; 296]).unwrap();
+        let profile = b"ASAV\0\0\0{\r\n\t\"$0x8c1c3948\": {\r\n\t\t\"$0x6b34fe60\": {\r\n\t\t\t\"$0x4b62d3b2\": {\r\n\t\t\t\t\"$data\": \"0xaa176149\"\r\n\t\t\t}\r\n\t\t}\r\n\t}\r\n}";
+        fs::write(version.join("1"), profile).unwrap();
+
+        assert_eq!(current_game_language(&saves).as_deref(), Some("fr"));
+        assert!(set_game_language(&saves, "en").unwrap());
+        let changed = fs::read(version.join("1")).unwrap();
+        assert_eq!(changed.len(), profile.len());
+        assert!(changed.windows(10).any(|part| part == b"0x08659ed8"));
+        assert!(!changed.windows(10).any(|part| part == b"0xaa176149"));
+        assert_eq!(current_game_language(&saves).as_deref(), Some("en"));
+        assert!(set_game_language(&saves, "fr").unwrap());
+        assert_eq!(fs::read(version.join("1")).unwrap(), profile);
+        assert!(!set_game_language(&root.join("empty"), "en").unwrap());
+
+        // The same profile in the standard port layout (VODKA, Suspect, ...) is patched too.
+        let standard = root.join("standard");
+        let container = standard
+            .join("0009000000000001")
+            .join("00000000-0000-0000-0000-00007952987a")
+            .join("SettingsProfileSettings~0b4e25fca06268d0")
+            .join("v5");
+        fs::create_dir_all(&container).unwrap();
+        fs::write(
+            container.join("manifest"),
+            standard_manifest_bytes("SettingsProfileSettings", "SettingsProfileSettings"),
+        )
+        .unwrap();
+        fs::write(container.join("0"), profile).unwrap();
+        fs::write(container.join("1"), vec![0u8; 296]).unwrap();
+        assert_eq!(
+            current_game_language(&standard).as_deref(),
+            Some("fr"),
+            "standard layout detected too"
+        );
+        assert!(set_game_language(&standard, "zh-CN").unwrap());
+        let changed = fs::read(container.join("0")).unwrap();
+        assert!(changed.windows(10).any(|part| part == b"0x137fa7ac"));
+        assert!(!changed.windows(10).any(|part| part == b"0xaa176149"));
+        assert_eq!(current_game_language(&standard).as_deref(), Some("zh-cn"));
         let _ = fs::remove_dir_all(root);
     }
 

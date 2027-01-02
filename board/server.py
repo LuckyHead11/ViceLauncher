@@ -26,10 +26,12 @@ from urllib.parse import parse_qs, urlparse
 DB_PATH = os.environ.get("VICEBOARD_DB", "/var/lib/viceboard/board.db")
 ADDR = os.environ.get("VICEBOARD_ADDR", "127.0.0.1")
 PORT = int(os.environ.get("VICEBOARD_PORT", "8790"))
-VERSION = "3.1.4"
+VERSION = "3.1.5"
 
 ONLINE_WINDOW = 10 * 60      # seen in the last ten minutes
-PLAYING_WINDOW = 5 * 60      # and named a port in the last five
+# Match ONLINE_WINDOW: after a short board outage the old heartbeats are still counted as online,
+# so they must still count as playing rather than showing a false dip to zero.
+PLAYING_WINDOW = ONLINE_WINDOW
 # A port changes fast, so its verdict only counts the reviews of the last seven days.
 VERDICT_WINDOW = 7 * 86400
 BOARD_CACHE_SECONDS = 15
@@ -1626,16 +1628,31 @@ def history(conn: sqlite3.Connection, now: int, hours: int, full: bool = False) 
     macos = [None] * len(slots)
     playing = [None] * len(slots)
     custom = [None] * len(slots)
+    # A single five-minute point where playing dropped to zero while the board still counted
+    # launchers online on both sides is a collection gap, not real activity. Leave its playing
+    # counts empty (the line bridges across it) and mark the time with a placeholder.
+    all_snapshots = conn.execute(
+        "SELECT at, online, playing FROM snapshot ORDER BY at").fetchall()
+    play_gaps = set()
+    for i in range(1, len(all_snapshots) - 1):
+        before, row, after = all_snapshots[i - 1], all_snapshots[i], all_snapshots[i + 1]
+        if (row["playing"] == 0 and row["online"] > 0
+                and before["playing"] > 0 and after["playing"] > 0):
+            play_gaps.add(row["at"])
+    gap_slots = set()
+    for at in play_gaps:
+        gap_slots.update(index.get(at, ()))
     for row in conn.execute(
             "SELECT at, online, playing, windows, linux, macos, custom FROM snapshot WHERE at >= ? AND at <= ?",
             (start - OLD_STEP, end)):
         for i in index.get(row["at"], ()):
             online[i] = row["online"]
-            playing[i] = row["playing"]
             windows[i] = row["windows"]
             linux[i] = row["linux"]
             macos[i] = row["macos"]
-            custom[i] = row["custom"]
+            if row["at"] not in play_gaps:
+                playing[i] = row["playing"]
+                custom[i] = row["custom"]
 
     versions: dict[str, list[int | None]] = {}
     counted = set()  # versions are recorded since 3.0.3, so older slots stay null
@@ -1656,6 +1673,8 @@ def history(conn: sqlite3.Connection, now: int, hours: int, full: bool = False) 
     series: dict[str, list[int | None]] = {}
     for row in conn.execute(
             "SELECT at, port, playing FROM port_snapshot WHERE at >= ? AND at <= ?", (start - OLD_STEP, end)):
+        if row["at"] in play_gaps:
+            continue
         for i in index.get(row["at"], ()):
             series.setdefault(row["port"], [None] * len(slots))[i] = row["playing"]
 
@@ -1667,13 +1686,20 @@ def history(conn: sqlite3.Connection, now: int, hours: int, full: bool = False) 
     series = {port_id: values for port_id, values in series.items() if port_id in shown}
     for values in series.values():
         for i, value in enumerate(values):
-            if value is None and online[i] is not None:
+            if value is None and online[i] is not None and i not in gap_slots:
                 values[i] = 0
+
+    placeholders = [{
+        "at": slots[i],
+        "label": "No play counts",
+        "text": "The board did not record who was in a port at this time.",
+    } for i in sorted(gap_slots) if 0 <= i < len(slots)]
 
     ports = []
     for port_id, values in series.items():
         meta = known.get(port_id)
-        recorded = [values[i] for i in range(len(slots)) if online[i] is not None]
+        recorded = [values[i] for i in range(len(slots))
+                    if online[i] is not None and i not in gap_slots]
         up = sum(1 for v in recorded if v and v > 0)
         ports.append({
             "id": port_id,
@@ -1698,6 +1724,7 @@ def history(conn: sqlite3.Connection, now: int, hours: int, full: bool = False) 
         "linux": linux,
         "macos": macos,
         "custom": custom,
+        "placeholders": placeholders,
         "versions": [{"name": name, "online": values} for name, values in
                      sorted(versions.items(), key=lambda v: -sum(n or 0 for n in v[1]))],
         "ports": ports,

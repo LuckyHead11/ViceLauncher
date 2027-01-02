@@ -63,6 +63,32 @@
   ],
   "flags": [
     {
+      "key": "VL_GAME_LANGUAGE",
+      "label": "Game language",
+      "desc": "Language of the game's text and menus. By default it follows the language already set in the game; pick another here to change it, and the launcher writes it into the save profile before each start. Type Other to use another short language code the game knows.",
+      "kind": "Language",
+      "default": "en",
+      "value": "en",
+      "section": "Language",
+      "group": "Game",
+      "choices": [
+        "en|English",
+        "fr|French",
+        "de|German",
+        "it|Italian",
+        "es|Spanish",
+        "es-mx|Spanish (Mexico)",
+        "pt|Portuguese",
+        "pt-br|Portuguese (Brazil)",
+        "ru|Russian",
+        "pl|Polish",
+        "ko|Korean",
+        "ja|Japanese",
+        "zh-cn|Chinese (Simplified)",
+        "zh-tw|Chinese (Traditional)"
+      ]
+    },
+    {
       "key": "resolution",
       "label": "Resolution",
       "desc": "Output size the game renders and upscales to. desktop follows the screen at each start; any width x height from 360 to 16384 can be typed. A size unlike the desktop takes a restart.",

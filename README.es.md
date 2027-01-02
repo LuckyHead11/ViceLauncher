@@ -197,6 +197,7 @@ ViceLauncher sabe instalar, iniciar y configurar estos. La lista del launcher mu
 | Port | Gráficas | Linux | Qué es |
 | --- | --- | --- | --- |
 | AMER | NVIDIA, AMD | Proton | Derivado de LarpCity para gráficas de 6 u 8 GB, con versiones aparte para las que no tienen trazado de rayos. |
+| CNF 2.0 | NVIDIA, AMD | Proton | Una nueva reescritura D3D12 del port Larpcity, con FSR 4, DLSS, generaci?n de fotogramas y una interfaz solo para mando. |
 | Coroq | NVIDIA, AMD, Intel | Proton | Un port nacido de Kelvaroq. ViceLauncher inicia su motor directamente. |
 | Darner | NVIDIA | Proton | La versión NVIDIA de VIctory como programa propio, con ajustes en F1 y datos en F3. |
 | Larpcity AMD | AMD | No | Larpcity con los arreglos para AMD, generación de fotogramas FSR y Anti-Lag 2. |

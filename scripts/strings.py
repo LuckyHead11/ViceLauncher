@@ -111,7 +111,8 @@ GLUED = {
         "{0} reports the highest frame rate so far: {1} fps.",
         "On {0}, {1} reports {2} fps against {3} for {4}.",
     ],
-    "lib.js": ["yesterday", "{0} h {1} min"],
+    "lib.js": ["yesterday", "{0} h {1} min", "No play counts",
+               "The board did not record who was in a port at this time."],
     "mods.js": ["{0} mods."],
     "port.js": [
         "verdict", "progress", "No review from {0} yet.", "For {0} and {1}",

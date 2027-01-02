@@ -197,6 +197,7 @@ ViceLauncher sait installer, lancer et régler ceux-ci. La liste du lanceur mont
 | Portage | Cartes graphiques | Linux | Ce que c’est |
 | --- | --- | --- | --- |
 | AMER | NVIDIA, AMD | Proton | Un dérivé de LarpCity pour cartes de 6 ou 8 Go, avec des versions à part pour celles sans ray tracing. |
+| CNF 2.0 | NVIDIA, AMD | Proton | Une nouvelle r??criture D3D12 du port Larpcity, avec FSR 4, DLSS, g?n?ration d?images et une interface uniquement au contr?leur. |
 | Coroq | NVIDIA, AMD, Intel | Proton | Un portage issu de Kelvaroq. ViceLauncher lance son moteur directement. |
 | Darner | NVIDIA | Proton | La version NVIDIA de VIctory en programme à part, avec réglages sur F1 et statistiques sur F3. |
 | Larpcity AMD | AMD | Non | Larpcity avec les correctifs AMD, la génération d’images FSR et Anti-Lag 2. |

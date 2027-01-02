@@ -838,7 +838,6 @@
     "The site that hosts this port reported a legal restriction, so the file cannot be fetched from there. Nothing on this PC is at fault, and retrying the same address will not help.": "Сайт, где лежит порт, сообщил о юридическом ограничении, поэтому файл оттуда не получить. Этот ПК ни при чём, повторять с тем же адресом бесполезно.",
     "rate limit": "rate limit",
     "GitHub allows a limited number of requests per hour from one connection. The install stopped before anything was placed.": "GitHub ограничивает число запросов в час с одного подключения. Установка остановилась, ничего не записав.",
-    "Wait until the limit resets - usually within an hour - then press Retry install.": "Дождитесь сброса лимита, обычно в пределах часа, затем нажмите «Повторить установку».",
     "Something between this PC and GitHub ended or rewrote the TLS handshake: an antivirus that inspects HTTPS, a corporate proxy, or a VPN.": "Что-то между этим ПК и GitHub оборвало или изменило защищённое соединение: антивирус с проверкой HTTPS, корпоративный прокси или VPN.",
     "Allow github.com in that tool, or turn off HTTPS scanning for it, then press Retry install.": "Разрешите там github.com или отключите проверку HTTPS, затем нажмите «Повторить установку».",
     "did not match": "did not match",
@@ -2709,7 +2708,8 @@
     "Switch theme": "Сменить тему",
     "Ports, settings, themes and actions": "Порты, настройки, темы и действия",
     "Nothing matches. Try a port's name, or a word such as theme or folder.": "Ничего не найдено. Введите название порта или слово вроде «тема» или «папка».",
-    "Up and Down to choose  ·  Enter to open  ·  Esc to close": "Вверх и вниз — выбор  ·  Enter — открыть  ·  Esc — закрыть"
+    "Up and Down to choose  ·  Enter to open  ·  Esc to close": "Вверх и вниз — выбор  ·  Enter — открыть  ·  Esc — закрыть",
+    "api rate limit 5000 requests hour": "????? api 5000 ???????? ???"
   },
   "review": {
     "Broken": "Не работает",
@@ -3907,7 +3907,10 @@
     "Suspect Native says nothing.": "Suspect Native ничего не сообщает.",
     "Stopped. The shaders made so far are kept.": "Остановлено. Уже созданные шейдеры сохранены.",
     "The shaders could not be prepared: {reason}": "Не удалось подготовить шейдеры: {reason}",
-    "Suspect Native ended before the shaders were ready ({}).": "Suspect Native завершился раньше, чем шейдеры были готовы ({})."
+    "Suspect Native ended before the shaders were ready ({}).": "Suspect Native завершился раньше, чем шейдеры были готовы ({}).",
+    "Ini": "Ini",
+    "Game language set to {language}.": "???? ???? ??????????: {language}.",
+    "Could not set the game language: {error}": "?? ??????? ?????????? ???? ????: {error}"
   },
   "layout": {
     "Play button": "Кнопка «Играть»",
@@ -4171,7 +4174,8 @@
     "Paste a GitHub token first.": "Сначала вставьте токен GitHub.",
     "That does not look like a GitHub token: it has no spaces.": "Это не похоже на токен GitHub: в нём нет пробелов.",
     "GitHub rejected the token (401 Bad credentials). Check that it was copied whole and has not expired.": "GitHub отклонил токен (401 неверные учётные данные). Проверьте, что он скопирован целиком и не истёк.",
-    "GitHub rejected the saved token (401 Bad credentials). Save a new token in Settings, Advanced, or clear it to go back to anonymous requests.": "GitHub отклонил сохранённый токен (401 неверные учётные данные). Сохраните новый токен в разделе «Настройки», «Дополнительно» или очистите поле, чтобы вернуться к анонимным запросам."
+    "GitHub rejected the saved token (401 Bad credentials). Save a new token in Settings, Advanced, or clear it to go back to anonymous requests.": "GitHub отклонил сохранённый токен (401 неверные учётные данные). Сохраните новый токен в разделе «Настройки», «Дополнительно» или очистите поле, чтобы вернуться к анонимным запросам.",
+    "Bearer {token}": "Bearer {token}"
   },
   "online": {
     "Join installs FasterMP into your port, starts it and connects you when the world has loaded.": "Кнопка «Подключиться» устанавливает FasterMP в ваш порт, запускает его и подключает вас, когда мир загрузится.",
@@ -4646,7 +4650,11 @@
     "Display mode": "Режим экрана",
     "Shader precompile": "Предкомпиляция шейдеров",
     "Memory tuning": "Настройка памяти",
-    "Low-memory preset": "Набор для малой памяти"
+    "Low-memory preset": "Набор для малой памяти",
+    "Upscaling quality": "???????? ???????????????",
+    "FPS limit": "??????????? FPS",
+    "Frame Generation": "????????? ??????",
+    "NVIDIA Reflex": "NVIDIA Reflex"
   },
   "option_sync": {
     "Before the last copy": "До последнего копирования",
@@ -4842,7 +4850,10 @@
     "That archive has a file outside its folders.": "В архиве есть файл вне его папок.",
     "Could not extract {}: {error}": "Не удалось извлечь {}: {error}",
     "Could not copy {}: {error}": "Не удалось скопировать {}: {error}",
-    "Could not write {}: {error}": "Не удалось записать {}: {error}"
+    "Could not write {}: {error}": "Не удалось записать {}: {error}",
+    "Save Game Data": "Save Game Data",
+    "No compatible save containers were found to convert for CNF 2.0.": "?? ??????? ??????????? ??????????? ?????????? ??? ?????????????? ? CNF 2.0.",
+    "No compatible save containers were found to convert.": "?? ??????? ??????????? ??????????? ?????????? ??? ??????????????."
   },
   "score": {
     "UNKNOWN": "UNKNOWN",
@@ -4949,7 +4960,8 @@
     "{name} is no longer in your Steam library": "{name} больше нет в вашей библиотеке Steam"
   },
   "store": {
-    "Tells the game which bought extras this copy has. Pick only what you own.": "Сообщает игре, какие покупки есть у этой копии. Выбирайте только своё."
+    "Tells the game which bought extras this copy has. Pick only what you own.": "Сообщает игре, какие покупки есть у этой копии. Выбирайте только своё.",
+    "Language of the game's text and menus. By default it follows the language already set in the game; pick another here to change it, and the launcher writes it into the save profile before each start. Type Other to use another short language code the game knows.": "???? ??????? ? ???? ????. ?? ????????? ????????????? ?????, ??? ?????????? ? ????; ???????? ?????? ?????, ????? ???????? ???, ? ??????? ??????? ??? ? ??????? ?????????? ????? ?????? ????????. ??????? ??????, ????? ??????? ?????? ???????? ??? ?????, ????????? ????."
   },
   "truekeys": {
     "JF PC Native Controls handles the keyboard and mouse.": "Клавиатурой и мышью управляет JF PC Native Controls.",
@@ -5116,5 +5128,8 @@
   },
   "settings": {
     "expected a JSON object": "ожидался объект JSON"
+  },
+  "save_progress": {
+    "Save Game Header": "Save Game Header"
   }
 }

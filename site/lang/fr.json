@@ -160,7 +160,7 @@
     "People in a port, over the last four weeks.": "Personnes dans un portage, sur les quatre dernières semaines.",
     "Every port": "Tous les portages",
     "Busiest first, for the time shown above.": "Les plus joués d’abord, sur la période ci-dessus.",
-    "A point is written every fifteen minutes and kept for a month. When the board itself was offline the line is joined across the gap, and pointing at it says “Not recorded”.": "Un point est écrit toutes les quinze minutes et gardé un mois. Quand le Vice Board lui-même était hors ligne, la ligne relie le vide et affiche « Non enregistré » au survol."
+    "A point is written every five minutes and kept for a month. When the board itself was offline the line is joined across the gap, and pointing at it says “Not recorded” or “No play counts”.": "Un point est ?crit toutes les cinq minutes et conserv? un mois. Quand le tableau ?tait hors ligne, la ligne est jointe par-dessus le trou et le survol indique « Non enregistr? » ou « Aucun compteur de joueurs »."
   },
   "index": {
     "ViceLauncher: play the community ports": "ViceLauncher : jouez aux portages de la communauté",
@@ -349,9 +349,9 @@
     "Only the frames you ticked in the share window, as JPEG, with how far into the session each was taken. No file path, folder or save is included.": "Seulement les captures cochées dans la fenêtre, en JPEG, avec leur moment dans la session. Aucun chemin, dossier ou sauvegarde n’est joint.",
     "The exact request": "La requête exacte",
     "On the first start, before any sharing choice, one minimal heartbeat counts the launcher:": "Au premier lancement, avant tout choix de partage, un seul signal minimal compte le lanceur :",
-    "POST /api/heartbeat Content-Type: application/json {\"install\":\"7f3c1a9e-2b44-4f0a-9d55-1c0b2f7a8e31\",\"version\":\"3.1.4\",\"os\":\"linux\"}": "POST /api/heartbeat Content-Type: application/json {\"install\":\"7f3c1a9e-2b44-4f0a-9d55-1c0b2f7a8e31\",\"version\":\"3.1.4\",\"os\":\"linux\"}",
+    "POST /api/heartbeat Content-Type: application/json {\"install\":\"7f3c1a9e-2b44-4f0a-9d55-1c0b2f7a8e31\",\"version\":\"3.1.5\",\"os\":\"linux\"}": "POST /api/heartbeat Content-Type: application/json {\"install\":\"7f3c1a9e-2b44-4f0a-9d55-1c0b2f7a8e31\",\"version\":\"3.1.5\",\"os\":\"linux\"}",
     "Nothing else is in that startup ping. While sharing is on, the regular heartbeat looks like this:": "Ce premier signal ne contient rien d’autre. Partage activé, le signal normal ressemble à ceci :",
-    "POST /api/heartbeat Content-Type: application/json {\"install\":\"7f3c1a9e-2b44-4f0a-9d55-1c0b2f7a8e31\",\"version\":\"3.1.4\", \"os\":\"linux\",\"deck\":true,\"distro\":\"SteamOS\",\"cpu\":\"AMD Custom APU 0405\",\"ram_gb\":16, \"pc_gpu\":\"AMD Radeon Graphics\",\"port\":\"darner\",\"name\":\"Darner\",\"gpu\":\"NVIDIA\", \"playtime\":5400,\"run_seconds\":1800}": "POST /api/heartbeat Content-Type: application/json {\"install\":\"7f3c1a9e-2b44-4f0a-9d55-1c0b2f7a8e31\",\"version\":\"3.1.4\", \"os\":\"linux\",\"deck\":true,\"distro\":\"SteamOS\",\"cpu\":\"AMD Custom APU 0405\",\"ram_gb\":16, \"pc_gpu\":\"AMD Radeon Graphics\",\"port\":\"darner\",\"name\":\"Darner\",\"gpu\":\"NVIDIA\", \"playtime\":5400,\"run_seconds\":1800}",
+    "POST /api/heartbeat Content-Type: application/json {\"install\":\"7f3c1a9e-2b44-4f0a-9d55-1c0b2f7a8e31\",\"version\":\"3.1.5\", \"os\":\"linux\",\"deck\":true,\"distro\":\"SteamOS\",\"cpu\":\"AMD Custom APU 0405\",\"ram_gb\":16, \"pc_gpu\":\"AMD Radeon Graphics\",\"port\":\"darner\",\"name\":\"Darner\",\"gpu\":\"NVIDIA\", \"playtime\":5400,\"run_seconds\":1800}": "POST /api/heartbeat Content-Type: application/json {\"install\":\"7f3c1a9e-2b44-4f0a-9d55-1c0b2f7a8e31\",\"version\":\"3.1.5\", \"os\":\"linux\",\"deck\":true,\"distro\":\"SteamOS\",\"cpu\":\"AMD Custom APU 0405\",\"ram_gb\":16, \"pc_gpu\":\"AMD Radeon Graphics\",\"port\":\"darner\",\"name\":\"Darner\",\"gpu\":\"NVIDIA\", \"playtime\":5400,\"run_seconds\":1800}",
     "What is never sent": "Ce qui n’est jamais envoyé",
     "Your name, account, email, or anything you signed in with — there is nothing to sign in with.": "Votre nom, compte, e-mail ou identifiants de connexion : il n’y a pas de connexion.",
     "Your game folder, your saves, your ports' logs, your settings, your list of installed ports.": "Votre dossier de jeu, vos sauvegardes, les journaux de vos portages, vos réglages, la liste de vos portages.",
@@ -678,7 +678,9 @@
     "{0} report": "{0} rapport",
     "{0} reports": "{0} rapports",
     "yesterday": "hier",
-    "{0} h {1} min": "{0} h {1} min"
+    "{0} h {1} min": "{0} h {1} min",
+    "No play counts": "Aucun compteur de joueurs",
+    "The board did not record who was in a port at this time.": "Le tableau n’a pas enregistr? qui ?tait dans un port ? ce moment."
   },
   "missing.js": {
     "Nobody is in a port this minute.": "Personne n’est dans un portage à cette minute."

@@ -69,9 +69,9 @@
 
     if (week) {
       const gone = VB.offline(week);
-      VB.lines($("lines"), { times: week.at, group, height: 260, zoom: true, label: "People playing each port over seven days", series: ports.map((p, i) => {
+      VB.lines($("lines"), { times: week.at, group, height: 260, zoom: true, placeholders: week.placeholders || [], label: "People playing each port over seven days", series: ports.map((p, i) => {
         const row = week.ports.find((w) => w.id === p.id);
-        return { name: p.name, colour: VB.COLOURS[i], values: week.at.map((_, k) => gone[k] ? null : row?.playing[k] ?? 0) };
+        return { name: p.name, colour: VB.COLOURS[i], values: week.at.map((_, k) => gone[k] ? null : row?.playing[k] ?? null) };
       }) });
     }
     $("spreads").replaceChildren(...ports.map((p) => {

@@ -190,6 +190,8 @@ dl { margin: 0; }
 .stage .cross { stroke: #6A7480; }
 .stage .mark { stroke: #8A94A0; stroke-dasharray: 3 4; }
 .stage .mark-name { fill: #C9D0D8; }
+.stage .gap-mark { stroke: #E0B060; stroke-dasharray: 2 5; opacity: 0.8; }
+.stage .gap-name { fill: #E0B060; }
 .stage .dot { stroke: var(--bg); stroke-width: 2; }
 .stage .pick { fill: #7b5cff33; stroke: var(--violet); }
 .stage .column.dimmed { opacity: 0.45; }

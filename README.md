@@ -228,6 +228,7 @@ top ten, plus Coroq, VODKA and Vodka Continued and every port you installed, so 
 | Port | Graphics cards | Linux | What it is |
 | --- | --- | --- | --- |
 | AMER | NVIDIA, AMD | Proton | A LarpCity fork for cards with 6 or 8 GB, with separate builds for cards without ray tracing. |
+| CNF 2.0 | NVIDIA, AMD | Proton | A new D3D12 rewrite of the Larpcity port, with FSR 4, DLSS, frame generation and a controller-only interface. |
 | Coroq | NVIDIA, AMD, Intel | Proton | A port that grew out of Kelvaroq. ViceLauncher starts its engine directly. |
 | Darner | NVIDIA | Proton | VIctory's NVIDIA build as its own program, with settings on F1 and stats on F3. |
 | Larpcity AMD | AMD | No | Larpcity with the AMD fixes, FSR frame generation and Anti-Lag 2. |

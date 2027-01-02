@@ -13,7 +13,7 @@
   const clean = (values) => values.map((v, i) => gone[i] ? null : v);
 
   function figures() {
-    const inside = data.at.map((t, i) => t >= group.from && t <= group.to && !gone[i]);
+    const inside = data.at.map((t, i) => t >= group.from && t <= group.to && !gone[i] && has(data.online[i]) && has(data.playing[i]));
     const pick = (values) => values.filter((_, i) => inside[i]);
     const online = pick(data.online), playing = pick(data.playing);
     const mean = (list) => list.length ? list.reduce((a, b) => a + b, 0) / list.length : null;
@@ -53,7 +53,7 @@
     const host = $("ports-line");
     group.charts = group.charts.filter((c) => c !== portLines.draw);
     const before = group.charts.length;
-    VB.lines(host, { times: data.at, group, marks, zoom: true, height: 300, label: "People playing in each chosen port",
+    VB.lines(host, { times: data.at, group, marks, placeholders: data.placeholders || [], zoom: true, height: 300, label: "People playing in each chosen port",
       series: chosen.map((id, i) => ({ id, i })).filter((c) => data.ports.some((p) => p.id === c.id)).map(({ id, i }) => { const p = data.ports.find((x) => x.id === id); return { name: p.name, colour: VB.COLOURS[i], values: clean(p.playing) }; }) });
     portLines.draw = group.charts[before];
   }
@@ -87,7 +87,7 @@
     const list = data.versions || [], first = Math.min(...list.map((v) => v.online.findIndex(has)));
     if (!list.length || data.at.length - first < 2) return VB.empty($("versions-line"), "The line starts here once the first half hour is counted.");
     $("versions-note").textContent = `Which version the open launchers run, since ${VB.stamp(data.at[first])}.`;
-    VB.lines($("versions-line"), { times: data.at.slice(first), marks, height: 220, label: "Open launchers by version",
+    VB.lines($("versions-line"), { times: data.at.slice(first), marks, placeholders: (data.placeholders || []).filter((gap) => gap.at >= data.at[first]), height: 220, label: "Open launchers by version",
       series: list.slice(0, 5).map((v, i) => ({ name: v.name, colour: VB.COLOURS[i], values: v.online.slice(first) })) });
   }
   function versionTable() {
@@ -126,9 +126,10 @@
     gone = gone.slice(begin);
   }
   function mainLines() {
-    VB.lines($("main-line"), { times: data.at, group, marks, zoom: true, height: 300, label: "Launchers open and people playing",
+    const placeholders = data.placeholders || [];
+    VB.lines($("main-line"), { times: data.at, group, marks, placeholders, zoom: true, height: 300, label: "Launchers open and people playing",
       series: [{ name: "Launchers open", colour: "#7B5CFF", values: clean(data.online) }, { name: "In a port", colour: "#F2508C", values: clean(data.playing) }] });
-    VB.lines($("os-line"), { times: data.at, group, marks, zoom: true, height: 200, label: "Launchers open on Windows, Linux and Mac",
+    VB.lines($("os-line"), { times: data.at, group, marks, placeholders, zoom: true, height: 200, label: "Launchers open on Windows, Linux and Mac",
       series: [{ name: "Windows", colour: "#5B8DEF", values: clean(data.windows) }, { name: "Linux", colour: "#C08A2E", values: clean(data.linux) }, { name: "Mac", colour: "#2FA89A", values: clean(data.macos) }] });
   }
   function fromStats(got) {

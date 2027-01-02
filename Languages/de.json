@@ -838,7 +838,6 @@
     "The site that hosts this port reported a legal restriction, so the file cannot be fetched from there. Nothing on this PC is at fault, and retrying the same address will not help.": "Die Seite mit diesem Port meldet eine rechtliche Sperre, deshalb lässt sich die Datei dort nicht laden. Dieser PC ist nicht schuld, und dieselbe Adresse noch einmal zu versuchen hilft nicht.",
     "rate limit": "rate limit",
     "GitHub allows a limited number of requests per hour from one connection. The install stopped before anything was placed.": "GitHub erlaubt pro Stunde nur eine begrenzte Zahl von Anfragen je Anschluss. Die Installation stoppte, bevor etwas abgelegt wurde.",
-    "Wait until the limit resets - usually within an hour - then press Retry install.": "Warte, bis das Limit zurückgesetzt ist, meist innerhalb einer Stunde, und drücke dann auf Installation wiederholen.",
     "Something between this PC and GitHub ended or rewrote the TLS handshake: an antivirus that inspects HTTPS, a corporate proxy, or a VPN.": "Etwas zwischen diesem PC und GitHub hat die sichere Verbindung beendet oder verändert: ein Virenscanner, der HTTPS prüft, ein Firmen-Proxy oder ein VPN.",
     "Allow github.com in that tool, or turn off HTTPS scanning for it, then press Retry install.": "Erlaube dort github.com oder schalte die HTTPS-Prüfung aus und drücke dann auf Installation wiederholen.",
     "did not match": "did not match",
@@ -2709,7 +2708,8 @@
     "Switch theme": "Design wechseln",
     "Ports, settings, themes and actions": "Ports, Einstellungen, Designs und Aktionen",
     "Nothing matches. Try a port's name, or a word such as theme or folder.": "Nichts gefunden. Probiere den Namen eines Ports oder ein Wort wie Design oder Ordner.",
-    "Up and Down to choose  ·  Enter to open  ·  Esc to close": "Auf und Ab zum Wählen  ·  Enter zum Öffnen  ·  Esc zum Schließen"
+    "Up and Down to choose  ·  Enter to open  ·  Esc to close": "Auf und Ab zum Wählen  ·  Enter zum Öffnen  ·  Esc zum Schließen",
+    "api rate limit 5000 requests hour": "API-Ratenlimit 5000 Anfragen Stunde"
   },
   "review": {
     "Broken": "Kaputt",
@@ -3907,7 +3907,10 @@
     "Suspect Native says nothing.": "Suspect Native meldet nichts.",
     "Stopped. The shaders made so far are kept.": "Angehalten. Die bisher erzeugten Shader bleiben erhalten.",
     "The shaders could not be prepared: {reason}": "Die Shader konnten nicht vorbereitet werden: {reason}",
-    "Suspect Native ended before the shaders were ready ({}).": "Suspect Native endete, bevor die Shader fertig waren ({})."
+    "Suspect Native ended before the shaders were ready ({}).": "Suspect Native endete, bevor die Shader fertig waren ({}).",
+    "Ini": "Ini",
+    "Game language set to {language}.": "Spielsprache auf {language} gesetzt.",
+    "Could not set the game language: {error}": "Die Spielsprache konnte nicht gesetzt werden: {error}"
   },
   "layout": {
     "Play button": "Spielen-Knopf",
@@ -4171,7 +4174,8 @@
     "Paste a GitHub token first.": "Bitte zuerst ein GitHub-Token einfügen.",
     "That does not look like a GitHub token: it has no spaces.": "Das sieht nicht nach einem GitHub-Token aus: Es enthält keine Leerzeichen.",
     "GitHub rejected the token (401 Bad credentials). Check that it was copied whole and has not expired.": "GitHub hat das Token abgelehnt (401 ungültige Anmeldedaten). Prüfe, ob es vollständig kopiert und nicht abgelaufen ist.",
-    "GitHub rejected the saved token (401 Bad credentials). Save a new token in Settings, Advanced, or clear it to go back to anonymous requests.": "GitHub hat das gespeicherte Token abgelehnt (401 ungültige Anmeldedaten). Speichere unter Einstellungen, Erweitert ein neues Token oder leere das Feld, um wieder anonym zu laden."
+    "GitHub rejected the saved token (401 Bad credentials). Save a new token in Settings, Advanced, or clear it to go back to anonymous requests.": "GitHub hat das gespeicherte Token abgelehnt (401 ungültige Anmeldedaten). Speichere unter Einstellungen, Erweitert ein neues Token oder leere das Feld, um wieder anonym zu laden.",
+    "Bearer {token}": "Bearer {token}"
   },
   "online": {
     "Join installs FasterMP into your port, starts it and connects you when the world has loaded.": "Beitreten installiert FasterMP in deinen Port, startet ihn und verbindet dich, sobald die Welt geladen ist.",
@@ -4646,7 +4650,11 @@
     "Display mode": "Anzeigemodus",
     "Shader precompile": "Shader vorab kompilieren",
     "Memory tuning": "Speicheranpassung",
-    "Low-memory preset": "Voreinstellung für wenig Speicher"
+    "Low-memory preset": "Voreinstellung für wenig Speicher",
+    "Upscaling quality": "Hochskalierungsqualit?t",
+    "FPS limit": "FPS-Limit",
+    "Frame Generation": "Bildgenerierung",
+    "NVIDIA Reflex": "NVIDIA Reflex"
   },
   "option_sync": {
     "Before the last copy": "Vor dem letzten Kopieren",
@@ -4842,7 +4850,10 @@
     "That archive has a file outside its folders.": "Dieses Archiv enthält eine Datei außerhalb seiner Ordner.",
     "Could not extract {}: {error}": "{} konnte nicht entpackt werden: {error}",
     "Could not copy {}: {error}": "{} konnte nicht kopiert werden: {error}",
-    "Could not write {}: {error}": "{} konnte nicht geschrieben werden: {error}"
+    "Could not write {}: {error}": "{} konnte nicht geschrieben werden: {error}",
+    "Save Game Data": "Save Game Data",
+    "No compatible save containers were found to convert for CNF 2.0.": "F?r CNF 2.0 wurden keine kompatiblen Spielst?nde zum Umwandeln gefunden.",
+    "No compatible save containers were found to convert.": "Keine kompatiblen Spielst?nde zum Umwandeln gefunden."
   },
   "score": {
     "UNKNOWN": "UNKNOWN",
@@ -4949,7 +4960,8 @@
     "{name} is no longer in your Steam library": "{name} ist nicht mehr in deiner Steam-Bibliothek"
   },
   "store": {
-    "Tells the game which bought extras this copy has. Pick only what you own.": "Sagt dem Spiel, welche gekauften Extras diese Kopie hat. Wähle nur, was dir gehört."
+    "Tells the game which bought extras this copy has. Pick only what you own.": "Sagt dem Spiel, welche gekauften Extras diese Kopie hat. Wähle nur, was dir gehört.",
+    "Language of the game's text and menus. By default it follows the language already set in the game; pick another here to change it, and the launcher writes it into the save profile before each start. Type Other to use another short language code the game knows.": "Sprache der Texte und Men?s des Spiels. Standardm??ig folgt sie der im Spiel eingestellten Sprache; w?hle hier eine andere, um sie zu ?ndern, und der Launcher schreibt sie vor jedem Start in das Spielprofil. Mit Andere einen anderen kurzen Sprachcode eingeben, den das Spiel kennt."
   },
   "truekeys": {
     "JF PC Native Controls handles the keyboard and mouse.": "JF PC Native Controls kümmert sich um Tastatur und Maus.",
@@ -5116,5 +5128,8 @@
   },
   "settings": {
     "expected a JSON object": "JSON-Objekt erwartet"
+  },
+  "save_progress": {
+    "Save Game Header": "Save Game Header"
   }
 }

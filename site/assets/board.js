@@ -62,6 +62,7 @@
     const online = clean(h.online), playing = clean(h.playing);
     VB.lines($("skyline"), {
       times: h.at, height: 190, bare: true, sunset: true, legend: false, table: false,
+      placeholders: h.placeholders || [],
       label: "Launchers open and people in a port over the last 24 hours",
       series: [{ name: "Launchers open", colour: "#A894FF", values: online }, { name: "In a port", colour: "#FF9DBF", values: playing }],
     });

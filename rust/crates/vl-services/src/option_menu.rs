@@ -1129,7 +1129,8 @@ pub fn resolve_state(flag: &FlagSpec, options: &Map<String, Value>) -> (bool, Op
             value == "1"
                 || value.eq_ignore_ascii_case("true")
                 || ((flag.kind.eq_ignore_ascii_case("Env")
-                    || flag.kind.eq_ignore_ascii_case("Ini"))
+                    || flag.kind.eq_ignore_ascii_case("Ini")
+                    || flag.kind.eq_ignore_ascii_case("Language"))
                     && !value.trim().is_empty())
         }),
     };

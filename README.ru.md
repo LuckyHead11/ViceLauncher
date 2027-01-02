@@ -197,6 +197,7 @@ ViceLauncher 3 написан заново с нуля на [Rust](https://www.r
 | Порт | Видеокарты | Linux | Что это |
 | --- | --- | --- | --- |
 | AMER | NVIDIA, AMD | Proton | Ответвление LarpCity для карт с 6 или 8 ГБ, с отдельными сборками для карт без трассировки лучей. |
+| CNF 2.0 | NVIDIA, AMD | Proton | ????? ?????????? ????? Larpcity ?? D3D12 ? FSR 4, DLSS, ?????????? ?????? ? ??????????? ?????? ??? ???????????. |
 | Coroq | NVIDIA, AMD, Intel | Proton | Порт, выросший из Kelvaroq. ViceLauncher запускает его движок напрямую. |
 | Darner | NVIDIA | Proton | Сборка VIctory для NVIDIA как отдельная программа, с настройками на F1 и статистикой на F3. |
 | Larpcity AMD | AMD | Нет | Larpcity с исправлениями для AMD, генерацией кадров FSR и Anti-Lag 2. |

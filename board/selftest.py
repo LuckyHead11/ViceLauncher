@@ -305,6 +305,39 @@ def main() -> int:
           clamped["hours"] == server.MAX_HOURS
           and len(clamped["at"]) == server.MAX_HOURS * 12 + 1, str(clamped["hours"]))
 
+    # Playing and online use the same ten-minute window, so a short board outage is not a zero.
+    short = fresh()
+    beat(short, now, install="install-gapaaa", port="darner", name="Darner")
+    six = server.board(short, now + 6 * 60)
+    check("a six-minute-old playing heartbeat still counts as online and playing",
+          six["online"] == 1 and six["playing"] == 1, f"{six['online']} {six['playing']}")
+
+    # A lone zero playing point between normal points is a collection gap, not real activity.
+    gap_conn = fresh()
+    gap_base = ((now + 3600) // server.OLD_STEP) * server.OLD_STEP
+    for at, online, playing in [(gap_base, 3, 1), (gap_base + 300, 3, 0), (gap_base + 600, 3, 1)]:
+        gap_conn.execute(
+            "INSERT INTO snapshot (at, online, playing, windows, linux, macos, custom)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)", (at, online, playing, 3, 0, 0, 0))
+        gap_conn.execute("INSERT INTO version_snapshot (at, version, online) VALUES (?, ?, ?)",
+                         (at, "1.2.0", online))
+        if playing:
+            gap_conn.execute("INSERT INTO port_snapshot (at, port, playing) VALUES (?, ?, ?)",
+                             (at, "darner", playing))
+    gap_conn.commit()
+    gap_hist = server.history(gap_conn, gap_base + 600, 1)
+    gi = gap_hist["at"].index(gap_base + 300)
+    check("a lone zero playing point becomes a placeholder",
+          gap_hist["playing"][gi] is None and gap_hist["online"][gi] == 3
+          and gap_hist["placeholders"] == [{
+              "at": gap_base + 300, "label": "No play counts",
+              "text": "The board did not record who was in a port at this time."}],
+          f"{gap_hist['playing'][gi]} {gap_hist.get('placeholders')}")
+    gap_port = next(p for p in gap_hist["ports"] if p["id"] == "darner")
+    check("the port series bridges the placeholder too",
+          gap_port["playing"][gi] is None and gap_port["playing"][gi - 1] == 1
+          and gap_port["playing"][gi + 1] == 1, str(gap_port["playing"][max(0, gi - 2):gi + 3]))
+
     # --- text handling ---
     check("control characters are stripped", server.text("a\x00b\nc", 10, "x") == "abc")
     check("text is capped", len(server.text("x" * 500, 120, "x")) == 120)

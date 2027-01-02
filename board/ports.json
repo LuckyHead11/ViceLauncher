@@ -47,6 +47,15 @@
     "source": "buildwatch"
   },
   {
+    "id": "cnf-v2",
+    "name": "CNF 2.0",
+    "gpu": "NVIDIA/AMD",
+    "repo": "git.gtahub.st/recklessfish/cnf-v2",
+    "score": 93,
+    "verified": false,
+    "source": "runner"
+  },
+  {
     "id": "oceandrive",
     "name": "OceanDrive",
     "gpu": "NVIDIA",

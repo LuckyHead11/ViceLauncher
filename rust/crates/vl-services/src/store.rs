@@ -630,6 +630,9 @@ pub fn effective_flags(
     recipe: &Recipe,
 ) -> Vec<FlagSpec> {
     let mut flags = merge_flags(load_flag_cache(local_root, settings, id), &recipe.flags);
+    let save_dir = crate::saves_ops::folder_for(local_root, settings, id, Some(recipe));
+    let current_language = crate::saves_ops::current_game_language(&save_dir);
+    ensure_game_language(&mut flags, current_language.as_deref());
     if let Some(key) = recipe.extra.get("ownedEnv").and_then(Value::as_str)
         && !flags
             .iter()
@@ -638,6 +641,93 @@ pub fn effective_flags(
         flags.push(owned_flag(key));
     }
     flags
+}
+
+const GAME_LANGUAGE_CHOICES: [&str; 14] = [
+    "en|English",
+    "fr|French",
+    "de|German",
+    "it|Italian",
+    "es|Spanish",
+    "es-mx|Spanish (Mexico)",
+    "pt|Portuguese",
+    "pt-br|Portuguese (Brazil)",
+    "ru|Russian",
+    "pl|Polish",
+    "ko|Korean",
+    "ja|Japanese",
+    "zh-cn|Chinese (Simplified)",
+    "zh-tw|Chinese (Traditional)",
+];
+
+const GAME_LANGUAGE_DESC: &str = "Language of the game's text and menus. By default it follows the language already set in the game; pick another here to change it, and the launcher writes it into the save profile before each start. Type Other to use another short language code the game knows.";
+
+/// Every port gets the same save-profile game language option. A port that already lists one
+/// under its own environment variable keeps that key/choice history but works the same way.
+/// Without a saved choice, the default follows the language already in the game's profile.
+fn ensure_game_language(flags: &mut Vec<FlagSpec>, current: Option<&str>) {
+    let default = current
+        .filter(|code| {
+            GAME_LANGUAGE_CHOICES.iter().any(|choice| {
+                choice
+                    .split_once('|')
+                    .is_some_and(|(value, _)| value == *code)
+            })
+        })
+        .unwrap_or("en")
+        .to_owned();
+    let is_language = |flag: &FlagSpec| {
+        let key = flag.key.trim().to_ascii_lowercase();
+        key == "vl_game_language"
+            || key.contains("game_language")
+            || flag.label.trim().eq_ignore_ascii_case("Game language")
+    };
+    let existing: Vec<usize> = flags
+        .iter()
+        .enumerate()
+        .filter(|(_, flag)| is_language(flag))
+        .map(|(index, _)| index)
+        .collect();
+    let choices: Vec<Value> = GAME_LANGUAGE_CHOICES
+        .iter()
+        .map(|choice| Value::String((*choice).to_owned()))
+        .collect();
+    if let Some(&first) = existing.first() {
+        let mut flag = flags[first].clone();
+        for &index in existing.iter().skip(1).rev() {
+            flags.remove(index);
+        }
+        if flag.key.trim().is_empty() {
+            flag.key = "VL_GAME_LANGUAGE".to_owned();
+        }
+        flag.label = "Game language".to_owned();
+        flag.desc = GAME_LANGUAGE_DESC.to_owned();
+        flag.kind = "Language".to_owned();
+        flag.default = Value::String(default.clone());
+        flag.value = Value::String(default);
+        flag.off_value = Value::Null;
+        flag.section = "Language".to_owned();
+        flag.extra
+            .insert("group".to_owned(), Value::String("In the game".to_owned()));
+        flag.extra
+            .insert("choices".to_owned(), Value::Array(choices));
+        flags[first] = flag;
+    } else {
+        flags.push(FlagSpec {
+            key: "VL_GAME_LANGUAGE".to_owned(),
+            label: "Game language".to_owned(),
+            desc: GAME_LANGUAGE_DESC.to_owned(),
+            kind: "Language".to_owned(),
+            default: Value::String(default.clone()),
+            value: Value::String(default),
+            section: "Language".to_owned(),
+            extra: Map::from_iter([
+                ("group".to_owned(), Value::String("In the game".to_owned())),
+                ("choices".to_owned(), Value::Array(choices)),
+            ]),
+            ..FlagSpec::default()
+        });
+    }
 }
 
 /// "Editions you own" for a port that can be told but does not list the option itself.
@@ -832,9 +922,87 @@ mod tests {
             effective_flags(&root, &settings, "demo", &owns).len(),
             with_editions.len()
         );
-        assert_eq!(merged.len(), 2);
+        assert_eq!(merged.len(), 3);
         assert_eq!(merged[0].label, "Cached");
         assert_eq!(merged[1].key, "--extra");
+        assert_eq!(merged[2].key, "VL_GAME_LANGUAGE");
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn every_port_gets_the_same_game_language_option() {
+        let root = std::env::temp_dir().join(format!(
+            "vl-store-language-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|span| span.as_nanos())
+                .unwrap_or(0)
+        ));
+        let settings = Settings::empty();
+        let plain = Recipe {
+            flags: vec![FlagSpec {
+                key: "LARP_LANGUAGE".to_owned(),
+                label: "Interface language".to_owned(),
+                kind: "Env".to_owned(),
+                value: Value::String("auto".to_owned()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let flags = effective_flags(&root, &settings, "plain", &plain);
+        let language = flags
+            .iter()
+            .find(|flag| flag.key == "VL_GAME_LANGUAGE")
+            .expect("every port gets Game language");
+        assert_eq!(language.label, "Game language");
+        assert_eq!(language.kind, "Language");
+        assert_eq!(language.default, Value::String("en".to_owned()));
+        assert_eq!(
+            crate::option_menu::choices_for(language).map(|choices| choices.len()),
+            Some(14)
+        );
+        assert_eq!(
+            crate::option_groups::group_of(language),
+            crate::option_groups::Group::Game
+        );
+        assert!(flags.iter().any(|flag| flag.key == "LARP_LANGUAGE"));
+
+        let existing = Recipe {
+            flags: vec![
+                FlagSpec {
+                    key: "LARP_GAME_LANGUAGE".to_owned(),
+                    label: "Game language".to_owned(),
+                    kind: "Env".to_owned(),
+                    default: Value::String(String::new()),
+                    ..Default::default()
+                },
+                FlagSpec {
+                    key: "LARP_LANGUAGE".to_owned(),
+                    label: "Interface language".to_owned(),
+                    kind: "Env".to_owned(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let flags = effective_flags(&root, &settings, "existing", &existing);
+        let language: Vec<&FlagSpec> = flags
+            .iter()
+            .filter(|flag| flag.label == "Game language")
+            .collect();
+        assert_eq!(language.len(), 1);
+        assert_eq!(language[0].key, "LARP_GAME_LANGUAGE");
+        assert_eq!(language[0].kind, "Language");
+        assert_eq!(language[0].default, Value::String("en".to_owned()));
+
+        let mut followed = Vec::new();
+        ensure_game_language(&mut followed, Some("fr"));
+        assert_eq!(followed[0].default, Value::String("fr".to_owned()));
+        assert_eq!(followed[0].value, Value::String("fr".to_owned()));
+        let mut unsupported = Vec::new();
+        ensure_game_language(&mut unsupported, Some("xx"));
+        assert_eq!(unsupported[0].default, Value::String("en".to_owned()));
+        let _ = fs::remove_dir_all(root);
     }
 }

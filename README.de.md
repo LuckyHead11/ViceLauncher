@@ -197,6 +197,7 @@ Diese kann ViceLauncher installieren, starten und einrichten. Die Liste im Launc
 | Port | Grafikkarten | Linux | Was es ist |
 | --- | --- | --- | --- |
 | AMER | NVIDIA, AMD | Proton | Ein Ableger von LarpCity für Karten mit 6 oder 8 GB, mit eigenen Builds für Karten ohne Raytracing. |
+| CNF 2.0 | NVIDIA, AMD | Proton | Eine neue D3D12-Neuimplementierung des Larpcity-Ports mit FSR 4, DLSS, Bilderzeugung und einer reinen Controller-Oberfl?che. |
 | Coroq | NVIDIA, AMD, Intel | Proton | Ein Port, der aus Kelvaroq entstand. ViceLauncher startet seine Engine direkt. |
 | Darner | NVIDIA | Proton | Der NVIDIA-Build von VIctory als eigenes Programm, mit Einstellungen auf F1 und Werten auf F3. |
 | Larpcity AMD | AMD | Nein | Larpcity mit den AMD-Korrekturen, FSR-Bilderzeugung und Anti-Lag 2. |

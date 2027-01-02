@@ -6025,7 +6025,9 @@ fn resolve_flag(flag: &FlagSpec, options: &Map<String, Value>) -> LaunchFlag {
         None => default_text.as_deref().is_some_and(|text| {
             text == "1"
                 || text.eq_ignore_ascii_case("true")
-                || ((kind.eq_ignore_ascii_case("Env") || kind.eq_ignore_ascii_case("Ini"))
+                || ((kind.eq_ignore_ascii_case("Env")
+                    || kind.eq_ignore_ascii_case("Ini")
+                    || kind.eq_ignore_ascii_case("Language"))
                     && !text.trim().is_empty())
         }),
     };
@@ -7420,6 +7422,20 @@ fn start(
     }
 
     let mut env = launch_env(settings, &recipe, &flags, &prefs);
+    if let Some(language) = flags
+        .iter()
+        .find(|flag| flag.kind.eq_ignore_ascii_case("Language"))
+        .and_then(|flag| flag.value.as_deref())
+        .map(str::trim)
+        .filter(|code| !code.is_empty())
+    {
+        let save_dir = crate::saves_ops::save_dir(local_root, settings, catalog, id);
+        match crate::saves_ops::set_game_language(&save_dir, language) {
+            Ok(true) => progress.log(format!("Game language set to {language}.")),
+            Ok(false) => {}
+            Err(error) => progress.log(format!("Could not set the game language: {error}")),
+        }
+    }
     if let Err(error) = crate::port_settings::hand_over(
         local_root,
         settings,
