@@ -141,6 +141,16 @@ fn parse_setting(key: &str, text: &str) -> Result<(&'static str, Value), String>
                 Err("That is not a proxy address. Use http://host:port.".to_owned())
             }
         }
+        "github_token" => {
+            if text.is_empty() || !text.chars().any(char::is_whitespace) && text.len() <= 512 {
+                Ok(("githubToken", json!(text)))
+            } else {
+                Err(
+                    "That does not look like a GitHub token. Send the token text with no spaces."
+                        .to_owned(),
+                )
+            }
+        }
         "log_level" => match text.to_ascii_lowercase().as_str() {
             level @ ("normal" | "debug" | "trace") => Ok(("logLevel", json!(level))),
             _ => Err("log_level must be normal, debug or trace.".to_owned()),
@@ -364,6 +374,7 @@ impl LauncherApp {
             "session_screenshots": settings.boolean("sessionScreenshots", true),
             "proxy_enabled": settings.boolean("proxyEnabled", false),
             "proxy_url": text("proxyUrl"),
+            "github_token_set": vl_services::net::github_token(settings).is_some(),
             "cache_folder": text("cacheFolder"),
             "output_folder": text("outputFolder"),
             "log_level": text("logLevel"),
@@ -617,12 +628,23 @@ impl LauncherApp {
             "get_settings" => dump(&self.mcp_settings_doc()),
             "set_setting" => {
                 let key = text_arg(arguments, "key");
-                let (stored, value) = parse_setting(&key, &text_arg(arguments, "value"))?;
+                let (stored, mut value) = parse_setting(&key, &text_arg(arguments, "value"))?;
+                let secret = stored == "githubToken";
+                if secret {
+                    // The token is sealed before it reaches settings.json, and never echoed back.
+                    value =
+                        vl_services::net::github_token_value(value.as_str().unwrap_or_default());
+                }
                 self.set_setting(stored, value.clone(), cx);
                 if self.snapshot.settings.raw(stored).unwrap_or(&Value::Null) != &value {
                     return Err("The setting could not be saved.".to_owned());
                 }
-                dump(&json!({"ok": true, "key": key, "value": value}))
+                let shown = if secret && !value.is_null() {
+                    json!("(saved)")
+                } else {
+                    value
+                };
+                dump(&json!({"ok": true, "key": key, "value": shown}))
             }
             other => Err(format!("Unknown tool: {other}")),
         }
@@ -644,6 +666,16 @@ mod tests {
             Ok(("mcpPort", json!(9000)))
         );
         assert_eq!(parse_setting("theme", "Nord"), Ok(("theme", json!("nord"))));
+        assert!(parse_setting("theme", "Nord").is_ok());
+        assert_eq!(
+            parse_setting("github_token", ""),
+            Ok(("githubToken", json!("")))
+        );
+        assert_eq!(
+            parse_setting("github_token", "ghp_example123"),
+            Ok(("githubToken", json!("ghp_example123")))
+        );
+        assert!(parse_setting("github_token", "ghp_has a space").is_err());
         for (key, value) in [
             ("show_console", "maybe"),
             ("mcp_port", "80"),

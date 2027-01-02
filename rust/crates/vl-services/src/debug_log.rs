@@ -108,6 +108,8 @@ pub fn write(source: &str, line: &str) {
         .unwrap_or_default();
     let clock = crate::store::local_iso(now.as_secs() as i64);
     let clock = clock.get(11..19).unwrap_or("");
+    // Debug logs travel with issue reports, so a GitHub token never lands in them.
+    let line = crate::net::redact_secrets(line);
     // Crash text has several lines; each keeps its own time and source.
     let text: String = line
         .lines()

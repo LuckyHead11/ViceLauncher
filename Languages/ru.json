@@ -370,7 +370,11 @@
     "{} location": "{} место",
     "{} locations": "мест: {}",
     "Wait until the install or the game is done, then prepare the shaders.": "Дождитесь конца установки или игры, затем подготовьте шейдеры.",
-    "Preparing shaders": "Подготовка шейдеров"
+    "Preparing shaders": "Подготовка шейдеров",
+    "GitHub token removed": "Токен GitHub удалён",
+    "Could not save the GitHub token": "Не удалось сохранить токен GitHub",
+    "Checking GitHub token": "Проверка токена GitHub",
+    "GitHub token saved. {} of {} requests left this hour.": "Токен GitHub сохранён. Осталось {} из {} запросов на этот час."
   },
   "app": {
     "VICE": "VICE",
@@ -889,7 +893,9 @@
     "{} hour": "{} час",
     "{} hours": "{} ч",
     "{} day": "{} день",
-    "{} days": "{} дн."
+    "{} days": "{} дн.",
+    "Wait until the limit resets - usually within an hour - then press Retry install. A GitHub token in Settings, Advanced raises the limit to 5,000 requests an hour.": "Дождитесь сброса лимита (обычно в течение часа), затем нажмите «Повторить установку». Токен GitHub в разделе «Настройки», «Дополнительно» поднимает лимит до 5 000 запросов в час.",
+    "The saved GitHub token's 5,000 requests an hour are used up too. Wait until the limit resets, or save another token in Settings, Advanced, then press Retry install.": "Лимит сохранённого токена GitHub в 5 000 запросов в час тоже исчерпан. Дождитесь сброса или сохраните другой токен в разделе «Настройки», «Дополнительно», затем нажмите «Повторить установку»."
   },
   "find_ports": {
     "Choose the Americas Launcher folder": "Выберите папку Americas Launcher",
@@ -1084,7 +1090,8 @@
     "The setting could not be saved.": "Не удалось сохранить настройку.",
     "Unknown tool: {other}": "Неизвестный инструмент: {other}",
     "{} game file": "{} файл игры",
-    "{} game files": "файлов игры: {}"
+    "{} game files": "файлов игры: {}",
+    "That does not look like a GitHub token. Send the token text with no spaces.": "Это не похоже на токен GitHub. Передайте текст токена без пробелов."
   },
   "mod_settings": {
     "Close the port first, so that the mod does not write over it.": "Сначала закройте порт, чтобы мод не перезаписал изменения.",
@@ -2452,7 +2459,18 @@
     "PICK A LOOK": "ВЫБЕРИТЕ ОФОРМЛЕНИЕ",
     "No setting matches": "Настроек не найдено",
     "Try another word, such as folder, theme or backup.": "Попробуйте другое слово, например папка, тема или копия.",
-    "Settings that match what you typed.": "Настройки, подходящие к запросу."
+    "Settings that match what you typed.": "Настройки, подходящие к запросу.",
+    "GitHub token": "Токен GitHub",
+    "Token": "Токен",
+    "Saved · {}": "Сохранено · {}",
+    "Off. The launcher shares GitHub's 60 requests an hour with everyone behind the same router, carrier or VPN, and installs stop with a limit error once that is used up.": "Выкл. Лаунчер делит 60 запросов в час к GitHub со всеми за тем же роутером, провайдером или VPN; когда они кончаются, установка прерывается ошибкой лимита.",
+    "On. Requests to api.github.com carry this token, so GitHub gives this PC 5,000 requests an hour instead of the 60 an hour its network address shares with everyone behind the same router, carrier or VPN.": "Вкл. Запросы к api.github.com несут этот токен, поэтому GitHub даёт этому ПК 5 000 запросов в час вместо 60, которые его сетевой адрес делит со всеми за тем же роутером, провайдером или VPN.",
+    "Create one at github.com/settings/tokens (classic, with no scopes ticked). The token is kept in settings.json on this PC as plain text, is sent only to api.github.com, and is hidden from logs and reports.": "Создайте его на github.com/settings/tokens (классический, без отмеченных прав). Токен хранится открытым текстом в settings.json на этом ПК, отправляется только на api.github.com и скрыт из логов и отчётов.",
+    "Paste a GitHub personal access token. No scopes are needed: it only signs the launcher's public GitHub API reads. Leave the field empty and save to remove the saved token.": "Вставьте личный токен доступа GitHub. Права не нужны: он подписывает только публичные запросы лаунчера к API GitHub. Оставьте поле пустым и сохраните, чтобы удалить сохранённый токен.",
+    "Open GitHub token page": "Открыть страницу токенов GitHub",
+    "Opened github.com/settings/tokens in your browser": "github.com/settings/tokens открыт в браузере",
+    "Could not open the browser": "Не удалось открыть браузер",
+    "Create one at github.com/settings/tokens (classic, with no scopes ticked). The token is kept encrypted in settings.json for this account, is sent only to api.github.com, and is hidden from logs and reports.": "Создайте его на github.com/settings/tokens (классический, без отмеченных прав). Токен хранится зашифрованным в settings.json для этой учётной записи, отправляется только на api.github.com и скрыт из логов и отчётов."
   },
   "palette": {
     "Dark": "Тёмная",
@@ -4147,7 +4165,13 @@
     "{url}: unexpected answer": "{url}: неожиданный ответ",
     "{url}: HTTP 304 without a cached copy": "{url}: HTTP 304 без копии в кэше",
     "{url}: download ended early ({done} of {total} bytes)": "{url}: загрузка оборвалась ({done} из {total} байт)",
-    "{url}: unexpected HTTP {status}": "{url}: неожиданный HTTP {status}"
+    "{url}: unexpected HTTP {status}": "{url}: неожиданный HTTP {status}",
+    "GitHub rate limit reached (5,000 requests an hour for the saved token).": "Достигнут лимит GitHub (5 000 запросов в час для сохранённого токена).",
+    " A GitHub token in Settings, Advanced raises the limit to 5,000 requests an hour.": " Токен GitHub в разделе «Настройки», «Дополнительно» поднимает лимит до 5 000 запросов в час.",
+    "Paste a GitHub token first.": "Сначала вставьте токен GitHub.",
+    "That does not look like a GitHub token: it has no spaces.": "Это не похоже на токен GitHub: в нём нет пробелов.",
+    "GitHub rejected the token (401 Bad credentials). Check that it was copied whole and has not expired.": "GitHub отклонил токен (401 неверные учётные данные). Проверьте, что он скопирован целиком и не истёк.",
+    "GitHub rejected the saved token (401 Bad credentials). Save a new token in Settings, Advanced, or clear it to go back to anonymous requests.": "GitHub отклонил сохранённый токен (401 неверные учётные данные). Сохраните новый токен в разделе «Настройки», «Дополнительно» или очистите поле, чтобы вернуться к анонимным запросам."
   },
   "online": {
     "Join installs FasterMP into your port, starts it and connects you when the world has loaded.": "Кнопка «Подключиться» устанавливает FasterMP в ваш порт, запускает его и подключает вас, когда мир загрузится.",

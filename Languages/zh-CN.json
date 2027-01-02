@@ -370,7 +370,11 @@
     "{} location": "{} 个位置",
     "{} locations": "{} 个位置",
     "Wait until the install or the game is done, then prepare the shaders.": "请等安装或游戏结束后再准备着色器。",
-    "Preparing shaders": "正在准备着色器"
+    "Preparing shaders": "正在准备着色器",
+    "GitHub token removed": "已移除 GitHub 令牌",
+    "Could not save the GitHub token": "无法保存 GitHub 令牌",
+    "Checking GitHub token": "正在检查 GitHub 令牌",
+    "GitHub token saved. {} of {} requests left this hour.": "GitHub 令牌已保存。本小时剩余 {} / {} 次请求。"
   },
   "app": {
     "VICE": "VICE",
@@ -889,7 +893,9 @@
     "{} hour": "{} 小时",
     "{} hours": "{} 小时",
     "{} day": "{} 天",
-    "{} days": "{} 天"
+    "{} days": "{} 天",
+    "Wait until the limit resets - usually within an hour - then press Retry install. A GitHub token in Settings, Advanced raises the limit to 5,000 requests an hour.": "请等待限制重置（通常在一小时内），然后点击“重试安装”。在设置 → 高级中填写 GitHub 令牌可将上限提升至每小时 5000 次请求。",
+    "The saved GitHub token's 5,000 requests an hour are used up too. Wait until the limit resets, or save another token in Settings, Advanced, then press Retry install.": "已保存的 GitHub 令牌每小时 5000 次请求也已用完。请等待限制重置，或在设置 → 高级中保存另一个令牌，然后点击“重试安装”。"
   },
   "find_ports": {
     "Choose the Americas Launcher folder": "选择 Americas Launcher 文件夹",
@@ -1084,7 +1090,8 @@
     "The setting could not be saved.": "无法保存设置。",
     "Unknown tool: {other}": "未知工具：{other}",
     "{} game file": "{} 个游戏文件",
-    "{} game files": "{} 个游戏文件"
+    "{} game files": "{} 个游戏文件",
+    "That does not look like a GitHub token. Send the token text with no spaces.": "这看起来不是 GitHub 令牌。请发送不含空格的令牌文本。"
   },
   "mod_settings": {
     "Close the port first, so that the mod does not write over it.": "请先关闭移植版，以免模组覆盖该设置。",
@@ -2452,7 +2459,18 @@
     "PICK A LOOK": "选择外观",
     "No setting matches": "没有匹配的设置",
     "Try another word, such as folder, theme or backup.": "请尝试其他关键词，例如文件夹、主题或备份。",
-    "Settings that match what you typed.": "与你输入内容匹配的设置。"
+    "Settings that match what you typed.": "与你输入内容匹配的设置。",
+    "GitHub token": "GitHub 令牌",
+    "Token": "令牌",
+    "Saved · {}": "已保存 · {}",
+    "Off. The launcher shares GitHub's 60 requests an hour with everyone behind the same router, carrier or VPN, and installs stop with a limit error once that is used up.": "未设置。启动器与同一路由器、运营商或 VPN 后的所有人共享 GitHub 每小时 60 次请求的额度，用完后安装会因触发限制而中止。",
+    "On. Requests to api.github.com carry this token, so GitHub gives this PC 5,000 requests an hour instead of the 60 an hour its network address shares with everyone behind the same router, carrier or VPN.": "已设置。发往 api.github.com 的请求会携带此令牌，GitHub 将为本机提供每小时 5000 次请求，而不是与同一路由器、运营商或 VPN 后的所有人共享每小时 60 次。",
+    "Create one at github.com/settings/tokens (classic, with no scopes ticked). The token is kept in settings.json on this PC as plain text, is sent only to api.github.com, and is hidden from logs and reports.": "可在 github.com/settings/tokens 创建（经典令牌，不勾选任何权限范围）。令牌以明文保存在本机的 settings.json 中，只会发送给 api.github.com，并会从日志和报告中隐藏。",
+    "Paste a GitHub personal access token. No scopes are needed: it only signs the launcher's public GitHub API reads. Leave the field empty and save to remove the saved token.": "粘贴 GitHub 个人访问令牌。无需勾选任何权限：它仅用于签名启动器对 GitHub 公开 API 的读取请求。留空并保存即可移除已保存的令牌。",
+    "Open GitHub token page": "打开 GitHub 令牌页面",
+    "Opened github.com/settings/tokens in your browser": "已在浏览器中打开 github.com/settings/tokens",
+    "Could not open the browser": "无法打开浏览器",
+    "Create one at github.com/settings/tokens (classic, with no scopes ticked). The token is kept encrypted in settings.json for this account, is sent only to api.github.com, and is hidden from logs and reports.": "可在 github.com/settings/tokens 创建（经典令牌，不勾选任何权限范围）。令牌会加密保存在 settings.json 中，仅当前账号可读；只会发送给 api.github.com，并会从日志和报告中隐藏。"
   },
   "palette": {
     "Dark": "深色",
@@ -4147,7 +4165,13 @@
     "{url}: unexpected answer": "{url}：意外的响应",
     "{url}: HTTP 304 without a cached copy": "{url}：HTTP 304，但无缓存副本",
     "{url}: download ended early ({done} of {total} bytes)": "{url}：下载提前结束（{done} / {total} 字节）",
-    "{url}: unexpected HTTP {status}": "{url}：意外的 HTTP {status}"
+    "{url}: unexpected HTTP {status}": "{url}：意外的 HTTP {status}",
+    "GitHub rate limit reached (5,000 requests an hour for the saved token).": "已达到 GitHub 速率限制（已保存的令牌每小时 5000 次请求）。",
+    " A GitHub token in Settings, Advanced raises the limit to 5,000 requests an hour.": " 在设置 → 高级中填写 GitHub 令牌可将上限提升至每小时 5000 次请求。",
+    "Paste a GitHub token first.": "请先粘贴 GitHub 令牌。",
+    "That does not look like a GitHub token: it has no spaces.": "这看起来不是 GitHub 令牌：令牌中不含空格。",
+    "GitHub rejected the token (401 Bad credentials). Check that it was copied whole and has not expired.": "GitHub 拒绝了这个令牌（401 凭据无效）。请确认已完整复制且尚未过期。",
+    "GitHub rejected the saved token (401 Bad credentials). Save a new token in Settings, Advanced, or clear it to go back to anonymous requests.": "GitHub 拒绝了已保存的令牌（401 凭据无效）。请在设置 → 高级中保存新的令牌，或清空它以恢复匿名请求。"
   },
   "online": {
     "Join installs FasterMP into your port, starts it and connects you when the world has loaded.": "“加入”会把 FasterMP 安装到你的移植版、启动它，并在世界加载完成后为你连接。",

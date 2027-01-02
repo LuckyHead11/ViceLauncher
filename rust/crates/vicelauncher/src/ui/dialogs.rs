@@ -133,10 +133,15 @@ pub fn render(app: &mut LauncherApp, p: &Palette, cx: &mut Context<LauncherApp>)
         let active = dialog.active_field == index && dialog.action.is_some();
         let multiline = dialog.multiline.get(index).copied().unwrap_or(false);
         let id = SharedString::from(format!("dialog-field-{index}"));
+        let shown = if dialog.field_masked(index) {
+            "\u{2022}".repeat(field.value.chars().count())
+        } else {
+            field.value.clone()
+        };
         let box_el = field_box(
             id,
             &field.label,
-            &field.value,
+            &shown,
             dialog.edit,
             active,
             multiline,

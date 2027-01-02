@@ -4,6 +4,7 @@ pub mod clock;
 pub mod desktop;
 mod locale;
 pub mod nvidia;
+pub mod secret;
 
 pub use locale::locale;
 

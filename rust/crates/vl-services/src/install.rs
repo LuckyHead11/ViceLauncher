@@ -321,6 +321,8 @@ impl<'a> InstallLog<'a> {
             self.progress(Some(percent), detail);
             return;
         }
+        // Logs are copied into reports and issues; a GitHub token typed by the user never is.
+        let text = crate::net::redact_secrets(text);
         if let Some(file) = self.file.as_mut() {
             let _ = writeln!(file, "{text}");
         }

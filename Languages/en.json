@@ -370,7 +370,11 @@
     "{} installed port": "{} installed port",
     "{} installed ports": "{} installed ports",
     "{} location": "{} location",
-    "{} locations": "{} locations"
+    "{} locations": "{} locations",
+    "GitHub token removed": "GitHub token removed",
+    "Could not save the GitHub token": "Could not save the GitHub token",
+    "Checking GitHub token": "Checking GitHub token",
+    "GitHub token saved. {} of {} requests left this hour.": "GitHub token saved. {} of {} requests left this hour."
   },
   "app": {
     "VICE": "VICE",
@@ -889,7 +893,9 @@
     "{} hour": "{} hour",
     "{} hours": "{} hours",
     "{} day": "{} day",
-    "{} days": "{} days"
+    "{} days": "{} days",
+    "Wait until the limit resets - usually within an hour - then press Retry install. A GitHub token in Settings, Advanced raises the limit to 5,000 requests an hour.": "Wait until the limit resets - usually within an hour - then press Retry install. A GitHub token in Settings, Advanced raises the limit to 5,000 requests an hour.",
+    "The saved GitHub token's 5,000 requests an hour are used up too. Wait until the limit resets, or save another token in Settings, Advanced, then press Retry install.": "The saved GitHub token's 5,000 requests an hour are used up too. Wait until the limit resets, or save another token in Settings, Advanced, then press Retry install."
   },
   "find_ports": {
     "Choose the Americas Launcher folder": "Choose the Americas Launcher folder",
@@ -1084,7 +1090,8 @@
     "The setting could not be saved.": "The setting could not be saved.",
     "Unknown tool: {other}": "Unknown tool: {other}",
     "{} game file": "{} game file",
-    "{} game files": "{} game files"
+    "{} game files": "{} game files",
+    "That does not look like a GitHub token. Send the token text with no spaces.": "That does not look like a GitHub token. Send the token text with no spaces."
   },
   "mod_settings": {
     "Close the port first, so that the mod does not write over it.": "Close the port first, so that the mod does not write over it.",
@@ -2452,7 +2459,18 @@
     "PICK A LOOK": "PICK A LOOK",
     "No setting matches": "No setting matches",
     "Try another word, such as folder, theme or backup.": "Try another word, such as folder, theme or backup.",
-    "Settings that match what you typed.": "Settings that match what you typed."
+    "Settings that match what you typed.": "Settings that match what you typed.",
+    "GitHub token": "GitHub token",
+    "Token": "Token",
+    "Saved · {}": "Saved · {}",
+    "Off. The launcher shares GitHub's 60 requests an hour with everyone behind the same router, carrier or VPN, and installs stop with a limit error once that is used up.": "Off. The launcher shares GitHub's 60 requests an hour with everyone behind the same router, carrier or VPN, and installs stop with a limit error once that is used up.",
+    "On. Requests to api.github.com carry this token, so GitHub gives this PC 5,000 requests an hour instead of the 60 an hour its network address shares with everyone behind the same router, carrier or VPN.": "On. Requests to api.github.com carry this token, so GitHub gives this PC 5,000 requests an hour instead of the 60 an hour its network address shares with everyone behind the same router, carrier or VPN.",
+    "Create one at github.com/settings/tokens (classic, with no scopes ticked). The token is kept in settings.json on this PC as plain text, is sent only to api.github.com, and is hidden from logs and reports.": "Create one at github.com/settings/tokens (classic, with no scopes ticked). The token is kept in settings.json on this PC as plain text, is sent only to api.github.com, and is hidden from logs and reports.",
+    "Paste a GitHub personal access token. No scopes are needed: it only signs the launcher's public GitHub API reads. Leave the field empty and save to remove the saved token.": "Paste a GitHub personal access token. No scopes are needed: it only signs the launcher's public GitHub API reads. Leave the field empty and save to remove the saved token.",
+    "Open GitHub token page": "Open GitHub token page",
+    "Opened github.com/settings/tokens in your browser": "Opened github.com/settings/tokens in your browser",
+    "Could not open the browser": "Could not open the browser",
+    "Create one at github.com/settings/tokens (classic, with no scopes ticked). The token is kept encrypted in settings.json for this account, is sent only to api.github.com, and is hidden from logs and reports.": "Create one at github.com/settings/tokens (classic, with no scopes ticked). The token is kept encrypted in settings.json for this account, is sent only to api.github.com, and is hidden from logs and reports."
   },
   "palette": {
     "Dark": "Dark",
@@ -4146,7 +4164,13 @@
     "{url}: unexpected answer": "{url}: unexpected answer",
     "{url}: HTTP 304 without a cached copy": "{url}: HTTP 304 without a cached copy",
     "{url}: download ended early ({done} of {total} bytes)": "{url}: download ended early ({done} of {total} bytes)",
-    "{url}: unexpected HTTP {status}": "{url}: unexpected HTTP {status}"
+    "{url}: unexpected HTTP {status}": "{url}: unexpected HTTP {status}",
+    "GitHub rate limit reached (5,000 requests an hour for the saved token).": "GitHub rate limit reached (5,000 requests an hour for the saved token).",
+    " A GitHub token in Settings, Advanced raises the limit to 5,000 requests an hour.": " A GitHub token in Settings, Advanced raises the limit to 5,000 requests an hour.",
+    "Paste a GitHub token first.": "Paste a GitHub token first.",
+    "That does not look like a GitHub token: it has no spaces.": "That does not look like a GitHub token: it has no spaces.",
+    "GitHub rejected the token (401 Bad credentials). Check that it was copied whole and has not expired.": "GitHub rejected the token (401 Bad credentials). Check that it was copied whole and has not expired.",
+    "GitHub rejected the saved token (401 Bad credentials). Save a new token in Settings, Advanced, or clear it to go back to anonymous requests.": "GitHub rejected the saved token (401 Bad credentials). Save a new token in Settings, Advanced, or clear it to go back to anonymous requests."
   },
   "online": {
     "Join installs FasterMP into your port, starts it and connects you when the world has loaded.": "Join installs FasterMP into your port, starts it and connects you when the world has loaded.",

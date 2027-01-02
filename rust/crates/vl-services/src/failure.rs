@@ -694,10 +694,15 @@ pub fn classify_install(message: &str) -> FailureInfo {
         );
     }
     if contains_ci(&text, "rate limit") || text.contains("403") {
+        let advice = if crate::net::github_token_configured() {
+            "The saved GitHub token's 5,000 requests an hour are used up too. Wait until the limit resets, or save another token in Settings, Advanced, then press Retry install."
+        } else {
+            "Wait until the limit resets - usually within an hour - then press Retry install. A GitHub token in Settings, Advanced raises the limit to 5,000 requests an hour."
+        };
         return env(
             "GitHub's hourly limit was reached",
             "GitHub allows a limited number of requests per hour from one connection. The install stopped before anything was placed.",
-            "Wait until the limit resets - usually within an hour - then press Retry install.",
+            advice,
         );
     }
     if contains_ci(&text, "SSL")
