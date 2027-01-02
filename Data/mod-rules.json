@@ -3841,6 +3841,10 @@
         }
       ],
       "note": "VISE plugin for game version 1.0.2.1. In Suspect it is made for Classic."
+    },
+    "arcsense": {
+      "kind": "no-release",
+      "note": "Fork of Kerosene with extra story-mode tools. No release file yet: see the release folder and INSTALL.txt in the repository."
     }
   }
 }

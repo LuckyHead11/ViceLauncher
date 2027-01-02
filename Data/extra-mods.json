@@ -408,6 +408,28 @@
           "at": "2026-12-31T00:00:00Z"
         }
       }
+    },
+    {
+      "id": "arcsense",
+      "name": "ArcSense",
+      "repo": "arcwiser/ArcSense",
+      "category": "menus",
+      "listedAt": "2027-01-01T00:00:00Z",
+      "works": [
+        {
+          "build": "suspect",
+          "name": "Suspect",
+          "yes": 1,
+          "n": 1,
+          "dev": true
+        }
+      ],
+      "gh": {
+        "description": "A fork of Kerosene with more story-mode tools: mission controls, player abilities, vehicle upgrades, saved scenes and gameplay rules.",
+        "lead": "A Kerosene fork for story mode: skip, retry and restart missions, extra player abilities, vehicle upgrades, saved scenes, teleports, gameplay rules and sea-level controls.",
+        "licence": "MIT",
+        "stars": 0
+      }
     }
   ]
 }
