@@ -2586,7 +2586,7 @@ mod tests {
         .unwrap();
 
         let snapshot = PortsSnapshot::load(&temp, &settings, &catalog, Some(&layout));
-        assert_eq!(snapshot.rows.len(), 15 + MAC_PORTS);
+        assert_eq!(snapshot.rows.len(), 16 + MAC_PORTS);
         assert!(!snapshot.rows.iter().any(|row| row.id == "minixs"));
         assert!(!snapshot.rows.iter().any(|row| row.id == "whiskey"));
         let installed = snapshot.find("b0").unwrap();
@@ -2903,7 +2903,7 @@ mod tests {
         assert!(snapshot.find("b10").is_none());
         assert!(snapshot.find("b11").is_none());
         assert!(snapshot.find("victory-xmem").is_none());
-        assert_eq!(snapshot.rows.len(), 15 + MAC_PORTS);
+        assert_eq!(snapshot.rows.len(), 16 + MAC_PORTS);
         assert!(snapshot.find("whiskey").is_none());
         let _ = fs::remove_dir_all(temp);
     }
@@ -2965,7 +2965,7 @@ mod tests {
         assert!(!unmaintained(ours));
         let vodka = snapshot.find("vodka").expect("we list it");
         assert!(unmaintained(vodka) && vodka.notice.is_some());
-        assert_eq!(snapshot.rows.len(), 18 + MAC_PORTS);
+        assert_eq!(snapshot.rows.len(), 19 + MAC_PORTS);
         let _ = fs::remove_dir_all(temp);
     }
 

@@ -6025,7 +6025,8 @@ fn resolve_flag(flag: &FlagSpec, options: &Map<String, Value>) -> LaunchFlag {
         None => default_text.as_deref().is_some_and(|text| {
             text == "1"
                 || text.eq_ignore_ascii_case("true")
-                || (kind.eq_ignore_ascii_case("Env") && !text.trim().is_empty())
+                || ((kind.eq_ignore_ascii_case("Env") || kind.eq_ignore_ascii_case("Ini"))
+                    && !text.trim().is_empty())
         }),
     };
     let model_value = json_flag_text(&flag.value);
@@ -7419,8 +7420,15 @@ fn start(
     }
 
     let mut env = launch_env(settings, &recipe, &flags, &prefs);
-    if let Err(error) = crate::port_settings::hand_over(local_root, settings, id, &recipe, &mut env)
-    {
+    if let Err(error) = crate::port_settings::hand_over(
+        local_root,
+        settings,
+        id,
+        &recipe,
+        &cached_flags,
+        &options,
+        &mut env,
+    ) {
         progress.log(format!(
             "Could not write the port's own settings, so your options count for this start only: {error}"
         ));

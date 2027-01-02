@@ -29,7 +29,7 @@ pub const PERMISSION_NOTE: &str = "No permission to read controllers. Add your u
 const INPUT_RULE_PATH: &str = "/etc/udev/rules.d/60-vicelauncher-input.rules";
 /// Only controllers: a rule for every event node would let any program read the keyboard.
 /// Steam Controllers are read from their HID node, whose parent is named after maker and product.
-const INPUT_RULE: &str = "SUBSYSTEM==\"input\", KERNEL==\"event*\", ENV{ID_INPUT_JOYSTICK}==\"1\", TAG+=\"uaccess\", MODE=\"0660\", GROUP=\"input\"\nSUBSYSTEM==\"hidraw\", KERNELS==\"*:28DE:*\", TAG+=\"uaccess\", MODE=\"0660\", GROUP=\"input\"\n";
+const INPUT_RULE: &str = "SUBSYSTEM==\"input\", KERNEL==\"event*\", ENV{ID_INPUT_JOYSTICK}==\"1\", TAG+=\"uaccess\", MODE=\"0660\", GROUP=\"input\"\nSUBSYSTEM==\"hidraw\", KERNELS==\"*:28DE:*\", TAG+=\"uaccess\", MODE=\"0660\", GROUP=\"input\"\nSUBSYSTEM==\"hidraw\", KERNELS==\"*:054C:*\", TAG+=\"uaccess\", MODE=\"0660\", GROUP=\"input\"\n";
 const UINPUT_RULE_PATH: &str = "/etc/udev/rules.d/60-vicelauncher-uinput.rules";
 const UINPUT_RULE: &str =
     "KERNEL==\"uinput\", SUBSYSTEM==\"misc\", TAG+=\"uaccess\", OPTIONS+=\"static_node=uinput\"\n";
@@ -166,7 +166,7 @@ fn setup_script() -> String {
          udevadm info -q property -n \"$node\" 2>/dev/null | grep -q '^ID_INPUT_JOYSTICK=1' && chown \"$user\" \"$node\" 2>/dev/null; \
          done; \
          for node in /dev/hidraw*; do \
-         udevadm info -q path -n \"$node\" 2>/dev/null | grep -q ':28DE:' && chown \"$user\" \"$node\" 2>/dev/null; \
+         udevadm info -q path -n \"$node\" 2>/dev/null | grep -Eq ':(28DE|054C):' && chown \"$user\" \"$node\" 2>/dev/null; \
          done; fi; true"
     )
 }
@@ -1871,6 +1871,8 @@ mod tests {
             "SUDO_UID",
             "ID_INPUT_JOYSTICK=1",
             "KERNELS==\"*:28DE:*\"",
+            "KERNELS==\"*:054C:*\"",
+            ":(28DE|054C):",
         ] {
             assert!(script.contains(needle), "setup script misses {needle}");
         }

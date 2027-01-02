@@ -258,6 +258,10 @@ fn run_port(port_id: &str) -> ExitCode {
             );
             service.set_auto_pair(settings.boolean("controllerAutoPair", true));
             service.set_direct(vl_services::controllers::passes_through(settings));
+            if let Some(recipe) = vl_services::store::recipe_for_id(&snapshot.catalog, port_id) {
+                service
+                    .set_native_controllers(vl_services::controllers::native_controllers(&recipe));
+            }
             service.set_game_active(true);
             service
         });

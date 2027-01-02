@@ -38,9 +38,127 @@ struct Card {
     frames: bool,
 }
 
+/// Picture presets for CNF 2.0's settings.ini options (recipe flags of kind `Ini`).
+fn cnf_rule(key: &str, level: usize, card: &Card) -> Option<Set> {
+    let small = card.vram <= 8;
+    let big = card.vram >= 16;
+    let generate = level <= 2 && card.frames;
+    let mode = [
+        "performance",
+        "performance",
+        "balanced",
+        "quality",
+        "quality",
+    ][level];
+    let size = match level {
+        0 | 1 => "1920x1080",
+        2 if small => "1920x1080",
+        4 if big => "3840x2160",
+        _ => "2560x1440",
+    };
+    let quality = ["low", "low", "medium", "high", "ultra"][level];
+    Some(match key {
+        "resolution" => To(size),
+        "upscaler" => To(if card.vendor == "NVIDIA" && card.rtx {
+            "dlss"
+        } else {
+            "fsr"
+        }),
+        "upscaler_quality" => To(mode),
+        "frame_generation" => To(if generate { "2x" } else { "off" }),
+        "frame_generator" if generate => To(if card.vendor == "NVIDIA" && card.rtx {
+            "dlss"
+        } else {
+            "fsr"
+        }),
+        "frame_generator" => Leave,
+        "frame_rate_cap" => To(if level == 0 { "120" } else { "60" }),
+        "reflex" if card.vendor == "NVIDIA" => To(if level <= 2 { "boost" } else { "on" }),
+        "dlss_ray_reconstruction" => To(
+            if level >= 3 && card.vendor == "NVIDIA" && card.rtx && big {
+                "on"
+            } else {
+                "off"
+            },
+        ),
+        "dlss_ray_reconstruction_model" => Leave,
+        "full_resolution_reflections" => To(if level == 4 { "on" } else { "off" }),
+        "rough_reflection_highlights"
+        | "ray_traced_reflection_shadows"
+        | "distant_tree_reflections"
+        | "heat_haze"
+        | "mirage" => To(if level >= 2 { "on" } else { "off" }),
+        "bounced_light_detail"
+        | "volumetrics_raymarch_quality"
+        | "volumetrics_lighting_quality"
+        | "mirror_quality"
+        | "tree_quality"
+        | "texture_streaming_quality"
+        | "deepsurface_quality"
+        | "water_simulation_quality"
+        | "water_surface_wave_sim_quality"
+        | "shadow_soft_shadows"
+        | "shadow_alpha_shadow_quality"
+        | "bvh_quality" => To(quality),
+        "directional_shadow_quality" => To(["low", "low", "medium", "high", "ultra"][level]),
+        "global_illumination_quality" => To(["low", "low", "medium", "high", "ultra"][level]),
+        "local_shadow_quality" => To(match level {
+            0 | 1 => "low",
+            2 | 3 => "high",
+            _ => "ultra",
+        }),
+        "ambient_lighting_quality" => To(match level {
+            0 | 1 => "low",
+            2 => "medium",
+            _ => "ultra",
+        }),
+        "particle_lighting_quality" | "hair_quality" | "hair_simulation_quality" => {
+            To(if level <= 2 { "low" } else { "high" })
+        }
+        "imposter_quality" => To(match level {
+            0..=2 => "medium",
+            3 => "high",
+            _ => "ultra",
+        }),
+        "terrain_quality" => To(match level {
+            0 | 1 => "low",
+            2 => "medium",
+            _ => "high",
+        }),
+        "decal_quality" => To(match level {
+            0 | 1 => "low",
+            2 | 3 => "high",
+            _ => "ultra",
+        }),
+        "rt_directional_shadows"
+        | "rt_dynamic_shadows"
+        | "rt_local_shadows"
+        | "rt_lod_light_shadows" => To(if level >= 2 { "on" } else { "off" }),
+        "shadow_alpha_tinted_shadows" | "shadow_particle_shadows" => {
+            To(if level >= 2 { "on" } else { "off" })
+        }
+        "shadow_grass_shadows" => To(if level >= 2 { "medium" } else { "low" }),
+        "anisotropic_filtering" => {
+            if level >= 3 {
+                To("16")
+            } else if level == 2 {
+                To("8")
+            } else {
+                Leave
+            }
+        }
+        "tex_lod_scale_global" => To(if level <= 1 && small { "0.5" } else { "1" }),
+        "coarse_fog" => To(if level <= 1 { "on" } else { "off" }),
+        _ => return None,
+    })
+}
+
 /// What `level` (0 to 4) does with this option; `None` when it is not about the picture.
 fn rule(flags: &[FlagSpec], flag: &FlagSpec, level: usize, card: &Card) -> Option<Set> {
     let key = flag.key.trim();
+    if flag.kind.trim().eq_ignore_ascii_case("Ini") {
+        return cnf_rule(key, level, card);
+    }
     let has = |name: &str| flags.iter().any(|flag| flag.key.trim() == name);
     let example = flag.value.as_str().unwrap_or("").trim();
     let own = option_menu::own_choices(flag);

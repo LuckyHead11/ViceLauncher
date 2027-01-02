@@ -20,6 +20,9 @@ pub struct Recipe {
     pub writable: Vec<String>,
     pub saves: String,
     pub saves_linux: String,
+    /// A settings.ini the launcher and the port's own menu both write (recipe `settingsIni`).
+    pub settings_ini: String,
+    pub settings_ini_linux: String,
     pub notes: String,
     #[serde(skip_serializing_if = "is_false")]
     pub linux_badge: bool,
@@ -45,6 +48,8 @@ impl Default for Recipe {
             writable: Vec::new(),
             saves: String::new(),
             saves_linux: String::new(),
+            settings_ini: String::new(),
+            settings_ini_linux: String::new(),
             notes: String::new(),
             linux_badge: false,
             linux_fit: 0,
@@ -70,6 +75,9 @@ impl Recipe {
         }
         if !self.saves_linux.trim().is_empty() {
             self.saves = self.saves_linux.trim().to_owned();
+        }
+        if !self.settings_ini_linux.trim().is_empty() {
+            self.settings_ini = self.settings_ini_linux.trim().to_owned();
         }
     }
 }

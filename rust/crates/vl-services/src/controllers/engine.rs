@@ -247,6 +247,8 @@ pub struct Engine {
     steam_input: bool,
     /// Ports get the controllers as they are, without a virtual one in between.
     direct: bool,
+    /// Kinds the running port reads natively (recipe `nativeControllers`).
+    native_controllers: Vec<ControllerKind>,
     motion: std::collections::HashMap<String, Motion>,
     aims: std::collections::HashMap<String, Aim>,
     /// The player number of every connected controller. Both Joy-Cons of a pair share one.
@@ -281,6 +283,7 @@ impl Engine {
             paused: false,
             steam_input: false,
             direct: false,
+            native_controllers: Vec::new(),
             motion: std::collections::HashMap::new(),
             aims: std::collections::HashMap::new(),
             players: std::collections::HashMap::new(),
@@ -347,6 +350,11 @@ impl Engine {
 
     pub fn set_direct(&mut self, on: bool) {
         self.direct = on;
+    }
+
+    /// Controllers the running port understands without the virtual Xbox pad.
+    pub fn set_native_controllers(&mut self, kinds: Vec<ControllerKind>) {
+        self.native_controllers = kinds;
     }
 
     /// Stops every vibration that has run out by `now`.
@@ -551,12 +559,14 @@ impl Engine {
         let playing = now < self.game_until;
         let keep = playing && self.sink.active();
         // Plenty of games only understand Xbox controllers, so any other kind goes through the
-        // virtual one while a port runs.
+        // virtual one while a port runs. A port that names a kind in `nativeControllers` reads
+        // it directly and keeps its own features, such as DualSense haptics and icons.
         let foreign = |pad: &PolledPad| {
             pad.requires_virtual
                 || playing
                     && !self.direct
                     && pad.kind != ControllerKind::Xbox
+                    && !self.native_controllers.contains(&pad.kind)
                     && pad.id != demo::DEMO_ID
         };
         let virtualize =
@@ -1048,6 +1058,50 @@ mod tests {
         let calls = seen.lock().unwrap();
         assert_eq!(calls.len(), 1);
         assert!(calls[0].0.is_empty(), "nothing virtualized for identity");
+    }
+
+    #[test]
+    fn a_port_that_supports_dualsense_gets_it_without_a_virtual_pad() {
+        let pads = Arc::new(Mutex::new(vec![pad(
+            PadState::default().press(InputId::South)
+        )]));
+        let source_pads = pads.clone();
+        let sink = RecordingSink::default();
+        let seen = sink.seen.clone();
+        let mut engine = Engine::new(
+            Box::new(FakeSource {
+                pads,
+                note: String::new(),
+                ..FakeSource::default()
+            }),
+            Box::new(sink),
+            ControllerProfile::default_profile(),
+            false,
+        );
+        engine.set_game_active(true);
+        engine.set_native_controllers(vec![ControllerKind::Ps4, ControllerKind::Ps5]);
+        let snap = engine.tick(0.0).unwrap();
+        assert_eq!(snap.devices.len(), 1);
+        assert_eq!(snap.devices[0].sight, GameSight::Itself);
+        assert!(!snap.applying);
+        {
+            let calls = seen.lock().unwrap();
+            let (outputs, _) = calls.last().unwrap();
+            assert!(outputs.is_empty(), "native DualSense is not virtualized");
+        }
+
+        // A controller CNF 2.0 does not support still goes through the virtual Xbox pad.
+        source_pads.lock().unwrap().push(PolledPad {
+            id: "switch2:0".to_owned(),
+            kind: ControllerKind::Switch2Pro,
+            name: "Switch 2 Pro Controller".to_owned(),
+            connection: "Bluetooth".to_owned(),
+            state: PadState::default(),
+            requires_virtual: true,
+        });
+        let snap = engine.tick(0.1).unwrap();
+        assert_eq!(snap.devices.len(), 2);
+        assert_eq!(snap.devices[1].sight, GameSight::Virtual);
     }
 
     #[test]

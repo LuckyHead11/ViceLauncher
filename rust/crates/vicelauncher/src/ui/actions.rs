@@ -2391,6 +2391,10 @@ impl LauncherApp {
         // The virtual controller has to be there before the port looks for one.
         self.game_active = true;
         self.away_from_game = false;
+        let native = vl_services::store::recipe_for_id(&self.snapshot.catalog, port_id)
+            .map(|recipe| vl_services::controllers::native_controllers(&recipe))
+            .unwrap_or_default();
+        self.controllers.set_native_controllers(native);
         self.controllers.set_game_active(true);
         let local_root = self.snapshot.local_root.clone();
         let settings = self.snapshot.settings.clone();
@@ -6370,6 +6374,13 @@ impl LauncherApp {
         });
         self.controllers
             .set_profile(own.unwrap_or_else(|| self.controller_loaded.clone()));
+        let native = self
+            .controller_port
+            .as_deref()
+            .and_then(|port| vl_services::store::recipe_for_id(&self.snapshot.catalog, port))
+            .map(|recipe| vl_services::controllers::native_controllers(&recipe))
+            .unwrap_or_default();
+        self.controllers.set_native_controllers(native);
     }
 
     pub fn set_controller_port_profile(

@@ -73,36 +73,135 @@ pub fn story(saves: &Path) -> SaveSummary {
 
 pub fn read_slots(saves: &Path) -> Vec<SaveSlot> {
     let mut dirs = Vec::new();
-    collect_sarc_dirs(saves, &mut dirs);
+    collect_save_dirs(saves, &mut dirs);
     let mut slots = Vec::new();
     for dir in dirs {
         let Some((version, folder)) = newest_version(&dir) else {
             continue;
         };
-        let header = folder.join("1");
-        let Ok(meta) = fs::metadata(&header) else {
-            continue;
-        };
-        if !meta.is_file() || meta.len() != HEADER_SIZE as u64 {
-            continue;
-        }
-        let Ok(file) = File::open(&header) else {
-            continue;
-        };
-        let mut data = Vec::with_capacity(HEADER_SIZE);
-        if file
-            .take(HEADER_SIZE as u64)
-            .read_to_end(&mut data)
-            .is_err()
-        {
-            continue;
-        }
-        let file_time = meta.modified().ok().and_then(system_time_unix);
-        if let Some(slot) = parse_header(&data, &container_name(&dir), version, file_time) {
+        if let Some(slot) = read_version_slot(&folder, &container_name(&dir), version, None) {
             slots.push(slot);
         }
     }
     slots
+}
+
+/// A save container's manifest: its own name, the display name and the blob names in file order.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Manifest {
+    name: String,
+    #[allow(dead_code)]
+    display: String,
+    blobs: Vec<String>,
+}
+
+fn read_u32(data: &[u8], at: &mut usize) -> Option<u32> {
+    let end = at.checked_add(4)?;
+    let bytes = data.get(*at..end)?;
+    *at = end;
+    Some(u32::from_le_bytes(bytes.try_into().ok()?))
+}
+
+fn read_len_string(data: &[u8], at: &mut usize) -> Option<String> {
+    let len = read_u32(data, at)? as usize;
+    let end = at.checked_add(len)?;
+    let bytes = data.get(*at..end)?;
+    *at = end;
+    String::from_utf8(bytes.to_vec()).ok()
+}
+
+/// Reads either the CNF 2.0 manifest (name, display, blob count, blob names) or the
+/// VIctory-lineage one (name, display, blob names to the end).
+fn parse_manifest(data: &[u8]) -> Option<Manifest> {
+    let mut at = 0;
+    let name = read_len_string(data, &mut at)?;
+    let display = read_len_string(data, &mut at)?;
+    let mut cnf_at = at;
+    if let Some(count) = read_u32(data, &mut cnf_at)
+        && count > 0
+        && count <= 64
+    {
+        let mut blobs = Vec::with_capacity(count as usize);
+        let mut ok = true;
+        for _ in 0..count {
+            match read_len_string(data, &mut cnf_at) {
+                Some(blob) => blobs.push(blob),
+                None => {
+                    ok = false;
+                    break;
+                }
+            }
+        }
+        if ok && cnf_at == data.len() {
+            return Some(Manifest {
+                name,
+                display,
+                blobs,
+            });
+        }
+    }
+    let mut standard_at = at;
+    let mut blobs = Vec::new();
+    while standard_at < data.len() {
+        blobs.push(read_len_string(data, &mut standard_at)?);
+    }
+    (!blobs.is_empty()).then_some(Manifest {
+        name,
+        display,
+        blobs,
+    })
+}
+
+fn header_blob_name(manifest: Option<&Manifest>) -> String {
+    manifest
+        .and_then(|manifest| {
+            manifest
+                .blobs
+                .iter()
+                .position(|blob| blob.eq_ignore_ascii_case("Save Game Header"))
+        })
+        .map(|index| index.to_string())
+        .unwrap_or_else(|| "1".to_owned())
+}
+
+fn read_version_slot(
+    folder: &Path,
+    folder_container: &str,
+    version: i32,
+    file_time_override: Option<i64>,
+) -> Option<SaveSlot> {
+    let manifest = fs::read(folder.join("manifest"))
+        .ok()
+        .and_then(|data| parse_manifest(&data));
+    let container = if folder_container.to_ascii_lowercase().starts_with("sarc") {
+        folder_container.to_owned()
+    } else {
+        manifest
+            .as_ref()
+            .map(|manifest| manifest.name.trim().to_owned())
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| folder_container.to_owned())
+    };
+    let header = folder.join(header_blob_name(manifest.as_ref()));
+    let meta = fs::metadata(&header).ok()?;
+    if !meta.is_file() || meta.len() != HEADER_SIZE as u64 {
+        return None;
+    }
+    let file = File::open(&header).ok()?;
+    let mut data = Vec::with_capacity(HEADER_SIZE);
+    file.take(HEADER_SIZE as u64).read_to_end(&mut data).ok()?;
+    let file_time = file_time_override.or_else(|| meta.modified().ok().and_then(system_time_unix));
+    parse_header(&data, &container, version, file_time)
+}
+
+fn zip_data(archive: &mut ZipArchive<File>, index: usize, limit: u64) -> Option<Vec<u8>> {
+    let entry = archive.by_index(index).ok()?;
+    if entry.size() > limit {
+        return None;
+    }
+    let mut data = Vec::with_capacity(entry.size() as usize);
+    entry.take(limit).read_to_end(&mut data).ok()?;
+    Some(data)
 }
 
 pub fn scan_zip(zip_path: &Path) -> SaveSummary {
@@ -112,16 +211,15 @@ pub fn scan_zip(zip_path: &Path) -> SaveSummary {
     let Ok(mut archive) = ZipArchive::new(file) else {
         return SaveSummary::default();
     };
+    struct ZipEntry {
+        name: String,
+        index: usize,
+        modified: Option<i64>,
+    }
+    let mut entries = Vec::new();
     let mut files = 0usize;
     let mut bytes = 0u64;
     let mut newest: Option<i64> = None;
-    struct Best {
-        version: i32,
-        index: usize,
-        container: String,
-        file_time: Option<i64>,
-    }
-    let mut best: HashMap<String, Best> = HashMap::new();
     for index in 0..archive.len() {
         let Ok(entry) = archive.by_index(index) else {
             continue;
@@ -139,46 +237,98 @@ pub fn scan_zip(zip_path: &Path) -> SaveSummary {
         if let Some(seconds) = modified {
             newest = Some(newest.map_or(seconds, |current| current.max(seconds)));
         }
-        let parts: Vec<&str> = name.split('/').collect();
+        entries.push(ZipEntry {
+            name,
+            index,
+            modified,
+        });
+    }
+    let by_name: HashMap<String, (usize, Option<i64>)> = entries
+        .iter()
+        .map(|entry| {
+            (
+                entry.name.to_ascii_lowercase(),
+                (entry.index, entry.modified),
+            )
+        })
+        .collect();
+    let mut best: HashMap<String, (i32, SaveSlot)> = HashMap::new();
+    let mut from_manifest: std::collections::HashSet<String> = std::collections::HashSet::new();
+    // Manifests name the header blob, which is 0 in CNF 2.0's GameSave layout and 1 in the
+    // VIctory-lineage layout.
+    for entry in &entries {
+        let parts: Vec<&str> = entry.name.split('/').collect();
+        if parts.len() < 3 || !parts[parts.len() - 1].eq_ignore_ascii_case("manifest") {
+            continue;
+        }
+        let Some(version) = parse_version(parts[parts.len() - 2]) else {
+            continue;
+        };
+        let container_folder = parts[parts.len() - 3];
+        let dir = parts[..parts.len() - 1].join("/");
+        let Some(manifest_data) = zip_data(&mut archive, entry.index, 1 << 20) else {
+            continue;
+        };
+        let manifest = parse_manifest(&manifest_data);
+        let header_path = format!("{dir}/{}", header_blob_name(manifest.as_ref()));
+        let Some((header_index, file_time)) = by_name.get(&header_path.to_ascii_lowercase()) else {
+            continue;
+        };
+        let Some(data) = zip_data(&mut archive, *header_index, HEADER_SIZE as u64) else {
+            continue;
+        };
+        if data.len() != HEADER_SIZE {
+            continue;
+        }
+        let container = if container_folder.to_ascii_lowercase().starts_with("sarc") {
+            container_name(Path::new(container_folder))
+        } else {
+            manifest
+                .as_ref()
+                .map(|manifest| manifest.name.trim().to_owned())
+                .filter(|name| !name.is_empty())
+                .unwrap_or_else(|| container_folder.to_owned())
+        };
+        let Some(slot) = parse_header(&data, &container, version, *file_time) else {
+            continue;
+        };
+        let key = parts[..parts.len() - 2].join("/").to_ascii_lowercase();
+        if best.get(&key).is_none_or(|have| version > have.0) {
+            from_manifest.insert(key.clone());
+            best.insert(key, (version, slot));
+        }
+    }
+    // Older archives have no manifest; the header is file "1" of an SARC container.
+    for entry in &entries {
+        let parts: Vec<&str> = entry.name.split('/').collect();
         if parts.len() < 3 || parts[parts.len() - 1] != "1" {
             continue;
         }
-        let container = parts[parts.len() - 3];
-        if !container.to_ascii_lowercase().starts_with("sarc") {
+        let container_folder = parts[parts.len() - 3];
+        if !container_folder.to_ascii_lowercase().starts_with("sarc") {
             continue;
         }
         let Some(version) = parse_version(parts[parts.len() - 2]) else {
             continue;
         };
         let key = parts[..parts.len() - 2].join("/").to_ascii_lowercase();
-        if best.get(&key).is_none_or(|have| version > have.version) {
-            best.insert(
-                key,
-                Best {
-                    version,
-                    index,
-                    container: container_name(Path::new(container)),
-                    file_time: modified,
-                },
-            );
+        if from_manifest.contains(&key) {
+            continue;
         }
-    }
-    let mut slots = Vec::new();
-    for entry in best.into_values() {
-        let Ok(mut header) = archive.by_index(entry.index) else {
+        let Some(data) = zip_data(&mut archive, entry.index, HEADER_SIZE as u64) else {
             continue;
         };
-        if header.size() != HEADER_SIZE as u64 {
+        if data.len() != HEADER_SIZE {
             continue;
         }
-        let mut data = vec![0u8; HEADER_SIZE];
-        if header.read_exact(&mut data).is_err() {
-            continue;
-        }
-        if let Some(slot) = parse_header(&data, &entry.container, entry.version, entry.file_time) {
-            slots.push(slot);
+        let container = container_name(Path::new(container_folder));
+        if best.get(&key).is_none_or(|have| version > have.0)
+            && let Some(slot) = parse_header(&data, &container, version, entry.modified)
+        {
+            best.insert(key, (version, slot));
         }
     }
+    let slots = best.into_values().map(|(_, slot)| slot).collect();
     summarize(slots, files, bytes, newest)
 }
 
@@ -294,7 +444,31 @@ fn walk_files(dir: &Path, files: &mut usize, bytes: &mut u64, newest: &mut Optio
     }
 }
 
-fn collect_sarc_dirs(root: &Path, out: &mut Vec<PathBuf>) {
+fn looks_like_save_container(dir: &Path) -> bool {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return false;
+    };
+    for entry in entries.filter_map(Result::ok) {
+        if !entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false) {
+            continue;
+        }
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if parse_version(&name).is_none() {
+            continue;
+        }
+        let version = entry.path();
+        if version.join("manifest").is_file()
+            || version.join("0").is_file()
+            || version.join("1").is_file()
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn collect_save_dirs(root: &Path, out: &mut Vec<PathBuf>) {
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
         let Ok(entries) = fs::read_dir(&dir) else {
@@ -307,11 +481,14 @@ fn collect_sarc_dirs(root: &Path, out: &mut Vec<PathBuf>) {
             if !kind.is_dir() {
                 continue;
             }
+            let path = entry.path();
             let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
-            if name.starts_with("sarc") {
-                out.push(entry.path());
+            // SARC folders are the VIctory-lineage containers; CNF 2.0 names its folders after
+            // an FNV-1a hash and keeps the container name in each version's manifest.
+            if name.starts_with("sarc") || looks_like_save_container(&path) {
+                out.push(path.clone());
             }
-            stack.push(entry.path());
+            stack.push(path);
         }
     }
 }
@@ -551,6 +728,99 @@ mod tests {
         let junk = root.join("junk.zip");
         fs::write(&junk, b"not a zip").unwrap();
         assert!(!scan_zip(&junk).has_saves());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    fn cnf_manifest(name: &str, display: &str, blobs: &[&str]) -> Vec<u8> {
+        fn string(out: &mut Vec<u8>, text: &str) {
+            out.extend_from_slice(&(text.len() as u32).to_le_bytes());
+            out.extend_from_slice(text.as_bytes());
+        }
+        let mut out = Vec::new();
+        string(&mut out, name);
+        string(&mut out, display);
+        out.extend_from_slice(&(blobs.len() as u32).to_le_bytes());
+        for blob in blobs {
+            string(&mut out, blob);
+        }
+        out
+    }
+
+    #[test]
+    fn cnf_v2_game_save_layout_is_read_like_the_standard_one() {
+        let root = temp_dir("cnf-v2");
+        let provider = root
+            .join("GameSave")
+            .join("000900002C4E0001")
+            .join("scid-00000000-0000-0000-0000-00007952987a");
+        let container = provider.join("333dc56ddffd8ea0");
+        let v1 = container.join("v1");
+        fs::create_dir_all(&v1).unwrap();
+        fs::write(
+            v1.join("manifest"),
+            cnf_manifest(
+                "SARC0004",
+                "Fictional checkpoint",
+                &["Save Game Header", "Save Game Data"],
+            ),
+        )
+        .unwrap();
+        fs::write(
+            v1.join("0"),
+            header(
+                1_796_000_000,
+                (0.42 * 4_294_967_296.0) as u32,
+                "The Long Way",
+            ),
+        )
+        .unwrap();
+        fs::write(v1.join("1"), b"data").unwrap();
+        fs::create_dir_all(container.join("v2.tmp")).unwrap();
+        fs::write(container.join("v2.tmp").join("manifest"), b"half written").unwrap();
+        let deleted = provider.join("444dc56ddffd8ea0.deleted");
+        fs::create_dir_all(deleted.join("v1")).unwrap();
+        fs::write(deleted.join("v1").join("manifest"), b"gone").unwrap();
+
+        let summary = scan_folder(&root);
+        assert_eq!(summary.slots.len(), 1, "{summary:?}");
+        let slot = &summary.slots[0];
+        assert_eq!(slot.container, "SARC0004");
+        assert_eq!(slot.version, 1);
+        assert_eq!(slot.title, "The Long Way");
+        assert_eq!(slot.saved_at_unix, Some(1_796_000_000));
+        assert!((slot.progress - 0.42).abs() < 1e-6);
+
+        let zip_path = root.join("cnf.zip");
+        let mut writer = ZipWriter::new(File::create(&zip_path).unwrap());
+        let options = FileOptions::default().compression_method(CompressionMethod::Deflated);
+        for (name, data) in [
+            (
+                "333dc56ddffd8ea0/v1/manifest",
+                cnf_manifest(
+                    "SARC0004",
+                    "Fictional checkpoint",
+                    &["Save Game Header", "Save Game Data"],
+                ),
+            ),
+            (
+                "333dc56ddffd8ea0/v1/0",
+                header(
+                    1_796_000_000,
+                    (0.42 * 4_294_967_296.0) as u32,
+                    "The Long Way",
+                ),
+            ),
+            ("333dc56ddffd8ea0/v1/1", b"data".to_vec()),
+        ] {
+            writer.start_file(name, options).unwrap();
+            writer.write_all(&data).unwrap();
+        }
+        writer.finish().unwrap();
+        let zipped = scan_zip(&zip_path);
+        assert_eq!(zipped.slots.len(), 1, "{zipped:?}");
+        assert_eq!(zipped.slots[0].container, "SARC0004");
+        assert_eq!(zipped.slots[0].title, "The Long Way");
+        assert_eq!(zipped.progress_text().as_deref(), Some("42.0%"));
         let _ = fs::remove_dir_all(root);
     }
 }

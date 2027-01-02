@@ -161,10 +161,54 @@ fn duplicate_recipe_ids_are_rejected() {
 }
 
 #[test]
+fn cnf_v2_recipe_carries_its_ini_flags_and_linux_variant() {
+    let dir = repo_file("Recipes");
+    let recipe = parse_recipe(&fs::read_to_string(dir.join("cnf-v2.json")).unwrap()).unwrap();
+    assert_eq!(recipe.id, "cnf-v2");
+    assert_eq!(
+        recipe.source.url,
+        "https://vice.kirbybirdies.com/downloads/mirrors/cnf-v2-ee424ca0e9.7z"
+    );
+    assert_eq!(
+        recipe.source.sha256,
+        "300dce187989b66f324fe610236a0f3dbd07f81a77527418a548dc0d05726d62"
+    );
+    assert_eq!(recipe.settings_ini, "%LOCALAPPDATA%/cnf/settings.ini");
+    assert!(recipe.saves.contains("GameSave/000900002C4E0001/scid-"));
+    assert!(
+        recipe
+            .files
+            .iter()
+            .any(|file| file.path == "run-vicelauncher.sh")
+    );
+    assert_eq!(
+        recipe
+            .flags
+            .iter()
+            .filter(|flag| flag.kind.eq_ignore_ascii_case("Ini"))
+            .count(),
+        107
+    );
+    assert!(
+        recipe
+            .flags
+            .iter()
+            .filter(|flag| flag.kind.eq_ignore_ascii_case("Ini"))
+            .all(|flag| flag.extra.contains_key("group"))
+    );
+    let mut linux = recipe.clone();
+    linux.apply_linux_variant();
+    assert!(linux.settings_ini.starts_with("$XDG_DATA_HOME/cnf/prefix/"));
+    assert!(linux.saves.starts_with("$XDG_DATA_HOME/cnf/prefix/"));
+    assert_eq!(linux.run.exe, "app/run-vicelauncher.sh");
+    assert_eq!(linux.run.args, "\"{gameExe}\"");
+}
+
+#[test]
 fn canonical_runners_and_embedded_recipes_load() {
     let raw = fs::read_to_string(repo_file("runners.json")).unwrap();
     let runners = parse_runners(&raw).unwrap();
-    assert_eq!(runners.len(), 17);
+    assert_eq!(runners.len(), 18);
     assert!(runners.iter().any(|runner| runner.id == "pengvin"));
     assert!(runners.iter().any(|runner| runner.id == "minixs"));
     assert!(

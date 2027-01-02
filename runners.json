@@ -13966,5 +13966,1850 @@
         "link": "WingVIn requirements"
       }
     }
+  },
+  {
+    "id": "cnf-v2",
+    "name": "CNF 2.0",
+    "repo": "https://git.gtahub.st/recklessfish/cnf-v2",
+    "branch": "main",
+    "approach": "D3D12",
+    "gpu": [
+      "NVIDIA",
+      "AMD"
+    ],
+    "fps": 42,
+    "render": 0.93,
+    "story": 0.5,
+    "stability": 0.88,
+    "percent": 93,
+    "verified": false,
+    "linuxFit": 97,
+    "pros": [
+      "Reported the fastest and smoothest port at launch: about 42 FPS at 1440p with ray tracing on an RTX 4070, and 41.5 FPS on an RTX 5060 Laptop 8 GB under Linux against Darner's 36.2.",
+      "Uses less video memory than Darner in the same test (7.0 GB against 7.6 GB) and fixes the grainy trail behind moving cars.",
+      "A new renderer and rewritten shaders give a sharper picture, with FSR 4, DLSS including Ray Reconstruction, and frame generation.",
+      "Runs on Windows and Linux; the package carries GE-Proton 11-16 and downloads it on first start.",
+      "Deep controller support: Xbox, DualShock 4 and DualSense, with DualSense USB haptics, speaker sounds and adaptive triggers, plus an F11 options menu and F10 overlay."
+    ],
+    "cons": [
+      "No keyboard and mouse support at all: a controller is required.",
+      "Closed source at release and brand new on 1 January 2027.",
+      "Reported blurry distant trees and blocky shadows; some RX 9060 XT and RX 9070 XT owners see square patches.",
+      "Older NVIDIA drivers can give Lucia a beard-like artefact according to testers.",
+      "One 1440p test passed 17 GB of system memory, and Linux Sony extras need hidraw access.",
+      "Needs a modern CPU (AVX2, BMI2, FMA3, ADX) and a D3D12 GPU with shader model 6.7, mesh shaders, ray tracing tier 1.1 and VRS tier 2."
+    ],
+    "notes": "CNF 2.0 (LARP 2.0) by CNF is a ground-up rewrite of the LARP port with its own D3D12 renderer and rewritten shaders. It runs on Windows 10/11 and on Linux through the bundled GE-Proton 11-16. It has no keyboard and mouse mode; use an Xbox, DualShock 4 or DualSense controller. F10 toggles the performance overlay and F11 opens the options menu. Saves use CNF's own GameSave layout under %LOCALAPPDATA%\\cnf. ViceLauncher's 93% is its own estimate because PortWatch has not rated CNF 2.0 yet.",
+    "recipe": {
+      "id": "cnf-v2",
+      "listed": true,
+      "display": "CNF 2.0",
+      "repo": "https://git.gtahub.st/recklessfish/cnf-v2",
+      "branch": "main",
+      "homepage": "https://git.gtahub.st/recklessfish/cnf-v2",
+      "linuxBadge": true,
+      "linuxFit": 97,
+      "notice": {
+        "title": "Controllers only",
+        "text": "CNF 2.0 has no keyboard and mouse mode. Play with an Xbox, DualShock 4 or DualSense controller. On Linux, Sony controller haptics, adaptive triggers and icons need hidraw access; without it the controller works as an Xbox pad.",
+        "url": "https://git.gtahub.st/recklessfish/cnf-v2",
+        "link": "CNF 2.0 README"
+      },
+      "source": {
+        "type": "url",
+        "url": "https://vice.kirbybirdies.com/downloads/mirrors/cnf-v2-ee424ca0e9.7z",
+        "sha256": "300dce187989b66f324fe610236a0f3dbd07f81a77527418a548dc0d05726d62",
+        "dest": "app"
+      },
+      "prep": {
+        "type": "none"
+      },
+      "run": {
+        "exe": "app\\run-vicelauncher.cmd",
+        "args": "\"{gameExe}\"",
+        "workingDir": "app"
+      },
+      "runLinux": {
+        "exe": "app/run-vicelauncher.sh",
+        "args": "\"{gameExe}\"",
+        "workingDir": "app"
+      },
+      "files": [
+        {
+          "path": "run-vicelauncher.cmd",
+          "text": "@echo off\r\nsetlocal\r\nif \"%~1\"==\"\" exit /b 2\r\nset \"CNF_LOG_DIR=%~dp0logs\"\r\nif not exist \"%LOCALAPPDATA%\\cnf\" mkdir \"%LOCALAPPDATA%\\cnf\"\r\n> \"%LOCALAPPDATA%\\cnf\\game.txt\" echo(%~1\r\n\"%~dp0bin\\cnf.exe\" \"%~1\" %*\r\nexit /b %ERRORLEVEL%\r\n"
+        },
+        {
+          "path": "run-vicelauncher.sh",
+          "text": "#!/usr/bin/env bash\nset -euo pipefail\nif [[ $# -lt 1 ]]; then\n    echo \"CNF 2.0 needs the game executable.\" >&2\n    exit 2\nfi\nhere=$(dirname \"$(realpath \"$0\")\")\ndata=${XDG_DATA_HOME:-$HOME/.local/share}/cnf\nmkdir -p \"$data\" \"$data/prefix/pfx/drive_c/users/steamuser/AppData/Local/cnf\"\nprintf '%s\\n' \"$1\" > \"$data/game.txt\"\nshift\nexec \"$here/launch.sh\" \"$@\"\n"
+        }
+      ],
+      "saves": "%LOCALAPPDATA%/cnf/GameSave/000900002C4E0001/scid-00000000-0000-0000-0000-00007952987a",
+      "savesLinux": "$XDG_DATA_HOME/cnf/prefix/pfx/drive_c/users/steamuser/AppData/Local/cnf/GameSave/000900002C4E0001/scid-00000000-0000-0000-0000-00007952987a",
+      "settingsIni": "%LOCALAPPDATA%/cnf/settings.ini",
+      "settingsIniLinux": "$XDG_DATA_HOME/cnf/prefix/pfx/drive_c/users/steamuser/AppData/Local/cnf/settings.ini",
+      "nativeControllers": [
+        "xbox",
+        "ps4",
+        "ps5"
+      ],
+      "links": [
+        {
+          "label": "CNF 2.0 releases",
+          "url": "https://git.gtahub.st/recklessfish/cnf-v2/releases"
+        },
+        {
+          "label": "CNF 2.0 README",
+          "url": "https://git.gtahub.st/recklessfish/cnf-v2#readme"
+        }
+      ],
+      "flags": [
+        {
+          "key": "resolution",
+          "label": "Resolution",
+          "desc": "Output size the game renders and upscales to. desktop follows the screen at each start; any width x height from 360 to 16384 can be typed. A size unlike the desktop takes a restart.",
+          "kind": "Ini",
+          "default": "desktop",
+          "value": "desktop",
+          "section": "Display",
+          "choices": [
+            "desktop|Desktop",
+            "1280x720|720p",
+            "1600x900|900p",
+            "1920x1080|1080p",
+            "1920x1200|1200p",
+            "2560x1440|1440p",
+            "2560x1600|1600p",
+            "3440x1440|Ultrawide 1440p",
+            "3840x2160|4K",
+            "5120x1440|Super ultrawide",
+            "5120x2160|5K2K"
+          ],
+          "group": "Picture"
+        },
+        {
+          "key": "fullscreen",
+          "label": "Borderless fullscreen",
+          "desc": "Fills the monitor with a borderless window. Alt+Enter switches between borderless fullscreen and a window, and saves the choice.",
+          "kind": "Ini",
+          "default": "on",
+          "value": "on",
+          "section": "Display",
+          "choices": [
+            "off|Windowed",
+            "on|Borderless fullscreen"
+          ],
+          "group": "Picture"
+        },
+        {
+          "key": "hdr",
+          "label": "HDR",
+          "desc": "Auto uses HDR10 when Windows has HDR switched on for the main monitor at startup. There is no forced-on mode. Takes effect at the next start.",
+          "kind": "Ini",
+          "default": "auto",
+          "value": "auto",
+          "section": "Display",
+          "choices": [
+            "auto|Auto",
+            "off|Off"
+          ],
+          "group": "Picture"
+        },
+        {
+          "key": "field_of_view",
+          "label": "Field of view",
+          "desc": "How much of the world gameplay cameras show, as a factor of the game's own view: 0.8 to 1.5, where 1 is the original. Wider views cost CPU and GPU time; cutscenes keep their own view.",
+          "kind": "Ini",
+          "default": "1",
+          "value": "1",
+          "section": "Display",
+          "choices": [
+            "0.8|0.8",
+            "0.9|0.9",
+            "1|1 (game default)",
+            "1.1|1.1",
+            "1.2|1.2",
+            "1.3|1.3",
+            "1.5|1.5"
+          ],
+          "group": "Picture"
+        },
+        {
+          "key": "upscaler",
+          "label": "Upscaler",
+          "desc": "Which upscaler answers the game's FidelityFX upscale. Auto picks DLSS on supported NVIDIA cards and FSR otherwise.",
+          "kind": "Ini",
+          "default": "auto",
+          "value": "auto",
+          "section": "Upscaling",
+          "choices": [
+            "auto|Auto",
+            "dlss|DLSS",
+            "fsr|FSR"
+          ],
+          "group": "Upscaling"
+        },
+        {
+          "key": "upscaler_quality",
+          "label": "Upscaling quality",
+          "desc": "The resolution the game renders at before upscaling. Native renders at full size; Ultra Quality 64%, Quality 44%, Balanced 34%, Performance 25%, Ultra Performance 11% of the pixels.",
+          "kind": "Ini",
+          "default": "quality",
+          "value": "quality",
+          "section": "Upscaling",
+          "choices": [
+            "native|Native",
+            "ultra_quality|Ultra Quality",
+            "quality|Quality",
+            "balanced|Balanced",
+            "performance|Performance",
+            "ultra_performance|Ultra Performance"
+          ],
+          "group": "Upscaling"
+        },
+        {
+          "key": "dlss_model",
+          "label": "DLSS preset",
+          "desc": "DLSS model: default runs K at Native to Balanced, M at Performance and L at Ultra Performance. Not used by FSR or Ray Reconstruction.",
+          "kind": "Ini",
+          "default": "default",
+          "value": "default",
+          "section": "Upscaling",
+          "choices": [
+            "default|Default",
+            "k|K (lightest)",
+            "l|L",
+            "m|M"
+          ],
+          "group": "Upscaling"
+        },
+        {
+          "key": "dlss_ray_reconstruction",
+          "label": "DLSS Ray Reconstruction",
+          "desc": "Replaces DLSS upscaling and the denoiser of reflections on solid surfaces with one AI model. Needs DLSS as the upscaler. Turns on Full-res reflections and traces more reflection rays while it runs.",
+          "kind": "Ini",
+          "default": "off",
+          "value": "off",
+          "section": "Upscaling",
+          "choices": [
+            "off|Off",
+            "on|On"
+          ],
+          "group": "Upscaling"
+        },
+        {
+          "key": "dlss_ray_reconstruction_model",
+          "label": "Ray Reconstruction preset",
+          "desc": "Model DLSS Ray Reconstruction runs: default lets NVIDIA choose (F at present); D and E are older and lighter on RTX 40 and RTX 50 cards.",
+          "kind": "Ini",
+          "default": "default",
+          "value": "default",
+          "section": "Upscaling",
+          "choices": [
+            "default|Default",
+            "d|D",
+            "e|E",
+            "f|F"
+          ],
+          "group": "Upscaling"
+        },
+        {
+          "key": "fsr_version",
+          "label": "FSR version",
+          "desc": "FSR upscaler version: auto uses FSR 3 on Radeon RX 6000 cards and the newest version the card supports elsewhere. Not used by DLSS or FSR Frame Generation.",
+          "kind": "Ini",
+          "default": "auto",
+          "value": "auto",
+          "section": "Upscaling",
+          "choices": [
+            "auto|Auto",
+            "4|FSR 4",
+            "3|FSR 3"
+          ],
+          "group": "Upscaling"
+        },
+        {
+          "key": "sharpening",
+          "label": "Sharpening",
+          "desc": "Sharpens the picture after upscaling with FSR's RCAS, NVIDIA Image Scaling after DLSS, or the title's last pass with Faster post-processing. off is none; 0 to 1.",
+          "kind": "Ini",
+          "default": "off",
+          "value": "off",
+          "section": "Upscaling",
+          "choices": [
+            "off|Off",
+            "0.1|0.1",
+            "0.2|0.2",
+            "0.3|0.3",
+            "0.5|0.5",
+            "0.7|0.7",
+            "1|1"
+          ],
+          "group": "Upscaling"
+        },
+        {
+          "key": "frame_generation",
+          "label": "Frame Generation",
+          "desc": "Adds generated frames between rendered ones. DLSS makes up to 4x and keeps Reflex on; FSR makes 2x. Off by default. The screen may go black briefly when switched.",
+          "kind": "Ini",
+          "default": "off",
+          "value": "off",
+          "section": "Frame generation",
+          "choices": [
+            "off|Off",
+            "2x|2x",
+            "3x|3x",
+            "4x|4x"
+          ],
+          "group": "Upscaling"
+        },
+        {
+          "key": "frame_generator",
+          "label": "Frame Generation type",
+          "desc": "What generates the frames: auto picks DLSS where the card supports it and FSR otherwise.",
+          "kind": "Ini",
+          "default": "auto",
+          "value": "auto",
+          "section": "Frame generation",
+          "choices": [
+            "auto|Auto",
+            "dlss|DLSS",
+            "fsr|FSR"
+          ],
+          "group": "Upscaling"
+        },
+        {
+          "key": "frame_rate_cap",
+          "label": "Frame-rate cap",
+          "desc": "Most frames the title renders a second, not counting generated frames: 30, 40, 60, 90 or 120. The game was made for 30 and 60; 90 and 120 are experimental. There is no V-Sync, so pick a limit that divides your screen's refresh rate.",
+          "kind": "Ini",
+          "default": "60",
+          "value": "60",
+          "section": "Frame rate",
+          "choices": [
+            "30|30 fps",
+            "40|40 fps",
+            "60|60 fps",
+            "90|90 fps",
+            "120|120 fps"
+          ],
+          "group": "Speed"
+        },
+        {
+          "key": "menu_120_fps",
+          "label": "120 FPS in menus",
+          "desc": "Runs the pause menu and map at up to 120 FPS whatever the game's FPS limit is. The game stands still behind them, so speed does not change.",
+          "kind": "Ini",
+          "default": "on",
+          "value": "on",
+          "section": "Frame rate",
+          "choices": [
+            "off|Off",
+            "on|On"
+          ],
+          "group": "Speed"
+        },
+        {
+          "key": "reflex",
+          "label": "NVIDIA Reflex",
+          "desc": "NVIDIA Reflex low-latency mode. Boost also keeps GPU clocks up. DLSS Frame Generation needs Reflex, so Off then works as On.",
+          "kind": "Ini",
+          "default": "off",
+          "value": "off",
+          "section": "Frame rate",
+          "choices": [
+            "off|Off",
+            "on|On",
+            "boost|Boost"
+          ],
+          "group": "Upscaling"
+        },
+        {
+          "key": "anisotropic_filtering",
+          "label": "Anisotropic filtering",
+          "desc": "Keeps textures sharp when seen at an angle. The game already filters most surfaces at 4x; 8 and 16 sharpen more surfaces at a GPU cost.",
+          "kind": "Ini",
+          "default": "off",
+          "value": "off",
+          "section": "Picture quality",
+          "choices": [
+            "off|Off",
+            "8|8x",
+            "16|16x"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "texture_mip_bias",
+          "label": "Texture LOD bias",
+          "desc": "Texture sharpness bias from -1 to 0.5. 0 matches the output resolution; below 0 is sharper and can shimmer or cost disk reads; above 0 is softer.",
+          "kind": "Ini",
+          "default": "0",
+          "value": "0",
+          "section": "Picture quality",
+          "choices": [
+            "-1|-1 (sharpest)",
+            "-0.5|-0.5",
+            "0|0 (default)",
+            "0.25|0.25",
+            "0.5|0.5"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "tex_lod_scale_global",
+          "label": "Texture distance",
+          "desc": "How far each texture mip stays loaded, 0.25 to 1. Lower values save video memory and load less detail; 1 loads all the screen can show. Applies to people, vehicles and lights too.",
+          "kind": "Ini",
+          "default": "1",
+          "value": "1",
+          "section": "Picture quality",
+          "choices": [
+            "0.25|0.25",
+            "0.5|0.5",
+            "0.75|0.75",
+            "1|1 (default)"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "global_illumination_quality",
+          "label": "Global illumination",
+          "desc": "Indirect light and ray-traced reflection quality. Low brings detailed light a quarter as far; Medium matches the consoles; High improves reflections; Ultra has finer light near the camera.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Lighting",
+          "choices": [
+            "low|Low",
+            "medium|Medium",
+            "high|High",
+            "ultra|Ultra"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "bounced_light_detail",
+          "label": "GI resolution",
+          "desc": "How finely global illumination is traced. Medium is the game's default; High and Ultra reduce flicker and grain on small or distant shapes at a heavy GPU cost.",
+          "kind": "Ini",
+          "default": "medium",
+          "value": "medium",
+          "section": "Lighting",
+          "choices": [
+            "low|Low",
+            "medium|Medium",
+            "high|High",
+            "ultra|Ultra"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "bounced_light_updates",
+          "label": "GI update rate",
+          "desc": "Every frame keeps the game's default order. In turns updates global illumination and fog on alternating frames; Beside the frame is a prototype that updates every frame one frame late.",
+          "kind": "Ini",
+          "default": "every_frame",
+          "value": "every_frame",
+          "section": "Lighting",
+          "choices": [
+            "every_frame|Every frame",
+            "in_turns|Every other frame",
+            "beside_frame|Beside the frame"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "ambient_lighting_quality",
+          "label": "Ambient lighting",
+          "desc": "The sky's light on far land, fog and water. Ultra gathers it from four times as many directions for steadier colour far away; there is no High level.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Lighting",
+          "choices": [
+            "low|Low",
+            "medium|Medium",
+            "ultra|Ultra"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "particle_lighting_quality",
+          "label": "Particle lighting",
+          "desc": "How fine the light on smoke, dust and fire is. Ultra doubles the detail on small and medium puffs; Low is coarser when many large particles are in view.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Lighting",
+          "choices": [
+            "low|Low",
+            "high|High",
+            "ultra|Ultra"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "volumetrics_raymarch_quality",
+          "label": "Volumetric fog quality",
+          "desc": "Detail of fog, clouds and light shafts. Higher levels take finer steps; Ultra also renders them at a higher resolution.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Lighting",
+          "choices": [
+            "low|Low",
+            "medium|Medium",
+            "high|High",
+            "ultra|Ultra"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "volumetrics_lighting_quality",
+          "label": "Cloud shadows",
+          "desc": "How sharp the shadows of clouds are on the world and in fog. Low also uses fewer light probes for the sky.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Lighting",
+          "choices": [
+            "low|Low",
+            "medium|Medium",
+            "high|High",
+            "ultra|Ultra"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "directional_shadow_quality",
+          "label": "Sun shadow resolution",
+          "desc": "Resolution of the sun's shadow maps: medium 1280, low 1536, high 2048, ultra 4096. The console presets use 2048 for Series X. With RT sun shadows on it matters most for water, fog, reflections and bounced light.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Shadows",
+          "choices": [
+            "medium|1280",
+            "low|1536",
+            "high|2048",
+            "ultra|4096"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "shadow_soft_shadows",
+          "label": "Soft shadows",
+          "desc": "How soft the edges of sun shadows are: 10 m at low, 20 m at medium, 30 m at high and 50 m at ultra. Ultra looks a second time into the edge to take away most of the grain.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Shadows",
+          "choices": [
+            "low|Low",
+            "medium|Medium",
+            "high|High",
+            "ultra|Ultra"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "shadow_alpha_tinted_shadows",
+          "label": "Tinted shadows",
+          "desc": "Glass casts sun shadows in its own colour. Off, glass casts no sun shadow.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Shadows",
+          "choices": [
+            "off|Off",
+            "on|On"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "shadow_particle_shadows",
+          "label": "Particle shadows",
+          "desc": "Smoke and other particles cast sun shadows.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Shadows",
+          "choices": [
+            "off|Off",
+            "on|On"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "shadow_alpha_shadow_quality",
+          "label": "Transparency shadows",
+          "desc": "Resolution of sun shadows cast through glass and particles. Follows Sun shadow resolution; Ultra is twice as fine as High unless the sun shadow map is already 4096.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Shadows",
+          "choices": [
+            "low|Low",
+            "medium|Medium",
+            "high|High",
+            "ultra|Ultra"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "shadow_grass_shadows",
+          "label": "Grass shadows",
+          "desc": "Whether grass casts sun shadows. Little effect while RT sun shadows are on. The game's values are low (Off) and medium (On).",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Shadows",
+          "choices": [
+            "low|Off",
+            "medium|On"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "directional_screen_space_shadow_quality",
+          "label": "Contact shadows",
+          "desc": "Length of the small screen-space shadows the sun casts on people and objects under cover. 0 is the original length, not off; higher values extend them up to about 12 m.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Shadows",
+          "choices": [
+            "0|0 (default)",
+            "1|1",
+            "2|2",
+            "3|3"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "local_shadow_quality",
+          "label": "Local light shadows",
+          "desc": "Shadows from lamps and other local lights. Low has lower resolution and 12 shadowed lights at once instead of 16; High matches the consoles; Ultra doubles resolution and reaches shadows farther.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Shadows",
+          "choices": [
+            "low|Low",
+            "high|High",
+            "ultra|Ultra"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "bvh_quality",
+          "label": "RT object detail",
+          "desc": "How much of the world ray tracing sees in reflections, shadows and global illumination, from Low to High. Ultra keeps High's distances but includes more animated objects and moving trees from farther away.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Ray tracing",
+          "choices": [
+            "low|Low",
+            "medium|Medium",
+            "high|High",
+            "ultra|Ultra"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "rt_directional_shadows",
+          "label": "RT sun shadows",
+          "desc": "Ray-traced sun shadows at every distance, as on PS5 Pro. Hair, water, fog and see-through surfaces keep regular shadow maps.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Ray tracing",
+          "choices": [
+            "off|Off",
+            "on|On"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "rt_dynamic_shadows",
+          "label": "RT lamp shadows",
+          "desc": "Adds ray-traced shadows to some lamps. Soft RT lamp shadows needs it; turning it off stops the short rays that refine sun shadows while RT sun shadows is off.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Ray tracing",
+          "choices": [
+            "off|Off",
+            "on|On"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "rt_local_shadows",
+          "label": "Soft RT lamp shadows",
+          "desc": "Soft ray-traced shadows from lamps and other local lights, as on PS5 Pro. Needs RT lamp shadows.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Ray tracing",
+          "choices": [
+            "off|Off",
+            "on|On"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "rt_lod_light_shadows",
+          "label": "RT distant lamp shadows",
+          "desc": "Distant lights such as street lamps cast ray-traced shadows at half resolution. Off, they shine through obstacles and only nearby surfaces are darker.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Ray tracing",
+          "choices": [
+            "off|Off",
+            "on|On"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "full_resolution_reflections",
+          "label": "Full-res reflections",
+          "desc": "Traces reflections at full resolution instead of half. DLSS Ray Reconstruction turns this on while it runs. Not available on consoles.",
+          "kind": "Ini",
+          "default": "off",
+          "value": "off",
+          "section": "Reflections",
+          "choices": [
+            "off|Off",
+            "on|On"
+          ],
+          "group": "Picture"
+        },
+        {
+          "key": "rough_reflection_highlights",
+          "label": "Highlights in reflections",
+          "desc": "Polished floors and similar surfaces also reflect highlights and fine relief of objects outside the view. Wet ground, glass and water stay as they are.",
+          "kind": "Ini",
+          "default": "off",
+          "value": "off",
+          "section": "Reflections",
+          "choices": [
+            "off|Off",
+            "on|On"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "ray_traced_reflection_shadows",
+          "label": "RT shadows in reflections",
+          "desc": "Ray-traces sun shadows in windows and other very smooth surfaces. Off, reflected plants can flicker and shadows shift as the camera turns. Does nothing with Global illumination at Low.",
+          "kind": "Ini",
+          "default": "on",
+          "value": "on",
+          "section": "Reflections",
+          "choices": [
+            "off|Off",
+            "on|On"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "distant_tree_reflections",
+          "label": "Better reflected trees",
+          "desc": "Distant trees keep their trunks and have clean edges in reflections. Off, trunks can be missing and leaves look blocky.",
+          "kind": "Ini",
+          "default": "on",
+          "value": "on",
+          "section": "Reflections",
+          "choices": [
+            "off|Off",
+            "on|On"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "mirror_quality",
+          "label": "Mirror quality",
+          "desc": "Sharpness of mirrors that draw the scene again. Low, Medium and High draw up to 50%, 75% and 100% of the render resolution; Ultra draws smaller mirrors at up to twice High's resolution.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Reflections",
+          "choices": [
+            "low|Low",
+            "medium|Medium",
+            "high|High",
+            "ultra|Ultra"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "lod_scale",
+          "label": "LOD distance",
+          "desc": "How far away objects stay visible and detailed. Above 1, the distance of lights stops growing. Higher values cost CPU and GPU time.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Detail and distance",
+          "choices": [
+            "0.5|0.5",
+            "0.75|0.75",
+            "1|1 (default)",
+            "1.5|1.5"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "vehicle_lod_bias",
+          "label": "Vehicle LOD distance",
+          "desc": "How much farther away vehicles stay detailed. 0 adds nothing; 1 doubles the distance.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Detail and distance",
+          "choices": [
+            "0|0",
+            "0.5|0.5",
+            "1|1"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "vehicle_hd_count",
+          "label": "High-detail vehicles",
+          "desc": "How many vehicles can have full detail at once: the one you are in first, then those in view, then the nearest. 0 turns full detail off.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Detail and distance",
+          "choices": [
+            "0|0",
+            "1|1",
+            "2|2",
+            "4|4"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "tree_quality",
+          "label": "Tree quality",
+          "desc": "How far away trees stay full models before flat images replace them. High keeps models 50% farther than Medium, Ultra twice as far. Low lets small trees and plants vanish and stops distant sway.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Detail and distance",
+          "choices": [
+            "low|Low",
+            "medium|Medium",
+            "high|High",
+            "ultra|Ultra"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "imposter_quality",
+          "label": "Distant tree images",
+          "desc": "Detail of the flat images that stand in for distant trees and plants. Ultra also loads those out of view in full detail so they are sharp when you turn. The old low level is read as medium.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Detail and distance",
+          "choices": [
+            "medium|Medium",
+            "high|High",
+            "ultra|Ultra"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "terrain_quality",
+          "label": "Terrain texture quality",
+          "desc": "How much detailed ground texture stays loaded. High keeps the ground sharper when a lot of it is in view; Ultra is the same as High in the game.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Detail and distance",
+          "choices": [
+            "low|Low",
+            "medium|Medium",
+            "high|High"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "texture_streaming_quality",
+          "label": "Reflected texture detail",
+          "desc": "Keeps textures of buildings shown in reflections sharp when out of view. High and Ultra only affect nearby buildings; Ultra reaches twice as far. Low also reduces detail kept for people and vehicles.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Detail and distance",
+          "choices": [
+            "low|Low",
+            "medium|Medium",
+            "high|High",
+            "ultra|Ultra"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "ped_prop_max_texture_quality",
+          "label": "Loose prop textures",
+          "desc": "How sharp textures are kept ready for props lying near you. Props in view still sharpen as needed; higher levels cost more disk reads.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Detail and distance",
+          "choices": [
+            "low|Low",
+            "medium|Medium",
+            "high|High",
+            "ultra|Ultra"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "hair_quality",
+          "label": "Hair quality",
+          "desc": "How many strands hair keeps with distance and in crowds, also in its shadows. Ultra also softens hair in mirrors with Mirror quality at Medium or higher.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Detail and distance",
+          "choices": [
+            "low|Low",
+            "high|High"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "hair_look",
+          "label": "Hair look",
+          "desc": "Sharp shows finer, clearer strands. Soft is the game's own look with thicker, blurred strands. With FSR hair is always soft.",
+          "kind": "Ini",
+          "default": "sharp",
+          "value": "sharp",
+          "section": "Detail and distance",
+          "choices": [
+            "soft|Soft",
+            "sharp|Sharp"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "hair_simulation_quality",
+          "label": "Hair physics",
+          "desc": "How much the hair of people farther away rests on their body and clothes instead of passing through them. People right next to you look the same at both levels.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Detail and distance",
+          "choices": [
+            "low|Low",
+            "high|High"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "decal_quality",
+          "label": "Impact mark distance",
+          "desc": "How far away bullets and other impacts still leave marks: mostly 20 m at Low, 30 m at High and 60 m at Ultra, farther when zoomed in. Existing marks do not change.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Detail and distance",
+          "choices": [
+            "low|Low",
+            "high|High",
+            "ultra|Ultra"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "damage_models",
+          "label": "Damage models",
+          "desc": "Adds small 3D models where people and objects are hit. Off affects only new hits.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Detail and distance",
+          "choices": [
+            "off|Off",
+            "on|On"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "deepsurface_quality",
+          "label": "Snow and mud tracks",
+          "desc": "How far from you tracks in snow and mud are kept. Low and Medium reach half as far as High; Ultra reaches twice as far.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Ground and water",
+          "choices": [
+            "low|Low",
+            "medium|Medium",
+            "high|High",
+            "ultra|Ultra"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "water_simulation_quality",
+          "label": "Water ripples",
+          "desc": "How fine the wakes and ripples close to you are. Higher levels cost much more GPU time.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Ground and water",
+          "choices": [
+            "low|Low",
+            "medium|Medium",
+            "high|High",
+            "ultra|Ultra"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "water_surface_wave_sim_quality",
+          "label": "Wake distance",
+          "desc": "How far around you people, animals and boats make waves and foam in the water.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Ground and water",
+          "choices": [
+            "low|Low",
+            "medium|Medium",
+            "high|High",
+            "ultra|Ultra"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "motion_blur",
+          "label": "Motion blur",
+          "desc": "Blurs the image when the camera or objects move.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Post-processing",
+          "choices": [
+            "off|Off",
+            "on|On"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "motion_blur_scale",
+          "label": "Motion blur length",
+          "desc": "How long blur trails are, up to the max length. Trails shorten at higher frame rates and with Frame Generation. Needs Motion blur; PS5 Pro uses 1.5.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Post-processing",
+          "choices": [
+            "0.5|0.5",
+            "1|1",
+            "1.5|1.5",
+            "2|2"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "motion_blur_limit",
+          "label": "Motion blur max length",
+          "desc": "The longest a blur trail can be in pixels. Needs Motion blur; below 6 shows little or nothing. To turn blur off, turn Motion blur off.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Post-processing",
+          "choices": [
+            "6|6",
+            "12|12",
+            "16|16",
+            "24|24"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "lens_flares_resolution",
+          "label": "Lens flare resolution",
+          "desc": "Resolution of lens flares relative to the screen. Half and Full also change the shape of the flares.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Post-processing",
+          "choices": [
+            "quarter|Quarter",
+            "half|Half",
+            "full|Full"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "bloom",
+          "label": "Bloom",
+          "desc": "How much bright lights and surfaces glow into what is around them. 1 is the original look and 0 turns it off; lens flares and lamp glare stay the same.",
+          "kind": "Ini",
+          "default": "1",
+          "value": "1",
+          "section": "Post-processing",
+          "choices": [
+            "0|Off",
+            "0.5|0.5",
+            "1|1 (default)"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "distance_blur",
+          "label": "Distance blur",
+          "desc": "How much air and fog soften the view, mostly far away and in thick fog. 1 is the original look and 0 turns it off; the fog itself stays the same.",
+          "kind": "Ini",
+          "default": "1",
+          "value": "1",
+          "section": "Post-processing",
+          "choices": [
+            "0|Off",
+            "0.5|0.5",
+            "1|1 (default)"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "heat_haze",
+          "label": "Heat haze",
+          "desc": "Shimmering air over hot ground in the distance. Shimmer from fires stays on.",
+          "kind": "Ini",
+          "default": "on",
+          "value": "on",
+          "section": "Post-processing",
+          "choices": [
+            "off|Off",
+            "on|On"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "mirage",
+          "label": "Road mirage",
+          "desc": "Mirror-like patches on dry roads and other ground seen at a low angle. Puddles and wet roads stay shiny.",
+          "kind": "Ini",
+          "default": "on",
+          "value": "on",
+          "section": "Post-processing",
+          "choices": [
+            "off|Off",
+            "on|On"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "vignette",
+          "label": "Vignette",
+          "desc": "Darkens the edges of the image, most at the top and bottom. Vignettes from temporary effects stay on.",
+          "kind": "Ini",
+          "default": "on",
+          "value": "on",
+          "section": "Post-processing",
+          "choices": [
+            "off|Off",
+            "on|On"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "adaptive_vignette",
+          "label": "Adaptive vignette",
+          "desc": "In some cutscenes, shops and interiors, shades the top, bottom and sides by how bright they are. Nothing changes elsewhere.",
+          "kind": "Ini",
+          "default": "on",
+          "value": "on",
+          "section": "Post-processing",
+          "choices": [
+            "off|Off",
+            "on|On"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "colour_grading",
+          "label": "Colour grading",
+          "desc": "Tints the image and shifts its white by time of day, weather and place. Tone mapping and the filters of temporary effects stay on.",
+          "kind": "Ini",
+          "default": "on",
+          "value": "on",
+          "section": "Post-processing",
+          "choices": [
+            "off|Off",
+            "on|On"
+          ],
+          "group": "Picture",
+          "iniSection": "picture"
+        },
+        {
+          "key": "lighting_quality",
+          "label": "Glitter under lamps",
+          "desc": "Sparkle that street lamps make on glittering ground. Low turns it off; Medium has it near the lamp; Ultra as far as the lamp's light reaches. High is the same as Medium.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Experimental",
+          "choices": [
+            "low|Low",
+            "medium|Medium",
+            "ultra|Ultra"
+          ],
+          "group": "Advanced",
+          "iniSection": "experimental"
+        },
+        {
+          "key": "alpha_transmission",
+          "label": "Glass blur and refraction",
+          "desc": "How small glass can be on screen and still blur and bend what is behind it. Low never does it under water and wipers leave no streaks; Ultra keeps it 2.5x as far away as High.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Experimental",
+          "choices": [
+            "low|Low",
+            "high|High",
+            "ultra|Ultra"
+          ],
+          "group": "Advanced",
+          "iniSection": "experimental"
+        },
+        {
+          "key": "timecycle_quality",
+          "label": "Lamp range in clubs",
+          "desc": "Low shortens the reach of lamps in nightclubs and a few other interiors. Nothing changes elsewhere.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Experimental",
+          "choices": [
+            "low|Low",
+            "medium|Medium"
+          ],
+          "group": "Advanced",
+          "iniSection": "experimental"
+        },
+        {
+          "key": "coarse_fog",
+          "label": "Low-res fog",
+          "desc": "Renders fog, clouds and light shafts at the resolution DLSS Quality gives them. Softer, but changes only at Native and Ultra Quality (and Quality/Balanced with Ultra volumetric fog).",
+          "kind": "Ini",
+          "default": "off",
+          "value": "off",
+          "section": "Experimental",
+          "choices": [
+            "off|Off",
+            "on|On"
+          ],
+          "group": "Advanced",
+          "iniSection": "experimental"
+        },
+        {
+          "key": "lean_shadow_masks",
+          "label": "Faster shadow filtering",
+          "desc": "Filters sun shadows and lamp shadows on hair every other pixel. Soft shadows may look grainier; ray-traced shadows are unaffected.",
+          "kind": "Ini",
+          "default": "off",
+          "value": "off",
+          "section": "Experimental",
+          "choices": [
+            "off|Off",
+            "on|On"
+          ],
+          "group": "Advanced",
+          "iniSection": "experimental"
+        },
+        {
+          "key": "lean_post",
+          "label": "Faster post-processing",
+          "desc": "Skips steps that change nothing or almost nothing. With DLSS, Sharpening uses a faster filter.",
+          "kind": "Ini",
+          "default": "on",
+          "value": "on",
+          "section": "Experimental",
+          "choices": [
+            "off|Off",
+            "on|On"
+          ],
+          "group": "Advanced",
+          "iniSection": "experimental"
+        },
+        {
+          "key": "simple_glass_blur",
+          "label": "Faster glass blur",
+          "desc": "Blurs what is behind frosted glass in one pass. Glass looks clearer and blockier, and puddles are checked less often.",
+          "kind": "Ini",
+          "default": "off",
+          "value": "off",
+          "section": "Experimental",
+          "choices": [
+            "off|Off",
+            "on|On"
+          ],
+          "group": "Advanced",
+          "iniSection": "experimental"
+        },
+        {
+          "key": "lean_water",
+          "label": "Faster water",
+          "desc": "Prepares waves in fewer passes, updates currents every fourth frame while you stand still, and overlaps fog and particle light with water lighting.",
+          "kind": "Ini",
+          "default": "on",
+          "value": "on",
+          "section": "Experimental",
+          "choices": [
+            "off|Off",
+            "on|On"
+          ],
+          "group": "Advanced",
+          "iniSection": "experimental"
+        },
+        {
+          "key": "button_icons",
+          "label": "Button icons",
+          "desc": "Which buttons the game shows: auto follows the controller you used last; Xbox or PlayStation can be forced.",
+          "kind": "Ini",
+          "default": "auto",
+          "value": "auto",
+          "section": "Controller",
+          "choices": [
+            "auto|Auto",
+            "xbox|Xbox",
+            "playstation|PlayStation"
+          ],
+          "group": "Controls"
+        },
+        {
+          "key": "rumble_strength",
+          "label": "Rumble strength",
+          "desc": "Percent (0 to 200) of the motors' speeds the game sets. 100 is the game's own strength. A DualSense on USB uses haptics instead.",
+          "kind": "Ini",
+          "default": "100",
+          "value": "100",
+          "section": "Controller",
+          "choices": [
+            "0|0",
+            "50|50",
+            "100|100",
+            "150|150",
+            "200|200"
+          ],
+          "group": "Controls"
+        },
+        {
+          "key": "haptics_strength",
+          "label": "Haptics strength",
+          "desc": "Percent (0 to 200) of a DualSense's USB haptics. 100 is the intended level and 200 about the console's. At 0 a DualSense rumbles instead; set 0 on Linux if haptics do not work.",
+          "kind": "Ini",
+          "default": "100",
+          "value": "100",
+          "section": "Controller",
+          "choices": [
+            "0|0 (rumble instead)",
+            "50|50",
+            "100|100",
+            "150|150",
+            "200|200"
+          ],
+          "group": "Controls"
+        },
+        {
+          "key": "speaker_volume",
+          "label": "Controller speaker",
+          "desc": "Percent (0 to 200) of the DualSense speaker volume on USB. At 0 the sounds play in the game's own mix.",
+          "kind": "Ini",
+          "default": "100",
+          "value": "100",
+          "section": "Controller",
+          "choices": [
+            "0|0",
+            "50|50",
+            "100|100",
+            "150|150",
+            "200|200"
+          ],
+          "group": "Controls"
+        },
+        {
+          "key": "trigger_resistance",
+          "label": "Trigger resistance",
+          "desc": "Turns DualSense trigger resistance on or off for all effects below. Other controllers have no trigger effects.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Controller",
+          "choices": [
+            "off|Off",
+            "on|On"
+          ],
+          "group": "Controls",
+          "iniSection": "controller"
+        },
+        {
+          "key": "trigger_resistance_percent",
+          "label": "Resistance strength",
+          "desc": "Scales all DualSense trigger resistance (percent).",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Controller",
+          "choices": [
+            "25|25%",
+            "50|50%",
+            "75|75%",
+            "100|100%"
+          ],
+          "group": "Controls",
+          "iniSection": "controller"
+        },
+        {
+          "key": "trigger_vibration",
+          "label": "Trigger vibration",
+          "desc": "Turns DualSense trigger vibration on or off for rough ground and automatic gunfire.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Controller",
+          "choices": [
+            "off|Off",
+            "on|On"
+          ],
+          "group": "Controls",
+          "iniSection": "controller"
+        },
+        {
+          "key": "trigger_vibration_percent",
+          "label": "Vibration strength",
+          "desc": "Scales all DualSense trigger vibration (percent).",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "Controller",
+          "choices": [
+            "25|25%",
+            "50|50%",
+            "75|75%",
+            "100|100%"
+          ],
+          "group": "Controls",
+          "iniSection": "controller"
+        },
+        {
+          "key": "accelerator_resistance",
+          "label": "Accelerator resistance (0-255)",
+          "desc": "How hard the DualSense accelerator trigger pushes back over the whole pull. 0 is off. Values are the controller's own 0 to 255.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "DualSense triggers",
+          "choices": [
+            "0|0",
+            "64|64",
+            "128|128",
+            "255|255"
+          ],
+          "group": "Controls",
+          "iniSection": "controller"
+        },
+        {
+          "key": "accelerator_stop",
+          "label": "Accelerator firm point",
+          "desc": "The accelerator gets harder to pull from a point on. A firmer pull goes on to full throttle.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "DualSense triggers",
+          "choices": [
+            "off|Off",
+            "on|On"
+          ],
+          "group": "Controls",
+          "iniSection": "controller"
+        },
+        {
+          "key": "accelerator_stop_position",
+          "label": "Firm point position (%)",
+          "desc": "How far the accelerator is pulled before the firm point starts (percent).",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "DualSense triggers",
+          "choices": [
+            "30|30%",
+            "50|50%",
+            "60|60%",
+            "70|70%"
+          ],
+          "group": "Controls",
+          "iniSection": "controller"
+        },
+        {
+          "key": "accelerator_stop_resistance",
+          "label": "Firm point resistance (0-255)",
+          "desc": "How hard the accelerator pushes back from the firm point on. Needs to be above Accelerator resistance and Accelerator firm point on for the speed limiter to work.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "DualSense triggers",
+          "choices": [
+            "0|0",
+            "64|64",
+            "128|128",
+            "255|255"
+          ],
+          "group": "Controls",
+          "iniSection": "controller"
+        },
+        {
+          "key": "accelerator_speed_hold",
+          "label": "Firm point speed limiter",
+          "desc": "While you hold the accelerator at the firm point, the car keeps to the road's speed. Pull past the point to go faster. It never brakes for you and does nothing off-road.",
+          "kind": "Ini",
+          "default": "on",
+          "value": "on",
+          "section": "DualSense triggers",
+          "choices": [
+            "off|Off",
+            "on|On"
+          ],
+          "group": "Controls",
+          "iniSection": "controller"
+        },
+        {
+          "key": "accelerator_push_through_position",
+          "label": "Firm point push-through (%)",
+          "desc": "How far you pull the accelerator to go past the speed limiter to full throttle. Always at least 10% above the firm point position.",
+          "kind": "Ini",
+          "default": "70",
+          "value": "70",
+          "section": "DualSense triggers",
+          "choices": [
+            "50|50%",
+            "60|60%",
+            "70|70%",
+            "80|80%"
+          ],
+          "group": "Controls",
+          "iniSection": "controller"
+        },
+        {
+          "key": "brake_resistance",
+          "label": "Brake resistance (0-255)",
+          "desc": "How hard the DualSense brake trigger pushes back. 0 is off.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "DualSense triggers",
+          "choices": [
+            "0|0",
+            "64|64",
+            "128|128",
+            "255|255"
+          ],
+          "group": "Controls",
+          "iniSection": "controller"
+        },
+        {
+          "key": "road_ripple",
+          "label": "Rough ground (0-255)",
+          "desc": "How much the pedal trembles on bumps. 0 is off.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "DualSense triggers",
+          "choices": [
+            "0|0",
+            "32|32",
+            "64|64",
+            "128|128"
+          ],
+          "group": "Controls",
+          "iniSection": "controller"
+        },
+        {
+          "key": "aim_resistance",
+          "label": "Aim resistance (0-255)",
+          "desc": "How hard the trigger that aims pushes back. 0 is off.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "DualSense triggers",
+          "choices": [
+            "0|0",
+            "64|64",
+            "128|128",
+            "255|255"
+          ],
+          "group": "Controls",
+          "iniSection": "controller"
+        },
+        {
+          "key": "fire_resistance",
+          "label": "Fire resistance (0-255)",
+          "desc": "How hard the trigger that fires pushes back before a shot. 0 is off.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "DualSense triggers",
+          "choices": [
+            "0|0",
+            "64|64",
+            "128|128",
+            "255|255"
+          ],
+          "group": "Controls",
+          "iniSection": "controller"
+        },
+        {
+          "key": "shotgun_resistance",
+          "label": "Shotgun resistance (0-255)",
+          "desc": "The same as Fire resistance for shotguns. 0 is off.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "DualSense triggers",
+          "choices": [
+            "0|0",
+            "64|64",
+            "128|128",
+            "255|255"
+          ],
+          "group": "Controls",
+          "iniSection": "controller"
+        },
+        {
+          "key": "automatic_shot_feel",
+          "label": "Automatic guns",
+          "desc": "What each shot of an automatic gun does to the trigger: it kicks, or lets go for a moment.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "DualSense triggers",
+          "choices": [
+            "kick|Kick",
+            "let_go|Let go"
+          ],
+          "group": "Controls",
+          "iniSection": "controller"
+        },
+        {
+          "key": "automatic_shot_strength",
+          "label": "Automatic guns: kick (0-255)",
+          "desc": "How strong the kick is on automatic fire. Needs Automatic guns at Kick.",
+          "kind": "Ini",
+          "default": "",
+          "value": "",
+          "section": "DualSense triggers",
+          "choices": [
+            "0|0",
+            "64|64",
+            "128|128",
+            "255|255"
+          ],
+          "group": "Controls",
+          "iniSection": "controller"
+        },
+        {
+          "key": "ped_density",
+          "label": "Pedestrians",
+          "desc": "How many ambient people the game puts around you. Low allows about half as many; people that missions place stay. Takes a moment to settle after a change.",
+          "kind": "Ini",
+          "default": "normal",
+          "value": "normal",
+          "section": "World",
+          "choices": [
+            "low|Low",
+            "normal|Normal"
+          ],
+          "group": "Game"
+        },
+        {
+          "key": "traffic_density",
+          "label": "Traffic",
+          "desc": "How many vehicles drive on the roads: fewer than the game's own at Low, more at High. Traffic a mission turns off stays off.",
+          "kind": "Ini",
+          "default": "normal",
+          "value": "normal",
+          "section": "World",
+          "choices": [
+            "low|Low",
+            "normal|Normal",
+            "high|High"
+          ],
+          "group": "Game"
+        },
+        {
+          "key": "raise_mission_traffic",
+          "label": "High traffic in missions",
+          "desc": "With Traffic at High, also adds vehicles where a mission asks for fewer. Traffic a mission turns off stays off either way.",
+          "kind": "Ini",
+          "default": "on",
+          "value": "on",
+          "section": "World",
+          "choices": [
+            "off|Off",
+            "on|On"
+          ],
+          "group": "Game"
+        },
+        {
+          "key": "cpu_placement",
+          "label": "CPU core affinity",
+          "desc": "Keeps the threads that make each frame on the best cores: the larger-cache CCD on X3D CPUs and the P-cores on hybrid CPUs. Under Wine/Proton it is always off.",
+          "kind": "Ini",
+          "default": "on",
+          "value": "on",
+          "section": "Scheduling",
+          "choices": [
+            "off|Off",
+            "on|On"
+          ],
+          "group": "Speed"
+        },
+        {
+          "key": "subrender_workers",
+          "label": "Render threads",
+          "desc": "How many CPU threads prepare work for the GPU. Auto uses 5 to 8, two fewer than the cores the frame may use; E-cores do not count. More than five may need a restart.",
+          "kind": "Ini",
+          "default": "auto",
+          "value": "auto",
+          "section": "Scheduling",
+          "choices": [
+            "auto|Auto",
+            "5|5",
+            "6|6",
+            "7|7",
+            "8|8"
+          ],
+          "group": "Speed"
+        },
+        {
+          "key": "texture_cache_gb",
+          "label": "Texture cache (GB)",
+          "desc": "Most disk space the texture cache may use, 0 to 20 GiB. The default 18 holds all of the game's textures; 0 keeps nothing. Lowering it deletes what is above the limit.",
+          "kind": "Ini",
+          "default": "18",
+          "value": "18",
+          "section": "Storage",
+          "choices": [
+            "0|0 (off)",
+            "8|8 GB",
+            "12|12 GB",
+            "18|18 GB (default)"
+          ],
+          "group": "Speed"
+        },
+        {
+          "key": "zlib_cache_gb",
+          "label": "Game data cache (GB)",
+          "desc": "Most disk space the other unpacked game data may use, 0 to 50 GiB. The default 10; 0 keeps nothing. Lowering it deletes what is above the limit.",
+          "kind": "Ini",
+          "default": "10",
+          "value": "10",
+          "section": "Storage",
+          "choices": [
+            "0|0 (off)",
+            "4|4 GB",
+            "8|8 GB",
+            "10|10 GB (default)"
+          ],
+          "group": "Speed"
+        },
+        {
+          "key": "CNF_NO_TEXTURE_CACHE",
+          "label": "Skip texture cache for this run",
+          "desc": "Sets CNF_NO_TEXTURE_CACHE=1 for one launch: the texture cache is not used and its files are left alone. Useful for testing or freeing disk I/O.",
+          "kind": "Env",
+          "default": "",
+          "value": "1",
+          "section": "Storage",
+          "group": "Speed"
+        },
+        {
+          "key": "CNF_NO_ZLIB_CACHE",
+          "label": "Skip game data cache for this run",
+          "desc": "Sets CNF_NO_ZLIB_CACHE=1 for one launch: the unpacked game data cache is not used and its files are left alone.",
+          "kind": "Env",
+          "default": "",
+          "value": "1",
+          "section": "Storage",
+          "group": "Speed"
+        },
+        {
+          "key": "CNF_NO_FRAME_GENERATION",
+          "label": "Disable Frame Generation for this run",
+          "desc": "Sets CNF_NO_FRAME_GENERATION=1 for one launch: Frame Generation is left out completely, including its hooks and queues, for captures or troubleshooting.",
+          "kind": "Env",
+          "default": "",
+          "value": "1",
+          "section": "Diagnostics",
+          "group": "Fixes"
+        }
+      ],
+      "notes": "CNF 2.0 (LARP 2.0) by CNF is a ground-up rewrite of the LARP port with its own D3D12 renderer and rewritten shaders. It runs on Windows 10/11 and on Linux through the bundled GE-Proton 11-16. It has no keyboard and mouse mode; use an Xbox, DualShock 4 or DualSense controller. F10 toggles the performance overlay and F11 opens the options menu. Saves use CNF's own GameSave layout under %LOCALAPPDATA%\\cnf. ViceLauncher's 93% is its own estimate because PortWatch has not rated CNF 2.0 yet."
+    }
   }
 ]

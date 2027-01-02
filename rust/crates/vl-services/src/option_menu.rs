@@ -1128,7 +1128,9 @@ pub fn resolve_state(flag: &FlagSpec, options: &Map<String, Value>) -> (bool, Op
         None => default_text.as_deref().is_some_and(|value| {
             value == "1"
                 || value.eq_ignore_ascii_case("true")
-                || (flag.kind.eq_ignore_ascii_case("Env") && !value.trim().is_empty())
+                || ((flag.kind.eq_ignore_ascii_case("Env")
+                    || flag.kind.eq_ignore_ascii_case("Ini"))
+                    && !value.trim().is_empty())
         }),
     };
     let stored_value = options.get(&format!("{key}:value")).and_then(text);
@@ -1184,6 +1186,9 @@ pub fn is_toggle(flag: &FlagSpec) -> bool {
     let kind = flag.kind.trim();
     if kind.eq_ignore_ascii_case("Switch") {
         return true;
+    }
+    if kind.eq_ignore_ascii_case("Ini") {
+        return false;
     }
     if !kind.eq_ignore_ascii_case("Env") {
         return false;
@@ -1322,6 +1327,64 @@ pub fn recommended_for(recipe: &Recipe, rig: &Rig) -> Recommendation {
     let mut note = |label: &str, choice: &str| {
         out.summary.push((label.to_owned(), choice.to_owned()));
     };
+    let is_ini =
+        |key: &str| flag_of(key).is_some_and(|flag| flag.kind.trim().eq_ignore_ascii_case("Ini"));
+
+    // CNF 2.0's settings.ini options.
+    if is_ini("upscaler") {
+        let upscaler = if vendor == "NVIDIA" && rig.gpu_name.to_ascii_uppercase().contains("RTX") {
+            "dlss"
+        } else {
+            "fsr"
+        };
+        overall(upscaler, &mut out.options, "upscaler");
+        note(
+            "Upscaler",
+            if upscaler == "dlss" {
+                "DLSS (NVIDIA)"
+            } else {
+                "FSR"
+            },
+        );
+    }
+    if is_ini("upscaler_quality") {
+        let quality = if vram > 0 && vram <= 6 {
+            "performance"
+        } else if low_mem {
+            "balanced"
+        } else {
+            "quality"
+        };
+        overall(quality, &mut out.options, "upscaler_quality");
+        note(
+            "Upscaling quality",
+            match quality {
+                "performance" => "Performance",
+                "balanced" => "Balanced",
+                _ => "Quality",
+            },
+        );
+    }
+    if is_ini("frame_rate_cap") {
+        overall("60", &mut out.options, "frame_rate_cap");
+        note("FPS limit", "60");
+    }
+    if is_ini("frame_generation") {
+        let frames = is_rtx_40_or_50(rig) && vram >= 12;
+        overall(
+            if frames { "2x" } else { "off" },
+            &mut out.options,
+            "frame_generation",
+        );
+        note("Frame Generation", if frames { "2x" } else { "Off" });
+    }
+    if is_ini("frame_generator") {
+        overall("auto", &mut out.options, "frame_generator");
+    }
+    if is_ini("reflex") && vendor == "NVIDIA" {
+        overall("on", &mut out.options, "reflex");
+        note("NVIDIA Reflex", "On");
+    }
 
     // Console profile.
     let series_x = vram >= 16;

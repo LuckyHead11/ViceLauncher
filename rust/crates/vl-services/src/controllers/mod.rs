@@ -31,7 +31,8 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
-use vl_core::controller::ControllerProfile;
+use vl_core::controller::{ControllerKind, ControllerProfile};
+use vl_core::recipe::Recipe;
 use vl_core::settings::Settings;
 
 /// True when an engine note is the Linux input-permission warning that has a Fix action.
@@ -111,6 +112,7 @@ enum Command {
     Level(String),
     SteamInput(bool),
     Direct(bool),
+    NativeControllers(Vec<ControllerKind>),
     Stop,
 }
 
@@ -143,6 +145,31 @@ pub fn uses_steam_input(settings: &Settings) -> bool {
 /// Whether ports get the controllers unchanged.
 pub fn passes_through(settings: &Settings) -> bool {
     settings.string(READER_KEY) == Some("port")
+}
+
+/// Controller kinds a port reads natively (recipe `nativeControllers`), so they do not need to
+/// be replaced by the virtual Xbox pad while it runs.
+pub fn native_controllers(recipe: &Recipe) -> Vec<ControllerKind> {
+    let Some(list) = recipe
+        .extra
+        .get("nativeControllers")
+        .and_then(|value| value.as_array())
+    else {
+        return Vec::new();
+    };
+    let mut kinds = Vec::new();
+    for name in list.iter().filter_map(|value| value.as_str()) {
+        let kind = match name.trim().to_ascii_lowercase().as_str() {
+            "xbox" => ControllerKind::Xbox,
+            "ps4" | "dualshock4" | "dualshock_4" => ControllerKind::Ps4,
+            "ps5" | "dualsense" => ControllerKind::Ps5,
+            _ => continue,
+        };
+        if !kinds.contains(&kind) {
+            kinds.push(kind);
+        }
+    }
+    kinds
 }
 
 /// Steam hands a program it runs with Steam Input the list of real controllers to skip.
@@ -274,6 +301,9 @@ impl ControllerService {
                                 engine.set_steam_input(steam_lock.check(on));
                             }
                             Command::Direct(on) => engine.set_direct(on),
+                            Command::NativeControllers(kinds) => {
+                                engine.set_native_controllers(kinds)
+                            }
                             Command::Stop => {
                                 stop = true;
                                 break;
@@ -366,6 +396,11 @@ impl ControllerService {
         let _ = self.commands.send(Command::Direct(on));
     }
 
+    /// Controllers the running port reads natively.
+    pub fn set_native_controllers(&self, kinds: Vec<ControllerKind>) {
+        let _ = self.commands.send(Command::NativeControllers(kinds));
+    }
+
     /// Takes how a controller lies on a flat surface as level.
     pub fn set_level(&self, id: &str) {
         let _ = self.commands.send(Command::Level(id.to_owned()));
@@ -390,6 +425,24 @@ impl Drop for ControllerService {
 mod tests {
     use super::*;
     use vl_core::controller::{ControllerKind, Key};
+
+    #[test]
+    fn native_controller_names_come_from_the_recipe() {
+        let mut recipe = Recipe::default();
+        recipe.extra.insert(
+            "nativeControllers".to_owned(),
+            serde_json::json!(["xbox", "dualshock4", "DualSense", "switch2", 4]),
+        );
+        assert_eq!(
+            native_controllers(&recipe),
+            vec![
+                ControllerKind::Xbox,
+                ControllerKind::Ps4,
+                ControllerKind::Ps5
+            ]
+        );
+        assert!(native_controllers(&Recipe::default()).is_empty());
+    }
 
     #[test]
     fn permission_note_is_detected_only_when_present() {
